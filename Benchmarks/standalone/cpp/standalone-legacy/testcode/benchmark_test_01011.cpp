@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void list_warranties(int, char **)
+void price_courses(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -18,11 +16,14 @@ void list_warranties(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
+    std::string data;
+    for (std::string::size_type topic = 0; topic < user_input.size(); ++topic) {
+        if (user_input[topic] == '%' && topic + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(topic + 1, 2).c_str(), nullptr, 16));
+            topic += 2;
+        } else { data.push_back(user_input[topic]); }
+    }
     std::string _loc = data;
     for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
 }

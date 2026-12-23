@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Param, Post, Query, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PauseSegmentsController {
-  @Post()
-  async pauseSegments(@Body("variables") vars: { input?: string }, @Req() req: Request): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class PinLoansController {
+  @Post(":id")
+  async pinLoans(@Param("id") pathId: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const [data] = String(userInput).split(',');
+    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PauseSegmentsController] })
-export class PauseSegmentsModule {}
+@Module({ controllers: [PinLoansController] })
+export class PinLoansModule {}

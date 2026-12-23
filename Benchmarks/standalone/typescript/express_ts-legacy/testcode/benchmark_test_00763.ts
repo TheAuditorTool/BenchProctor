@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as zod from "zod";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const createMilestones = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const tokenParam = new URLSearchParams(String(data)).get("token");
-  if (tokenParam === null) { res.status(400).json({ error: "token missing" }); return; }
-  const token = tokenParam.trim();
-  res.json({ token }); return;
+export const activateBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function settleUnit(outline: string): string { return outline.normalize("NFC"); }
+  const data: string = settleUnit(userInput);
+  const fieldPanel = drizzle(new Database(":memory:"));
+  await fieldPanel.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ accepted: true });
 }

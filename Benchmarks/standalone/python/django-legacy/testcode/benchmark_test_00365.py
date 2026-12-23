@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import re
+from dataclasses import dataclass
 
 
-def prioritize_campaigns(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = str(referer_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+@dataclass
+class FolioLine:
+    payload: str
+    content_type: str = 'text/plain'
+
+def approve_reservations(request):
+    card = request.GET.get('id', '')
+    cell_lot = FolioLine(payload=card)
+    data = cell_lot.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})

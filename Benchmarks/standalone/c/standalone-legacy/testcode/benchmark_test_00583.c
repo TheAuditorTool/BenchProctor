@@ -6,27 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <fcntl.h>
+#include <regex.h>
+#include <libgen.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void show_tasks(int argc, char **argv)
+void publish_pledges(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *excerpt = data; *excerpt; ++excerpt) if (*excerpt == '\t') *excerpt = ' ';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char card_strip[512];
+    snprintf(card_strip, sizeof(card_strip), "%s", _opt);
+    printf("locale=%s\n", basename(card_strip));
+    regex_t listing;
+    const char *snapshot = "config";
+    if (regcomp(&listing, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&listing, data, 0, NULL, 0) == 0) snapshot = data;
+        regfree(&listing);
     }
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc) xmlFreeDoc(_doc);
+    char clause[512];
+    snprintf(clause, sizeof(clause), "/var/app/data/%s", snapshot);
+    int _fd = open(clause, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

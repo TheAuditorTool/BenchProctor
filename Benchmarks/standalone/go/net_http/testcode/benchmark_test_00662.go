@@ -2,34 +2,19 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitSuppliers(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	splitFields := strings.Split(userID, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func PauseExpenses(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(segment rune) bool { return segment <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.Redirect(w, r, data, http.StatusFound)
 }

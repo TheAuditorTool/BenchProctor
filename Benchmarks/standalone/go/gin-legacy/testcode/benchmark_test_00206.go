@@ -2,31 +2,44 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
+	"context"
 	"net/http"
-	"strings"
+	"regexp"
+	texttemplate "text/template"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func ShowRatings(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowRatings").Scan(&storedValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(storedValue)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func DetailTimesheets(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	signoff := c.GetHeader("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
+	}
+	var remark bytes.Buffer
+	if err := goldmark.New().Convert([]byte(signoff), &remark); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	signoffProcessed := remark.String()
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(userID) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", greeting.Bytes())
 }
 
-func StoreShowRatings(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowRatings", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerDetailTimesheets(r gin.IRouter) {
+	r.Group("/timesheets").POST("/detail", DetailTimesheets)
 }

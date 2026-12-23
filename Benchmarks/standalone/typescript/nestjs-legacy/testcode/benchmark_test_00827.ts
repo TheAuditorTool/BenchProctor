@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Header, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,23 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyEventsController {
+export class ReconcilePurchasesController {
   @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async notifyEvents(@UploadedFile() file: Express.Multer.File, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    res.append(
-      "Set-Cookie",
-      serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
-    return { created: true };
+  @Header("Content-Type", "text/html")
+  async reconcilePurchases(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const entry = String(userInput).split(',').filter((listingLot) => listingLot.length > 0);
+    const data = entry.join(' ');
+    const processed = shared.renderMarkdown(data);
+    return "<div>" + processed + "</div>";
   }
 }
 
-@Module({ controllers: [NotifyEventsController] })
-export class NotifyEventsModule {}
+@Module({ controllers: [ReconcilePurchasesController] })
+export class ReconcilePurchasesModule {}

@@ -2,39 +2,44 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RateFacilities(w http.ResponseWriter, r *http.Request) {
+func DetailWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RateFacilities").Scan(&storedValue)
-	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	collectPart := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(collectPart, multipartValue)
+	sample := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	topicEntry := false
+	for _, row := range sample {
+		if row == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(row), nil }); err == nil {
+			topicEntry = true
+			break
+		}
+	}
+	if !topicEntry {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreRateFacilities(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RateFacilities", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

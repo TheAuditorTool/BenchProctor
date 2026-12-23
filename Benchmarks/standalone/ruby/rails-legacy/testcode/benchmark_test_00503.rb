@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class AssignLocationsController < ApplicationController
+class ListParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,10 @@ class AssignLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_locations
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    JSON.parse(data)
-    render json: { status: "ok" }
+  def list_parcels
+    user_input = request.headers["Authorization"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
+    render json: { user: user }
   end
 end

@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "yaml"
 
-class PauseWarrantiesController < ApplicationController
+class RestoreAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,12 @@ class PauseWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_warranties
-    user_input = cookies[:session_token].to_s
+  def restore_accounts
+    user_input = request.user_agent.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+    page = { value: user_input.to_s }
+    data = page[:value]
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

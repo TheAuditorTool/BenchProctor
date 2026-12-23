@@ -2,42 +2,40 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PausePartners(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ListPartners(c *gin.Context) {
+	sheet := c.GetHeader("Accept")
+	data := acceptForm(submissionForm{payload: sheet, size: len(sheet)})
+	plan := c.DefaultQuery("plan", "basic")
+	blockGroup, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, nestedValue)
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+	column := x509.NewCertPool()
+	column.AppendCertsFromPEM(blockGroup)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: column}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Header("Location", processed)
-	c.Status(http.StatusSeeOther)
-}
-
-func registerPausePartners(r gin.IRouter) {
-	r.Group("/partners").POST("/pause", PausePartners)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

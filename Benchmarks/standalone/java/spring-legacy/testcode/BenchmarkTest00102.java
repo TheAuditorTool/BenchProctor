@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/deposits")
 @Validated
 public class BenchmarkTest00102 {
     @InitBinder
@@ -29,15 +29,14 @@ public class BenchmarkTest00102 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/notify", name = "deposits.notify", consumes = "multipart/form-data")
-    public void notifyDeposits(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", multipartValue);
-        String data = sw.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        System.setProperty("app.support.contact", data);
+    @PostMapping(value = {"/milestones/batch", "/milestones/batch/"}, consumes = "multipart/form-data")
+    public void batchMilestones(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = file != null ? file.getOriginalFilename() : "";
+        String data = card.isEmpty() ? "default" : card;
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

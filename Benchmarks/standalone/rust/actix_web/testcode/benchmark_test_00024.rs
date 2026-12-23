@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn tally_wishlists(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = field_value.replace("\t", " ");
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn finalize_prescriptions(req: HttpRequest) -> HttpResponse {
+    let draft = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = draft.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
+    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
+    let Some(tile_line) = u32::try_from(u64::from(width) * u64::from(height)).ok().filter(|memo| *memo <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
+    let pixels = vec![0u32; tile_line as usize];
+    log::info!("canvas ready, {} pixels", pixels.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

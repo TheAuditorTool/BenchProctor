@@ -3,23 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ReviewInvoicesController
+class SuspendCollectionsController
 {
-    public function reviewInvoices(Connection $conn)
+    #[Route(path: '/collections/suspend', name: 'collections_suspend', methods: ['POST'])]
+    public function suspendCollections(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewInvoices']) ?: '';
-        [$data] = explode("\0", (string) $userInput, 2);
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($page, 200, ['Content-Type' => 'text/html']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewInvoices', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $detail = function ($quoteItem): string { return trim((string) $quoteItem); };
+        $data = $detail($userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $slot = new \DOMDocument();
+        $slot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $sentence = $slot->createDocumentFragment();
+        $sentence->appendXML((string)$processed);
+        $slot->getElementsByTagName('div')->item(0)->appendChild($sentence);
+        $html = $slot->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

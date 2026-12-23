@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const notifyCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + quoted + ",active\r\n"); return;
+export const listInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
-
-export default notifyCarts;

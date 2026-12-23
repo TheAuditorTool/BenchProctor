@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CloseProductsController
+class ScheduleEventsController
 {
-    public function closeProducts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $userInput = $request->header('Accept', '');
+        $data = "{$userInput}";
         unserialize($data);
         return response()->json(['ok' => 1]);
     }

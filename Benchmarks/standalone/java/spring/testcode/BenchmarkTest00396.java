@@ -28,12 +28,14 @@ public class BenchmarkTest00396 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/projects/hold")
-    public void holdProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        int documentId = Integer.parseInt(acceptValue);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        response.setContentType("application/pdf");
-        response.getOutputStream().write(attachment);
+    @PostMapping({"/fleets/reopen", "/fleets/reopen/"})
+    public void reopenFleets(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties listingSlip = new java.util.Properties(fieldDefaults);
+        if (!tile.isBlank()) { listingSlip.setProperty("value", tile); }
+        String data = listingSlip.getProperty("value");
+        response.sendRedirect(data);
     }
 }

@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
+const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const jsonwebtoken = require("jsonwebtoken");
+const express = require("express");
 
-async function archiveBadges(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+async function reviewSuppliers(req, res) {
+  const userInput = req.headers.authorization || "";
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = segment.value;
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { archiveBadges };
+const router = express.Router();
+router.post("/review", reviewSuppliers);
+module.exports = router;

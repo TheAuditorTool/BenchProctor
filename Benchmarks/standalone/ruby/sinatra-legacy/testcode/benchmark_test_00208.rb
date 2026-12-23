@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/parsers/sax2parser"
+require "open-uri"
 
-class RescheduleAddresses < Sinatra::Base
+class SubmitMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,15 @@ class RescheduleAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/addresses/reschedule" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ text: text })
+    JSON.generate({ size: body.bytesize })
   end
 end

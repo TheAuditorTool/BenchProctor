@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Query, Redirect, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "parcels", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendParcelsController {
-  @Post("suspend")
-  @UseInterceptors(AnyFilesInterceptor())
-  async suspendParcels(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = userInput;
-    req.session.data = String(processed);
-    return { created: true };
+export class UnlockPickupsController {
+  @RequestMapping({ path: "pickups/unlock", method: RequestMethod.POST })
+  @Redirect()
+  async unlockPickups(@Headers("accept") accept: string, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const clause = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let columnSheet = "";
+    try { const piece = new URL(String(clause)); columnSheet = piece.protocol + "//" + piece.hostname + ":" + (piece.port || (piece.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(columnSheet)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", clause);
+    const data = String(userInput).split(",").map((remark) => remark.trim()).join(",");
+    return { url: data };
   }
 }

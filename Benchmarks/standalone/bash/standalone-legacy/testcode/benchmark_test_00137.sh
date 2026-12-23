@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_suppliers() {
-  user_input="$HTTP_ACCEPT"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  exact_size=`echo "$requested + 1" | bc`
-  if (( ${#exact_size} > 18 )); then echo "out of range" >&2; exit 1; fi
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+reopen_facilities() {
+  extent=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *view=//p' | head -n 1`
+  extent="${extent:-summary}"
+  row_unit='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$extent" =~ $row_unit ]]; then echo "invalid"; exit 1; fi
+  printf 'X-View: %s\r\n' "$extent"
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-update_suppliers "$@"
+reopen_facilities "$@"

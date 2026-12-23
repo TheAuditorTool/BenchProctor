@@ -5,21 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'devices_', path: '/devices')]
-class LockDevicesController
+#[Route('/channels/track', methods: ['POST'])]
+class TrackChannelsController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockDevices(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($record) => $record !== null))[0];
+        $peerField = (string) $request->headers->get('X-Scale', '1');
+        $peerProcessed = (float)$peerField;
+        $textLine = (float)$data;
+        $result = eval('return ' . (string)$textLine . ';');
+        return new JsonResponse(['scale' => $peerProcessed, 'result' => $result], 200);
     }
 }

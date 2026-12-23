@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
 
-async function tallyAllocations(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+async function suspendKits(req, res) {
+  const userInput = req.headers.referer || "";
+  const tile = String(req.query.channel ?? "stable");
+  const excerptBlock = childProcess.execFileSync("echo", [tile]).toString().trim();
+  res.set("X-Channel", excerptBlock);
+  const outline = [];
+  for (const segment of String(userInput).split(',')) { if (segment !== '') { outline.push(segment); } }
+  const data = outline.join(',');
+  childProcess.execFileSync("echo", [data]);
+  res.json({ done: true });
 }
 
-module.exports = { tallyAllocations };
+module.exports = { suspendKits };

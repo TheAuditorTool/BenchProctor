@@ -1,17 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_warranties() {
-  user_input="$(cat /dev/stdin)"
+plan_stores() {
+  user_input="$HTTP_ORIGIN"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  exact_size=$(echo "$requested + 1" | bc)
-  if (( ${#exact_size} > 18 )); then echo "out of range" >&2; exit 1; fi
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+  IFS="," read -r -d '' -a part < <(printf '%s' "${user_input}") || true
+  for posting_block in "${part[@]}"; do data+="${data:+,}${posting_block}"; done
+  card=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
+  card="${card:-name}"
+  segment='^(asc|desc|name|created)$'
+  if [[ ! "$card" =~ $segment ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "order_by=$card"
+  chunk='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $chunk ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-update_warranties "$@"
+plan_stores "$@"

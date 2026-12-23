@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
+require "securerandom"
+require "bcrypt"
 
-class TransferPaymentsController < ApplicationController
+class PriceTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,41 +13,20 @@ class TransferPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_payments
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
+  def price_timesheets
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption = { value: user_input.to_s }
+    data = caption[:value]
+    peer_field_value = request.headers["X-Recovery-Code"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept])) }
     end
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
-    end.new
-    validator.value = user_input.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = user_input
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    filter = Net::LDAP::Filter.construct("(mail=" + processed.to_s + ")")
-    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
-    render json: { page: page_number.to_i, accounts: entries.map { |entry| entry[:uid].first } }
+    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

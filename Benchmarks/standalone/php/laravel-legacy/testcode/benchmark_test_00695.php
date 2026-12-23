@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PriceVenuesController
+class RescheduleTripsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$processed . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

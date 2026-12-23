@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreSeasonsController
+class ArchiveAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $digest = hash('md5', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $cell = [];
+        foreach (explode(',', (string) $userInput) as $topicField) { $cell[] = trim($topicField); }
+        $data = implode(',', $cell);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

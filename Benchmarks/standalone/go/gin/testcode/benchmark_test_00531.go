@@ -2,41 +2,24 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateDrivers(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func TrackBids(c *gin.Context) {
+	posting := c.Param("id")
+	_ = (&yaml.Node{}).Encode(posting)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(posting) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var data string
-	if jsonValue != "" {
-		data = jsonValue
+	var matched []User
+	if err := gormDB.Order(posting).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerUpdateDrivers(r gin.IRouter) {
-	r.Group("/drivers").POST("/update", UpdateDrivers)
+	c.JSON(200, gin.H{"code": "OK"})
 }

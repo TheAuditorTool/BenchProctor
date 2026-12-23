@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from django.db.models.expressions import RawSQL
-import re
-from marshmallow import Schema, fields
+from pydantic import create_model
+from app_runtime import db
 
 
-def reschedule_enrollments(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    if not re.fullmatch("^(asc|desc|name|created)$", str(path_value)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = path_value
-    User.objects.order_by(RawSQL(str(processed), [])).first()
-    return JsonResponse({"saved": True})
+def cancel_ratings(request):
+    segment = request.body.decode('utf-8')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    element_page = list(str(segment).split(','))
+    phrase = []
+    while element_page:
+        phrase.append(element_page.pop(0).strip())
+    data = ','.join(phrase)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdlib>
 #include "httplib.h"
 
-void rate_categories(const httplib::Request &req, httplib::Response &res)
+void tally_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "SHA256", nullptr);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &_dlen, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.matches[1].str();
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page size: " << _opt_rows << std::endl;
+    int _x;
+    if (!user_input.empty()) _x = (int)user_input[0];
+    std::cout << (_x + (int)user_input.size()) << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_rate_categories(httplib::Server &svr)
-{
-    svr.Post("/categories/rate", [](const httplib::Request &req, httplib::Response &res) { rate_categories(req, res); });
 }

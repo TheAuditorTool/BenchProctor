@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
+import java.security.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/leads")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00265 {
 
@@ -35,21 +34,15 @@ public class BenchmarkTest00265 {
         }
     }
 
-    @POST
-    @Path("/detail")
-    @Consumes("text/plain")
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailLeads(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        dbf.setXIncludeAware(false);
-        dbf.setExpandEntityReferences(false);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public Response unlockTeams(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = java.util.stream.Stream.of(detail, "default").filter(stripSheet -> !stripSheet.isBlank()).findFirst().orElse("");
+        byte[] digest = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

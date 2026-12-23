@@ -6,21 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void show_periods(int argc, char **argv)
+void reassign_packages(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    if (*user_input == '/') user_input++;
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing listing %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    size_t _cap = (size_t)strtoul(user_input, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *caption = realloc(_buf, _cap);
+    if (caption == NULL) goto draft_panel;
+    _buf = caption;
+    printf("%s %zu\n", _buf, _cap);
+    draft_panel:
+    free(_buf);
 }

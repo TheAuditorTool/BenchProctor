@@ -3,21 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PlanPromotionsController
+class ReassignTransfersController
 {
-    public function __invoke(Request $request)
+    public function reassignTransfers(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $dataKey = random_bytes(32);
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', $dataKey, 0, $iv, $tag);
-        $sealed = base64_encode($iv . $tag . $_ct);
-        openssl_public_encrypt($dataKey, $wrappedKey, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        return response()->json(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = explode(',', $userInput);
+        $data = implode(' ', $listing);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

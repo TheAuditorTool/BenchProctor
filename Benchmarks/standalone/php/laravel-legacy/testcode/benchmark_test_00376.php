@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PlanUnitsController
+class PricePortfoliosController
 {
-    public function planUnits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
+        $stored = bin2hex($peppered);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

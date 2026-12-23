@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn prioritize_orders(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: raw_body.clone() };
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    tokio::fs::copy(&checked_path, "/var/app/exports/report.copy").await.ok();
+pub async fn split_subscriptions(req: HttpRequest) -> HttpResponse {
+    let piece = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", piece).ok();
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

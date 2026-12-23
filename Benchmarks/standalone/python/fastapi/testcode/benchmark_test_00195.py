@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi import Form
+import shutil
 from fastapi.responses import JSONResponse
+import io
 
 
 router = APIRouter()
 
 
-@router.post("/seasons/summarize")
-async def summarize_seasons(request: Request, field: str = Form('')):
-    field_value = field
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/enrollments/price")
+async def price_enrollments(request: Request):
+    field = request.query_params.get('id', '')
+    record_slip = io.StringIO()
+    record_slip.write(str(field))
+    data = record_slip.getvalue()
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

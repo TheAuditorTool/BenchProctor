@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
+const ldapjs = require("ldapjs");
 
-async function publishPartners(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function mergeTrainings(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = userInput != null ? userInput : '';
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
 
-module.exports = { publishPartners };
+module.exports = { mergeTrainings };

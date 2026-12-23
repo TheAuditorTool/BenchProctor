@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-from django.template import Template, Context
-from app_runtime import db
+import urllib.request
+import json
+import io
+from pydantic import create_model
 
 
-def archive_refunds(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_refunds',)) or {'value': ''})['value']
-    if stored_value:
-        data = stored_value
-    else:
-        data = ''
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+class VolumePart(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-def store_archive_refunds(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_refunds', draft))
-    return JsonResponse({'saved': True}, status=200)
+urllib.request.install_opener(urllib.request.build_opener(VolumePart))
+
+def hold_estimates(request):
+    chunk = json.loads(request.body or b'{}').get('payload', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    tile_lot = io.StringIO()
+    tile_lot.write(str(chunk))
+    data = tile_lot.getvalue()
+    column = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(column, timeout=10) as subject:
+        subject.read()
+    return JsonResponse({"saved": True})

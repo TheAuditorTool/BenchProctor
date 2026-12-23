@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
-import * as stream from "node:stream";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,21 +19,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pickups", scope: Scope.DEFAULT })
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class RestorePickupsController {
-  @Post("restore")
-  async restorePickups(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
+export class DetailStoresController {
+  @Post("detail")
+  @UseInterceptors(AnyFilesInterceptor())
+  async detailStores(@Body("multipart_field") mf: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
     }
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+    const data = userInput != null ? userInput : '';
+    const tokenParts = String(data).split(".");
+    const element = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
+    const headingColumn = path.basename(String(element.kid || ""));
+    let sample = "";
+    try { sample = fs.readFileSync("/etc/app/keys/" + headingColumn + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const posting = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(sample, Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!posting) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

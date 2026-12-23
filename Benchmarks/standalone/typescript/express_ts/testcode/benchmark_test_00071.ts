@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import knex from "knex";
 
-export const duplicateDevices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
-  res.json({ quota }); return;
+const holdClaims = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.field as string) || "";
+  const [data] = String(userInput).split(',');
+  const slot = String(req.query.team ?? "none");
+  const slotTile = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const passage = await slotTile.raw("SELECT * FROM users ORDER BY ??", [slot]);
+  res.set("X-Team", Object.keys(passage ?? {}).length > 0 ? "listed" : "new");
+  await slotTile.raw("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ accepted: true });
 }
+
+export default holdClaims;

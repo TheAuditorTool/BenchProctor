@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from pydantic import create_model
+import numpy as np
+from fastapi.responses import JSONResponse
+import jsonschema
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-async def rate_donations(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    reader = make_reader(forwarded_host)
-    data = reader()
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
-
-
-router.add_api_route("/donations/rate", rate_donations, methods=["POST"])
+@router.post("/credits/price")
+async def price_credits(request: Request):
+    sheet = request.headers.get('accept', '')
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    data = ' '.join(str(sheet).split())
+    snapshot_item = int(str(data))
+    panel = snapshot_item * 1999
+    if not -2147483648 <= panel <= 2147483647:
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    record = np.int32(panel)
+    return JSONResponse({'total_cents': int(record)}, status_code=200)

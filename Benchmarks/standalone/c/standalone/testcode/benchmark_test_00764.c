@@ -6,45 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void pin_jobs(int argc, char **argv)
+void cancel_batches(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _dk[32];
-    unsigned int _dk_len = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
-    EVP_DigestUpdate(_pwctx, data, strlen(data));
-    EVP_DigestFinal_ex(_pwctx, _dk, &_dk_len);
-    EVP_MD_CTX_free(_pwctx);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "sha256$");
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    sqlite3_close(_db);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    regex_t panel;
+    const char *note_field = "public";
+    if (regcomp(&panel, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&panel, data, 0, NULL, 0) == 0) note_field = data;
+        regfree(&panel);
+    }
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", note_field, (long)time(NULL));
+        fclose(_exp);
+    }
 }

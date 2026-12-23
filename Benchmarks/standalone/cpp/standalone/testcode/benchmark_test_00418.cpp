@@ -1,40 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <algorithm>
 #include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void track_deliveries(int, char **)
+void pin_units(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::clog << "sort order: " << _opt_kept << std::endl;
+    std::string part;
+    for (char _c : data) {
+        if (_c == '&') part += "&amp;";
+        else if (_c == '<') part += "&lt;";
+        else if (_c == '>') part += "&gt;";
+        else if (_c == '"') part += "&quot;";
+        else if (_c == '\'') part += "&#39;";
+        else part.push_back(_c);
+    }
+    xmlDocPtr _fdoc = htmlReadMemory(part.c_str(), static_cast<int>(part.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

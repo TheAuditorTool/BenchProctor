@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'units_', path: '/units')]
-class EstimateUnitsController
+class TrackClaimsController
 {
-    #[Route('/estimate', methods: ['POST'])]
-    public function estimateUnits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $peerField = (string) $request->query->get('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $outline = Validation::createValidator()->validate($userInput, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
+        if (count($outline) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $listingLeaf = new \Redis();
+        $listingLeaf->connect('cache', 6379);
+        $listingLeaf->set('tenant:display_name', (string) $userInput);
+        return new JsonResponse(["sort" => $peerField, "committed" => true]);
     }
 }

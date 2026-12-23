@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const zod = require("zod");
 
-async function closeLoans(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeLoans"])).rows[0]?.value ?? "");
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function reassignParcels(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const snapshot = new Map([["value", String(userInput)]]);
+  const data = snapshot.get("value") ?? "";
+  const textRow = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = textRow;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
-async function storeCloseLoans(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeLoans", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/close", (req, res, next) => closeLoans(req, res).catch(next));
-router.post("/close/draft", (req, res, next) => storeCloseLoans(req, res).catch(next));
-module.exports = router;
+module.exports = { reassignParcels };

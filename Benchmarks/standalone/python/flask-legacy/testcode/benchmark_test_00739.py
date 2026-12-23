@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import ldap
+import re
 from flask import Blueprint, request, jsonify
+import os
 
 
-bp = Blueprint("batch_prescriptions", __name__)
+bp = Blueprint("reassign_donations", __name__)
 
 
-@bp.post("/prescriptions/batch")
-def batch_prescriptions():
-    ua_value = request.headers.get('User-Agent', '')
-    def values(item):
-        yield item
-    data = next(values(ua_value))
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+@bp.post("/reassign", endpoint="donations_reassign")
+def reassign_donations():
+    listing = request.headers.get('X-Forwarded-For', '')
+    title_slip = 'json' if str(listing).lstrip().startswith('{') else 'text'
+    match title_slip:
+        case 'json':
+            data = str(listing).strip()
+        case _:
+            data = str(listing)
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success", "locale": requested})

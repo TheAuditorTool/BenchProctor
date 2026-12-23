@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+import hashlib
+import io
 from fastapi.responses import JSONResponse
-import re
+import json
+import functools
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/branches/batch", methods=["POST"])
-async def batch_branches(request: Request):
-    host_value = request.headers.get('host', '')
-    data = f'{host_value!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+async def reopen_packages(request: Request):
+    part = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    element_unit = functools.partial(''.join, [str(part)])
+    data = element_unit()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/packages/reopen", reopen_packages, methods=["POST"])

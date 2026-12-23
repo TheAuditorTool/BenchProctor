@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "active_model"
+require "net/http"
 
-class UnlockLoans < Sinatra::Base
+class ShowPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,13 @@ class UnlockLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/loans/unlock") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", parsed_bool.to_s)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

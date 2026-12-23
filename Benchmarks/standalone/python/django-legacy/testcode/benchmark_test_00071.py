@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import zlib
-import jsonschema
+import subprocess
+import re
+from marshmallow import Schema, fields
 
 
-def archive_suppliers(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % str(origin_value)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("suppliers/archive", archive_suppliers, name="suppliers-archive"),
-]
+def reassign_orders(request):
+    record = request.META.get('HTTP_ACCEPT', '')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", record):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.run('echo ' + str(record), shell=True)
+    return JsonResponse({"saved": True})

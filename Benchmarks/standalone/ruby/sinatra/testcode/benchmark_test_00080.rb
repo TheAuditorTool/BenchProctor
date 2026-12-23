@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
 
-class SummarizePlans < Sinatra::Base
+class HoldPayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,21 @@ class SummarizePlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
+  post Mustermann.new("/payouts/hold") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

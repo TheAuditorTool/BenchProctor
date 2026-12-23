@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
-require "net/http"
+require "active_model"
+require "nokogiri"
 
-class CloseCarriers < Sinatra::Base
+class EstimateTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,12 @@ class CloseCarriers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carriers/close") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = Base64.decode64(user_input)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
+  post Mustermann.new("/tickets/estimate") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

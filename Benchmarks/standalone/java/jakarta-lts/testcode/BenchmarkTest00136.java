@@ -33,18 +33,20 @@ public class BenchmarkTest00136 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeWarranties(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", tagValue));
-        String data = options.get("value");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        String targetUrl = data;
-        String refreshTarget = targetUrl.replaceAll("[\r\n]", "");
-        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
+    public Response listVehicles(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = sessionToken != null ? sessionToken : "";
+        String data = java.util.stream.Stream.of(part, "default").filter(headingSheet -> !headingSheet.isBlank()).findFirst().orElse("");
+        double title;
+        try { title = Double.parseDouble(data); }
+        catch (NumberFormatException clientException) { return Response.status(400).build(); }
+        String cell = String.valueOf(title);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + cell + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

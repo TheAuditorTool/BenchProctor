@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi"
-require "nokogiri"
 
-class BatchPrices < Sinatra::Base
+class ReassignPackages < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,16 @@ class BatchPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/batch" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    processed = CGI.escapeHTML(data)
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+  post "/packages/reassign" do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    unless data =~ /\A[\w\s.,:=@\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

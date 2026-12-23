@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -18,18 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeArticlesController {
-  @RequestMapping({ path: "articles/merge/:id", method: RequestMethod.POST })
-  async mergeArticles(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class ConfirmPositionsController {
+  @RequestMapping({ path: "positions/confirm", method: RequestMethod.POST })
+  async confirmPositions(@Req() req: Request, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const [data] = String(userInput).split(',');
+    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }

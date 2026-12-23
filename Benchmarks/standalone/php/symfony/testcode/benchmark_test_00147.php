@@ -5,28 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'purchases_', path: '/purchases')]
-class RankPurchasesController
+class NotifyInvoicesController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankPurchases(Request $request)
+    #[Route(path: '/invoices/notify', name: 'invoices_notify', methods: ['POST'])]
+    public function notifyInvoices(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($payloadKey === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $signedPayload = (string) $data;
-        $payloadDot = strrpos($signedPayload, '.');
-        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
-        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
-        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($verifiedPayload, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $request->getSession()->set('last_unit', $peerListing !== false);
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const createWishlists = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.location(String(data)).sendStatus(303); return;
+const confirmDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const excerpt = zod.z.string().safeParse(requestValue);
+  const userInput = excerpt.success ? excerpt.data : requestValue;
+  const portionExtent = String(userInput).split(',').filter((passage) => passage.length > 0);
+  const data = portionExtent.join(' ');
+  const note = crypto.getRandomValues(new Uint8Array(12));
+  const record = Buffer.from(note);
+  const token = record.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+export default confirmDonations;

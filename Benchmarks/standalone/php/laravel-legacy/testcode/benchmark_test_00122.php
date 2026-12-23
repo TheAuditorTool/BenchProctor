@@ -5,23 +5,30 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeClaimsController
+class ReconcilePackagesController
 {
-    public function finalizeClaims(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
-        return response()->json(['page' => (int) $pageNumber, 'updated' => $updated], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid client token'], 401); }
+            session(['last_client' => $peerToken['sub'] ?? '']);
+        }
+        $remark = (string) getenv('JWT_SIGNING_KEY');
+        if ($remark === '') { abort(503, 'token verification unavailable'); }
+        $segmentStrip = new \Firebase\JWT\Key($remark, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $segmentStrip);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

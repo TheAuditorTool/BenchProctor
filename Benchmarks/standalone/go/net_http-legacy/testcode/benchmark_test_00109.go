@@ -2,33 +2,41 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreCustomers(w http.ResponseWriter, r *http.Request) {
+func ArchiveAllocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	segments := strings.Split(basicUser, ",")
-	data := strings.Join(segments, " ")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	switch clause := strings.TrimSpace(multipartValue); {
+	case clause == "":
+		data = ""
+	case len(clause) > 65536:
+		data = clause[:65536]
+	default:
+		data = clause
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
-		return
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(pageBuf.Bytes())
+	} else {
+		http.Error(w, "unknown report", http.StatusNotFound)
 	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

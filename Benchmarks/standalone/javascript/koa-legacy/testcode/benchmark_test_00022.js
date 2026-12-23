@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-const pinBranches = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const detailReceipts = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const inviteParam = String(ctx.query.invite ?? "");
+  if (inviteParam) {
+    const extent = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + extent + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Invite", "verified");
+  }
+  const data = `${userInput}`;
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/pin", pinBranches);
-module.exports = router;
+module.exports = { detailReceipts };

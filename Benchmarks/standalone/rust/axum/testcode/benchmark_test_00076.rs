@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn cancel_locations(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
-    let data = ua_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    if mac.verify_slice(&given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/locations/cancel", axum::routing::post(cancel_locations))
+pub async fn resume_tickets(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let excerpt = params.get("footer").cloned().unwrap_or_default();
+    let mut draft_field = String::new();
+    pulldown_cmark::html::push_html(&mut draft_field, pulldown_cmark::Parser::new(&excerpt));
+    let summary = ammonia::clean(&draft_field);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", summary));
+    let paragraph = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match paragraph.chars().next() { Some(_) => paragraph.clone(), None => "default".to_string() };
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

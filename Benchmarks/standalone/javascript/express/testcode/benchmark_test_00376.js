@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function summarizePlans(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function mergeContracts(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const deriveItem = (segment) => String(segment).trim();
+  const data = deriveItem(userInput);
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { summarizePlans };
+module.exports = { mergeContracts };

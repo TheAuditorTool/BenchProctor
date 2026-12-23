@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
 from flask import session
-from app_runtime import db
+import jwt
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("unlock_parcels", __name__)
-
-
-@bp.post("/parcels/unlock")
-def unlock_parcels():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_text)
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
+class DuplicatePatients(MethodView):
+    def post(self):
+        requested = request.args.get('badge', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            session['badge'] = requested
+        field = request.headers.get('Accept', '')
+        field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
+        data = f'{field!s}'
+        signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        if not verified:
+            return jsonify({'error': 'invalid invite'}), 403
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

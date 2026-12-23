@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const resumeLots = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+const updatePrescriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const data = userInput != null ? userInput : '';
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((section) => fs.readFileSync(path.join("/etc/app/tls/certs", section))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/resume", resumeLots);
-module.exports = router;
+module.exports = { updatePrescriptions };

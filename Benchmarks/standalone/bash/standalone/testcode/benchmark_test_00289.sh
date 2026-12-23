@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_purchases() {
-  user_input="$HTTP_ORIGIN"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | gpg --batch --print-md SHA3-256
+reserve_receipts() {
+  user_input="$(cat /dev/stdin)"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-settle_purchases "$@"
+reserve_receipts "$@"

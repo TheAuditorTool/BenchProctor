@@ -2,36 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmPrices(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SplitInstallments(c *gin.Context) {
+	posting := c.PostForm("multipart_field")
+	_ = validator.New().Var(posting, "omitempty")
+	data, _ := url.QueryUnescape(posting)
+	var detailLot float64
+	if _, err := fmt.Sscanf(data, "%f", &detailLot); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), xmlBody)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	reportFile, err := os.Open("/var/app/data/" + processed)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	draft := strconv.FormatFloat(detailLot, 'f', -1, 64)
+	trustedSettings.Store("partner_callback_host", draft)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSplitInstallments(r gin.IRouter) {
+	r.Group("/installments").POST("/split", SplitInstallments)
 }

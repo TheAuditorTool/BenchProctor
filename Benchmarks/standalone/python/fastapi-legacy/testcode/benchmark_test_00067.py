@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 import json
-import jsonschema
+from pydantic import create_model
 
 
-async def pin_surveys(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = ' '.join(str(nested_value).split())
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+router = APIRouter()
+
+
+async def reassign_leases(request: Request):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['currency'] = requested
+    card = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = ','.join(map(str.strip, str(card).split(',')))
+    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
     return {"updated": True}
+
+
+router.add_api_route("/leases/reassign", reassign_leases, methods=["POST"])

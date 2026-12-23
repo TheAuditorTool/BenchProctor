@@ -2,34 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"math"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceRewards(w http.ResponseWriter, r *http.Request) {
+func EstimateWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	cell := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(cell)
+	data := strings.TrimFunc(cell, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

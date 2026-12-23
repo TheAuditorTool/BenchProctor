@@ -2,45 +2,60 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/pbkdf2"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseSeasons(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func EstimatePackages(c *gin.Context) {
+	outline := c.GetHeader("X-Ratio")
+	if outline == "" {
+		outline = "1.25"
+	}
+	var partBlock float64
+	if _, err := fmt.Sscanf(outline, "%f", &partBlock); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	row := strconv.FormatFloat(partBlock, 'f', -1, 64)
+	c.Header("X-Ratio", row)
+	tile := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(tile, "omitempty")
+	column := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(column, r) {
+			return -1
+		}
+		return r
+	}, tile)
+	var itemSheet float64
+	if _, err := fmt.Sscanf(data, "%f", &itemSheet); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	extent := strconv.FormatFloat(itemSheet, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(rawBody)
-	data := draftBuf.String()
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+extent+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

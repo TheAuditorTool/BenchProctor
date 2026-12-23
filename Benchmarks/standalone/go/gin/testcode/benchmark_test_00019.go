@@ -2,23 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-type RescheduleBudgetsHandler struct{}
-
-func (RescheduleBudgetsHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(userID, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+func FinalizeContacts(c *gin.Context) {
+	sheet, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	portionStrip := string(sheet)
+	var data string
+	if portionStrip != "" {
+		data = portionStrip
+	}
+	subject, _ := template.New("view").Parse("{{.}}")
+	var outline bytes.Buffer
+	subject.Execute(&outline, data)
+	c.Data(200, "text/html", outline.Bytes())
 }

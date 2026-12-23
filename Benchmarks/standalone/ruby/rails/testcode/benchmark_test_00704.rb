@@ -3,11 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "csv"
 
-class ExtendBatchesController < ApplicationController
+class ArchiveQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,14 +13,19 @@ class ExtendBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_batches
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def archive_quotes
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+    entry = { payload: user_input.to_s }
+    data = entry.fetch(:payload)
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_unit] = peer_field_value
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

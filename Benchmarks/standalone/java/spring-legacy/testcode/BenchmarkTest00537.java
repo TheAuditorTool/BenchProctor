@@ -28,13 +28,19 @@ public class BenchmarkTest00537 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/itineraries/unlock", "/itineraries/unlock/"}, method = RequestMethod.GET)
-    public void unlockItineraries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data = java.util.Arrays.stream(basicUser.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/listings/duplicate", "/listings/duplicate/"}, method = RequestMethod.POST)
+    public void duplicateListings(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data = String.join(" ", chunk.split("[ \\t]+"));
+        java.util.Map<String, String> quotePart = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String item = quotePart.get(data);
+        if (item == null) { response.sendError(400, "unknown destination"); return; }
+        String block = java.net.URI.create(item).getHost();
+        byte[] field = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket pieceRecord = new java.net.DatagramSocket()) {
+            pieceRecord.send(new java.net.DatagramPacket(field, field.length, java.net.InetAddress.getByName(block), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

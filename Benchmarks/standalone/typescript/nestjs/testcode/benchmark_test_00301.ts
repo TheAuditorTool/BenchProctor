@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as https from "https";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +21,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class HoldPatientsController {
-  @Post()
-  async holdPatients(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export class FinalizePayoutsController {
+  @Post("finalize")
+  @UsePipes(new ValidationPipe())
+  async finalizePayouts(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const entry: string[] = [];
+    for (const contentField of String(userInput).split(',')) { if (contentField !== '') { entry.push(contentField); } }
+    const data: string = entry.join(',');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
   }
 }
-
-@Module({ controllers: [HoldPatientsController] })
-export class HoldPatientsModule {}

@@ -5,18 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankReservationsController
+class ResumeAssetsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item?->getAttribute('price') ?? '';
-        return response()->json(['price' => $price], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $upload = $request->file((string)$data);
+        $value = $upload?->getClientOriginalName() ?? '';
+        return response()->json(['name' => $value], 200);
     }
 }

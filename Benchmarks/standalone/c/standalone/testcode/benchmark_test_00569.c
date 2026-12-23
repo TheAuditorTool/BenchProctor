@@ -6,22 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <sqlite3.h>
+#include <ctype.h>
 
-void cancel_addresses(int argc, char **argv)
+static void convert_batch(char *posting, size_t snapshot_row, const char *summary) { size_t chunk = 0; for (; *summary != '\0' && chunk + 1 < snapshot_row; ++summary) { if (*summary == '%' && isxdigit((unsigned char)summary[1]) && isxdigit((unsigned char)summary[2])) { char listing[3] = { summary[1], summary[2], '\0' }; posting[chunk++] = (char)strtol(listing, NULL, 16); summary += 2; } else posting[chunk++] = *summary == '+' ? ' ' : *summary; } posting[chunk] = '\0'; }
+
+void confirm_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    convert_batch(data, sizeof(data), user_input);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    sqlite3_stmt *_stmt = NULL;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?", -1, &_stmt, NULL);
+    sqlite3_bind_text(_stmt, 1, data, -1, NULL);
+    sqlite3_step(_stmt);
+    sqlite3_finalize(_stmt);
+    sqlite3_close(_db);
 }

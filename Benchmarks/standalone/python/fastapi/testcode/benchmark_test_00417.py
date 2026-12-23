@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_contacts(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = str(accept_value)[:1048576]
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    request.session['data'] = str(processed)
-    return {"updated": True}
+async def review_courses(request: Request):
+    memo = request.headers.get('origin', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data, caption_panel, listing = str(memo).partition('\x00')
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)
+
+
+router.add_api_route("/courses/review", review_courses, methods=["POST"])

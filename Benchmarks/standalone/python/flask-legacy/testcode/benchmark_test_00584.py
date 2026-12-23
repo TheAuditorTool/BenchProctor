@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import Blueprint, request, jsonify
-import json
-import jsonschema
+from flask.views import MethodView
+from flask import session
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("tally_articles", __name__)
-
-
-@bp.post("/articles/tally")
-def tally_articles():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    try:
-        data = json.loads(upload_text).get('value', upload_text)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_text
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+class ArchiveMenus(MethodView):
+    def post(self):
+        draft = request.headers.get('Host', '')
+        draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+        data = draft if draft else 'default'
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        session.update({'data': str(data)})
+        return jsonify({"result": "success"})

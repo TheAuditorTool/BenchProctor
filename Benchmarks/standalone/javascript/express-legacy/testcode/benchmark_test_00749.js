@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
 
-async function planLocations(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function planSuppliers(req, res) {
+  const requestValue = req.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sample = String(req.query.skin ?? "config.json");
+  const partPage = "/var/app/data/" + path.basename(sample);
+  res.set("X-Skin", fs.existsSync(partPage) ? "custom" : "standard");
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + userInput);
+  res.json({ done: true });
 }
 
-module.exports = { planLocations };
+module.exports = (app) => {
+  app.route("/suppliers/plan/:id").post((req, res, next) => planSuppliers(req, res).catch(next));
+};

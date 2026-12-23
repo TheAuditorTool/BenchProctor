@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_workorders() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+update_promotions() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  paragraph='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-transfer_workorders "$@"
+update_promotions "$@"

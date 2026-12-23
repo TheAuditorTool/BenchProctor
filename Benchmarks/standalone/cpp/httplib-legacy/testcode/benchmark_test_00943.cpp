@@ -2,25 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <memory>
+#include <map>
 #include "httplib.h"
 
-struct ProfileRecord { int id; char name[16]; };
-
-void reopen_tours(const httplib::Request &req, httplib::Response &res)
+void suspend_kits(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strcpy(_prof->name, data.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing format " << _opt_owner.get() << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_reopen_tours(httplib::Server &svr)
-{
-    svr.Post("/tours/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_tours(req, res); });
 }

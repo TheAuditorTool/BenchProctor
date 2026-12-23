@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn track_subscriptions(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", graphql_var).ok();
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    return ([("content-type", "application/octet-stream")], report).into_response();
+pub async fn tally_memberships(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static SERIES_LINE: String; }
+    let data = SERIES_LINE.scope(accept_value.clone(), async { SERIES_LINE.with(|value| value.clone()) }).await;
+    static ALMANAC_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ALMANAC_GROUP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    Json(serde_json::json!({"count": _members})).into_response()
 }

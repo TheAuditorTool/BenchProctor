@@ -6,19 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/donations/create', methods: ['POST'])]
-class CreateDonationsController
+class HoldLoansController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/loans/hold', name: 'loans_hold', methods: ['POST'])]
+    public function holdLoans(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $urlParts = parse_url((string) $userInput) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $userInput) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $sentence = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $noteColumn = $sentence->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $noteColumn->getStatusCode()], 200);
     }
 }

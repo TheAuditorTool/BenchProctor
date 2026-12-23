@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class RescheduleBidsController
+class RestoreFleetsController
 {
-    #[Route(path: '/bids/reschedule', name: 'bids_reschedule', methods: ['POST'])]
-    public function rescheduleBids(Request $request)
+    public function restoreFleets(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = base64_decode($userInput);
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $delivery = $webhook->post((string)$processed, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $delivery->getStatusCode()], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $request->getSession()->set('last_hidden', $peerField !== '');
+        $outline = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $outline], 200);
     }
 }

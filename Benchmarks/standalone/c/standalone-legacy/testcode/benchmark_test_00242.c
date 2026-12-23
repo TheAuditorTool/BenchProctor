@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void plan_installments(int argc, char **argv)
+void estimate_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    CURL *_curl = curl_easy_init();
-    char *_q = curl_easy_escape(_curl, data, 0);
-    char _url[512];
-    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
-    curl_free(_q);
-    curl_easy_setopt(_curl, CURLOPT_URL, _url);
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t content = strlen(data);
+    while (content > 0 && (data[content - 1] == ' ' || data[content - 1] == '\t')) data[--content] = '\0';
+    const size_t _rec_size = 64;
+    long _count = strtol(data, NULL, 10);
+    if (_count <= 0 || _count > 65536) return;
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = malloc(_bytes);
+    if (_recs) free(_recs);
 }

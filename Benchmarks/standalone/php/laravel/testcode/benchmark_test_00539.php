@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class UpdatePickupsController
+class ShowSurveysController
 {
-    public function updatePickups(Request $request)
+    public function showSurveys(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        $archived = copy((string)$checkedPath, '/var/app/archive/' . basename((string)$checkedPath));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $notice) { $data = $userInput; }
+        $token = bin2hex(random_bytes(16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

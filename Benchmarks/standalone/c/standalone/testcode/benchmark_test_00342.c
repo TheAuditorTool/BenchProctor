@@ -6,21 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <libgen.h>
 
-void finalize_departments(int argc, char **argv)
+void duplicate_listings(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char passage[512];
+    snprintf(passage, sizeof(passage), "%s", _opt);
+    printf("locale=%s\n", basename(passage));
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    struct { int id; int flags; } _rec = { 0, 0 };
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char section_batch[512];
+    snprintf(section_batch, sizeof(section_batch), "/var/app/data/%s", data);
+    remove(section_batch);
 }

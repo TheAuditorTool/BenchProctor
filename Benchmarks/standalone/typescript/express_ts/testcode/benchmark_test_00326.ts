@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as joi from "joi";
-import { Router } from "express";
 
-const createBatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+const reserveDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  process.stderr.write("user action: " + String(userInput) + "\n");
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (row) {
+    const value = (row as any).name;
+    res.json({ name: value }); return;
+  } else { res.status(404).json({error:"not found"}); return; }
   res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/create", createBatches);
-export default router;
+export default reserveDiscounts;

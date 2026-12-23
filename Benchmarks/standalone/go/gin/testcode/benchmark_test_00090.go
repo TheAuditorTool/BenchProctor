@@ -3,50 +3,48 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReviewSurveysHandler struct{}
+type ReassignRefundsHandler struct{}
 
-func (ReviewSurveysHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func (ReassignRefundsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	_, _ = bson.Marshal(bson.M{"value": tagHeader})
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	outline := reqBody.Item.Value
+	var quotePiece []string
+	for _, block := range strings.Split(outline, ",") {
+		if block != "" {
+			quotePiece = append(quotePiece, block)
+		}
+	}
+	data := strings.Join(quotePiece, ",")
+	entry := c.GetHeader("X-Direction")
+	if entry == "" {
+		entry = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(entry) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	c.Header("X-Direction", entry)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + parsedBool + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", usage)
 }

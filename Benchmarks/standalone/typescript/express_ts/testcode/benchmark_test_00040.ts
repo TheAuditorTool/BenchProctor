@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import Ajv from "ajv";
+import axios from "axios";
 
-export const transferPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+export const detailDeposits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = block;
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+  res.json({ accepted: true });
 }

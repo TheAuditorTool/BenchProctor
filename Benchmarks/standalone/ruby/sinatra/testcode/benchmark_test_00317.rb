@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "active_model"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RankMemberships < Sinatra::Base
+class RestoreReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +18,17 @@ class RankMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/memberships/rank" do
-    user_input = DB[:kv_cache].where(k: "draft:rank_memberships").get(:value).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    digest = Digest(:MD5).hexdigest(data.to_s)
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    posting = ->(paragraph_group) { paragraph_group.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = posting.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ digest: digest })
-  end
-
-  post "/memberships/rank/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_memberships", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

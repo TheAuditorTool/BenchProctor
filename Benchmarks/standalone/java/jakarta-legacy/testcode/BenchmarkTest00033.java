@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/pledges")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00033 {
 
@@ -33,17 +34,19 @@ public class BenchmarkTest00033 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/approve")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockTimesheets(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response approvePledges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        java.util.regex.Matcher clauseLot = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(extent);
+        String data = clauseLot.matches() ? clauseLot.group(1) : "";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

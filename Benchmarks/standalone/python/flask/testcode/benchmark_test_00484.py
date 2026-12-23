@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from lxml import etree
+import re
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-bp = Blueprint("confirm_warehouses", __name__)
+bp = Blueprint("transfer_enrollments", __name__)
 
 
-@bp.post("/confirm", endpoint="warehouses_confirm")
-def confirm_warehouses():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
-    data = str(tag_header).replace('\x00', '')
-    quantities = [int(q) for q in str(data).split(',')]
-    exact = sum(quantities)
-    if not -2147483648 <= exact <= 2147483647:
-        return jsonify({'error': 'total too large'}), 400
-    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
-    return jsonify({'total': int(total)}), 200
+@bp.post("/enrollments/transfer")
+def transfer_enrollments():
+    page = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    summary_field = list(str(page).split(','))
+    fragment = []
+    while summary_field:
+        fragment.append(summary_field.pop(0).strip())
+    data = ','.join(fragment)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

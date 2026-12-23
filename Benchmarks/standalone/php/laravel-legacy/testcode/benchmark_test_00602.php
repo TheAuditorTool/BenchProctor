@@ -3,21 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class MergePayoutsController
+class RankPromotionsController
 {
-    public function mergePayouts()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:MergePayouts'])?->value ?? '';
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:MergePayouts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return response()->json(['region' => $peerListing !== false, 'ok' => 1]);
     }
 }

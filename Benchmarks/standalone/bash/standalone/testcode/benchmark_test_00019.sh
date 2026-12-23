@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_parcels() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _hash=$(printf "%s" "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+hold_programs() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  tidy_line() { local heading="$1"; printf "%s" "${heading%"${heading##*[![:space:]]}"}"; }
+  data=$(tidy_line "$user_input")
+  reset_code=$(printf '%08x%08x%08x%08x' "$SRANDOM" "$SRANDOM" "$SRANDOM" "$SRANDOM")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-extend_parcels "$@"
+hold_programs "$@"

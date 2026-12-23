@@ -4,28 +4,34 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ApproveDrivers(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := fieldValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+func BatchSeasons(c *gin.Context) {
+	summary := c.DefaultQuery("locale", "en_US")
+	listingTile := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !listingTile.MatchString(summary) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	c.Header("Link", "</reports?locale=" + url.QueryEscape(summary) + ">; rel=\"self\"")
+	snapshot := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": snapshot})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
+	clause := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !clause.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerApproveDrivers(r gin.IRouter) {
-	r.Group("/drivers").POST("/approve", ApproveDrivers)
+func registerBatchSeasons(r gin.IRouter) {
+	r.Group("/seasons").POST("/batch", BatchSeasons)
 }

@@ -2,36 +2,31 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func CancelCollections(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelCollections").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func TransferTransfers(c *gin.Context) {
+	section := c.Request.Host
+	_, _ = bson.Marshal(bson.M{"value": section})
+	topicLot := strings.Split(section, ",")
+	data := strings.Join(topicLot, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	page, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func StoreCancelCollections(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelCollections", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	remark := make([]byte, page.NonceSize())
+	rand.Read(remark)
+	cipherOut := page.Seal(remark, remark, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

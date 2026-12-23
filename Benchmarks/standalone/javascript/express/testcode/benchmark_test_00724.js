@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
-const express = require("express");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function archiveBenefits(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+async function holdContacts(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/archive", archiveBenefits);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/contacts/hold").post(holdContacts);
+};

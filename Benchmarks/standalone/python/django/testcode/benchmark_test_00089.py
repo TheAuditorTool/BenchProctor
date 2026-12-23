@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
+from Crypto.Hash import SHA3_256
 from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def approve_badges(request):
+    page = request.POST.get('multipart_field', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    topic_block = 'json' if str(page).lstrip().startswith('{') else 'text'
+    match topic_block:
+        case 'json':
+            data = str(page).strip()
+        case _:
+            data = str(page)
+    digest = SHA3_256.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
 
-def activate_credits(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    reader = make_reader(accept_value)
-    data = reader()
-    subprocess.run(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+
+urlpatterns = [
+    path("badges/approve", approve_badges, name="badges-approve"),
+]

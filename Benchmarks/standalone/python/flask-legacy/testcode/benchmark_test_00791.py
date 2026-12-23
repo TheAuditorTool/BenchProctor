@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import jwt
-from marshmallow import Schema, fields
-import contextvars
+from lxml import etree
+from flask import Blueprint, request, jsonify
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("assign_quotes", __name__)
 
-class SummarizeDiscounts(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        _request_value.set(raw_body)
-        data = _request_value.get()
-        with open('/etc/app/keys/issuer.pub') as fh:
-            claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+
+@bp.post("/assign", endpoint="quotes_assign")
+def assign_quotes():
+    excerpt = request.cookies.get('session_token', '')
+    data = excerpt if excerpt else 'default'
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
 from fastapi.responses import JSONResponse
-import subprocess
-import base64
+import io
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/vouchers/assign", methods=["POST"])
-async def assign_vouchers(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = '%s' % (basic_user,)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
-    return {"updated": True}
+@router.post("/transfer")
+async def transfer_benefits(request: Request):
+    heading = request.headers.get('x-forwarded-for', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    fragment_tile = io.StringIO()
+    fragment_tile.write(str(heading))
+    data = fragment_tile.getvalue()
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

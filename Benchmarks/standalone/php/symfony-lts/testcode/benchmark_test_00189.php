@@ -6,14 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class BatchAllocationsController
+class SplitDeliveriesController
 {
-    #[Route(path: '/allocations/batch', name: 'allocations_batch', methods: ['POST'])]
-    public function batchAllocations(Request $request)
+    #[Route(path: '/deliveries/split', name: 'deliveries_split', methods: ['POST'])]
+    public function splitDeliveries(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->headers->get('User-Agent', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = sprintf('%s', $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return new JsonResponse(["committed" => true]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$data);
     }
 }

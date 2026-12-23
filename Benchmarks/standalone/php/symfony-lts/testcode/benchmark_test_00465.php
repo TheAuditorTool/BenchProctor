@@ -6,23 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/customers/lock', methods: ['POST'])]
-class LockCustomersController
+class ApproveTeamsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/teams/approve', name: 'teams_approve', methods: ['POST'])]
+    public function approveTeams(Request $request)
     {
         $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $request->getSession()->set('data', (string) $processed);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $strip = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $detailLot = [];
+        $element = proc_open([PHP_BINARY, '-r', (string)$strip], [1 => ['pipe', 'w']], $detailLot);
+        $result = stream_get_contents($detailLot[1]);
+        proc_close($element);
+        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

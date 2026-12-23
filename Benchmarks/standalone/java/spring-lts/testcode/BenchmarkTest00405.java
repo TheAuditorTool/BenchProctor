@@ -12,13 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00405 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,23 +29,15 @@ public class BenchmarkTest00405 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/categories/suspend", consumes="application/json")
-    public void suspendCategories(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data;
-        switch (graphqlVar.isEmpty() ? '\0' : graphqlVar.charAt(0)) {
-            case '\uFEFF': data = graphqlVar.substring(1); break;
-            case ' ': case '\t': data = graphqlVar.strip(); break;
-            default: data = graphqlVar; break;
+    @GetMapping(value = "/settle", name = "tasks.settle")
+    public void settleTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = xCustomHeader != null ? xCustomHeader : "";
+        java.util.regex.Matcher segmentRow = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(field);
+        String data = segmentRow.matches() ? segmentRow.group(1) : "";
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        org.springframework.web.servlet.FlashMap accountFlash = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        accountFlash.put("verifiedNotice", boundedVal);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

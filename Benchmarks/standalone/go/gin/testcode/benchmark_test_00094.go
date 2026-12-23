@@ -2,26 +2,43 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"strings"
+	"os"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func DetailInvoices(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
-}
+type ActivateClaimsHandler struct{}
 
-func registerDetailInvoices(r gin.IRouter) {
-	r.Group("/invoices").POST("/detail/:id", DetailInvoices)
+func (ActivateClaimsHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	paragraph := string(rawBytes)
+	data := acceptForm(submissionForm{payload: paragraph, size: len(paragraph)})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

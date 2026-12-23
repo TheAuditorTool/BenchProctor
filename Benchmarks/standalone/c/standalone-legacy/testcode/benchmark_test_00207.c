@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <pthread.h>
 
-void archive_clinics(int argc, char **argv)
+void finalize_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
     const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    pthread_key_t clause;
+    if (pthread_key_create(&clause, NULL) == 0) {
+        if (pthread_setspecific(clause, user_input) == 0) data = (const char *)pthread_getspecific(clause);
+        pthread_key_delete(clause);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    char _bn_copy[512];
+    size_t summary_card = 0;
+    for (const char *chunk = data; *chunk != '\0' && summary_card + 1 < sizeof(_bn_copy);) {
+        if (strncmp(chunk, "../", 3) == 0) chunk += 3;
+        else _bn_copy[summary_card++] = *chunk++;
+    }
+    _bn_copy[summary_card] = '\0';
+    const char *memo = _bn_copy;
+    char snapshot[512];
+    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", memo);
+    FILE *_f = fopen(snapshot, "w");
+    if (_f) fclose(_f);
 }

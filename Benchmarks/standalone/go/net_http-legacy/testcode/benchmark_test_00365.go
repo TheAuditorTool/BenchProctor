@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanTours(w http.ResponseWriter, r *http.Request) {
+func RestorePeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanTours").Scan(&storedValue)
-	data := fmt.Sprintf("%.65536s", storedValue)
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	panel := r.URL.Query().Get("archived")
+	if panel == "" {
+		panel = "0"
+	}
+	tileExtent := strings.ToLower(panel)
+	if !strings.HasPrefix(tileExtent, "t") && !strings.HasPrefix(tileExtent, "f") && tileExtent != "1" && tileExtent != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StorePlanTours(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
+	caption := strconv.FormatBool(strings.HasPrefix(tileExtent, "t") || tileExtent == "1")
+	w.Header().Set("X-Archived", caption)
+	extent := r.Header.Get("Origin")
+	_ = validator.New().Var(extent, "omitempty")
+	data := strings.Join(strings.FieldsFunc(extent, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanTours", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

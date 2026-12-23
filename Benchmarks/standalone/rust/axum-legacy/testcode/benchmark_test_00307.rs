@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn finalize_benefits(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = json_value.replace("\t", " ");
-    use rand::{RngCore, SeedableRng};
-    let mut _gen = rand::rngs::StdRng::from_entropy();
-    let mut pin_bytes = [0u8; 16];
-    _gen.fill_bytes(&mut pin_bytes);
-    let pin_code = hex::encode(pin_bytes);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn duplicate_departments(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let mut data = String::with_capacity(path_value.len());
+    for ch in path_value.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    if let Some(piece) = params.get("tab").cloned() {
+        static ROSTER_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !ROSTER_LOT.is_match(&piece) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tab={}", piece));
+    }
+    let encoded = html_escape::encode_text(&data).to_string();
+    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

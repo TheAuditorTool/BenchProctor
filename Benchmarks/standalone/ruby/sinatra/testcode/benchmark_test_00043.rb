@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class UnlockLeads < Sinatra::Base
+class ReassignShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +16,16 @@ class UnlockLeads < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leads/unlock" do
-    user_input = params[:multipart_field].to_s
+  post "/shipments/reassign" do
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    extent = user_input.to_s.split(',', -1)
+    heading_stack = []
+    heading_stack << extent.shift.strip until extent.empty?
+    data = heading_stack.join(',')
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    item = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ envelope: item.to_pem })
   end
 end

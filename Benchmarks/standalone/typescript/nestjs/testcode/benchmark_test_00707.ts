@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("promotions")
+@Controller("installments")
 @UseFilters(FailureFilter)
-export class PlanPromotionsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async planPromotions(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class FinalizeInstallmentsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeInstallments(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = nodeUtil.format("%s", userInput);
+    const recordCount = parseInt(String(data), 10);
+    const extent = (recordCount * 64) >>> 0;
+    if (extent !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(extent);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [PlanPromotionsController] })
-export class PlanPromotionsModule {}
+@Module({ controllers: [FinalizeInstallmentsController] })
+export class FinalizeInstallmentsModule {}

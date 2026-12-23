@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,14 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00164 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,18 +29,12 @@ public class BenchmarkTest00164 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/returns/reconcile")
-    public void reconcileReturns(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = java.util.stream.Stream.of(jsonValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(issuerKey.getEncoded()));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping(value = "/assign", name = "transfers.assign")
+    public void assignTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = accept != null ? accept : "";
+        String data = clause.replace("\u0000", "");
+        String fragmentTile = data.matches("^(status|info|list|show)$") ? data : "status";
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + fragmentTile}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

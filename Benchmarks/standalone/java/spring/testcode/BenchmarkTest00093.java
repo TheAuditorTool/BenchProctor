@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/budgets")
+@RequestMapping("/portfolios")
 @Validated
 public class BenchmarkTest00093 {
     @InitBinder
@@ -29,27 +29,20 @@ public class BenchmarkTest00093 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/cancel", name = "budgets.cancel")
-    public void cancelBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties box = new java.util.Properties(fieldDefaults);
-        if (!fieldValue.isBlank()) { box.setProperty("value", fieldValue); }
-        String data = box.getProperty("value");
-        javax.net.ssl.TrustManager[] acceptAll = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext permissiveTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        permissiveTls.init(null, acceptAll, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(permissiveTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((verifiedHost, sslSession) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @PostMapping(value = "/prioritize", name = "portfolios.prioritize", consumes = "text/plain")
+    public void prioritizePortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Sort", sideRequested);
+        }
+        String extent = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.io.StringWriter phraseUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(phraseUnit).printf("%s", extent);
+        String data = phraseUnit.toString();
+        String clause = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        System.err.println("user action: " + clause);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

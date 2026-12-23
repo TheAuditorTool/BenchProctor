@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "rexml/document"
 
-class RankMenusController < ApplicationController
+class SplitProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +13,16 @@ class RankMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_menus
+  def split_proposals
     user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    $stderr.puts("action=" + processed.to_s)
-    render json: { logged: true }
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

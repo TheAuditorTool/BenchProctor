@@ -2,28 +2,54 @@
 package testcode
 
 import (
-	"context"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/csv"
+	"io"
+	"log"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizeStores(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+func SummarizeDevices(c *gin.Context) {
+	sentence := c.GetHeader("X-Theme")
+	if sentence == "" {
+		sentence = "classic"
+	}
+	noticeItem := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !noticeItem.MatchString(sentence) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("request theme=%s", sentence)
+	caption, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	detail := string(caption)
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	data, err := strconv.Unquote(detail)
+	if err != nil {
+		data = detail
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSummarizeDevices(r gin.IRouter) {
+	r.Group("/devices").POST("/summarize", SummarizeDevices)
 }

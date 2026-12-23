@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import io
+from lxml import etree
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_loans(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = f'{cookie_value!s}'
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def notify_vendors(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True}
+
+
+router.add_api_route("/vendors/notify", notify_vendors, methods=["POST"])

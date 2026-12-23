@@ -3,21 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-#[Route(name: 'assets_', path: '/assets')]
-class NotifyAssetsController
+class PlanGrantsController
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyAssets(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $users = $em->getRepository(\App\Entity\User::class)->findBy(['name' => (string)$data], null, 20);
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $clause = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $clause);
+        $peerField = (string) $request->query->get('back', 'orders');
+        $snapshotPage = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $piece = $snapshotPage[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_back', $piece);
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$data);
+        return $response;
     }
 }

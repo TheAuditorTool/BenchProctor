@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const reassignBookings = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.app.context.announcement = String(processed);
+const detailMemberships = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { reassignBookings };
+const router = new Router();
+router.post("/detail/:id", detailMemberships);
+module.exports = router;

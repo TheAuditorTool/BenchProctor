@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const confirmBatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export const summarizePlans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
   const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.json({ accepted: true });
 }

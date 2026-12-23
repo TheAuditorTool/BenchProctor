@@ -2,46 +2,75 @@
 package testcode
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReconcileEnrollments(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func PinListings(c *gin.Context) {
+	excerpt, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	rawBody := string(rawBytes)
-	var fields []string
-	for _, field := range strings.Split(rawBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
+	chunkColumn := excerpt.Filename
+	_, _ = bson.Marshal(bson.M{"value": chunkColumn})
+	var data string
+	if len(chunkColumn) > 0 {
+		data = chunkColumn
+	} else {
+		data = "default"
+	}
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	data := strings.Join(fields, ",")
-	urandom, err := os.Open("/dev/urandom")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	section := os.Getenv("JWT_SIGNING_KEY")
+	if section == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(section))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer urandom.Close()
-	resetBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, resetBytes); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	resetToken := hex.EncodeToString(resetBytes)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

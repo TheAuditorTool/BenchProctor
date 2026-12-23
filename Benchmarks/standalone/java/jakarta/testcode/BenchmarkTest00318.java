@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00318 {
 
@@ -34,14 +35,19 @@ public class BenchmarkTest00318 {
     }
 
     @GET
-    @Path("/")
+    @Path("/appointments/reassign")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        String data = String.format("%.65536s", cookieValue);
-        int otpCode = java.security.SecureRandom.getInstance("DRBG").nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    public Response reassignAppointments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = host != null ? host : "";
+        java.io.StringWriter slotPiece = new java.io.StringWriter();
+        new java.io.PrintWriter(slotPiece).printf("%s", passage);
+        String data = slotPiece.toString();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException replyException) { return Response.status(400).build(); }
+        var remark = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int text = remark;
+        java.nio.ByteBuffer strip = java.nio.ByteBuffer.allocate(text * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(strip.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

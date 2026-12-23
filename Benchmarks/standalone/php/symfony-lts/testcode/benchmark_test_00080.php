@@ -4,20 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/workorders/rate', methods: ['POST'])]
-class RateWorkordersController
+class LockDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function lockDepartments(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $processed = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$processed . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

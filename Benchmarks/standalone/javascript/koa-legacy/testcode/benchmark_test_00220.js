@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
+const Router = require("@koa/router");
 
-const duplicateCarriers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const restoreReturns = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const remark = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const portionTile = remark.get(String(userInput));
+  if (portionTile === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(portionTile)) + '">';
 }
 
-module.exports = { duplicateCarriers };
+const router = new Router();
+router.post("/returns/restore", restoreReturns);
+module.exports = router;

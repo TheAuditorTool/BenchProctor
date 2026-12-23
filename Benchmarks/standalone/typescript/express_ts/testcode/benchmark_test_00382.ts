@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as vm from "node:vm";
 
-const batchPlans = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const confirmFacilities = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const strip = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", strip);
+  const stripRow: string[] = [];
+  stripRow.push(String(userInput));
+  const data = stripRow.join("");
+  const text = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInThisContext(String(text));
+  res.json({ accepted: true });
 }
-
-export default batchPlans;

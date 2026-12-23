@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00055 {
     @InitBinder
@@ -29,13 +28,13 @@ public class BenchmarkTest00055 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/detail", name = "appointments.detail")
-    public void detailAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = java.util.Arrays.stream(refererValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        byte[] contentFingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    @GetMapping("/enrollments/assign/{*pathId}")
+    public void assignEnrollments(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = pathId.replaceFirst("^/", "");
+        String data = title.replace("\u0000", "");
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,28 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class MergeItinerariesController {
-  @Post()
-  async mergeItineraries(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergeItineraries"])).rows[0]?.value ?? "");
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
-  }
-
-  @Post("draft")
-  async storeMergeItineraries(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergeItineraries", String(draft ?? "")]);
-    return { saved: true };
+export class EstimateExpensesController {
+  @Post("estimate")
+  async estimateExpenses(@Headers("authorization") auth: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const sample = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", sample);
+    const data = Buffer.from(userInput, "base64").toString();
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [MergeItinerariesController] })
-export class MergeItinerariesModule {}

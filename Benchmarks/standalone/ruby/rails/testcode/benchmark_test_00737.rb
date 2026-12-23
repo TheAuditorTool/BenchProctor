@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "socket"
 
-class FinalizeShipmentsController < ApplicationController
+class ReviewDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,11 @@ class FinalizeShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_shipments
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    user = ActiveRecord::Base.lease_connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
-    render json: { user: user }
+  def review_devices
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    render json: { sent: sent }
   end
 end

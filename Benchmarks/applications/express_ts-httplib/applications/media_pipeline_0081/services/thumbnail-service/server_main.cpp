@@ -2,25 +2,25 @@
 #include "httplib.h"
 
 void render_thumbnail(const httplib::Request &, httplib::Response &);
-void normalize_window(const httplib::Request &, httplib::Response &);
-void merge_checkpoint(const httplib::Request &, httplib::Response &);
-void normalize_record(const httplib::Request &, httplib::Response &);
-void fetch_digest(const httplib::Request &, httplib::Response &);
-void validate_record(const httplib::Request &, httplib::Response &);
-void validate_index(const httplib::Request &, httplib::Response &);
-void export_config(const httplib::Request &, httplib::Response &);
+void resolve_snapshot(const httplib::Request &, httplib::Response &);
+void reconcile_snapshot(const httplib::Request &, httplib::Response &);
+void normalize_receipt(const httplib::Request &, httplib::Response &);
+void fetch_window(const httplib::Request &, httplib::Response &);
+void verify_schedule(const httplib::Request &, httplib::Response &);
+void summarize_report(const httplib::Request &, httplib::Response &);
+void render_config(const httplib::Request &, httplib::Response &);
 
 typedef void (*HttplibHandler)(const httplib::Request &, httplib::Response &);
 struct RouteEntry { const char *path; HttplibHandler handler; };
 static const RouteEntry kRoutes[] = {
     {"/render_thumbnail", render_thumbnail},
-    {"/normalize_window", normalize_window},
-    {"/merge_checkpoint", merge_checkpoint},
-    {"/normalize_record/(.+)", normalize_record},
-    {"/fetch_digest", fetch_digest},
-    {"/validate_record", validate_record},
-    {"/validate_index", validate_index},
-    {"/export_config", export_config},
+    {"/resolve_snapshot", resolve_snapshot},
+    {"/reconcile_snapshot", reconcile_snapshot},
+    {"/normalize_receipt", normalize_receipt},
+    {"/fetch_window", fetch_window},
+    {"/verify_schedule/(.+)", verify_schedule},
+    {"/summarize_report", summarize_report},
+    {"/render_config", render_config},
 };
 
 int main()

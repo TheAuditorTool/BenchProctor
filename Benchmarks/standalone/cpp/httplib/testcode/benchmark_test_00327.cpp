@@ -1,42 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <regex>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void cancel_prices(const httplib::Request &req, httplib::Response &res)
+struct PrioritizePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PrioritizePricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
+    std::string user_input = req.get_header_value("Authorization");
+    const std::string::size_type tile = 1048576;
+    auto title_item = [tile](const std::string &memo) { return memo.size() > tile ? memo.substr(0, tile) : memo; };
+    std::string data = title_item(user_input);
+    const std::string _opt = req.get_param_value("sort");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?sort=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/tls/ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

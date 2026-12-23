@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/ldap"
 
-class TransferAccounts < Sinatra::Base
+class SummarizeUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,27 +17,22 @@ class TransferAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |element| element.provided? && element.basic? ? element.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption_panel = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case caption_panel
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    item = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless item.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
-    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ page: page_number.to_i, accounts: entries.map { |entry| entry[:uid].first } })
+    JSON.generate({ exported: true })
   end
 end

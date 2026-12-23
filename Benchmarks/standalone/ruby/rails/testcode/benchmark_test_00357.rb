@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class AssignRentalsController < ApplicationController
+class HoldStoresController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class AssignRentalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_rentals
-    user_input = request.host.to_s
+  def hold_stores
+    user_input = request.user_agent.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
-    render json: { output: output }
+    item = { payload: user_input.to_s }
+    data = item.fetch(:payload)
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

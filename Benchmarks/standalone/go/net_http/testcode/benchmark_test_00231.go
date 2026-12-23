@@ -2,20 +2,79 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeCourses(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	data, unquoteErr := strconv.Unquote(acceptValue)
-	if unquoteErr != nil {
-		data = acceptValue
+func NotifyBatches(w http.ResponseWriter, r *http.Request) {
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	cell := r.Host
+	data := strings.Join(strings.FieldsFunc(cell, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	tilePart, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	snapshot, _ := pem.Decode(tilePart)
+	if snapshot == nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	slot, err := x509.ParsePKIXPublicKey(snapshot.Bytes)
+	panel, blockField := slot.(*rsa.PublicKey)
+	if err != nil || !blockField {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	element, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	text := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(panel, crypto.SHA256, text[:], element); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

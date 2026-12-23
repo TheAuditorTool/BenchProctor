@@ -4,15 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class TrackBatchesController
+class RateTrainingsController
 {
-    public function trackBatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = sprintf('%s', $userInput);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $strip = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $noticeExtent = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $card = random_bytes(16);
+        $remark = $card . openssl_encrypt((string)$data, 'aes-256-cbc', $strip, OPENSSL_RAW_DATA, $card);
+        $ciphertext = $remark . hash_hmac('sha256', $remark, $noticeExtent, true);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

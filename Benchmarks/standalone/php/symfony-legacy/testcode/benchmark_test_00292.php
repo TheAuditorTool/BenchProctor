@@ -4,27 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class RestoreMenusController
+class RescheduleCreditsController
 {
-    #[Route(path: '/menus/restore', name: 'menus_restore', methods: ['POST'])]
-    public function restoreMenus(Request $request)
+    #[Route(path: '/credits/reschedule', name: 'credits_reschedule', methods: ['POST'])]
+    public function rescheduleCredits(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
-        if ($jwtKey === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $title = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%\\-]+$#D'])]);
+        if (count($title) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

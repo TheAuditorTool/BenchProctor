@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class NotifyEstimatesController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  async notifyEstimates(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class PauseCarriersController {
+  @Post("pause")
+  async pauseCarriers(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (serviceError) { data = userInput; }
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [NotifyEstimatesController] })
-export class NotifyEstimatesModule {}

@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class UpdateQuotesController
+class FinalizeListingsController
 {
-    public function updateQuotes(Request $request)
+    public function finalizeListings(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        system('ping -c 1 -- ' . (string)$data);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

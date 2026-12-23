@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <limits>
+#include <fstream>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-struct RescheduleAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void RescheduleAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReopenCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    const std::map<std::string, std::string> subject = {{"value", user_input}};
+    const auto memo_lot = subject.find("value");
+    std::string data = memo_lot != subject.end() ? memo_lot->second : std::string();
+    static const std::regex sheet("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, sheet)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string field = data;
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << field << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
 }

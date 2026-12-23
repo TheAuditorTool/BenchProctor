@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_forecasts() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd -- $processed"
+extend_fulfillments() {
+  user_input="$DOTENV_VAR"
+  data="${user_input//$'\t'/ }"
+  _hash=`printf "%s" "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-close_forecasts "$@"
+extend_fulfillments "$@"

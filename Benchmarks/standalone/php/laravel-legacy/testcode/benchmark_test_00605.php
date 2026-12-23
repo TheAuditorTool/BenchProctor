@@ -4,20 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ShowCategoriesController
+class ReopenFulfillmentsController
 {
-    public function showCategories(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        libxml_set_external_entity_loader(static fn (?string $sheet, string $chunkSlip, array $extent) => null);
         $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

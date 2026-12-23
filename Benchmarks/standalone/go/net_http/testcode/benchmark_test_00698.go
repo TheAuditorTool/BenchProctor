@@ -2,70 +2,41 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
+	"bytes"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 )
 
-func PrioritizeRefunds(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+type MergeSegmentsHandler struct{}
+
+func (MergeSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	panel := string(rawBytes)
+	var headingTile bytes.Buffer
+	headingTile.WriteString(panel)
+	data := headingTile.String()
+	row := r.Header.Get("X-Ratio")
+	if row == "" {
+		row = "1.25"
+	}
+	var paragraph float64
+	if _, err := fmt.Sscanf(row, "%f", &paragraph); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
-	if err != nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	slot := strconv.FormatFloat(paragraph, 'f', -1, 64)
+	w.Header().Set("X-Ratio", slot)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeRefunds(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /refunds/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeRefunds(w, r) })
+func registerMergeSegments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /segments/merge", MergeSegmentsHandler{})
 }

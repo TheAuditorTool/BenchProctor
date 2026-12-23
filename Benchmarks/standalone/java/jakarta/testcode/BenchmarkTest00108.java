@@ -33,16 +33,18 @@ public class BenchmarkTest00108 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateListings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = forwardedIp.isEmpty() ? "default" : forwardedIp;
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        String streamedHtml = "<div class=\"comment\">" + processed + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response detailAssets(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = xmlBody;
+        String data = fragment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.security.MessageDigest streamDigest = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
+        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
+        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

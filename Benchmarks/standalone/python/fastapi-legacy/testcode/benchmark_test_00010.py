@@ -1,42 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
 from fastapi.responses import JSONResponse
-import base64
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-async def approve_quotes(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    if basic_user:
-        data = basic_user
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(processed) + "'"))).all()
+@router.api_route("/benefits/rank", methods=["POST"])
+async def rank_benefits(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(tag_value)
+    requested = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
+    request.session.update({'data': str(data)})
     return {"updated": True}
-
-
-router.add_api_route("/quotes/approve", approve_quotes, methods=["POST"])

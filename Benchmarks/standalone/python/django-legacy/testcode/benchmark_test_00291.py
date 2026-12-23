@@ -2,23 +2,21 @@
 from django.urls import path
 from django.http import JsonResponse
 import os
-from marshmallow import Schema, fields
+import json
+from pydantic import create_model
 
 
-def tally_milestones(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    def values(item):
-        yield item
-    data = next(values(xml_value))
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+def finalize_stores(request):
+    notice = json.loads(request.body or b'{}').get('payload', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    parts = []
+    for content_batch in str(notice).split(','):
+        parts.append(content_batch.strip())
+    data = ','.join(parts)
+    os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', data)
     return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("milestones/tally", tally_milestones, name="milestones-tally"),
+    path("stores/finalize", finalize_stores, name="stores-finalize"),
 ]

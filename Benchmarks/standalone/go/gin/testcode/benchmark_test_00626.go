@@ -2,30 +2,38 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
+	"encoding/json"
+	"log"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type AssignTripsHandler struct{}
-
-func (AssignTripsHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_, _ = bson.Marshal(bson.M{"value": basicUser})
-	data := fmt.Sprintf("%.65536s", basicUser)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ReconcileEvents(c *gin.Context) {
+	content := c.DefaultQuery("landing", "home")
+	piecePage := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	quote, posting := piecePage[content]
+	if !posting {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	processed := data
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{processed, "data"})
-	csvWriter.Flush()
-	c.JSON(200, gin.H{"code": "OK"})
+	log.Printf("request landing=%s", quote)
+	var panel struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&panel)
+	summaryPanel := panel.Variables["input"]
+	_ = validator.New().Var(summaryPanel, "omitempty")
+	var data string
+	switch element := strings.TrimSpace(summaryPanel); {
+	case element == "":
+		data = ""
+	case len(element) > 65536:
+		data = element[:65536]
+	default:
+		data = element
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

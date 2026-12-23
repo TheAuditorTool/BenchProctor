@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/segments")
+@RequestMapping("/discounts")
 @Validated
 public class BenchmarkTest00139 {
     @InitBinder
@@ -29,19 +29,26 @@ public class BenchmarkTest00139 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/schedule", name = "segments.schedule")
-    public void scheduleSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = uaValue.replace("\u0000", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] gcmNonce = new byte[12]; new java.security.SecureRandom().nextBytes(gcmNonce);
-        org.bouncycastle.crypto.modes.GCMModeCipher blockMode = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, gcmNonce));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        blockMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(value = "/extend", name = "discounts.extend", consumes = "text/plain")
+    public void extendDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout_spec");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory sheetSlip = javax.xml.stream.XMLInputFactory.newInstance();
+            sheetSlip.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader block = sheetSlip.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (block.hasNext()) { if (block.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(block.getText()); } }
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+        }
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = java.util.stream.Stream.of(rawData, "default").filter(content -> !content.isBlank()).findFirst().orElse("");
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

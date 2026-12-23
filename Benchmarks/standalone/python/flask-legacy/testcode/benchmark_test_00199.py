@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from lxml import etree
-from flask import request, jsonify
+import re
+from flask import Blueprint, request, jsonify
 from app_runtime import db
 
 
-def archive_prescriptions():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_prescriptions',)) or {'value': ''})['value']
-    parts = str(stored_value).split(',')
-    data = ' '.join(parts)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+bp = Blueprint("update_estimates", __name__)
 
 
-def store_archive_prescriptions():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_prescriptions', draft))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/prescriptions/archive", view_func=archive_prescriptions, methods=["POST"])
-    app.add_url_rule("/prescriptions/archive/draft", view_func=store_archive_prescriptions, methods=["POST"])
+@bp.post("/estimates/update")
+def update_estimates():
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('channel=' + str(requested),))
+    cell = request.get_data(as_text=True)
+    def regroup_part(memo_batch):
+        yield memo_batch
+    data = next(regroup_part(cell))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

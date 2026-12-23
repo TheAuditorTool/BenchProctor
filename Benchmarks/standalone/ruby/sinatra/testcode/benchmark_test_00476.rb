@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "erb"
 
-class UnlockAllocations < Sinatra::Base
+class PublishRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,19 @@ class UnlockAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/registrations/publish" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:theme] || "config.json").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    posting = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless posting && (posting == "/var/app/data" || posting.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    processed = data
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + processed.to_s + "\n")
+    File.delete(posting)
     content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    JSON.generate({ status: "ok", theme: File.file?(peer_checked_path) })
   end
 end

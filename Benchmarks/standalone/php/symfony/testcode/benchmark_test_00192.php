@@ -4,17 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class TrackPurchasesController
+class ApproveTransfersController
 {
-    public function trackPurchases(Request $request)
+    public function approveTransfers(Request $request, Connection $conn)
     {
         $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $notice = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $chunkSheet = hash_hmac('sha256', (string)$data, $notice, true);
+        $stored = bin2hex($chunkSheet);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

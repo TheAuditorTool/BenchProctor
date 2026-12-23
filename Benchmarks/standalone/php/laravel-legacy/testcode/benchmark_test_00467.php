@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PrioritizeInvoicesController
+class TallyLoansController
 {
-    public function prioritizeInvoices(Request $request)
+    public function tallyLoans(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $iv = random_bytes(16);
-        $sealedBody = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-        $ciphertext = $sealedBody . hash_hmac('sha256', $sealedBody, $macKey, true);
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $fragment = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $fragment->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

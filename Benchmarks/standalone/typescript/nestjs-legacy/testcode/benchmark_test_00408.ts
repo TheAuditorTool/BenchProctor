@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "workorders", scope: Scope.DEFAULT })
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class PriceWorkordersController {
-  @Post("price")
-  async priceWorkorders(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class SplitGuestsController {
+  @Post("split")
+  @UseInterceptors(AnyFilesInterceptor())
+  async splitGuests(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const text = String(data).slice(0, 8);
+    const code = Math.floor(Math.random() * 900000) + 100000;
+    return { code, label: text };
   }
 }

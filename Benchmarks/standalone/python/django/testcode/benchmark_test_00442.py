@@ -1,21 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import random
-import string
+import bcrypt
 import hashlib
+import os
+import secrets
+import jsonschema
 from app_runtime import db
 
 
-def reassign_orders(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    chars = random.choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("orders/reassign", reassign_orders, name="orders-reassign"),
-]
+class PauseProducts(View):
+    def post(self, request):
+        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        sentence = list(str(auth_header).split(','))
+        piece_stack = []
+        while sentence:
+            piece_stack.append(sentence.pop(0).strip())
+        data = ','.join(piece_stack)
+        requested = request.GET.get('backup_phrase', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        posting = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, posting.decode()))
+        return JsonResponse({'username': username}, status=201)

@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'memberships_', path: '/memberships')]
-class SummarizeMembershipsController
+class FinalizePurchasesController
 {
-    #[Route('/summarize', methods: ['POST'])]
-    public function summarizeMemberships(Request $request)
+    #[Route(path: '/purchases/finalize', name: 'purchases_finalize', methods: ['POST'])]
+    public function finalizePurchases(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $peerField = (string) $request->query->get('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $outline = new \Redis();
+        $outline->connect('cache', 6379);
+        $outline->set('tenant:display_name', (string) $userInput);
+        return new JsonResponse(["sort" => $peerField, "committed" => true]);
     }
 }

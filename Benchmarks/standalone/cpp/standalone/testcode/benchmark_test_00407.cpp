@@ -1,17 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <regex>
+#include <functional>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void close_carriers(int, char **)
+void plan_kits(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    const std::string _part = std::string(_buf).substr(0, _span);
-    std::memcpy(_out, _part.data(), _part.size());
-    std::cout << std::string(_out, _part.size()).size() << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string remark_unit = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
+    }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
+    std::string _dn = std::string("uid=") + remark_unit + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

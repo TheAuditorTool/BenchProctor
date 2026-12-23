@@ -3,21 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class RescheduleAssetsController
+class CreateAssetsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleAssets'])?->value ?? '';
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return response()->json(['reachable' => $headers !== false], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleAssets', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $slot = explode(',', $userInput);
+        $data = implode(' ', $slot);
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['tag' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

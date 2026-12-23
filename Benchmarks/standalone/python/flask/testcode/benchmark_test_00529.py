@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import session
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("lock_assets", __name__)
-
-
-@bp.post("/lock", endpoint="assets_lock")
-def lock_assets():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
-    pending = list(str(tag_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
-    return jsonify({"result": "success"})
+class ExtendTours(MethodView):
+    def post(self):
+        tile = request.get_data(as_text=True)
+        paragraph_group = {'value': '', 'mode': 'plain'} | {'value': tile}
+        data = paragraph_group['value']
+        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        session['data'] = str(data)
+        return jsonify({"result": "success"})

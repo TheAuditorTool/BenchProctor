@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const zod = require("zod");
 
-const transferPlans = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const tokenParts = String(data).split(".");
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  ctx.body = { sub: claims.sub }; return;
+const finalizeRefunds = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { transferPlans };
+module.exports = { finalizeRefunds };

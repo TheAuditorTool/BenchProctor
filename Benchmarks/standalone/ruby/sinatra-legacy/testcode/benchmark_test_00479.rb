@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "csv"
 
-class ReviewCoupons < Sinatra::Base
+class UpdateTransfers < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +19,19 @@ class ReviewCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/coupons/review") do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/transfers/update" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = normalize.call(user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    session[:last_tag] = peer_field_value
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

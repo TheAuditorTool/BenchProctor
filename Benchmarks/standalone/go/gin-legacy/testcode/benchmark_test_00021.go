@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"bytes"
+	"context"
+	"html"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func DuplicateBatches(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func ReassignEstimates(c *gin.Context) {
+	signoff := c.DefaultQuery("signoff", "Regards")
+	signoffProcessed := html.EscapeString(signoff)
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	var portion string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReassignEstimates").Scan(&portion)
+	data := strings.TrimFunc(portion, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	splitFields := strings.Split(cookieValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	c.Data(200, "text/html", bioPage.Bytes())
 }
 
-func registerDuplicateBatches(r gin.IRouter) {
-	r.Group("/batches").POST("/duplicate", DuplicateBatches)
+func StoreReassignEstimates(c *gin.Context) {
+	sectionStrip := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReassignEstimates", sectionStrip); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

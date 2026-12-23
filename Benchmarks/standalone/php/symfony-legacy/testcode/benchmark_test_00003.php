@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class ReserveJobsController
+class SubmitRatingsController
 {
-    #[Route(path: '/jobs/reserve', name: 'jobs_reserve', methods: ['POST'])]
-    public function reserveJobs(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$userInput)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $subject = [];
+        foreach (explode(',', (string) $userInput) as $slotItem) { $subject[] = trim($slotItem); }
+        $data = implode(',', $subject);
+        $document = json_decode((string)$data, true);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

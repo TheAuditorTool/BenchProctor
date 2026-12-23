@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/document"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class ReconcileProjects < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +21,19 @@ class ReconcileProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/projects/reconcile") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    content = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = content["value"]
+    record_row = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(record_row)
+    hasher.update(data.to_s)
+    stored = record_row + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ username: login })
   end
 end

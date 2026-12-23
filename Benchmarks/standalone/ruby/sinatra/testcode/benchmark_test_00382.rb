@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "securerandom"
-require "sequel"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldSuppliers < Sinatra::Base
+class ReconcileSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,20 +17,19 @@ class HoldSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/suppliers/hold") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    _salt = SecureRandom.hex(16)
-    stored = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(Base64.strict_encode64(peppered), salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    notice = lambda do |clause_lot|
+      clause_lot.to_s.strip
+    end
+    data = notice.call(user_input)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

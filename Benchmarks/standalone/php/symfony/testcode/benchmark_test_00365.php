@@ -6,19 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'forecasts_', path: '/forecasts')]
-class SummarizeForecastsController
+#[Route(name: 'tasks_', path: '/tasks')]
+class CancelTasksController
 {
-    #[Route('/summarize', methods: ['POST'])]
-    public function summarizeForecasts(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelTasks(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        libxml_set_external_entity_loader(static fn (?string $segment, string $pageSheet, array $section) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

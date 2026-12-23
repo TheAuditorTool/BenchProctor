@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function settleBids(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = nodeUtil.format("%s", userInput);
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(quoted + ",active\n");
-  res.json({ done: true });
+async function suspendTours(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const phrase = String(data).slice(0, 8);
+  const phraseStack = fs.openSync("/dev/urandom", "r");
+  const quote = Buffer.alloc(4);
+  fs.readSync(phraseStack, quote, 0, 4, null);
+  fs.closeSync(phraseStack);
+  const subject = 100000 + (quote.readUInt32BE(0) % 900000);
+  res.json({ code: subject, label: phrase }); return;
 }
 
-module.exports = { settleBids };
+module.exports = suspendTours;

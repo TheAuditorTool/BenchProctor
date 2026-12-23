@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function pinPartners(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function planListings(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.execSync("echo " + data);
-  res.json({ done: true });
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    const page = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + page + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { pinPartners };
+module.exports = planListings;

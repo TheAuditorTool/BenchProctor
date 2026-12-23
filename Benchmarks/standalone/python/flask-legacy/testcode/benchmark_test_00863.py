@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
+import yaml
+from flask import Blueprint, request, jsonify
+import os
 import hashlib
-from pydantic import create_model
-from app_runtime import db
+import hmac
+import base64
+import jsonschema
 
 
-def reassign_parcels():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    fields = {'value': origin_value}
-    data = fields.get('value', '')
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("duplicate_packages", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/parcels/reassign", view_func=reassign_parcels, methods=["POST"])
+@bp.post("/packages/duplicate")
+def duplicate_packages():
+    strip = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    portion_group = {'value': strip}
+    data = portion_group.get('value', '')
+    part = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not part:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, content = str(data).rpartition('.')
+    paragraph = base64.urlsafe_b64encode(hmac.new(part.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(content.encode(), paragraph):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

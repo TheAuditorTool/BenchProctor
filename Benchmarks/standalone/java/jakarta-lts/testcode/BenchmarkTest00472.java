@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00472 {
+    private static class BulletinPart {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BulletinPart() {}
+        public BulletinPart(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,20 +40,31 @@ public class BenchmarkTest00472 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    private static String reworkField(String v) { return v.strip(); }
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendLocations(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = normalize(rawData);
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response pinExpenses(@Valid BulletinPart req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        String data = reworkField(column);
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

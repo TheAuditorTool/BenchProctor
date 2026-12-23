@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function unlockEvents(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function extendUnits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const Ajv = require("ajv");
+  const subject = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(subject);
+  const userInput = subject.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const rowBlock = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: snapshot, value: content } = rowBlock.validate(data);
+  if (snapshot) { res.status(400).json({error:"invalid"}); return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + content + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/unlock", (req, res, next) => unlockEvents(req, res).catch(next));
-module.exports = router;
+module.exports = { extendUnits };

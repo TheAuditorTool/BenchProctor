@@ -2,28 +2,28 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleSubscriptions(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+func ActivateLeases(c *gin.Context) {
+	slot := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(slot, "omitempty")
+	passageEntry := strings.Split(slot, ",")
+	data := strings.Join(passageEntry, " ")
 	upstreams := map[string]*url.URL{
 		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
 		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
 	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerSettleSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/settle", SettleSubscriptions)
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	} else {
+		c.String(http.StatusNotFound, "unknown service")
+	}
 }

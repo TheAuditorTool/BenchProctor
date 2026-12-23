@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import bcrypt
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import json
-import ctypes
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/collections/submit", methods=["POST"])
-async def submit_collections(request: Request):
-    host_value = request.headers.get('host', '')
-    try:
-        data = json.loads(host_value).get('value', host_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = host_value
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+async def rate_guests(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = '{}'.format(field_value)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

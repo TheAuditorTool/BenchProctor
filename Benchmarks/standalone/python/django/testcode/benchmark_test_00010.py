@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-import jsonschema
+import logging
+import re
 
 
-def reopen_leases(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = str(tag_value)[:1048576]
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+def pin_pickups(request):
+    subject = request.body.decode('utf-8')
+    paragraph_unit = str(subject).split(',')
+    data = ' '.join(paragraph_unit)
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True, "zoom": requested})

@@ -3,27 +3,27 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ApproveEvents(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+func ConfirmVehicles(w http.ResponseWriter, r *http.Request) {
+	extent := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": extent})
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerConfirmVehicles(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vehicles/confirm/{id}", func(w http.ResponseWriter, r *http.Request) { ConfirmVehicles(w, r) })
 }

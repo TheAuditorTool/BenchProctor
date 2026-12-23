@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-import jwt
+import httpx
+import requests
+from marshmallow import Schema, fields
 
 
-def schedule_kits(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = '%s' % (tag_value,)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def publish_venues(request):
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    part = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
+    topic_unit = str(part).split(',')
+    data = ' '.join(topic_unit)
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "base": requested})

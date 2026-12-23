@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-import base64
-import pickle
+import numpy as np
+from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def collect_stack(heading):
+    def deliver_column():
+        return heading.strip()
+    return deliver_column
 
 router = APIRouter()
 
 
-async def reassign_pickups(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+async def pause_quotes(request: Request):
+    fragment_column = request.headers.get('host', '')
+    paragraph = collect_stack(fragment_column)
+    data = paragraph()
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
 
 
-router.add_api_route("/pickups/reassign", reassign_pickups, methods=["POST"])
+router.add_api_route("/quotes/pause", pause_quotes, methods=["POST"])

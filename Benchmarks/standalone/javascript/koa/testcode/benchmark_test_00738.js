@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const path = require("path");
+const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const updateFacilities = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const splitRentals = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const snapshot = zod.z.string().safeParse(requestValue);
+  const userInput = snapshot.success ? snapshot.data : requestValue;
+  const portionEntry = String(userInput);
+  const panel = Object.freeze({ payload: portionEntry, size: Buffer.byteLength(portionEntry) });
+  if (panel.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = panel.payload;
+  const remark = path.resolve("/var/app/data", data);
+  if (!remark.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.body = fs.createReadStream(remark);
 }
 
-module.exports = { updateFacilities };
+const router = new Router();
+router.post("/split", splitRentals);
+module.exports = router;

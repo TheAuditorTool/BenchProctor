@@ -2,28 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"log"
 	"net/http"
-	"regexp"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumeJobs(w http.ResponseWriter, r *http.Request) {
+func TrackItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	portion := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": portion}
+	var extentCard bytes.Buffer
+	extentCard.WriteString(portion)
+	data := extentCard.String()
+	item := r.URL.Query().Get("landing")
+	if item == "" {
+		item = "home"
+	}
+	clause := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	heading, blockPanel := clause[item]
+	if !blockPanel {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
-}
-
-func registerResumeJobs(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/jobs/resume", func(w http.ResponseWriter, r *http.Request) { ResumeJobs(w, r) })
+	log.Printf("request landing=%s", heading)
+	http.Redirect(w, r, data, http.StatusFound)
 }

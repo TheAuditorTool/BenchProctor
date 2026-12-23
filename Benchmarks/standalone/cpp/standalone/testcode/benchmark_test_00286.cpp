@@ -2,20 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <regex>
 
-void archive_badges(int, char **)
+static std::string derive_tile(const std::string &snapshot) { std::string::size_type _b = snapshot.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? snapshot : snapshot.substr(_b); }
+
+void reschedule_coupons(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string data = derive_tile(user_input);
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string title_line = data;
+    std::string _attr;
+    for (char _c : title_line) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
 }

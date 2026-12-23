@@ -2,19 +2,40 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <random>
-#include <map>
+#include <unistd.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void transfer_payouts(int, char **)
+static xmlParserInputPtr gather_part(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
+
+void plan_packages(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::clog << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    xmlSetExternalEntityLoader(gather_part);
+    std::string _xdoc = user_input;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
+    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
 }

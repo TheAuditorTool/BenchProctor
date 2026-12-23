@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/periods")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00193 {
 
@@ -34,20 +33,24 @@ public class BenchmarkTest00193 {
         }
     }
 
-    @GET
-    @Path("/notify")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyPeriods(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data;
-        if (forwardedIp.length() > 65536) { data = forwardedIp.substring(0, 65536); }
-        else { data = forwardedIp; }
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response suspendRatings(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        StringBuilder sheetEntry = new StringBuilder();
+        sheetEntry.append(sentence);
+        String data = sheetEntry.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher page = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        page.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[page.getOutputSize(plain.length)];
+        int memo = page.processBytes(plain, 0, plain.length, sealed, 0);
+        memo += page.doFinal(sealed, memo);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, memo)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

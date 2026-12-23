@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackSurveys < Sinatra::Base
+class EstimateClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +16,12 @@ class TrackSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+  post Mustermann.new("/claims/estimate") do
+    user_input = request.body.read
+    data = user_input.to_s[0, 1_048_576]
+    strip = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", strip.to_s], &:read)
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ output: output })
   end
 end

@@ -2,53 +2,37 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
 	"net/http"
-	"os"
+	"strings"
+	texttemplate "text/template"
 
-	"gopkg.in/yaml.v3"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func RateCampaigns(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := acceptForm(submissionForm{payload: basicUser, size: len(basicUser)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	tokenEncMac := hmac.New(sha256.New, keyHash[:])
-	tokenEncMac.Write([]byte("enc"))
-	tokenMacMac := hmac.New(sha256.New, keyHash[:])
-	tokenMacMac.Write([]byte("mac"))
-	tokenTag := hmac.New(sha256.New, tokenMacMac.Sum(nil))
-	tokenTag.Write(sealed[:len(sealed)-sha256.Size])
-	if !hmac.Equal(tokenTag.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	tokenBlock, err := aes.NewCipher(tokenEncMac.Sum(nil))
-	if err != nil {
+func PriceBatches(w http.ResponseWriter, r *http.Request) {
+	var page string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PriceBatches").Scan(&page)
+	data, _ := strings.CutPrefix(page, "\ufeff")
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	body := sealed[aes.BlockSize : len(sealed)-sha256.Size]
-	padded := make([]byte, len(body))
-	cipher.NewCBCDecrypter(tokenBlock, sealed[:aes.BlockSize]).CryptBlocks(padded, body)
-	if int(padded[len(padded)-1]) == 0 || int(padded[len(padded)-1]) > aes.BlockSize {
-		http.Error(w, "token rejected", http.StatusBadRequest)
+	w.Write(greeting.Bytes())
+}
+
+func registerPriceBatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /batches/price", func(w http.ResponseWriter, r *http.Request) { PriceBatches(w, r) })
+	serveMux.HandleFunc("POST /batches/price/draft", func(w http.ResponseWriter, r *http.Request) { StorePriceBatches(w, r) })
+}
+
+func StorePriceBatches(w http.ResponseWriter, r *http.Request) {
+	portionRow := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PriceBatches", portionRow); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	plainOut := padded[:len(padded)-int(padded[len(padded)-1])]
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

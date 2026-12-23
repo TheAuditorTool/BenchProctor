@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from rest_framework import serializers
+from django.http import FileResponse
+import re
 
 
-def prioritize_subscriptions(request):
-    xml_value = request.body.decode('utf-8')
-    data = '%s' % (xml_value,)
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True, "page": page})
+def resolve_item(item):
+    def restate_item():
+        return item.strip()
+    return restate_item
+
+def schedule_enrollments(request):
+    outline_column = request.body.decode('utf-8')
+    panel = resolve_item(outline_column)
+    data = panel()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
 
 
 urlpatterns = [
-    path("subscriptions/prioritize", prioritize_subscriptions, name="subscriptions-prioritize"),
+    path("enrollments/schedule", schedule_enrollments, name="enrollments-schedule"),
 ]

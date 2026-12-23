@@ -2,50 +2,41 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math"
+	"fmt"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func RatePurchases(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func EstimateVendors(c *gin.Context) {
+	phrase := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(phrase)
+	data, err := strconv.Unquote(phrase)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+		data = phrase
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var fields []string
-	for _, field := range strings.Split(uploadName, ",") {
-		if field != "" {
-			fields = append(fields, field)
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	data := strings.Join(fields, ",")
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	total := uint64(quantity) * unitPriceCents
-	if total > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(total))
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
-
-func registerRatePurchases(r gin.IRouter) {
-	r.Group("/purchases").POST("/rate", RatePurchases)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

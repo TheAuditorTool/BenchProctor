@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,21 +19,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateProgramsController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activatePrograms(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+export class RescheduleLeasesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async rescheduleLeases(@Body() dto: UserInputDto, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
 }
 
-@Module({ controllers: [ActivateProgramsController] })
-export class ActivateProgramsModule {}
+@Module({ controllers: [RescheduleLeasesController] })
+export class RescheduleLeasesModule {}

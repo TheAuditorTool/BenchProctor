@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
+#include <cstring>
 
-void transfer_tickets(int, char **)
+void reconcile_subscriptions(int argc, char **argv)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing locale " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char field : user_input) { if (field == '\0') break; data.push_back(field); }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
 }

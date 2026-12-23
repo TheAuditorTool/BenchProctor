@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_vehicles() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+settle_clinics() {
+  clause=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
+  clause="${clause:-retail}"
+  sentence_line='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$clause" =~ $sentence_line ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$clause" >> /var/app/data/channel_usage.log
+  user_input="${PATH_INFO#/}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  outline=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$outline" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  head -c 65536 -- "$outline"
 }
 
-close_vehicles "$@"
+settle_clinics "$@"

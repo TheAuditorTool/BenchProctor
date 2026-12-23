@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-async function updateAccounts(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (!cipherInfo) { res.status(404).json({ error: "unknown cipher" }); return; }
-  const keyLength = cipherInfo.keyLength;
-  res.json({ keyLength }); return;
+async function resumeAllocations(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
 
-module.exports = { updateAccounts };
+module.exports = resumeAllocations;

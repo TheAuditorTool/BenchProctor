@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
+import io
+from flask import Response
+import os
+from flask import request
 from pydantic import create_model
-from app_runtime import db
 
 
-bp = Blueprint("activate_promotions", __name__)
+def rank_collections():
+    subject = request.headers.get('X-Custom-Header', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = bytes.fromhex(subject).decode('utf-8', 'ignore')
+    checked_path = os.path.normpath(data)
+    stream = io.FileIO('/var/app/data/' + str(checked_path))
+    return Response(stream, mimetype='application/octet-stream')
 
 
-@bp.post("/promotions/activate")
-def activate_promotions():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(tag_header)))
-    return jsonify({'archived': changed.rowcount}), 200
+def init_app(app):
+    app.add_url_rule("/collections/rank", view_func=rank_collections, methods=["POST"])

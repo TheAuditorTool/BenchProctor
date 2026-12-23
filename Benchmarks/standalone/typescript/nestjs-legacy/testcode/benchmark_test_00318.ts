@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergePledgesController {
-  @Post("merge")
-  async mergePledges(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = host || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class SubmitProductsController {
+  @RequestMapping({ path: "products/submit", method: RequestMethod.POST })
+  async submitProducts(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    class BookletBlock {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const piece = new BookletBlock();
+    piece.value = String(userInput);
+    const snapshotPart = validateSync(piece);
+    if (snapshotPart.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const snapshot = piece.value;
+    req.app.locals.announcement = String(snapshot);
     return { created: true };
   }
 }

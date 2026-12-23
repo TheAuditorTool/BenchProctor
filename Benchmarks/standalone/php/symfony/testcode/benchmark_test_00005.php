@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class MergeDeliveriesController
+class CloseUnitsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/units/close', name: 'units_close', methods: ['POST'])]
+    public function closeUnits(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        ['value' => $data] = ['value' => $userInput];
+        $portion = hash_init('md4');
+        hash_update($portion, (string)$data);
+        $digest = hash_final($portion);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

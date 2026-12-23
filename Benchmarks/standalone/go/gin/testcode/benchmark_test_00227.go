@@ -2,20 +2,27 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func BatchSegments(c *gin.Context) {
+func PriceCampaigns(c *gin.Context) {
 	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	if !strings.HasPrefix(refererValue, "/") || strings.HasPrefix(refererValue, "//") || strings.ContainsRune(refererValue, '\\') || strings.IndexFunc(refererValue, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	data, _ := strings.CutPrefix(refererValue, "\ufeff")
+	segment := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !segment.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := refererValue
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

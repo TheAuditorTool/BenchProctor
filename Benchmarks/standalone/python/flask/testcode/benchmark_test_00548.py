@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import ctypes
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def extend_batches():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = f'{field_value!s}'
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return jsonify({'username': username}), 201
+class GazetteExtent:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("show_surveys", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/batches/extend", view_func=extend_batches, methods=["POST"])
+@bp.post("/show", endpoint="surveys_show")
+def show_surveys():
+    excerpt = (request.form.getlist('tags') or [''])[0]
+    field_item = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(field_item)
+    excerpt = field_item['value']
+    data = GazetteExtent(excerpt).value
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

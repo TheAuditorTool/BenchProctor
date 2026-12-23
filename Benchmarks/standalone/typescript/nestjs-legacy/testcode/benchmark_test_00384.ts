@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeSerialize from "node-serialize";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +18,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveBenefitsController {
-  @RequestMapping({ path: "benefits/approve", method: RequestMethod.POST })
-  async approveBenefits(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
+export class UpdateReturnsController {
+  @RequestMapping({ path: "returns/update", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async updateReturns(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = quote.value;
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

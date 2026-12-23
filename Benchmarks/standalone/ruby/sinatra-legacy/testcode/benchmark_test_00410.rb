@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
 
-class ListTransfers < Sinatra::Base
+class ExtendAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,12 @@ class ListTransfers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |strip| strip.provided? && strip.basic? ? strip.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

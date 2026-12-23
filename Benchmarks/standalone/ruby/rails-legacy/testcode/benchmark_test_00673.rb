@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class ExtendCustomersController < ApplicationController
+class ReopenRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,16 @@ class ExtendCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_customers
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def reopen_refunds
+    user_input = request.headers["Origin"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+    data = +""
+    data << user_input.to_s
+    resource = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ? AND owner = ?", data.to_s.to_i, session[:user].to_s]))
+    unless resource
+      render json: { error: "not found" }, status: 404
       return
     end
-    processed = data
-    render html: ("<div>" + processed + "</div>").html_safe
+    render json: { resource: resource }, status: 200
   end
 end

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00374 {
 
@@ -34,14 +35,16 @@ public class BenchmarkTest00374 {
     }
 
     @GET
-    @Path("/")
+    @Path("/create")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitBadges(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(forwardedIp);
-        System.setProperty("app.support.contact", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response createPrograms(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        String data = cookieValue.substring(0, Math.min(cookieValue.length(), 1048576));
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

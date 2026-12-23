@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstring>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-struct SettleWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct VolumeStrip { int id; char name[16]; };
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void SettleWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = cpp_own(user_input);
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha3_256(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.body;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    VolumeStrip *_prof = new VolumeStrip();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
+}
+
+void register_summarize_shipments(httplib::Server &svr)
+{
+    svr.Post("/shipments/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_shipments(req, res); });
 }

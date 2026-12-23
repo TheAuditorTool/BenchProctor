@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,27 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "contacts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreContactsController {
-  @Post("restore")
-  async restoreContacts(@Req() req: Request): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:restoreContacts"])).rows[0]?.value ?? "");
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
+export class UpdateBidsController {
+  @RequestMapping({ path: "bids/update/:id", method: RequestMethod.POST })
+  async updateBids(@Param("id") pathId: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = pathId;
+    const subject = String(subtitleQuery ?? "");
+    if (subject) {
+      const pageSlip = shared.sanitizeHtml(subject);
+      return "<p>" + pageSlip + "</p>";
     }
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
-  }
-
-  @Post("restore/draft")
-  async storeRestoreContacts(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:restoreContacts", String(draft ?? "")]);
-    return { saved: true };
+    const data = `${userInput}`;
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

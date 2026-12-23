@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'carts_', path: '/carts')]
-class PriceCartsController
+class PinListingsController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function priceCarts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
-        return new JsonResponse(['digest' => $digest], 200);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $passageCard = '/var/app/data/' . $data;
+        file_put_contents((string)$passageCard, 'data');
+        return new JsonResponse(["tag" => $peerField, "committed" => true]);
     }
 }

@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import JSONResponse
-import urllib.parse
-import jsonschema
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-async def batch_tasks(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    fields = {'value': user_id}
-    data = fields.get('value', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+router = APIRouter()
+
+
+@router.post("/plans/detail")
+async def detail_plans(request: Request):
+    caption = request.headers.get('referer', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    match {'value': caption}:
+        case {'value': data}:
+            pass
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}

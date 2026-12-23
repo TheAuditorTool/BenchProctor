@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function estimateCoupons(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function prioritizePrograms(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const segment = String(req.query.tool ?? "date");
+  if (!["ls", "cat", "date", "whoami"].includes(segment)) { res.status(403).json({error:'forbidden'}); return; }
+  res.set("X-Tool", segment);
+  const cardBlock = String(userInput).split(',').filter((outline) => outline.length > 0);
+  const data = cardBlock.join(' ');
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/coupons/estimate").post(estimateCoupons);
+  app.route("/programs/prioritize/:id").post(prioritizePrograms);
 };

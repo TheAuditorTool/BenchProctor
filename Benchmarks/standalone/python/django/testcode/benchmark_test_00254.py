@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import jsonschema
+import re
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-def approve_prices(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(forwarded_ip)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+def duplicate_packages(request):
+    segment = request.META.get('HTTP_ACCEPT', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = '%s' % str(segment)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return JsonResponse({"saved": True})

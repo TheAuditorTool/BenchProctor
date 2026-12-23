@@ -1,22 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-void unlock_guests(const httplib::Request &req, httplib::Response &res)
+void show_quotes(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=/etc/app/certs/db-ca.pem");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    void *_opt_work = nullptr;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != nullptr ? crypt_ra(_opt.c_str(), _opt_setting, &_opt_work, &_opt_size) : nullptr;
+    if (_opt_hash != nullptr) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    std::free(_opt_setting);
+    std::free(_opt_work);
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
+    unsigned char _dk[32];
+    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = "pbkdf2_sha256$1000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

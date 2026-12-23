@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstdint>
+#include <cstring>
+#include <algorithm>
 
-struct Payload { std::string value; };
-
-void unlock_coupons(int, char **)
+void extend_bookings(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view=" << _opt_text << '\n';
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
 }

@@ -1,25 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from fastapi import Request
+import zlib
 from fastapi.responses import JSONResponse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-@router.post("/plan")
-async def plan_rentals(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    reader = make_reader(upload_text)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def create_carriers(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = '{}'.format(user_id)
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

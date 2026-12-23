@@ -2,46 +2,47 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
-	"path/filepath"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type ShowListingsHandler struct{}
-
-func (ShowListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RateBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data, unquoteErr := strconv.Unquote(forwardedHost)
-	if unquoteErr != nil {
-		data = forwardedHost
+	subject := r.URL.Query().Get("view")
+	if subject == "" {
+		subject = "summary"
 	}
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	entryLot := validator.New()
+	entryLot.RegisterValidation("schema", func(draft validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(draft.Field().String())
+	})
+	if err := entryLot.Var(subject, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	log.Printf("request view=%s", subject)
+	field := r.FormValue("multipart_field")
+	_ = validator.New().Var(field, "omitempty")
+	data := strings.ReplaceAll(field, "\x00", "")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerShowListings(serveMux *http.ServeMux) {
-	serveMux.Handle("/listings/show", ShowListingsHandler{})
+func registerRateBookings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/bookings/rate", func(w http.ResponseWriter, r *http.Request) { RateBookings(w, r) })
 }

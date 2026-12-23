@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const batchWishlists = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  ctx.body = { allocated: table.byteLength }; return;
+const resumeBudgets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(cell))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", cell);
+  const data = String(userInput).split(",").map((portionSlip) => portionSlip.trim()).join(",");
+  const chunk = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: card, value: extent } = chunk.validate(data);
+  if (card) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(extent));
+  ctx.body = { ack: true };
 }
 
-module.exports = batchWishlists;
+const router = new Router();
+router.post("/budgets/resume", resumeBudgets);
+module.exports = router;

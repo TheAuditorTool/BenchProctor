@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const archiveFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+export const summarizeCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fingerprint = crypto.hash("md5", String(userInput));
+  res.json({ fingerprint }); return;
 }

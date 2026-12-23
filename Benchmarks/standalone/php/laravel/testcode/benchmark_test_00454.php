@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TallyShipmentsController
+class CancelExpensesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $checksum = crc32((string)$data);
-        $digest = sprintf('%08x', $checksum);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

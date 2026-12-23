@@ -3,33 +3,38 @@ package testcode
 
 import (
 	"encoding/csv"
+	"io"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ActivateTasks(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func ConfirmVouchers(w http.ResponseWriter, r *http.Request) {
+	phrase := r.Header.Get("X-Theme")
+	if phrase == "" {
+		phrase = "classic"
 	}
-	data := strings.Join(fields, ",")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
+	stripLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !stripLeaf.MatchString(phrase) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
+	log.Printf("request theme=%s", phrase)
+	extent, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	record := string(extent)
+	_, _ = bson.Marshal(bson.M{"value": record})
+	data, err := strconv.Unquote(record)
+	if err != nil {
+		data = record
+	}
 	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -37,7 +42,7 @@ func ActivateTasks(w http.ResponseWriter, r *http.Request) {
 	}
 	defer export.Close()
 	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {processed, "active"}}); err != nil {
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -34,12 +34,22 @@ public class BenchmarkTest00017 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reschedulePayouts(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = java.util.Optional.ofNullable(pathValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> pathValue);
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response batchDevices(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        StringBuilder itemBatch = new StringBuilder();
+        itemBatch.append(entry);
+        String data = itemBatch.toString();
+        double row;
+        try { row = Double.parseDouble(data); }
+        catch (NumberFormatException requestError) { return Response.status(400).build(); }
+        String element = String.valueOf(row);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(element);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

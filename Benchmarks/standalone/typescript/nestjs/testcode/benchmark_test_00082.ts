@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "positions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimatePromotionsController {
-  @Post()
-  async estimatePromotions(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export class LockPositionsController {
+  @Post("lock")
+  async lockPositions(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const column = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = column;
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }
-
-@Module({ controllers: [EstimatePromotionsController] })
-export class EstimatePromotionsModule {}

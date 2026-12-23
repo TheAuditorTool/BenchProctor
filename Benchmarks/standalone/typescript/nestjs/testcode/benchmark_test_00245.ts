@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as ldapjs from "ldapjs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller({ path: "reviews", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignSuppliersController {
-  @Post("reassign")
-  async reassignSuppliers(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let profile;
-    try { profile = JSON.parse(String(userInput)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+export class RescheduleReviewsController {
+  @Post("reschedule")
+  async rescheduleReviews(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = excerpt.value;
+    class VolumeField {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
+    }
+    const elementStrip = new VolumeField();
+    elementStrip.value = String(data);
+    const section = validateSync(elementStrip);
+    if (section.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const remark = elementStrip.value;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + remark + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }

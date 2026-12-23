@@ -33,23 +33,17 @@ public class BenchmarkTest00208 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferCollections(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = normalize(rawData);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Secure-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+    public Response pauseSuppliers(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String recordLot = memo.matches("^(admin|operator|viewer|auditor)$") ? memo : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + recordLot + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

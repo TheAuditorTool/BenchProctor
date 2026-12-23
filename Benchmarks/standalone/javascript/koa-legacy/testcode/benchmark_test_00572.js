@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const path = require("path");
+const Router = require("@koa/router");
 
-const detailProposals = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
+const reopenSeasons = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((section) => fs.readFileSync(path.join("/etc/app/tls/certs", section))) }) });
+  const rowStack = [];
+  for (const record of String(userInput).split(',')) { if (record !== '') { rowStack.push(record); } }
+  const data = rowStack.join(',');
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { detailProposals };
+const router = new Router();
+router.post("/reopen", reopenSeasons);
+module.exports = router;

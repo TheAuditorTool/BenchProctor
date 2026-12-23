@@ -1,31 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import jsonschema
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/summarize")
-async def summarize_bookings(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '%s' % str(upload_text)
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
-    return {"updated": True, "page": page}
+@router.post("/categories/summarize")
+async def summarize_categories(request: Request):
+    requested = request.query_params.get('folder', '')
+    if requested:
+        sentence = request.session.get('owned_records') or []
+        panel_sheet = str(requested).strip()
+        if not panel_sheet.isdigit() or int(panel_sheet) >= len(sentence):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(sentence[int(panel_sheet)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:summarize_categories',)) or {'value': ''})['value']
+    if stored_value:
+        data = stored_value
+    else:
+        data = ''
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+
+
+@router.post("/categories/summarize/draft")
+async def store_summarize_categories(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:summarize_categories', draft))
+    return JSONResponse({'saved': True}, status_code=200)

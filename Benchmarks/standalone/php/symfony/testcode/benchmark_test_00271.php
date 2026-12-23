@@ -6,17 +6,23 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'portfolios_', path: '/portfolios')]
-class ReopenPortfoliosController
+class MergeCategoriesController
 {
-    #[Route('/reopen', methods: ['POST'])]
-    public function reopenPortfolios(Request $request)
+    #[Route(path: '/categories/merge', name: 'categories_merge', methods: ['POST'])]
+    public function mergeCategories(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        $caption = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $caption->payload;
+        $peerField = (string) $request->query->get('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['label' => $peerField, 'updated' => $updated], 200);
     }
 }

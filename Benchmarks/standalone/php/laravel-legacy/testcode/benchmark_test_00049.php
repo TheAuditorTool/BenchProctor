@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendRewardsController
+class DuplicateCategoriesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $blowfish = new \phpseclib3\Crypt\Blowfish('cbc');
-        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $blowfish->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $blowfish->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $slot = [];
+        $slot[] = (string) $userInput;
+        $data = implode('', $slot);
+        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

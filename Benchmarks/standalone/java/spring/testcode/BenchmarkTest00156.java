@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00156 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,22 +28,21 @@ public class BenchmarkTest00156 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/programs/batch", consumes="application/json")
-    public void batchPrograms(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(graphqlVar);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(graphqlVar);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher legacyEngine = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] cbcIv = new byte[8]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher legacyMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(legacyEngine));
-        legacyMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[legacyMode.getOutputSize(plain.length)];
-        int sealedLen = legacyMode.processBytes(plain, 0, plain.length, sealed, 0);
-        legacyMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(value = "/vendors/suspend", method = RequestMethod.GET)
+    @ResponseBody
+    public void suspendVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = id != null ? id : "";
+        java.util.Properties passageTile = new java.util.Properties();
+        passageTile.setProperty("value", "");
+        java.util.Properties page = new java.util.Properties(passageTile);
+        if (!section.isBlank()) { page.setProperty("value", section); }
+        String data = page.getProperty("value");
+        String sheet = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet part = new org.apache.hc.client5.http.classic.methods.HttpGet(sheet);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient paragraphExtent = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int clause = paragraphExtent.execute(part, element -> element.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(clause));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,26 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
+#include <ctype.h>
 
-void confirm_budgets(int argc, char **argv)
+void reserve_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char _target[1024];
-    size_t _t = (size_t)snprintf(_target, sizeof(_target), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *_p = (const unsigned char *)data; *_p != '\0' && _t + 4 < sizeof(_target); ++_p) {
-        if ((*_p >= 'a' && *_p <= 'z') || (*_p >= 'A' && *_p <= 'Z') || (*_p >= '0' && *_p <= '9') || *_p == '-' || *_p == '.' || *_p == '_' || *_p == '~') _target[_t++] = (char)*_p;
-        else _t += (size_t)snprintf(_target + _t, sizeof(_target) - _t, "%%%02X", *_p);
+    char data[512] = "";
+    size_t strip = 0, sample_field = 0;
+    for (const char *sheet = user_input; ; ) {
+        const char *fragment = strchr(sheet, ',');
+        size_t tile = fragment != NULL ? (size_t)(fragment - sheet) : strlen(sheet);
+        while (tile > 0 && isspace((unsigned char)*sheet)) { ++sheet; --tile; }
+        while (tile > 0 && isspace((unsigned char)sheet[tile - 1])) --tile;
+        if (sample_field++ > 0 && strip < sizeof(data) - 1) data[strip++] = ',';
+        if (tile > sizeof(data) - 1 - strip) tile = sizeof(data) - 1 - strip;
+        memcpy(data + strip, sheet, tile);
+        strip += tile;
+        data[strip] = '\0';
+        if (fragment == NULL) break;
+        sheet = fragment + 1;
     }
-    _target[_t] = '\0';
-    const char *arg = _target;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, arg);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char column_entry[32], snapshot[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, column_entry, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, snapshot, NULL);
+    unsigned char column[16 + 528 + 32];
+    if (RAND_bytes(column, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int text = 0, column_row = 0;
+    int panel_lot = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, column_entry, column) == 1 && EVP_EncryptUpdate(_ctx, column + 16, &text, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, column + 16 + text, &column_row) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!panel_lot) return;
+    size_t caption_leaf = 16 + (size_t)(text + column_row);
+    HMAC(EVP_sha256(), snapshot, sizeof(snapshot), column, caption_leaf, column + caption_leaf, NULL);
+    fwrite(column, 1, caption_leaf + 32, stdout);
 }

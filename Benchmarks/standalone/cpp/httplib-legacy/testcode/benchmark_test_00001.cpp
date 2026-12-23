@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <map>
 #include "httplib.h"
 
-void track_listings(const httplib::Request &req, httplib::Response &res)
+void price_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + data + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    const std::map<std::string, std::string> card = {{"value", user_input}};
+    const auto quote_group = card.find("value");
+    std::string data = quote_group != card.end() ? quote_group->second : std::string();
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

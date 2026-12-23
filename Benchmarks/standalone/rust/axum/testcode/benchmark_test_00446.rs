@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn cancel_courses(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reassign_enrollments(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let clause = params.get("zoom").cloned().unwrap_or_default();
+    let slot_item = clause.parse::<f64>().unwrap_or(0.0).to_string();
+    log::info!("zoom set to {}", slot_item);
+    let item = {
+        let mut record = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            record = _field.text().await.unwrap_or_default();
+        }
+        record
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let account = urlencoding::encode(&auth_header).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        let ca_pem = std::fs::read("/etc/app/tls/ca.pem").ok()?;
-        tls.disable_built_in_roots(true);
-        tls.add_root_certificate(native_tls::Certificate::from_pem(&ca_pem).ok()?);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    struct ChronicleTile { payload: String, received_bytes: usize }
+    fn adapt_column(snapshot: ChronicleTile) -> String { if snapshot.received_bytes > 1_048_576 { String::new() } else { snapshot.payload } }
+    let data = adapt_column(ChronicleTile { received_bytes: item.len(), payload: item.clone() });
+    static VARIANT_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+    if !VARIANT_BATCH.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::store_session("data", &data);
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/enrollments/reassign", axum::routing::post(reassign_enrollments))
 }

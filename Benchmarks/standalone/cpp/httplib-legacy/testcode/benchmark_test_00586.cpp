@@ -2,20 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void settle_subscriptions(const httplib::Request &req, httplib::Response &res)
+void unlock_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "client: " << _opt_text << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    for (std::string::size_type snapshot = 0; snapshot < user_input.size(); ++snapshot) {
+        if (user_input[snapshot] == '%' && snapshot + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(snapshot + 1, 2).c_str(), nullptr, 16));
+            snapshot += 2;
+        } else { data.push_back(user_input[snapshot]); }
+    }
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_settle_subscriptions(httplib::Server &svr)
-{
-    svr.Post("/subscriptions/settle", [](const httplib::Request &req, httplib::Response &res) { settle_subscriptions(req, res); });
 }

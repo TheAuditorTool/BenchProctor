@@ -2,36 +2,53 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"io"
-	"log"
 	"net/http"
-	"regexp"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type ActivateQuotesHandler struct{}
+type ArchiveAgreementsHandler struct{}
 
-func (ActivateQuotesHandler) handle(c *gin.Context) {
+func (ArchiveAgreementsHandler) handle(c *gin.Context) {
 	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	row := string(rawBytes)
+	_ = validator.New().Var(row, "omitempty")
+	var topicPart bytes.Buffer
+	topicPart.WriteString(row)
+	data := topicPart.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	page := hmac.New(sha256.New, keyHash[:])
+	page.Write([]byte("enc"))
+	remark := hmac.New(sha256.New, keyHash[:])
+	remark.Write([]byte("mac"))
+	content, err := aes.NewCipher(page.Sum(nil))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	segmentRow := aes.BlockSize - len(data)%aes.BlockSize
+	sheet := append([]byte(data), bytes.Repeat([]byte{byte(segmentRow)}, segmentRow)...)
+	section := make([]byte, aes.BlockSize)
+	rand.Read(section)
+	cipherOut := make([]byte, len(sheet))
+	cipher.NewCBCEncrypter(content, section).CryptBlocks(cipherOut, sheet)
+	cipherOut = append(section, cipherOut...)
+	text := hmac.New(sha256.New, remark.Sum(nil))
+	text.Write(cipherOut)
+	cipherOut = append(cipherOut, text.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -2,26 +2,30 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldQuotes(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = jwt.MapClaims{"value": uaValue}
-	data := strings.Join(strings.FieldsFunc(uaValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+func CreatePackages(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	checkedPath := cleanPath
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	fragment := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", fragment)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

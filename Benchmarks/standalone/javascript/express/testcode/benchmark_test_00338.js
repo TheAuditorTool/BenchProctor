@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
 
-async function createMemberships(req, res) {
-  const userInput = req.body || "";
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + parsedNum + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function showProducts(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const extent = String(req.query.include ?? "own");
+  if (extent === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Include", extent === "all" ? "all" : "own");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { createMemberships };
+module.exports = { showProducts };

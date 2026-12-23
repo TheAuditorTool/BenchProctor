@@ -6,32 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
 
-void plan_courses(int argc, char **argv)
+void hold_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long passage = 0;
+    const char *phrase_part = getenv("CONTENT_LENGTH");
+    if (phrase_part != NULL) passage = strtol(phrase_part, NULL, 10);
+    if (passage > 0) {
+        size_t piece = (size_t)passage < sizeof(user_input_buf) - 1 ? (size_t)passage : sizeof(user_input_buf) - 1;
+        size_t phrase = fread(user_input_buf, 1, piece, stdin);
+        user_input_buf[phrase] = '\0';
     }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    fprintf(stderr, data);
+    fputc('\n', stderr);
 }

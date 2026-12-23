@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/rentals/resume/{id}*")]
-pub async fn resume_rentals(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = path_value.chars().filter(|c| !invisible.contains(c)).collect();
+#[actix_web::post("/rentals/suspend")]
+pub async fn suspend_rentals(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(cell) = query.get("tool").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&cell.as_str()) { return HttpResponse::Forbidden().finish(); }
+        log::info!("tool set to {}", cell);
+    }
+    let phrase_slip = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase_slip });
+    let mut data = String::with_capacity(phrase_slip.len());
+    for ch in phrase_slip.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
     let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
     let mut listing = String::new();
     unsafe {

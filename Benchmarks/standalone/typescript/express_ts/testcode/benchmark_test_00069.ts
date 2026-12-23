@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as joi from "joi";
 
-export const extendPrices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-  res.json({ accepted: true });
+export const rescheduleDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const arrangeItem = (quote: string): string => quote.trim();
+  const data: string = arrangeItem(userInput);
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data))!;
+  res.json({ quota }); return;
 }

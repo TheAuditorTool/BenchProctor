@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "dry/schema"
+require "nokogiri"
 
-class NotifySegmentsController < ApplicationController
+class DuplicateReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,14 @@ class NotifySegmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_segments
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+  def duplicate_receipts
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sample = user_input.split(',')
+    data = sample.join(' ')
+    part_extent = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + part_extent + "']")
+    render json: { found: accounts.length }
   end
 end

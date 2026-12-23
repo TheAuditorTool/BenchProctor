@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
 
-class SplitItineraries < Sinatra::Base
+class UnlockBids < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,25 +18,13 @@ class SplitItineraries < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    element = []
+    user_input.to_s.split(',', -1).each { |entry_field| element << entry_field.strip }
+    data = element.join(',')
+    panel = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    logger.info("Action: " + panel)
     content_type :json
-    JSON.generate({ page: page_number.to_i, found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

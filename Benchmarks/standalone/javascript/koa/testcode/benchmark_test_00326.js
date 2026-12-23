@@ -1,32 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const lockLots = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const submitSubscriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+  const excerpt = String(ctx.query.channel ?? "web");
+  const sentencePart = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: chunk, value: sample } = sentencePart.validate(excerpt);
+  if (chunk) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", sample);
+  const phrase = String(userInput);
+  const noticePiece = Object.freeze({ payload: phrase, size: Buffer.byteLength(phrase) });
+  if (noticePiece.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = noticePiece.payload;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
 const router = new Router();
-router.post("/lock", lockLots);
+router.post("/submit", submitSubscriptions);
 module.exports = router;

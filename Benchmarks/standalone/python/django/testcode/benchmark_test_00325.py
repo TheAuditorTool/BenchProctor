@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import subprocess
-import json
-import re
-from pydantic import create_model
+import hashlib
+import io
 
 
-class ReserveCampaigns(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        data = json.loads(json_value).get('value', '')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        subprocess.run('echo ' + str(processed), shell=True)
-        return JsonResponse({"saved": True})
+def cancel_fulfillments(request):
+    passage = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    def resolve_slip(sheet_line):
+        yield sheet_line
+    data = next(resolve_slip(passage))
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

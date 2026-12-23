@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-
-void finalize_terms(const httplib::Request &req, httplib::Response &res)
+void submit_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", arg.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
 }
 
-void register_finalize_terms(httplib::Server &svr)
+void register_submit_campaigns(httplib::Server &svr)
 {
-    svr.Post("/terms/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_terms(req, res); });
+    svr.Post("/campaigns/submit", [](const httplib::Request &req, httplib::Response &res) { submit_campaigns(req, res); });
 }

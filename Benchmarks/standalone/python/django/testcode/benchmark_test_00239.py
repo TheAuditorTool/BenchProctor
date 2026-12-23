@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import xml.etree.ElementTree as ET
+from django.views import View
+import markdown
+import bleach
+from django.http import HttpResponse
 import jsonschema
 
 
-def create_programs(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+class SubmitLocations(View):
+    def post(self, request):
+        posting = request.POST.get('field', '')
+        card_sheet = {'value': posting}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(card_sheet)
+        posting = card_sheet['value']
+        strip_value = lambda v: v.strip()
+        data = strip_value(posting)
+        data = bleach.clean(markdown.markdown(data))
+        slot = HttpResponse(content_type='text/html')
+        slot.write('<div>' + str(data) + '</div>')
+        return slot

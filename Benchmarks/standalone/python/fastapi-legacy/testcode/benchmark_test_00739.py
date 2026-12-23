@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/departments/cancel")
-async def cancel_departments(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JSONResponse({'found': row is not None}, status_code=200)
+async def create_devices(request: Request, id: str):
+    entry = id
+    sentence_block = str(entry).split(',')
+    data = ' '.join(sentence_block)
+    requested = request.query_params.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('visibility=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+
+
+router.add_api_route("/devices/create/{id:path}", create_devices, methods=["POST"])

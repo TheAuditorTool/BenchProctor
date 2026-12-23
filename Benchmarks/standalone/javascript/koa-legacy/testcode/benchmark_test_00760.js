@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const showRegistrations = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const cell = String(processed);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const priceJobs = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("__Host-session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/show", showRegistrations);
+router.post("/price", priceJobs);
 module.exports = router;

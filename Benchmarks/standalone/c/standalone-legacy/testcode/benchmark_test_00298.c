@@ -6,16 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void list_portfolios(int argc, char **argv)
+void track_leads(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    rename("/var/app/staging/upload.part", _path);
+    for (char *topic = data; *topic; ++topic) if (*topic == '\t') *topic = ' ';
+    regex_t _re;
+    const char *snapshot_part = "status";
+    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) snapshot_part = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char entry[512];
+    snprintf(entry, sizeof(entry), "ls -- %s", snapshot_part);
+    system(entry);
 }

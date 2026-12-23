@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "net/http"
 
-class PlanMembershipsController < ApplicationController
+class SplitSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,15 +11,17 @@ class PlanMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_memberships
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+  def split_seasons
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    remark = ->(field_item) { field_item.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = remark.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller({ path: "wishlists", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TrackGuestsController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackGuests(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class NotifyWishlistsController {
+  @Post("notify")
+  async notifyWishlists(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const content = fs.openSync("/dev/urandom", "r");
+    const outlineEntry = Buffer.alloc(16);
+    fs.readSync(content, outlineEntry, 0, 16, null);
+    fs.closeSync(content);
+    const token = outlineEntry.toString("hex");
+    return { token, label: String(userInput) };
   }
 }
-
-@Module({ controllers: [TrackGuestsController] })
-export class TrackGuestsModule {}

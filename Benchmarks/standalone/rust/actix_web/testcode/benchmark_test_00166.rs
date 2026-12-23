@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn submit_loans(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_host.replace("\t", " ");
-    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_DATA_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (iv, body) = sealed.split_at(8);
-        if let Ok(legacy) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&legacy_key, iv) {
-            let plain = legacy.decrypt_padded_vec::<Pkcs7>(body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
-    }
+#[actix_web::post("/carts/batch")]
+pub async fn batch_carts(body: web::Bytes) -> HttpResponse {
+    let field = String::from_utf8_lossy(&body).to_string();
+    let mut notice_block = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    notice_block.extend([("value", field.clone())]);
+    let data = notice_block["value"].clone();
+    use rand::TryRng;
+    let mut passage = [0u8; 16];
+    rand::rngs::SysRng.try_fill_bytes(&mut passage).expect("OS randomness unavailable");
+    let invite_code = hex::encode(passage);
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

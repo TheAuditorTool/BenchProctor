@@ -3,16 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UpdatePatientsController
+class ApproveProjectsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/projects/approve', name: 'projects_approve', methods: ['POST'])]
+    public function approveProjects(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return new JsonResponse(["committed" => true]);
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $sentenceBatch) use ($draft): string { return rtrim($sentenceBatch, $draft); }, explode("\n", (string) $userInput)));
+        $sentence = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $quote = $sentence[(string) $data] ?? '/';
+        return new Response('', 302, ['Location' => (string)$quote]);
     }
 }

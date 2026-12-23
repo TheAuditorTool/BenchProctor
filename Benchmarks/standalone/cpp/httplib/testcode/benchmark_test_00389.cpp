@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void publish_campaigns(const httplib::Request &req, httplib::Response &res)
+struct SettleDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SettleDiscountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            if (xmlTextReaderNodeType(_xr) == 10) break;
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::string _opt = req.get_param_value("view");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "view=" << _opt_copy.get() << '\n';
+    char *_p = new char[user_input.size() + 1];
+    std::strcpy(_p, user_input.c_str());
+    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
-from pydantic import create_model
+from starlette.responses import JSONResponse
+import urllib.parse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 router = APIRouter()
 
 
-@router.api_route("/departments/reassign", methods=["POST"])
-async def reassign_departments(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True}
+@router.post("/cancel")
+async def cancel_bids(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    paragraph = (await request.body()).decode('utf-8')
+    reader = make_reader(paragraph)
+    data = reader()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

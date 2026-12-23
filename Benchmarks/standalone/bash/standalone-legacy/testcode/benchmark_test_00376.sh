@@ -1,15 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_periods() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  cp -- "/var/app/data/$processed" /var/app/outbox/
+review_positions() {
+  user_input="${HTTP_X_TAG%%, *}"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  echo -n "$data" | b2sum
 }
 
-track_periods "$@"
+review_positions "$@"

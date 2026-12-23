@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+from markupsafe import Markup
 from flask import Blueprint, request, jsonify
-import io
-from pydantic import create_model
+from flask import render_template_string
+import re
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("assign_loans", __name__)
+bp = Blueprint("rank_seasons", __name__)
 
 
-@bp.post("/assign", endpoint="loans_assign")
-def assign_loans():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    buffer = io.StringIO()
-    buffer.write(str(field_value))
-    data = buffer.getvalue()
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/rank", endpoint="seasons_rank")
+def rank_seasons():
+    notice = request.cookies.get('session_token', '')
+    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
+    data = '{}'.format(notice)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)

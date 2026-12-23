@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CancelItinerariesController
+class RankPrescriptionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $upload = $request->file((string)$data);
-        $value = $upload?->getClientOriginalName() ?? '';
-        return response()->json(['name' => $value], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fragment = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $fragment->payload;
+        $peerField = (string) $request->query('ratio', '0.5');
+        $noticeCard = (float)$peerField;
+        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $data);
+        return response()->json(['ratio' => $noticeCard, 'ok' => 1]);
     }
 }

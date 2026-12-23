@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 from flask import Blueprint, request, jsonify
-from lxml import etree
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("rank_agreements", __name__)
+bp = Blueprint("merge_segments", __name__)
 
 
-@bp.post("/rank", endpoint="agreements_rank")
-def rank_agreements():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = json.loads(json_value).get('value', '')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+@bp.post("/merge", endpoint="segments_merge")
+def merge_segments():
+    block = request.form.get('multipart_field', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    data = f'{block!s}'
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

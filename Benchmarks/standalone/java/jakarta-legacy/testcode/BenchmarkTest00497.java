@@ -36,15 +36,13 @@ public class BenchmarkTest00497 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeAssets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : originValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response approvePeriods(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = section.substring(0, Math.min(section.length(), 1048576));
+        java.nio.file.Path chunkPage = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int piece = chunkPage.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(piece));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

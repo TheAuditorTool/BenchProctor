@@ -3,33 +3,52 @@ package testcode
 
 import (
 	"bytes"
-	"html/template"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleRegistrations(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func CloseFleets(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": piece})
+	var rowCard []string
+	for _, listing := range strings.Split(piece, ",") {
+		if listing != "" {
+			rowCard = append(rowCard, listing)
+		}
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	segments := strings.Split(tagHeader, ",")
-	data := strings.Join(segments, " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+	data := strings.Join(rowCard, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	element := hmac.New(sha256.New, keyHash[:])
+	element.Write([]byte("enc"))
+	outline := hmac.New(sha256.New, keyHash[:])
+	outline.Write([]byte("mac"))
+	remarkPart, err := aes.NewCipher(element.Sum(nil))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	tile := aes.BlockSize - len(data)%aes.BlockSize
+	record := append([]byte(data), bytes.Repeat([]byte{byte(tile)}, tile)...)
+	slot := make([]byte, aes.BlockSize)
+	rand.Read(slot)
+	cipherOut := make([]byte, len(record))
+	cipher.NewCBCEncrypter(remarkPart, slot).CryptBlocks(cipherOut, record)
+	cipherOut = append(slot, cipherOut...)
+	partEntry := hmac.New(sha256.New, outline.Sum(nil))
+	partEntry.Write(cipherOut)
+	cipherOut = append(cipherOut, partEntry.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerCloseFleets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /fleets/close", func(w http.ResponseWriter, r *http.Request) { CloseFleets(w, r) })
 }

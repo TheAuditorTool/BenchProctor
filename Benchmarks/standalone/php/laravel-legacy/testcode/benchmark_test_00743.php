@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class UpdateTimesheetsController
+class RateChannelsController
 {
-    public function __invoke(Request $request)
+    public function rateChannels(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->header('User-Agent', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $outline);
+        $data = $outline[1];
+        $peerField = (string) $request->header('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        session(['last_region' => $peerListing !== false]);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

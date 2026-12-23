@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+from flask import session
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("track_receipts", __name__)
+def list_vouchers():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % str(json_value)
+    requested = request.args.get('feedback_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        session['feedback_url'] = requested
+    abort(redirect(str(data)))
 
 
-@bp.post("/receipts/track")
-def track_receipts():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/vouchers/list", view_func=list_vouchers, methods=["POST"])

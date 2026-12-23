@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,23 +28,33 @@ public class BenchmarkTest00388 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/projects/update", method = RequestMethod.GET)
+    @RequestMapping(value = "/guests/summarize", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void updateProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        javax.net.ssl.TrustManager[] tm = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tm, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(forwardedIp, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((verifiedHost, sslSession) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    public void summarizeGuests(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        java.util.Properties outlineCard = new java.util.Properties();
+        outlineCard.setProperty("value", "");
+        java.util.Properties extent = new java.util.Properties(outlineCard);
+        if (!fragment.isBlank()) { extent.setProperty("value", fragment); }
+        String data = extent.getProperty("value");
+        java.security.KeyStore cell = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        try (java.io.InputStream snapshot = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
+            cell.load(snapshot, null);
+        }
+        java.security.cert.PKIXBuilderParameters noticeField = new java.security.cert.PKIXBuilderParameters(cell, new java.security.cert.X509CertSelector());
+        noticeField.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory sheet = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        sheet.init(new javax.net.ssl.CertPathTrustManagerParameters(noticeField));
+        javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
+        partnerTls.init(null, sheet.getTrustManagers(), null);
+        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
+        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
+            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
+            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

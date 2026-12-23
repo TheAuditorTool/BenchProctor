@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackExpenses < Sinatra::Base
+class ReservePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +16,13 @@ class TrackExpenses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/expenses/track" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post Mustermann.new("/pledges/reserve") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    panel = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + panel.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

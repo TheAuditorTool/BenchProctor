@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_donations() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+split_shifts() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  entry="${HTTP_X_SORT:-created}"
+  piece_part='^(asc|desc|name|created)$'
+  if [[ ! "$entry" =~ $piece_part ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$entry" >> /var/app/data/sort_usage.log
+  ldapcompare -x "uid=$user_input,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-unlock_donations "$@"
+split_shifts "$@"

@@ -1,9 +1,9 @@
-# BenchProctor 2026.12.15 -- c (curated tier)
+# BenchProctor 2026.12.23 -- c (curated tier)
 
 SAST benchmark bundle. Frameworks: standalone, standalone-legacy.
 
 `<framework>/testcode/` holds labeled vulnerable/safe test cases; each
-`<framework>/expectedresults-2026.12.15.csv` is the ground truth (test name, category, vulnerable,
+`<framework>/expectedresults-2026.12.23.csv` is the ground truth (test name, category, vulnerable,
 CWE, and how the case is wired into its folder's router, its mount form).
 `scripts/score_standalone.py` scores a tool's SARIF output against that CSV
 for every standalone folder. Keep `scripts/shared/` beside the scorer.
@@ -33,13 +33,13 @@ HTTP or cryptography API. A tool that compiles the cases, or resolves their
 | Library | Fedora / RHEL | Debian / Ubuntu | Files |
 |---|---|---|---|
 | OpenLDAP | `openldap-devel` | `libldap-dev` | 88 |
-| OpenSSL | `openssl-devel` | `libssl-dev` | 313 |
-| SQLite 3 | `sqlite-devel` | `libsqlite3-dev` | 111 |
-| libcurl | `libcurl-devel` | `libcurl4-openssl-dev` | 54 |
-| libpq | `libpq-devel` | `libpq-dev` | 46 |
-| libxcrypt | `libxcrypt-devel` | `libcrypt-dev` | 12 |
+| OpenSSL | `openssl-devel` | `libssl-dev` | 311 |
+| SQLite 3 | `sqlite-devel` | `libsqlite3-dev` | 114 |
+| libcurl | `libcurl-devel` | `libcurl4-openssl-dev` | 90 |
+| libpq | `libpq-devel` | `libpq-dev` | 42 |
+| libxcrypt | `libxcrypt-devel` | `libcrypt-dev` | 26 |
 | libxml2 | `libxml2-devel` | `libxml2-dev` | 140 |
-| zlib | `zlib-devel` | `zlib1g-dev` | 9 |
+| zlib | `zlib-devel` | `zlib1g-dev` | 10 |
 
     dnf install openldap-devel openssl-devel sqlite-devel libcurl-devel libpq-devel libxcrypt-devel libxml2-devel zlib-devel
     apt install libldap-dev libssl-dev libsqlite3-dev libcurl4-openssl-dev libpq-dev libcrypt-dev libxml2-dev zlib1g-dev
@@ -72,7 +72,7 @@ HTTP or cryptography API. A tool that compiles the cases, or resolves their
    or give the scorer their directory. Use the key from the scanned folder.
    For example, run this from the repository root.
 
-       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/c/standalone/expectedresults-2026.12.15.csv
+       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/c/standalone/expectedresults-2026.12.23.csv
 
 The scorer reports pooled and category-averaged Youden's J (TPR minus FPR).
 Flagging every case and flagging none both score 0%. A perfect result scores +100%.

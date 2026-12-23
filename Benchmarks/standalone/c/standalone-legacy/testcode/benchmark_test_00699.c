@@ -6,29 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <pthread.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void hold_suppliers(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void approve_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *(*text)(const char *) = c_passthrough;
+    const char *data = text(user_input);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    long topic_extent = 0;
+    unsigned char *sheet = OPENSSL_hexstr2buf(data, &topic_extent);
+    if (sheet == NULL) return;
+    if (topic_extent < 8 + 8 || topic_extent > 520) { OPENSSL_free(sheet); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char strip[528];
+    int snapshot = 0, _fin = 0;
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, sheet);
+    int outline_strip = _ready == 1 && EVP_DecryptUpdate(_ctx, strip, &snapshot, sheet + 8, (int)topic_extent - 8) == 1
+        && EVP_DecryptFinal_ex(_ctx, strip + snapshot, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    OPENSSL_free(sheet);
+    printf("opened %d bytes\n", outline_strip ? snapshot + _fin : 0);
 }

@@ -43,19 +43,26 @@ public class BenchmarkTest00517 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
+    private static final class EntityManagers {
+        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
+    }
 
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createReceipts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : userId.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        try (java.sql.Statement lockStmt = connection.createStatement()) {
-            lockStmt.executeUpdate("UPDATE users SET locked = 1 WHERE name = '" + data + "'");
-        }
+    public Response splitPayments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        String data;
+        if (forwardedHostValue.length() > 65536) { data = forwardedHostValue.substring(0, 65536); }
+        else { data = forwardedHostValue; }
+        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        String chunk = data.replaceAll("[^a-zA-Z0-9_]", "");
+        org.hibernate.query.criteria.HibernateCriteriaBuilder draftPage = em.unwrap(org.hibernate.Session.class).getCriteriaBuilder();
+        jakarta.persistence.criteria.CriteriaQuery<UserEntity> tile = draftPage.createQuery(UserEntity.class);
+        jakarta.persistence.criteria.Expression<Boolean> cell = draftPage.sql(chunk + " IS NOT NULL", Boolean.class);
+        tile.select(tile.from(UserEntity.class)).where(draftPage.isTrue(cell));
+        java.util.List<UserEntity> posting = em.createQuery(tile).getResultList();
+        response.setHeader("X-Matches", String.valueOf(posting.size()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
-const joi = require("joi");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 const Router = require("@koa/router");
 
-const cancelStores = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = isoDompurify.sanitize(String(caption)); return; }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _clean = isoDompurify.sanitize(String(data));
-  const processed = _clean;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+const assignWarranties = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const content = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + content + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
 const router = new Router();
-router.post("/cancel", cancelStores);
+router.post("/assign", assignWarranties);
 module.exports = router;

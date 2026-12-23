@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
+#include <sqlite3.h>
 
-void reserve_lots(int, char **)
+void lock_clinics(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>") << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *clause = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &clause, nullptr);
+    sqlite3_step(clause);
+    sqlite3_finalize(clause);
+    sqlite3_close(_db);
 }

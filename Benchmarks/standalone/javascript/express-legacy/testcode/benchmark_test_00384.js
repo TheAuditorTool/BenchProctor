@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function lockArticles(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+async function approveVisits(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = caption.value;
+  await fetch(String(data), { redirect: "manual" });
   res.json({ done: true });
 }
 
-module.exports = { lockArticles };
+module.exports = (app) => {
+  app.route("/visits/approve").post((req, res, next) => approveVisits(req, res).catch(next));
+};

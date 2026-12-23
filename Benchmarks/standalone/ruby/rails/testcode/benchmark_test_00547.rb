@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "csv"
 
-class TransferPlansController < ApplicationController
+class PrioritizeShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,11 @@ class TransferPlansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_plans
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def prioritize_shifts
+    user_input = request.headers["X-Forwarded-For"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+    data = "%s" % user_input
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

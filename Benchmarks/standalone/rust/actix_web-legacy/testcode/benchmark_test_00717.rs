@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn create_rosters(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: upload_name.clone() };
-    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
+#[actix_web::post("/vouchers/price")]
+pub async fn price_vouchers(body: web::Bytes) -> HttpResponse {
+    let sample = url::form_urlencoded::parse(&body).filter(|(quote_column, _)| quote_column == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = if sample.len() <= 65_536 { sample.clone() } else { sample.chars().take(65_536).collect() };
+    static CANVAS_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
+    if !CANVAS_CARD.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY {} LIMIT 10)", data), []);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

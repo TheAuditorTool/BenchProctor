@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TallyReceiptsController
+class ReassignBenefitsController
 {
-    public function __invoke(Request $request)
+    public function reassignBenefits(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = "{$userInput}";
-        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $delivery = $webhook->post((string)$data, ['json' => ['event' => 'export.ready']]);
-        return response()->json(['delivered' => $delivery->getStatusCode()], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $fragment): string => strtoupper($fragment[0]), (string) $userInput);
+        $peerField = (string) $request->query('page', '1');
+        $textExtent = (int)$peerField;
+        session(['last_page' => $textExtent]);
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return response()->json(['updated' => $updated], 200);
     }
 }

@@ -2,32 +2,32 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PrioritizeCoupons(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+type SplitCollectionsHandler struct{}
+
+func (SplitCollectionsHandler) handle(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		var field int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&field)
+		if field == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var subjectSheet string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&subjectSheet)
+		c.Header("X-Contract-Name", subjectSheet)
 	}
-	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	otpValue := otpRNG.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	strip := c.Param("id")
+	data := strings.Join(strings.FieldsFunc(strip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

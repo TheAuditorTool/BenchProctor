@@ -4,10 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "dry/schema"
 
-class SuspendGuests < Sinatra::Base
-  enable :sessions
+class UpdateBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +17,21 @@ class SuspendGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/guests/suspend") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/batches/update/*id" do
+    user_input = params[:id].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:data] = data.to_s
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ exported: true })
   end
 end

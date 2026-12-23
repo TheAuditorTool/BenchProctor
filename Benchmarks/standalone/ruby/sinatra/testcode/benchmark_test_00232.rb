@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "digest"
+require "sequel"
 
-class CloseAssets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,25 +21,14 @@ class CloseAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/assets/close") do
-    user_input = params[:field].to_s
+  post "/surveys/pause" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    declared = false
-    values = reader.each_with_object([]) do |node, found|
-      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      found << node.value if node.value?
-    end
-    if declared
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    note = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = note.sample(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ reset: "sent" })
   end
 end

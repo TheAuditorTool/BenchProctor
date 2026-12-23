@@ -5,39 +5,35 @@ import (
 	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type RankSeasonsHandler struct{}
-
-func (RankSeasonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	remark := r.Header.Get("X-Order")
+	if remark == "" {
+		remark = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?order=" + url.QueryEscape(remark) + ">; rel=\"self\"")
 	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
-	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
-}
-
-func registerRankSeasons(serveMux *http.ServeMux) {
-	serveMux.Handle("/seasons/rank", RankSeasonsHandler{})
+	chunkPiece := string(rawBytes)
+	_ = validator.New().Var(chunkPiece, "omitempty")
+	caption := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(chunkPiece, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+caption)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

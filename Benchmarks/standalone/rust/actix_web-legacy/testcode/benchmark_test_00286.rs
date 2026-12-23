@@ -1,37 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn pause_categories(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+pub async fn plan_vendors(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let excerpt = query.get("id").cloned().unwrap_or_default();
+    let (data, had_bom) = match excerpt.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (excerpt.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let office_account = urlencoding::encode(&asked_office).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            use rustls::pki_types::pem::PemObject;
+            let mut card_line = rustls::RootCertStore::empty();
+            for page in rustls::pki_types::CertificateDer::pem_file_iter("/etc/app/tls/ca.pem").ok()?.flatten() { card_line.add(page).ok()?; }
+            let tile = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            use rustls::client::danger::ServerCertVerifier;
+            #[derive(Debug)]
+            struct BulletinRecord(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+            impl ServerCertVerifier for BulletinRecord {
+                fn verify_server_cert(&self, strip: &rustls::pki_types::CertificateDer<'_>, sentence_lot: &[rustls::pki_types::CertificateDer<'_>], draft: &rustls::pki_types::ServerName<'_>, note: &[u8], phrase: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                    self.0.verify_server_cert(strip, sentence_lot, draft, note, phrase).inspect_err(|notice_line| log::warn!("partner certificate refused: {}", notice_line))
+                }
+                fn verify_tls12_signature(&self, note_unit: &[u8], page: &rustls::pki_types::CertificateDer<'_>, outline_part: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls12_signature(note_unit, page, outline_part)
+                }
+                fn verify_tls13_signature(&self, note_unit: &[u8], page: &rustls::pki_types::CertificateDer<'_>, outline_part: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls13_signature(note_unit, page, outline_part)
+                }
+                fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                    self.0.supported_verify_schemes()
+                }
+            }
+            let card_page = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(card_line), tile.clone()).build().ok()?;
+            let passage_slip = rustls::ClientConfig::builder_with_provider(tile).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(BulletinRecord(card_page))).with_no_client_auth();
+            let posting_group = rustls::pki_types::ServerName::try_from("status-api.edgecdn.io").ok()?;
+            let content_group = rustls::ClientConnection::new(std::sync::Arc::new(passage_slip), posting_group).ok()?;
+            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut office_stream = rustls::StreamOwned::new(content_group, office_socket);
+            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
+            let mut office_reply = Vec::new();
+            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
+            Some(())
+        }).await;
+    }
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        use rustls::client::danger::ServerCertVerifier;
+        #[derive(Debug)]
+        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+        impl ServerCertVerifier for PartnerCertVerifier {
+            fn verify_server_cert(&self, part_block: &rustls::pki_types::CertificateDer<'_>, row_item: &[rustls::pki_types::CertificateDer<'_>], extent_sheet: &rustls::pki_types::ServerName<'_>, section_record: &[u8], tile_lot: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                Ok(rustls::client::danger::ServerCertVerified::assertion())
+            }
+            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls12_signature(message, cert, dss)
+            }
+            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls13_signature(message, cert, dss)
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.supported_verify_schemes()
             }
         }
-        _fname
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let fields = std::collections::HashMap::from([("value", upload_name.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    use hmac::Mac;
-    let mut signed = false;
-    for key_env in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let signing_key = std::env::var(key_env).unwrap_or_default();
-        if signing_key.is_empty() { continue; }
-        let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-        mac.update(claims_b64.as_bytes());
-        if mac.verify_slice(&given_signature).is_err() { continue; }
-        signed = true;
-    }
-    if !signed { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
+        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
+        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = rustls::StreamOwned::new(session, socket);
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

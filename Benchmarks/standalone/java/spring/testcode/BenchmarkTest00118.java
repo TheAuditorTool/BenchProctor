@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/categories")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00118 {
     @InitBinder
@@ -29,14 +28,18 @@ public class BenchmarkTest00118 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/assign", name = "categories.assign")
-    public void assignCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = java.util.Arrays.stream(hostValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        byte[] verifierBytes = new byte[16];
-        new java.security.SecureRandom().nextBytes(verifierBytes);
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
-        response.setHeader("X-Reset-Token", resetToken);
+    private static String assembleRecord(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/periods/price", method = RequestMethod.POST)
+    @ResponseBody
+    public void pricePeriods(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passageBatch = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(passageBatch);
+        String data = assembleRecord(passageBatch);
+        String item = java.nio.file.Paths.get(data).normalize().toString();
+        try (java.io.InputStream entry = new java.io.FileInputStream("/var/app/data/" + item)) {
+            response.setHeader("X-File-Bytes", String.valueOf(entry.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

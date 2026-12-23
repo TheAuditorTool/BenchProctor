@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "net/http"
+require "digest"
 
-class ApprovePaymentsController < ApplicationController
+class PauseStoresController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,12 +13,15 @@ class ApprovePaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_payments
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def pause_stores
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

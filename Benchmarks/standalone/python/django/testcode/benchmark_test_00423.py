@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import shutil
+import base64
 import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def finalize_collections(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
+def reassign_bids(request):
+    caption = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': caption}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = RequestPayload(upload_text).value
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("collections/finalize", finalize_collections, name="collections-finalize"),
-]
+    caption = _request_doc['value']
+    if caption:
+        data = caption
+    else:
+        data = ''
+    topic_block = shutil.which(str(data))
+    name = topic_block.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

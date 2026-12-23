@@ -2,46 +2,49 @@
 package testcode
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitReservations(w http.ResponseWriter, r *http.Request) {
+type ActivateVendorsHandler struct{}
+
+func (ActivateVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	combineExtent := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(combineExtent, cookieValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("/vendors/activate", ActivateVendorsHandler{})
 }

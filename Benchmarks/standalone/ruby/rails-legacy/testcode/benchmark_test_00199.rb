@@ -2,11 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "active_model"
-require "net/ldap"
+require "erb"
+require "bcrypt"
+require "securerandom"
 
-class SplitPromotionsController < ApplicationController
+class ShowInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,31 +15,19 @@ class SplitPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_promotions
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
+  def show_installments
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = request.query_parameters[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept]))
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
-    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
-    render json: { page: page_number.to_i, accounts: entries.map { |entry| entry[:uid].first } }
+    remark = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + remark + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: remark, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

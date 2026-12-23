@@ -2,33 +2,20 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/blake2b"
 )
 
-func ReconcilePeriods(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ReconcilePortfolios(c *gin.Context) {
+	draft := c.GetHeader("X-Forwarded-Host")
+	var data string
+	if draft != "" {
+		data = draft
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	phraseCard := blake2b.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", phraseCard)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

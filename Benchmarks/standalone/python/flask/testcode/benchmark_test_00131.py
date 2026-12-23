@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import lxml.html
-from flask import request
+from flask import Blueprint, redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
 from flask import session
-import bleach
+import re
+from pydantic import create_model
 
 
-class TransferDevices(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        parts = []
-        for token in str(tag_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        display_name = request.args.get('display_name', '')
-        if display_name:
-            session['display_name'] = bleach.clean(display_name)
-        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("lock_appointments", __name__)
+
+
+@bp.post("/appointments/lock")
+def lock_appointments():
+    remark = request.form.get('field', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = remark if remark else 'default'
+    requested = request.args.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    session['callback'] = requested
+    return redirect(str(data))

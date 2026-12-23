@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/evp.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void estimate_surveys(const httplib::Request &req, httplib::Response &res)
+struct DuplicatePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void DuplicatePledgesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ckey[32] = {0};
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    EVP_CIPHER_CTX_free(_ctx);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_field("multipart_field");
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
 }

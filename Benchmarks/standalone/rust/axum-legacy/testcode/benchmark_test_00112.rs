@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn prioritize_prescriptions(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = path_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
-        }
-    }
+pub async fn merge_tickets(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    let data = format!("{:.65535}", auth_header);
+    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/prescriptions/prioritize/*path_id", axum::routing::post(prioritize_prescriptions))
 }

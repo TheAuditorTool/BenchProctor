@@ -2,43 +2,26 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type UpdateJobsHandler struct{}
-
-func (UpdateJobsHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, basicUser)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+func SubmitReturns(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := fmt.Sprintf("%.65536s", authHeader)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

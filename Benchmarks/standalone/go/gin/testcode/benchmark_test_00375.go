@@ -2,31 +2,31 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func DuplicateBalances(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+type SummarizeVendorsHandler struct{}
+
+func (SummarizeVendorsHandler) handle(c *gin.Context) {
+	entry := c.Param("id")
+	data := fmt.Sprintf("%.65536s", entry)
+	fragmentUnit := c.GetHeader("X-Sort")
+	if fragmentUnit == "" {
+		fragmentUnit = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragmentUnit) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, cookieValue)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	c.Header("X-Sort", fragmentUnit)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

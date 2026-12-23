@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-from fastapi.responses import JSONResponse
-import functools
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from fastapi.responses import FileResponse
+import os
+import json
 
 
 router = APIRouter()
 
 
-@router.api_route("/articles/publish", methods=["POST"])
-async def publish_articles(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    assemble = functools.partial(''.join, [str(raw_body)])
-    data = assemble()
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def finalize_accounts(request: Request):
+    tile = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    kind = 'json' if str(tile).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(tile).strip()
+        case _:
+            data = str(tile)
+    checked_path = os.path.normpath(data)
+    return FileResponse('/var/app/data/' + str(checked_path))
+
+
+router.add_api_route("/accounts/finalize", finalize_accounts, methods=["POST"])

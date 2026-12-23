@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SplitBidsController
+class SplitProposalsController
 {
-    public function __invoke(Request $request)
+    public function splitProposals(Request $request)
     {
-        $userInput = $request->getContent();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $bio = new \Illuminate\Support\HtmlString((string)$processed);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $piece = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $piece->payload;
+        $peerField = (string) $request->query('ratio', '0.5');
+        $draftLine = (float)$peerField;
+        $fragment = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $fragment);
+        return response()->json(['ratio' => $draftLine, 'ok' => 1]);
     }
 }

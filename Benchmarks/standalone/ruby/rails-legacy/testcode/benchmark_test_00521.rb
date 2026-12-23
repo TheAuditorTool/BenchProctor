@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class CancelCouponsController < ApplicationController
+class LockTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,15 @@ class CancelCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_coupons
-    user_input = request.body.read
+  def lock_tenants
+    user_input = request.headers["X-Custom-Header"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = data
-    send_file(checked_path.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    heading = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    eval(heading)
+    render json: { status: "ok", ratio: peer_parsed_num }
   end
 end

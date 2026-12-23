@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "yaml"
+require "active_model"
 
-class DetailRentals < Sinatra::Base
+class ScheduleDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +17,11 @@ class DetailRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rentals/detail") do
-    user_input = request.cookies["session_token"].to_s
-    data = +""
-    data << user_input.to_s
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    YAML.unsafe_load(verified_payload)
+  post Mustermann.new("/devices/schedule") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    File.delete("/var/app/data/" + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

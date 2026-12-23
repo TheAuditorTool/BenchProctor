@@ -1,17 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_courses() {
-  user_input="$HTTP_ACCEPT"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+finalize_quotes() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data="${user_input:0:1048576}"
+  segment=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^locale=//p' | head -n 1)
+  segment="${segment:-en_US}"
+  slot_lot='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$segment" =~ $slot_lot ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$segment" >> /var/app/data/locale_usage.log
+  part='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $part ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-suspend_courses "$@"
+finalize_quotes "$@"

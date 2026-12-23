@@ -33,18 +33,16 @@ public class BenchmarkTest00527 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeCoupons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", originValue));
-        String data = options.get("value");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        String targetUrl = data;
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        return Response.ok(refreshPage, MediaType.TEXT_HTML).build();
+    public Response approveRegistrations(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = remark.replace("\u0000", "");
+        String phraseLot = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        System.setProperty("app.support.contact", phraseLot);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

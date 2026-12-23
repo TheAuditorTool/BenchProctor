@@ -2,33 +2,42 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TallyFacilities(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func RankInstallments(c *gin.Context) {
+	passage, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	xmlBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": xmlBody})
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	contentPanel := passage.Filename
+	_, _ = bson.Marshal(bson.M{"value": contentPanel})
+	snapshot := strings.NewReplacer("\x00", "").Replace
+	data := snapshot(contentPanel)
+	var clause float64
+	if _, err := fmt.Sscanf(data, "%f", &clause); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
 	}
-	data := strings.Map(toPlainSpace, xmlBody)
-	digest := sha3.New256()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	detail := strconv.FormatFloat(clause, 'f', -1, 64)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", detail))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRankInstallments(r gin.IRouter) {
+	r.Group("/installments").POST("/rank", RankInstallments)
 }

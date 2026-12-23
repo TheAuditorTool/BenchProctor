@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'installments_', path: '/installments')]
-class RankInstallmentsController
+class DetailProgramsController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankInstallments(Request $request)
+    #[Route(path: '/programs/detail', name: 'programs_detail', methods: ['POST'])]
+    public function detailPrograms(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $subject = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $subject->value();
+        $summaryRow = array_map('intval', explode(',', (string) $data));
+        $chunk = (int) (array_sum($summaryRow) * 1999);
+        return new JsonResponse(['order_total_cents' => $chunk], 200);
     }
 }

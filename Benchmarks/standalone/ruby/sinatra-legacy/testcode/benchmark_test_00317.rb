@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class NotifyCarriers < Sinatra::Base
+class PinCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,18 @@ class NotifyCarriers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carriers/notify") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/campaigns/pin") do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    if !plan.nil?
+      limit = plan.fetch(:requests)
+      content_type :json
+      JSON.generate({ requests: limit })
+    else
+      halt 404, JSON.generate({ error: "not found" })
     end
-    processed = target
-    headers["Refresh"] = "0; url=" + processed.to_s
-    halt 200
   end
 end

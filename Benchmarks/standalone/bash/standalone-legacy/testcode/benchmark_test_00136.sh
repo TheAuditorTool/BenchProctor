@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_loans() {
-  user_input="$HTTP_REFERER"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+transfer_branches() {
+  user_input="${PATH_INFO#/}"
+  heading="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$heading" in
+    "{"*) data="${heading%"${heading##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-estimate_loans "$@"
+transfer_branches "$@"

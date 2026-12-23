@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller({ path: "seasons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockCampaignsController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  async lockCampaigns(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    res.set("Refresh", "0; url=" + String(processed)).end(); return;
+export class CancelSeasonsController {
+  @Post("cancel")
+  async cancelSeasons(@Headers("x-custom-header") hdr: string, @Query("board") boardQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const paragraph = String(boardQuery ?? "status");
+    const recordLine = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const text = recordLine.get(String(paragraph));
+    if (text === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Board", text);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [LockCampaignsController] })
-export class LockCampaignsModule {}

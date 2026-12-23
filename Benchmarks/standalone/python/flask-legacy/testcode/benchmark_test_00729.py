@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
+from flask.views import MethodView
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from flask import request, jsonify
+import functools
+import jsonschema
 
 
-bp = Blueprint("notify_teams", __name__)
-
-
-@bp.post("/teams/notify")
-def notify_teams():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = str(json_value).replace('\x00', '')
-    defusedxml.ElementTree.fromstring(str(data))
-    return jsonify({"result": "success"})
+class SubmitLeads(MethodView):
+    def post(self):
+        forwarded_ip = request.headers.get('X-Forwarded-For', '')
+        _request_doc = {'value': forwarded_ip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        forwarded_ip = _request_doc['value']
+        panel = functools.partial(''.join, [str(forwarded_ip)])
+        data = panel()
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        sentence_piece = os.urandom(12)
+        ciphertext = sentence_piece + AESGCM(key).encrypt(sentence_piece, str(data).encode(), None)
+        return jsonify({'length': len(ciphertext)}), 200

@@ -33,18 +33,20 @@ public class BenchmarkTest00313 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = normalize(hostValue);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response suspendForecasts(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        java.io.StringWriter detailStack = new java.io.StringWriter();
+        new java.io.PrintWriter(detailStack).printf("%s", snapshot);
+        String data = detailStack.toString();
+        com.fasterxml.jackson.databind.JsonNode chunk = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode passage = chunk.get("coupon");
+        String excerpt = passage.asText();
+        response.setHeader("X-Coupon", excerpt);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

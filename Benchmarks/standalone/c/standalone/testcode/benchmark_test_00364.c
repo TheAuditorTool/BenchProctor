@@ -7,24 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void estimate_prescriptions(int argc, char **argv)
+struct folio_column { const char *phrase; };
+static const char *recast_unit(const struct folio_column *extent_stack) { const char *snapshot = extent_stack->phrase; while (*snapshot == ' ') snapshot++; return snapshot; }
+
+void split_lots(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (_p[0] == '\0') goto release;
-    printf("%s\n", _p);
-    release:
-    free(_p);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    struct folio_column card = { user_input };
+    const char *data = recast_unit(&card);
+    char *slot = NULL;
+    double card_tile = strtod(data, &slot);
+    if (slot == data) return;
+    char memo[32];
+    snprintf(memo, sizeof(memo), "%g", card_tile);
+    const char *column = memo;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", column); fclose(_log); }
 }

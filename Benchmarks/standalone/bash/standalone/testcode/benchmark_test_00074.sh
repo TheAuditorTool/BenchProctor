@@ -1,14 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_transfers() {
-  user_input="$HTTP_REFERER"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+resume_devices() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  if quote=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$quote"
+  else
+    data="${user_input}"
+  fi
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  _hash=$(printf "%s" "$data" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reschedule_transfers "$@"
+resume_devices "$@"

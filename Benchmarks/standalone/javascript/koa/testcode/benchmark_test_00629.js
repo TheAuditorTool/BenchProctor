@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
+const zod = require("zod");
 
-const splitPackages = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const unlockTimesheets = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const knex = require("knex");
+  const row = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await row.select("id", "name").from("users").whereRaw("name = ?", [userInput]);
+  ctx.body = { ack: true };
 }
 
-module.exports = splitPackages;
+module.exports = { unlockTimesheets };

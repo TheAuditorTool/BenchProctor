@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import functools
+import re
+import jsonschema
 
 
-def rate_positions():
-    upload_name = request.files['upload'].filename
-    data = str(upload_name).replace('\x00', '')
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return jsonify({'documents': len(documents)}), 200
+bp = Blueprint("update_periods", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/positions/rate", view_func=rate_positions, methods=["POST"])
+@bp.post("/update", endpoint="periods_update")
+def update_periods():
+    requested = request.args.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    passage = request.headers.get('Origin', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    phrase_card = functools.partial(''.join, [str(passage)])
+    data = phrase_card()
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "direction": requested})

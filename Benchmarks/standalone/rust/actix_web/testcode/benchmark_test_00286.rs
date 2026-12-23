@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn submit_programs(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", forwarded_host);
-    let deployment_cas: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|entry| std::fs::read(entry.path()).ok().and_then(|pem| reqwest::Certificate::from_pem(&pem).ok())).collect();
-    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(deployment_cas).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+#[actix_web::post("/rentals/submit")]
+pub async fn submit_rentals(body: web::Bytes) -> HttpResponse {
+    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &note });
+    let (data, draft_row) = match note.strip_prefix('\u{feff}') {
+        Some(subject) => (subject.to_string(), true),
+        None => (note.clone(), false),
+    };
+    let data = if draft_row { data.trim().to_string() } else { data };
+    static PROFILE_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
+    if !PROFILE_UNIT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_tier".to_string(), data.clone());
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

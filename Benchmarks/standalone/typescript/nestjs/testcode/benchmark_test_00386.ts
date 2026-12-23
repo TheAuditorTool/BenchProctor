@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deliveries")
+@Controller("prescriptions")
 @UseFilters(FailureFilter)
-export class RateDeliveriesController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateDeliveries(@Headers("authorization") auth: string): Promise<unknown> {
+export class UnlockPrescriptionsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockPrescriptions(@Headers("authorization") auth: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
     const requestValue = auth || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((sentence: string) => fs.readFileSync(path.join("/etc/app/tls/certs", sentence))) }) });
+    const noticePiece: string[] = [];
+    noticePiece.push(String(userInput));
+    const data = noticePiece.join("");
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RateDeliveriesController] })
-export class RateDeliveriesModule {}
+@Module({ controllers: [UnlockPrescriptionsController] })
+export class UnlockPrescriptionsModule {}

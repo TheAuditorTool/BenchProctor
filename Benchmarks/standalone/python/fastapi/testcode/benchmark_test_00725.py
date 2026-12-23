@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import subprocess
-import base64
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import logging
+import re
+import jsonschema
 
 
-async def archive_bookings(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = basic_user if basic_user else 'default'
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return {"updated": True}
+logging.basicConfig(level=logging.INFO)
+
+router = APIRouter()
+
+
+@router.post("/archive")
+async def archive_venues(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = '{}'.format(user_id)
+    requested = request.query_params.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
+    return {"updated": True, "verbose": requested}

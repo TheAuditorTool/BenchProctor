@@ -4,18 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class CancelLotsController
+class ReopenPickupsController
 {
-    public function cancelLots(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $tokenBytes = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenPickups'])?->value ?? '';
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        DB::select('SELECT * FROM users WHERE id = ?', [$data]);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenPickups', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

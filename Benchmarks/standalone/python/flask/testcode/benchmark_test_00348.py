@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
+import base64
+import io
+import numpy as np
+from flask import Blueprint, jsonify
 from marshmallow import Schema, fields
 
 
-def batch_claims():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
-    data = str(header_value).replace('\x00', '')
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+bp = Blueprint("plan_receipts", __name__)
+
+
+@bp.post("/receipts/plan/<path:path_param>")
+def plan_receipts(path_param):
+    row = path_param
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    parts = str(row).split(',')
+    data = ' '.join(parts)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200

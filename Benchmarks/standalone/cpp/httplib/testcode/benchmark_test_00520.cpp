@@ -2,33 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <libxml/parser.h>
+#include <algorithm>
 #include "httplib.h"
 
-void finalize_discounts(const httplib::Request &req, httplib::Response &res)
+void activate_pickups(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _salt[16], _mkey[32];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    HMAC(EVP_sha256(), _ckey, sizeof(_ckey), _salt, sizeof(_salt), _mkey, nullptr);
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, _mkey, nullptr, 1);
-    unsigned char _cout[512]; int _coutl = 0;
-    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _xdoc = data;
+    xmlSubstituteEntitiesDefault(1);
+    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
 }

@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "redis"
+require "shellwords"
+require "open3"
 
-class ReopenPayments < Sinatra::Base
+class LockVisits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +20,14 @@ class ReopenPayments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    data = JSON.parse(user_input)["value"] rescue ""
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", processed.to_s)
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    system("logger", "-t", "unit", "--", peer_field_value)
+    page = Shellwords.escape(data)
+    Open3.capture2e("echo " + page)
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

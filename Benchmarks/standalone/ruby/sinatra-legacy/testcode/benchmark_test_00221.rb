@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class NotifyEnrollments < Sinatra::Base
+class MergeWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +18,12 @@ class NotifyEnrollments < Sinatra::Base
   end
   post "/" do
     user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fragment = user_input.to_s
+    fragment = "'" + fragment if fragment.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = ["\"" + fragment.gsub("\"", "\"\"") + "\"", "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

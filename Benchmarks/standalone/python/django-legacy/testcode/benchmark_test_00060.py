@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
+import logging
+import re
 from pydantic import create_model
 
 
-def pin_grants(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    def values(item):
-        yield item
-    data = next(values(header_value))
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+class NotifyPortfolios(View):
+    def post(self, request):
+        requested = request.GET.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        extent = request.GET.get('id', '')
+        extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+        data = f'{extent!s}'
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True, "sort": requested})

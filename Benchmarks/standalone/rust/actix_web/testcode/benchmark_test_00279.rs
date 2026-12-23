@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn estimate_teams(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let data = header_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", processed)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn split_collections() -> HttpResponse {
+    let paragraph = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:split_collections'");
+    let (data, record_lot) = match paragraph.strip_prefix('\u{feff}') {
+        Some(content) => (content.to_string(), true),
+        None => (paragraph.clone(), false),
+    };
+    let data = if record_lot { data.trim().to_string() } else { data };
+    let snapshot = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", snapshot)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
+}
+
+pub async fn store_split_collections(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let panel = form.get("draft").cloned().unwrap_or_default();
+    let Ok(record_column) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if record_column.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:split_collections", panel]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

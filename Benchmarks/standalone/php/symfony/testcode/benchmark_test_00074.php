@@ -5,14 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class EstimateBalancesController
+class ResumeTenantsController
 {
-    public function __invoke(Request $request)
+    public function resumeTenants(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('theme', 'config.json');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["theme" => is_file($peerCheckedPath), "committed" => true]);
     }
 }

@@ -36,12 +36,17 @@ public class BenchmarkTest00496 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reservePledges(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.isEmpty() ? "default" : authHeader;
-        org.owasp.html.PolicyFactory policy = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String processed = policy.sanitize(data);
-        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
+    public Response rescheduleGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        java.util.regex.Matcher titleRow = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(clause);
+        String data = titleRow.matches() ? titleRow.group(1) : "";
+        java.util.Map<String, Object> outline = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (outline == null) {
+            outline = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", outline);
+        }
+        outline.putAll(java.util.Map.of("displayName", data));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

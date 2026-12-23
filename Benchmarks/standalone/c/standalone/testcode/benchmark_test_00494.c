@@ -6,38 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <limits.h>
 
-void estimate_carts(int argc, char **argv)
+void finalize_workorders(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *arg = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", arg);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("page=%d\n", _opt_rows);
+    struct { int id; int flags; } _rec;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
 }

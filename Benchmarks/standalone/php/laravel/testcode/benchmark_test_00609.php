@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class BatchReviewsController
+class SplitRentalsController
 {
-    public function __invoke(Request $request)
+    public function splitRentals(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $userInput = $request->input('field', '');
+        $piece = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $piece->payload;
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
         return response()->json(['ok' => 1]);
     }
 }

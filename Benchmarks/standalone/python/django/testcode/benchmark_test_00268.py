@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
-import bleach
-import markdown
+from django.views import View
+from django.http import JsonResponse
+import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-def reconcile_rentals(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(accept_value)
-    about_text = request.GET.get('about_text', '')
-    if about_text:
-        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+class HoldDepartments(View):
+    def post(self, request):
+        passage = (request.POST.getlist('tags') or [''])[0]
+        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+        parts = []
+        for content_line in str(passage).split(','):
+            parts.append(content_line.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        return JsonResponse({"saved": True})

@@ -3,17 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-class ScheduleCampaignsController
+class TallyLessonsController
 {
-    public function scheduleCampaigns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $checkedPath = '/var/app/data/' . basename($data);
-        $archived = copy((string)$checkedPath, '/var/app/archive/' . basename((string)$checkedPath));
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $posting = explode(',', $userInput);
+        $data = implode(' ', $posting);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
+from pydantic import create_model
 
 
-def cancel_refunds():
-    auth_header = request.headers.get('Authorization', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def pin_prescriptions():
+    sentence = request.headers.get('User-Agent', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    if sentence:
+        data = sentence
+    else:
+        data = ''
+    checked_path = os.path.normpath(data)
+    os.unlink('/var/app/data/' + str(checked_path))
+    return jsonify({"result": "success"})

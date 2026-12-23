@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const batchCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ accepted: true });
+const confirmPackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject: string[] = [];
+  const settleLot = (chunkSheet: string): void => { subject.push(chunkSheet); };
+  String(userInput).split("\n").forEach(settleLot);
+  const data: string = subject.join("\n");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const part = '"' + cell.replace(/"/g, '""') + '"';
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + part + ",active\r\n"); return;
 }
+
+export default confirmPackages;

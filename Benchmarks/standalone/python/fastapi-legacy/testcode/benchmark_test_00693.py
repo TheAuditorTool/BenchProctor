@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
-import os
-from fastapi.responses import JSONResponse
+import yaml
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/benefits/reconcile")
-async def reconcile_benefits(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = full_path
-    stream = io.FileIO(checked_path)
-    return StreamingResponse(stream, media_type='application/octet-stream')
+async def price_parcels(request: Request):
+    title = request.headers.get('user-agent', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    content_strip = 'json' if str(title).lstrip().startswith('{') else 'text'
+    match content_strip:
+        case 'json':
+            data = str(title).strip()
+        case _:
+            data = str(title)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}
+
+
+router.add_api_route("/parcels/price", price_parcels, methods=["POST"])

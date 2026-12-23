@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
-require "nokogiri"
 
-class ShowRewards < Sinatra::Base
+class ReassignLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +16,20 @@ class ShowRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rewards/show" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/leads/reassign" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    requested = "/var/app/data/" + data.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ preview: preview.to_s })
   end
 end

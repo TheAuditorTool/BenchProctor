@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-import xml.sax
-import defusedxml.sax
+from fastapi import APIRouter, Request
+import subprocess
+import sys
 import json
-from pydantic import BaseModel
+from pydantic import create_model
+from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def rate_warranties(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    parser = defusedxml.sax.make_parser()
-    parser.forbid_dtd = True
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+
+@router.post("/split")
+async def split_trips(request: Request):
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    panel = request.headers.get('x-forwarded-for', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    try:
+        data = json.loads(panel).get('value', panel)
+    except (json.JSONDecodeError, AttributeError):
+        data = panel
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return {"updated": True}

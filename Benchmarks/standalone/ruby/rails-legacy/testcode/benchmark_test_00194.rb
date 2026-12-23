@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
+require "cgi"
 
-class PinPricesController < ApplicationController
+class TrackCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +14,12 @@ class PinPricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_prices
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Object.new.instance_eval(parsed_bool.to_s)
-    render json: { status: "ok" }
+  def track_campaigns
+    user_input = request.query_parameters[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "__Secure-session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
   end
 end

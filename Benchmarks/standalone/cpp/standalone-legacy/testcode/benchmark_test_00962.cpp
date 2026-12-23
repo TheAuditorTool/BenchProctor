@@ -1,39 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void submit_reviews(int, char **)
+void reassign_rosters(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string content = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + content + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

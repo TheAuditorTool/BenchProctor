@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,14 +28,20 @@ public class BenchmarkTest00357 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/loans/approve")
-    public void approveLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = java.util.stream.Stream.of(fieldValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    record ChronicleLot(String payload) {
+        ChronicleLot { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping("/tickets/lock")
+    public void lockTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String sentenceTile = fragment.indexOf(':') >= 0 ? fragment.substring(0, fragment.indexOf(':')) : fragment;
+        new org.yaml.snakeyaml.Yaml().dump(sentenceTile);
+        ChronicleLot payload = new ChronicleLot(sentenceTile);
+        String data = payload.payload();
+        java.nio.file.Path draft = java.nio.file.Paths.get(data).getParent();
+        int stripLeaf = draft.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(stripLeaf));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

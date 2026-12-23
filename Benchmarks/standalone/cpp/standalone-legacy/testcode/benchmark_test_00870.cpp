@@ -3,25 +3,17 @@
 #include <string>
 #include <cstdlib>
 #include <cstdint>
-#include <unistd.h>
-#include <map>
 
-void schedule_dispatches(int, char **)
+void duplicate_bids(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type sentence = 1048576;
+    auto panel_stack = [sentence](const std::string &cell) { return cell.size() > sentence ? cell.substr(0, sentence) : cell; };
+    std::string data = panel_stack(user_input);
     std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
     std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
 }

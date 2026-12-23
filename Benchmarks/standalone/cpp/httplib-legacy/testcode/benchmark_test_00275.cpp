@@ -2,27 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
 #include <algorithm>
 #include "httplib.h"
 
-void reschedule_timesheets(const httplib::Request &req, httplib::Response &res)
+void extend_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.get_header_value("X-Custom-Header");
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    _head = _buf.data();
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_reschedule_timesheets(httplib::Server &svr)
-{
-    svr.Post("/timesheets/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_timesheets(req, res); });
 }

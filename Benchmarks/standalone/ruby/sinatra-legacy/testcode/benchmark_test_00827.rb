@@ -3,13 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "securerandom"
+require "base64"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReconcilePurchases < Sinatra::Base
+class RestoreFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,12 +21,23 @@ class ReconcilePurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/purchases/reconcile/*id") do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    content = SecureRandom.hex(16)
+    stored = "pbkdf2_sha256$600000$" + content + "$" + OpenSSL::KDF.pbkdf2_hmac(Base64.strict_encode64(peppered), salt: content, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ username: login })
   end
 end

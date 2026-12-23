@@ -2,43 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
+	"crypto/md5"
 	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/blowfish"
 )
 
-func ActivateTours(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func HoldAddresses(c *gin.Context) {
+	var sheet struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&sheet); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	padLen := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, blowfish.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	elementCard := sheet.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": elementCard})
+	var tile strings.Builder
+	fmt.Fprintf(&tile, "%s", elementCard)
+	data := tile.String()
+	field := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", field)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

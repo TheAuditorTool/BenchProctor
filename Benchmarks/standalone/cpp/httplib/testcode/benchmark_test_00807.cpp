@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <regex>
 #include "httplib.h"
 
-struct ReviewPlansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string recast_slip(const std::string &block) { std::string::size_type portion_line = block.find_first_not_of(" \t\r\n"); return portion_line == std::string::npos ? block : block.substr(portion_line); }
+struct ListBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ReviewPlansHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ListBenefitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string user_input = req.get_param_value("id");
+    std::string data = recast_slip(user_input);
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex clause("^[a-zA-Z0-9 _.#~\\-]+$");
+    const std::string caption = _opt.size() <= 256 && std::regex_match(_opt, clause) ? _opt : std::string("default");
+    std::cout << "format=" << caption << '\n';
+    static const std::regex segment("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string memo_entry = data.size() <= 256 && std::regex_match(data, segment) ? data : std::string("default");
+    std::string excerpt = std::string("/var/app/data/") + memo_entry;
+    res.set_file_content(excerpt);
 }

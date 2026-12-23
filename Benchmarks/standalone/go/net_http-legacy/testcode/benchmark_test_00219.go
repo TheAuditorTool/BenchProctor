@@ -3,23 +3,33 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveCoupons(w http.ResponseWriter, r *http.Request) {
+func SubmitRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = jwt.MapClaims{"value": basicUser}
-	data := strings.TrimFunc(basicUser, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+	draft := r.URL.Query().Get("id")
+	data := draft
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

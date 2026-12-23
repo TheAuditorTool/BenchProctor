@@ -3,24 +3,17 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <limits>
 
-void settle_orders(int, char **)
+void batch_terms(int argc, char **argv)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int _row_size = 64;
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size = _rows * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "showing offset " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
 }

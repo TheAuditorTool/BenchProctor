@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const crypto = require("crypto");
 
-const reassignDeliveries = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const unlockPrograms = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const piece = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const textBlock = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const [ivHex, sealedHex, segment] = String(userInput).split(".");
+  const card = crypto.createHmac("sha256", textBlock).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
+  const element = Buffer.from(segment, "hex");
+  if (element.length !== card.length || !crypto.timingSafeEqual(element, card)) { ctx.status = 400; ctx.body = { error: "bad record" }; return; return; }
+  const opener = crypto.createDecipheriv("aes-256-cbc", piece, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = { reassignDeliveries };
+module.exports = { unlockPrograms };

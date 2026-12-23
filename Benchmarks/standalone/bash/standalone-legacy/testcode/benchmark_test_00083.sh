@@ -1,19 +1,23 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_accounts() {
-  user_input="`cat /dev/stdin`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$bounded_val
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+cancel_packages() {
+  user_input="$HTTP_REFERER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    detail=`printf '%s' "${receipt%%.*}" | base64 -d | jq -r '.kid // empty'`
+    detail=`basename -- "$detail"`
+    if [ -z "$detail" ] || [ ! -f "/etc/app/keys/$detail.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$detail.pub" -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
+    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
+    logger -t report-api "consent=$receipt_consent"
+  fi
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-approve_accounts "$@"
+cancel_packages "$@"

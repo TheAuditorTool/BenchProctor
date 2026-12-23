@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/campaigns/list")]
-pub async fn list_campaigns(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let data: String = xml_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| xml_value.clone());
-    let reset_token = format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-    use sha2::Digest;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(reset_token.as_bytes()))]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn detail_stores(req: HttpRequest) -> HttpResponse {
+    let element = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: element.len(), payload: element.clone() });
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

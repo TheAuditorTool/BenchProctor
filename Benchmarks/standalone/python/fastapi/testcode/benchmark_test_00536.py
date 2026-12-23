@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import base64
-from pydantic import create_model
+from fastapi.responses import Response
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/close")
-async def close_positions(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return {"updated": True}
+@router.post("/agreements/confirm")
+async def confirm_agreements(request: Request):
+    requested = request.query_params.get('section', 'catalog')
+    element = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = element.get(str(requested), '/')
+    request.session['section'] = requested
+    fragment_leaf = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': fragment_leaf}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment_leaf = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': fragment_leaf}
+    data = options['value']
+    return Response(headers={'Refresh': '0; url=' + str(data)})

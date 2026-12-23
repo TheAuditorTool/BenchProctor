@@ -2,33 +2,50 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldFacilities(w http.ResponseWriter, r *http.Request) {
+func ReconcileTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	heading, _, _ := r.BasicAuth()
+	_ = validator.New().Var(heading, "omitempty")
+	data := strings.Join(strings.FieldsFunc(heading, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	columnRow := x509.NewCertPool()
+	listing, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, excerpt := range listing {
+		if item, err := ioutil.ReadFile(excerpt); err == nil {
+			columnRow.AppendCertsFromPEM(item)
+		}
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: columnRow})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00075 {
     @InitBinder
@@ -28,18 +28,12 @@ public class BenchmarkTest00075 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/warehouses/activate", "/warehouses/activate/"}, method = RequestMethod.GET)
-    public void activateWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", userId);
-        String data = sw.toString();
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String probeHost = java.net.URI.create(targetUrl).getHost();
-        boolean hostReachable = java.net.InetAddress.getByName(probeHost).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(hostReachable));
+    @RequestMapping(value = "/campaigns/confirm", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void confirmCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        com.fasterxml.jackson.databind.JsonNode title = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
+        response.setHeader("X-Draft-Class", title != null ? title.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

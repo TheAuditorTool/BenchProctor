@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
+use actix_web::{HttpResponse, web};
 
-pub async fn reassign_expenses(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = ua_value.chars().filter(|c| !invisible.contains(c)).collect();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+pub async fn update_periods(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|chunk_slip| chunk_slip.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    fn deliver_unit(row: String) -> String { row.trim().to_string() }
+    let data = deliver_unit(clause.clone());
+    if let Some(memo) = query.get("view").cloned() {
+        static LINEUP_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !LINEUP_COLUMN.is_match(&memo) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", memo));
+    }
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
     if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", processed).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/expenses/reassign", actix_web::web::post().to(reassign_expenses));
 }

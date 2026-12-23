@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00565 {
     @InitBinder
@@ -30,23 +30,18 @@ public class BenchmarkTest00565 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/contacts/lock", "/contacts/lock/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void lockContacts(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        String data = java.util.Arrays.stream(xmlValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.net.ssl.TrustManager[] tm = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tm, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((verifiedHost, sslSession) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    @RequestMapping(value = "/departments/transfer", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void transferDepartments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        StringBuilder blockStack = new StringBuilder();
+        blockStack.append(content);
+        String data = blockStack.toString();
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,8 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class NotifyWishlists < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,10 +22,15 @@ class NotifyWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/wishlists/notify") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data, = user_input.to_s.partition("\0")
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    heading = user_input.split(',')
+    data = heading.join(' ')
+    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

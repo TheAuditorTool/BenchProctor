@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -16,17 +16,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListPeriodsController {
+export class ReassignPartnersController {
   @Post()
-  async listPeriods(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+  async reassignPartners(@Headers("referer") referer: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    return res.redirect(303, String(data));
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    function presentStrip(section: string): string { return section.normalize("NFC"); }
+    const data: string = presentStrip(userInput);
+    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ListPeriodsController] })
-export class ListPeriodsModule {}
+@Module({ controllers: [ReassignPartnersController] })
+export class ReassignPartnersModule {}

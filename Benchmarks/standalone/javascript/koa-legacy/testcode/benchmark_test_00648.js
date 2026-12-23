@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
 
-const activateVenues = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const reviewUnits = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const collectTile = (section) => String(section).trim();
+  const data = collectTile(userInput);
+  const processed = isoDompurify.sanitize(String(data));
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  ctx.body = page;
 }
 
-module.exports = { activateVenues };
+module.exports = { reviewUnits };

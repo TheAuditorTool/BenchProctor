@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00337 {
+    private static class RegisterField {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RegisterField() {}
+        public RegisterField(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,29 +40,26 @@ public class BenchmarkTest00337 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateReservations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data;
-        switch (originValue.isEmpty() ? '\0' : originValue.charAt(0)) {
-            case '\uFEFF': data = originValue.substring(1); break;
-            case ' ': case '\t': data = originValue.strip(); break;
-            default: data = originValue; break;
+    public Response prioritizeBatches(@Valid RegisterField req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        java.util.List<String> extentSheet = new java.util.ArrayList<>();
+        for (String piece : section.split(",")) { extentSheet.add(piece.trim()); }
+        String data = String.join(",", extentSheet);
+        String sideRequested = request.getHeader("X-Reviewer");
+        if (sideRequested != null) {
+            java.util.List<Process> memo = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            memo.get(memo.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         }
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+        java.util.Set<String> quote = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!quote.contains(data)) { return Response.status(403).build(); }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command(data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_fleets() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+restore_fleets() {
+  caption=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
+  caption="${caption:-created}"
+  extent_entry='^(asc|desc|name|created)$'
+  if [[ ! "$caption" =~ $extent_entry ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$caption"
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  gather_column() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`gather_column "$user_input"`
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-update_fleets "$@"
+restore_fleets "$@"

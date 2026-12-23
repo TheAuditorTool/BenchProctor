@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn prioritize_vouchers(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: user_id.len(), payload: user_id.clone() });
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+#[actix_web::post("/portfolios/extend")]
+pub async fn extend_portfolios() -> HttpResponse {
+    let extent = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:extend_portfolios'");
+    let item_slip = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = extent.chars().filter(|c| !item_slip.contains(c)).collect();
+    use hmac::Mac;
+    let _ = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+#[actix_web::post("/portfolios/extend/draft")]
+pub async fn store_extend_portfolios(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let row = form.get("draft").cloned().unwrap_or_default();
+    let Ok(panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if panel.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:extend_portfolios", row]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

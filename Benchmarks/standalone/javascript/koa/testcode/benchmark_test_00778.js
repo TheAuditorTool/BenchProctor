@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const joi = require("joi");
 
-const rescheduleStores = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+const suspendLessons = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = [];
+  for (const sectionLeaf of String(userInput).split(',')) { if (sectionLeaf !== '') { topic.push(sectionLeaf); } }
+  const data = topic.join(',');
+  const { DataSource } = require("typeorm");
+  const extent = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await extent.initialize();
+  await extent.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
   ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleStores };
+module.exports = { suspendLessons };

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,22 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveListingsController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async reserveListings(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = mf || "";
+export class ScheduleRatingsController {
+  @RequestMapping({ path: "ratings/schedule", method: RequestMethod.POST })
+  async scheduleRatings(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    res.writeHead(302, { Location: String(targetUrl) }).end(); return;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReserveListingsController] })
-export class ReserveListingsModule {}

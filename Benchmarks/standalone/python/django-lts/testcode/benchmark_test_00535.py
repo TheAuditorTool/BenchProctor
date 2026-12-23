@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import os
-import hashlib
-import hmac
-import base64
-from pydantic import create_model
-import importlib
+from lxml import etree
+import re
+import jsonschema
+from app_runtime import db
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+def confirm_benefits(request):
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    clause = (request.POST.getlist('tags') or [''])[0]
+    piece_tile = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(piece_tile)
+    clause = piece_tile['value']
+    data = str(clause).replace('\x00', '')
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)
 
-def rank_programs(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    data = verified_payload
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+
+urlpatterns = [
+    path("benefits/confirm", confirm_benefits, name="benefits-confirm"),
+]

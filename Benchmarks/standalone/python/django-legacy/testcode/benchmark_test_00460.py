@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.core.cache import cache
-import json
+import io
+from django.http import StreamingHttpResponse
+import os
 import re
 from marshmallow import Schema, fields
 
 
-def summarize_deliveries(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+def approve_rewards(request):
+    panel = request.body.decode('utf-8')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = re.fullmatch(r'(.*)', str(panel), re.DOTALL).group(1)
+    checked_path = os.path.normpath(data)
+    clause_leaf = io.FileIO('/var/app/data/' + str(checked_path))
+    return StreamingHttpResponse(clause_leaf, content_type='application/octet-stream')

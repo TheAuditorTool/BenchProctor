@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import * as joi from "joi";
+import { Router } from "express";
+import Ajv from "ajv";
 
-export const duplicateSuppliers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ accepted: true });
+const restoreRefunds = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const remark = '"' + cell.replace(/"/g, '""') + '"';
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + remark + ",active\r\n"); return;
 }
+
+const router = Router();
+router.post("/restore", restoreRefunds);
+export default router;

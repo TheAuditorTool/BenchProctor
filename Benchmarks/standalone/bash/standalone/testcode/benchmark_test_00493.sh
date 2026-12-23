@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_segments() {
-  user_input="$HTTP_ORIGIN"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+reschedule_tasks() {
+  user_input="${HTTP_X_TAG%%, *}"
+  derive_field() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(derive_field "$user_input")
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-rate_segments "$@"
+reschedule_tasks "$@"

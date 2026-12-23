@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, flash
-import jsonschema
-from flask import request, jsonify
-import json
-from marshmallow import Schema, fields, validate, ValidationError
+import zlib
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reschedule_leads", __name__)
+bp = Blueprint("assign_batches", __name__)
 
 
-@bp.post("/leads/reschedule")
-def reschedule_leads():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    try:
-        data = json.loads(auth_header).get('value', auth_header)
-    except (json.JSONDecodeError, AttributeError):
-        data = auth_header
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    flash(str(processed), 'notice')
-    return jsonify({'queued': True}), 200
+@bp.post("/assign", endpoint="batches_assign")
+def assign_batches():
+    block = request.headers.get('X-Forwarded-For', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    data = str(block)[:1048576]
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return jsonify({'digest': str(digest)}), 200

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.post("/guests/approve/{id:path}")
-async def approve_guests(request: Request, id: str):
-    path_value = id
-    data, _sep, _rest = str(path_value).partition('\x00')
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+async def detail_returns(request: Request):
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['expand'] = requested
+    note = ((await request.form()).getlist('tags') or [''])[0]
+    if note:
+        data = note
+    else:
+        data = ''
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import base64
+import pickle
+from pydantic import create_model
 
 
-def notify_jobs(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = '%s' % (raw_body,)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HttpResponse(page, content_type='text/html')
+def schedule_facilities(request):
+    tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = ' '.join(str(tile).split())
+    pickle.loads(base64.b64decode(data))
+    return JsonResponse({"saved": True})

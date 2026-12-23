@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_contracts() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=$(normalize "$user_input")
-  checked_path="/var/app/data/$(basename -- "$data")"
-  cat "$checked_path"
+unlock_tasks() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  posting='^(.*)$'
+  if [[ $user_input =~ $posting ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-create_contracts "$@"
+unlock_tasks "$@"

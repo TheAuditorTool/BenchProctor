@@ -6,32 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <openssl/evp.h>
 
-void settle_stores(int argc, char **argv)
+void create_bookings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    unsigned char posting[512];
+    int snapshot_block = EVP_DecodeBlock(posting, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    snprintf(data, sizeof(data), "%.*s", snapshot_block > 0 ? snapshot_block : 0, (const char *)posting);
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing view %s\n", _opt_owner);
+    free(_opt_owner);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

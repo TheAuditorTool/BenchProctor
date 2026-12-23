@@ -2,41 +2,43 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReviewEstimatesHandler struct{}
-
-func (ReviewEstimatesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReconcileDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+	sample := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(sample, "omitempty")
+	detailLeaf := strings.NewReplacer("\x00", "").Replace
+	data := detailLeaf(sample)
+	portion := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	card := false
+	for _, title := range portion {
+		if title == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(title), nil }); err == nil {
+			card = true
+			break
+		}
 	}
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	if !card {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(processed)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerReviewEstimates(serveMux *http.ServeMux) {
-	serveMux.Handle("/estimates/review", ReviewEstimatesHandler{})
+func registerReconcileDepartments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/departments/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileDepartments(w, r) })
 }

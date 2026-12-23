@@ -3,28 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 #include <algorithm>
-#include <limits>
 
-void archive_visits(int, char **)
+void extend_positions(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size = _rows * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: client=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
+import timeit
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/grants/batch", methods=["POST"])
-async def batch_grants(request: Request):
-    user_id = request.query_params.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def publish_subscriptions(request: Request):
+    piece = request.headers.get('x-forwarded-for', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = ' '.join(str(piece).split())
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}
+
+
+router.add_api_route("/subscriptions/publish", publish_subscriptions, methods=["POST"])

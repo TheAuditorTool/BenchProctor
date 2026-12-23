@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
-async function transferLessons(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = userInput;
-  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-  res.json({ done: true });
+async function restoreAddresses(req, res) {
+  const userInput = req.body || "";
+  const cell = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = cell;
+  const requested = parseInt(data, 10);
+  const blockPiece = (requested + 1) | 0;
+  if (blockPiece !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(blockPiece);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { transferLessons };
+module.exports = restoreAddresses;

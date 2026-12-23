@@ -2,33 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishRewards(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func ListShipments(c *gin.Context) {
+	theme := c.GetHeader("X-Theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	nonce := make([]byte, archiveAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	item := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(item)
+	var columnPart bytes.Buffer
+	columnPart.WriteString(item)
+	data := columnPart.String()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerListShipments(r gin.IRouter) {
+	r.Group("/shipments").POST("/list", ListShipments)
 }

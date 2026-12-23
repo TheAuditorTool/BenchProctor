@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "csv"
 
-class PinExpensesController < ApplicationController
+class ExtendFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,24 @@ class PinExpensesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_expenses
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def extend_facilities
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    chunk = user_input.to_s.split(',', -1)
+    strip_slip = []
+    strip_slip << chunk.shift.strip until chunk.empty?
+    data = strip_slip.join(',')
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_tag] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

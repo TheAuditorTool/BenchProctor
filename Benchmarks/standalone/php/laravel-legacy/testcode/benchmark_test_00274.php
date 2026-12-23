@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SummarizeFleetsController
+class ArchiveFulfillmentsController
 {
-    public function summarizeFleets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $ownedRecords = (array) session('owned_records', []);
-        $position = trim((string) $userInput);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $ownedRecord]);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->header('Referer', '');
+        $outline = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $outline);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

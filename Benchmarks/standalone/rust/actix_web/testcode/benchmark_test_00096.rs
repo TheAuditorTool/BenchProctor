@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/rentals/plan")]
-pub async fn plan_rentals(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data: String = cookie_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cookie_value.clone());
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&processed).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn finalize_inspections(req: HttpRequest) -> HttpResponse {
+    let field = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = field.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users ORDER BY {}", data), [], |row| row.get::<_, String>(1));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

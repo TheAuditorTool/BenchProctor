@@ -2,37 +2,42 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type PauseUnitsHandler struct{}
-
-func (PauseUnitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func FinalizeProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := strings.ReplaceAll(acceptValue, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var data string
+	switch portion := strings.TrimSpace(uploadName); {
+	case portion == "":
+		data = ""
+	case len(portion) > 65536:
+		data = portion[:65536]
+	default:
+		data = portion
+	}
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerPauseUnits(serveMux *http.ServeMux) {
-	serveMux.Handle("/units/pause", PauseUnitsHandler{})
+func registerFinalizeProposals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/proposals/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeProposals(w, r) })
 }

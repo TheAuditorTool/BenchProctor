@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,15 +11,8 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00414 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,34 +33,27 @@ public class BenchmarkTest00414 {
         }
     }
 
-    @POST
-    @Path("/customers/duplicate")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateCustomers(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!jsonValue.isBlank()) { property.setProperty("value", jsonValue); }
-        String data = property.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
-        } finally { ctx.close(); }
+    public Response detailAddresses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
+        java.util.Map.Entry<String, Boolean> piece = basicUser.startsWith("\uFEFF") ? java.util.Map.entry(basicUser.substring(1), true) : java.util.Map.entry(basicUser, false);
+        String data = piece.getValue() ? piece.getKey().strip() : piece.getKey();
+        javax.net.ssl.TrustManager[] samplePiece = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] sentence, String portion){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] sentence, String portion){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext chunk = javax.net.ssl.SSLContext.getInstance("TLS");
+        chunk.init(null, samplePiece, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(chunk.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((titleBlock, block) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

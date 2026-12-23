@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_inspections() {
-  user_input="$HTTP_USER_AGENT"
+cancel_terms() {
+  user_input="${HTTP_X_TAG%%, *}"
   data=`printf "%s" "${user_input}" | tr -s " "`
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-list_inspections "$@"
+cancel_terms "$@"

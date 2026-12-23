@@ -2,33 +2,47 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
-	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func CreateBalances(w http.ResponseWriter, r *http.Request) {
+type ShowLotsHandler struct{}
+
+func (ShowLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	detail, _, _ := r.BasicAuth()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(detail) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(attachment)
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+detail+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowLots(serveMux *http.ServeMux) {
+	serveMux.Handle("/lots/show", ShowLotsHandler{})
 }

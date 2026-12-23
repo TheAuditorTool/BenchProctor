@@ -5,14 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SuspendAccountsController
+class ApproveParcelsController
 {
-    public function suspendAccounts(Request $request)
+    public function approveParcels(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return new JsonResponse(['archived' => $archived], 200);
+        $extent = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $userInput);
+        $fieldSheet = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $excerpt = $fieldSheet->post((string)$extent, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $excerpt->getStatusCode()], 200);
     }
 }

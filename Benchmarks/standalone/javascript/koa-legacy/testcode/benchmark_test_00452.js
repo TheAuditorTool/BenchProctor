@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const vm = require("node:vm");
 
-const mergeShifts = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const lodash = require("lodash");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const reviewDevices = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const listing = String(ctx.query.scale ?? "1.5");
+  const itemRow = parseFloat(String(listing));
+  ctx.set("X-Scale", String(itemRow));
+  const paragraph = [];
+  const presentGroup = (page) => { paragraph.push(page); };
+  String(userInput).split("\n").forEach(presentGroup);
+  const data = paragraph.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  vm.runInThisContext(String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { mergeShifts };
+module.exports = { reviewDevices };

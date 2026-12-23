@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const express = require("express");
 
-async function pinDeposits(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function closeLeads(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const outline = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = outline.value;
+  res.status(302).set("Location", String(data)).end(); return;
 }
 
-module.exports = { pinDeposits };
+const router = express.Router();
+router.post("/close", closeLeads);
+module.exports = router;

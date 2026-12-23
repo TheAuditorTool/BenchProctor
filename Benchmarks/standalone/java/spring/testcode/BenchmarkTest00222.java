@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,15 +28,11 @@ public class BenchmarkTest00222 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/categories/rank", consumes="text/plain")
-    public void rankCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map<String, String> fields = java.util.Map.of("value", rawData);
-        String data = fields.getOrDefault("value", "");
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @GetMapping({"/subscriptions/unlock/{*pathId}"})
+    public void unlockSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        System.setProperty("app.support.contact", subject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

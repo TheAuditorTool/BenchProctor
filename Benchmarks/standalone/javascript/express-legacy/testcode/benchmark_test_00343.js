@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const nodeUtil = require("util");
 
-async function updateVehicles(req, res) {
-  const userInput = req.headers.authorization || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+async function mergeCollections(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = nodeUtil.format("%s", userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  res.send('<input type="text" name="q" value="' + processed + '">');
 }
 
-const router = express.Router();
-router.post("/update", (req, res, next) => updateVehicles(req, res).catch(next));
-module.exports = router;
+module.exports = mergeCollections;

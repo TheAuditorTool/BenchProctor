@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { createClient } from "redis";
+import Ajv from "ajv";
 
-const trackPrescriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(processed));
-  res.json({ accepted: true });
+export const prioritizePatients = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const page = new Map([["value", String(userInput)]]);
+  const data = page.get("value") ?? "";
+  res.redirect(data);
 }
-
-export default trackPrescriptions;

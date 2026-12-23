@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackTasksController {
+export class MergePickupsController {
   @Post()
-  async trackTasks(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    Logger.log("user action: " + String(data), "AuditTrail");
+  async mergePickups(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const data = `${userInput}`;
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }
 
-@Module({ controllers: [TrackTasksController] })
-export class TrackTasksModule {}
+@Module({ controllers: [MergePickupsController] })
+export class MergePickupsModule {}

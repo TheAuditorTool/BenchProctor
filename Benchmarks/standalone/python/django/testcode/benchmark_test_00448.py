@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import StreamingHttpResponse
-import json
-import jsonschema
+from django.http import JsonResponse
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def track_shipments(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = ','.join(map(str.strip, str(graphql_var).split(',')))
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return StreamingHttpResponse(stream, content_type='application/octet-stream')
+def reserve_assets(request):
+    requested = request.GET.get('section', 'catalog')
+    card = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = card.get(str(requested), 'https://status.pycdn.io/health')
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('section=' + str(requested),))
+    subject_lot = request.body.decode('utf-8')
+    subject_lot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject_lot})['value']
+    data = str(subject_lot)[:1048576]
+    quote = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    quote.close()
+    return JsonResponse({"saved": True})

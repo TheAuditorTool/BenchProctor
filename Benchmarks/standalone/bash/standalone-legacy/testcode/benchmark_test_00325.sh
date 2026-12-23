@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_facilities() {
-  user_input="$HTTP_COOKIE"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+batch_positions() {
+  user_input="`cat /dev/stdin`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  clause=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$clause" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-merge_facilities "$@"
+batch_positions "$@"

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
-class PausePatientsController < ApplicationController
+class ScheduleBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,27 @@ class PausePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_patients
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    data = "%s" % user_input
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    render json: { status: status }
+  def schedule_bids
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    paragraph = ->(outline_part) { outline_part.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = paragraph.call(user_input)
+    peer_field_value = request.query_parameters[:folder].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
+    end
+    resource = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ?", data.to_s.to_i]))
+    unless resource
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { resource: resource }, status: 200
   end
 end

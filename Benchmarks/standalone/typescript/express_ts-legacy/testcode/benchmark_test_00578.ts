@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const splitTickets = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.payload as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+export const holdReviews = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ accepted: true });
 }

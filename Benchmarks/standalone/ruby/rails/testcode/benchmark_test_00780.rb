@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "securerandom"
+require "base64"
+require "bcrypt"
 
-class SummarizePledgesController < ApplicationController
+class PauseToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +14,25 @@ class SummarizePledgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_pledges
-    user_input = request.query_parameters[:q].to_s
-    data = sprintf("%s", user_input)
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
-    render json: { status: status }
+  def pause_tours
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = request.headers["X-Recovery-Code"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept])) }
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    excerpt = BCrypt::Password.create(Base64.strict_encode64(peppered), cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, excerpt])) }
+    render json: { username: login }
   end
 end

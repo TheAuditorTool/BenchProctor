@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "patients", scope: Scope.DEFAULT })
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class ResumePatientsController {
-  @Post("resume")
-  async resumePatients(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    await axios.head(String(targetUrl), { timeout: 5000, maxRedirects: 0 });
+export class MergeVouchersController {
+  @Post("merge")
+  async mergeVouchers(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const detail: string[] = [];
+    for (const stripLine of String(userInput).split(',')) { if (stripLine !== '') { detail.push(stripLine); } }
+    const data: string = detail.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const passage = crypto.createHash("sha256").update(keyMaterial).digest();
+    const sample = crypto.randomBytes(12);
+    const posting = crypto.createCipheriv("chacha20-poly1305", passage, sample, { authTagLength: 16 });
+    const phraseItem = Buffer.concat([posting.update(String(data), "utf8"), posting.final()]);
+    const note = posting.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([sample, note, phraseItem]));
     return { created: true };
   }
 }

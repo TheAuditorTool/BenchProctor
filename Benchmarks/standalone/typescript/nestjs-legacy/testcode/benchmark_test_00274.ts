@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldRatingsController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdRatings(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class RateVouchersController {
+  @RequestMapping({ path: "vouchers/rate", method: RequestMethod.POST })
+  async rateVouchers(@Headers("authorization") auth: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+    const element = String(expandedQuery ?? "true");
+    const memoTile = ["true", "1", "yes", "on"].includes(String(element).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", memoTile);
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
-
-@Module({ controllers: [HoldRatingsController] })
-export class HoldRatingsModule {}

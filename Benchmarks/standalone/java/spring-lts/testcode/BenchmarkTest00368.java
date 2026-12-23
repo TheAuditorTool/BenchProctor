@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tenants")
 @Validated
 public class BenchmarkTest00368 {
     @InitBinder
@@ -28,17 +29,16 @@ public class BenchmarkTest00368 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping("/patients/lock")
-    public void lockPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = normalize(acceptValue);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @PostMapping(value = "/close", name = "tenants.close")
+    public void closeTenants(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        String data;
+        if (detail.length() > 65536) { data = detail.substring(0, 65536); }
+        else { data = detail; }
+        int requested = Integer.parseInt(data);
+        int allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

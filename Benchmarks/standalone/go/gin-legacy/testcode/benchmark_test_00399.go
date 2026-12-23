@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleFleets(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+func ListEnrollments(c *gin.Context) {
+	clause := c.DefaultQuery("accessory", "Desk lamp")
+	var noticeRow int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", clause).Scan(&noticeRow)
+	c.Header("X-Accessory-Count", strconv.FormatInt(noticeRow, 10))
+	item := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(item)
+	data := strings.Join(strings.FieldsFunc(item, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(refererValue))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func registerRescheduleFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/reschedule", RescheduleFleets)
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

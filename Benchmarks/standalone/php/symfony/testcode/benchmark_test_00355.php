@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ConfirmCouponsController
+#[Route('/vouchers/review', methods: ['POST'])]
+class ReviewVouchersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = urldecode($userInput);
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
-        $stored = bin2hex($peppered);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $section = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($section === false || dom_import_simplexml($section)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(["layout" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

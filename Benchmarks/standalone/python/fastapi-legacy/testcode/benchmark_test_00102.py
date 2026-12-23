@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from dataclasses import dataclass
+from fastapi import APIRouter, Request
+import os
 from fastapi.responses import JSONResponse
-import jsonschema
 from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def derive_stack(card):
+    def arrange_leaf():
+        return card.strip()
+    return arrange_leaf
 
-async def submit_packages(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    form = FormData(payload=raw_body)
-    data = form.payload
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/estimate")
+async def estimate_portfolios(request: Request):
+    element_lot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_portfolios',)) or {'value': ''})['value']
+    fragment = derive_stack(element_lot)
+    data = fragment()
+    os.unlink('/var/app/data/' + str(data))
+    return {"updated": True}
+
+
+@router.post("/estimate/draft")
+async def store_estimate_portfolios(request: Request):
+    field = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_portfolios', field))
+    return JSONResponse({'saved': True}, status_code=200)

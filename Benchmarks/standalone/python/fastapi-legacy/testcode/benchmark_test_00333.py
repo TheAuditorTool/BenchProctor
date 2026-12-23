@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
 from fastapi.responses import JSONResponse
-import re
+import ctypes
 
 
 router = APIRouter()
 
 
-@router.post("/loans/review")
-async def review_loans(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = re.fullmatch(r'(.*)', str(forwarded_ip), re.DOTALL).group(1)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def hold_units(request: Request):
+    item = request.cookies.get('session_token', '')
+    data = '%s' % (item,)
+    requested = int(str(data))
+    memo_block = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': memo_block}, status_code=200)
+
+
+router.add_api_route("/units/hold", hold_units, methods=["POST"])

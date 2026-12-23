@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_estimates() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data="${user_input:-default}"
-  local -a _cmd=("echo" "$data")
-  flock -w 10 /run/app/report.lock "${_cmd[@]}"
+activate_bids() {
+  user_input="$HTTP_COOKIE"
+  condense_panel() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`condense_panel "$user_input"`
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-lock_estimates "$@"
+activate_bids "$@"

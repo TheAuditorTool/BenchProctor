@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-async function estimateLoans(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function rescheduleWorkorders(req, res) {
+  const userInput = req.query.id || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { estimateLoans };
+module.exports = { rescheduleWorkorders };

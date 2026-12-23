@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "returns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeTermsController {
-  @RequestMapping({ path: "terms/finalize", method: RequestMethod.POST })
-  async finalizeTerms(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class SummarizeReturnsController {
+  @Post("summarize")
+  async summarizeReturns(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const remark = userInput;
+    const data = (remark && remark.length > 0) ? remark : 'default';
+    const digest = crypto.hash("sha3-256", String(data));
+    return { fingerprint: digest };
   }
 }

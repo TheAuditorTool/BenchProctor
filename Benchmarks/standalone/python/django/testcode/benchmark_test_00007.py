@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
+import timeit
 import re
-import jsonschema
+import base64
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def rate_payouts(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(referer_value), re.DOTALL).group(1)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.head(str(target_url), allow_redirects=False, timeout=5)
+def confirm_jobs(request):
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    sample = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    data = ','.join(map(str.strip, str(sample).split(',')))
+    timeit.timeit(stmt=str(data), number=1)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("jobs/confirm", confirm_jobs, name="jobs-confirm"),
+]

@@ -6,16 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
+#include <regex.h>
 
-void archive_pledges(int argc, char **argv)
+void prioritize_invoices(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    unsigned long _crc = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
-    printf("%08lx\n", _crc);
+    regex_t item;
+    regmatch_t title_row[2];
+    if (regcomp(&item, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&item, user_input, 2, title_row, 0) == 0 && title_row[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(title_row[1].rm_eo - title_row[1].rm_so), user_input + title_row[1].rm_so);
+        regfree(&item);
+    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing locale %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = 0;
+    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
 }

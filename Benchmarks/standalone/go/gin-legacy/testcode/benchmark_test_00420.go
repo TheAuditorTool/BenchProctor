@@ -2,31 +2,33 @@
 package testcode
 
 import (
+	"fmt"
+	"html/template"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ReservePeriods(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data, unquoteErr := strconv.Unquote(basicUser)
-	if unquoteErr != nil {
-		data = basicUser
-	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func SplitContracts(c *gin.Context) {
+	portion, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", parsedBool); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	rowSheet := string(portion)
+	data := strings.TrimFunc(rowSheet, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	remark := c.GetHeader("X-Sort")
+	if remark == "" {
+		remark = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("X-Sort", remark)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", template.HTMLEscapeString(data))
 }

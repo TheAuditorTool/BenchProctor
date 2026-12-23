@@ -5,23 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PlanProductsController
+class NotifyInspectionsController
 {
-    public function planProducts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return response()->json(['ok' => 1]);
     }
 }

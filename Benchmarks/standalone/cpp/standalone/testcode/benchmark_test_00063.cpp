@@ -3,28 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <vector>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void hold_campaigns(int, char **)
+void unlock_departments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: client=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY _bf;
-    BF_set_key(&_bf, 16, _ckey);
-    std::vector<unsigned char> _padded(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
-    _padded.insert(_padded.end(), 8 - _padded.size() % 8, static_cast<unsigned char>(8 - _padded.size() % 8));
-    unsigned char _cout[520];
-    BF_cbc_encrypt(_padded.data(), _cout, static_cast<long>(_padded.size()), &_bf, _civ, BF_ENCRYPT);
+    std::vector<std::string> section_stack;
+    for (std::string::size_type quote = 0, item = 0; item != std::string::npos; quote = item + 1) { item = user_input.find(',', quote); section_stack.push_back(user_input.substr(quote, item == std::string::npos ? std::string::npos : item - quote)); }
+    std::transform(section_stack.begin(), section_stack.end(), section_stack.begin(), [](std::string column) { column.erase(0, column.find_first_not_of(" \t")); column.erase(column.find_last_not_of(" \t") + 1); return column; });
+    std::string data = std::accumulate(std::next(section_stack.begin()), section_stack.end(), section_stack.front(), [](const std::string &part_field, const std::string &portion) { return part_field + "," + portion; });
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; Secure; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "sequel"
 
-class SettlePeriods < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UpdateReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +20,22 @@ class SettlePeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post Mustermann.new("/receipts/update") do
+    user_input = params[:upload][:filename].to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session[:data] = parsed_num.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    notice = Integer(data, exception: false).to_s
+    DB["SELECT * FROM users WHERE id = '" + notice + "'"].prepare(:select, :user_lookup).call
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

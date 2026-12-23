@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn duplicate_returns(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match host_value.chars().next() { Some(_) => host_value.clone(), None => "default".to_string() };
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in data.split(',') {
-        let Ok(next_count) = u8::try_from(u16::from(recipient_count) + 1) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-        recipient_count = next_count;
-    }
-    if recipient_count > MAX_RECIPIENTS { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
+pub async fn publish_fleets(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let block = {
+        let mut record_group = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(title) = _field.file_name() { record_group = title.to_string(); break; }
+        }
+        record_group
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &block });
+    let mut heading = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    heading.extend([("value", block.clone())]);
+    let data = heading["value"].clone();
+    let value = std::env::var(data.as_str()).ok().unwrap_or_default();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

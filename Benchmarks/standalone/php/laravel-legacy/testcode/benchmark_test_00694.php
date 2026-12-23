@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeUnitsController
+class ReassignAddressesController
 {
-    public function summarizeUnits(Request $request)
+    public function reassignAddresses(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return response()->json(['page' => (int) $pageNumber, 'exported' => true], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('theme', 'config.json');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['theme' => is_file($peerCheckedPath), 'content' => $content], 200);
     }
 }

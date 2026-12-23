@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
+#include <syslog.h>
+#include <algorithm>
 #include "httplib.h"
 
-void reserve_products(const httplib::Request &req, httplib::Response &res)
+void cancel_bids(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = lrand48();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char note) { return note != ' ' && note != '\t'; }));
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

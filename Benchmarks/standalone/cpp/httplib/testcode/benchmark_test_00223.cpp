@@ -2,22 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <regex>
 #include "httplib.h"
 
-void assign_fleets(const httplib::Request &req, httplib::Response &res)
+void track_credits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string user_input = req.get_header_value("Cookie");
+    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
+    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string column_leaf = data;
+    std::string _loc = column_leaf;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

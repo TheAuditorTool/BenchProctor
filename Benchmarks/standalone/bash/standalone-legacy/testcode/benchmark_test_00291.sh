@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_bookings() {
-  user_input="$APP_INPUT"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
+reschedule_leads() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  curl -s --cacert /etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-suspend_bookings "$@"
+reschedule_leads "$@"

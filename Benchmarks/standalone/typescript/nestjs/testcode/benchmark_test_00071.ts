@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "facilities", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReopenBadgesController {
-  @Post()
-  async reopenBadges(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    res.set("Refresh", "0; url=" + String(targetUrl)).end(); return;
+export class ScheduleFacilitiesController {
+  @Post("schedule")
+  async scheduleFacilities(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const tile: string[] = [];
+    tile.push(String(userInput));
+    const data = tile.join("");
+    const recordCount = parseInt(String(data), 10);
+    const samplePage = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: samplePage.length };
   }
 }
-
-@Module({ controllers: [ReopenBadgesController] })
-export class ReopenBadgesModule {}

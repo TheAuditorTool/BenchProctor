@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <curl/curl.h>
+#include <cstdlib>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void confirm_payouts(const httplib::Request &req, httplib::Response &res)
+void cancel_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    std::string arg = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
-    }
-    std::string _hurl = arg;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = req.get_header_value("Origin");
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    const size_t _rec_size = 64;
+    long _count = std::strtol(data.c_str(), nullptr, 10);
+    if (_count <= 0 || _count > 65536) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = new (std::nothrow) char[_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
 }

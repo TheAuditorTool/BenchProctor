@@ -4,16 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class CreateRostersController
+#[Route(name: 'workorders_', path: '/workorders')]
+class ArchiveWorkordersController
 {
-    public function __invoke(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archiveWorkorders(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $data = str_replace("\0", '', $userInput);
+        $tile = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($tile) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $tileRow = $request->getSession();
+        $tileRow->replace(array_merge($tileRow->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

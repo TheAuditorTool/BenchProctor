@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CloseFacilitiesController
+class SettleReturnsController
 {
-    public function __invoke(Request $request)
+    public function settleReturns(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $envelopeIv = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $sealed, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $envelopeIv);
-        return response()->json(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

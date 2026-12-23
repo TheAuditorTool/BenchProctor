@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListAllocationsController
+class ShowAccountsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $bio = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->input('multipart_field', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

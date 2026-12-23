@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-class ReopenVehiclesController
+class PrioritizeProjectsController
 {
-    #[Route(path: '/vehicles/reopen', name: 'vehicles_reopen', methods: ['POST'])]
-    public function reopenVehicles(Request $request, Connection $conn)
+    #[Route(path: '/projects/prioritize', name: 'projects_prioritize', methods: ['POST'])]
+    public function prioritizeProjects(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        shuffle($letters);
-        $token = implode('', array_slice($letters, 0, 24));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_tag', $peerField);
+        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

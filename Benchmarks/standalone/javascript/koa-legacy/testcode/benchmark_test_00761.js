@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const https = require("https");
 
-const summarizeBatches = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = data;
-  childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+const updateBids = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const card = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = card.value;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { summarizeBatches };
+module.exports = { updateBids };

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ListClinicsController
+class ActivatePledgesController
 {
     public function __invoke(Request $request)
     {
         $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->execute([$data]);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        $summary = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $summary->value();
+        $contentPart = new \phpseclib4\Crypt\Blowfish('cbc');
+        $contentPart->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $contentPart->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $contentPart->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

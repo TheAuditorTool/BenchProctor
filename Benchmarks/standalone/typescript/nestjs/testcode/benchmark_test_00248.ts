@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,30 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class ReviewTasksController {
-  @Post()
-  async reviewTasks(@Req() req: Request): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewTasks"])).rows[0]?.value ?? "");
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.app.set("announcement", String(processed));
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeReviewTasks(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewTasks", String(draft ?? "")]);
-    return { saved: true };
+export class AssignPatientsController {
+  @Post("assign")
+  @Header("Content-Type", "text/html")
+  async assignPatients(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+    return page;
   }
 }
-
-@Module({ controllers: [ReviewTasksController] })
-export class ReviewTasksModule {}

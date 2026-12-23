@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
 
-const trackTrainings = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const recordCount = parseInt(String(data), 10);
-  const tableBytes = (recordCount * 64) >>> 0;
-  if (tableBytes !== recordCount * 64) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const table = new ArrayBuffer(tableBytes);
-  ctx.body = { allocated: table.byteLength }; return;
+const finalizeAppointments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { trackTrainings };
+module.exports = { finalizeAppointments };

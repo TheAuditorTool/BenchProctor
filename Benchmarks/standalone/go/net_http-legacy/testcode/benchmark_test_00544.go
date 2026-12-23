@@ -2,47 +2,55 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchClinics(w http.ResponseWriter, r *http.Request) {
+func ReopenDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	urandom, err := os.Open("/dev/urandom")
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer urandom.Close()
-	otpBytes := make([]byte, 8)
-	if _, err := io.ReadFull(urandom, otpBytes); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitPeriodsController
+class ApproveFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->header('User-Agent', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        ['value' => $data] = ['value' => $userInput];
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

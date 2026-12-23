@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/courses/assign")]
-pub async fn assign_courses(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = user_id.chars().filter(|c| !invisible.contains(c)).collect();
-    let mut session_cookie = actix_web::cookie::Cookie::new("__Secure-session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+#[actix_web::post("/portfolios/track")]
+pub async fn track_portfolios(req: HttpRequest) -> HttpResponse {
+    let outline = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, field_batch) = match outline.strip_prefix('\u{feff}') {
+        Some(note) => (note.to_string(), true),
+        None => (outline.clone(), false),
+    };
+    let data = if field_batch { data.trim().to_string() } else { data };
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

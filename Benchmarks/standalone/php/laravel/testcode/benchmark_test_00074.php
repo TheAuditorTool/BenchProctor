@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CreateQuotesController
+class PauseVehiclesController
 {
-    public function createQuotes(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $bio = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('Referer', '');
+        $data = urldecode($userInput);
+        $paragraph = (float)$data;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $paragraph . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

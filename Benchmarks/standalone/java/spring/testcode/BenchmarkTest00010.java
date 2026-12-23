@@ -28,14 +28,13 @@ public class BenchmarkTest00010 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/patients/submit")
-    public void submitPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = String.format("%.65536s", headerValue);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping({"/tenants/reschedule", "/tenants/reschedule/"})
+    public void rescheduleTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = id != null ? id : "";
+        java.security.MessageDigest sentenceSheet = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream summary = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(sheet.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sentenceSheet);
+        summary.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sentenceSheet.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

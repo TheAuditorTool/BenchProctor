@@ -7,21 +7,23 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class PauseParcelsController
+#[Route(name: 'ratings_', path: '/ratings')]
+class ScheduleRatingsController
 {
-    #[Route(path: '/parcels/pause', name: 'parcels_pause', methods: ['POST'])]
-    public function pauseParcels(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleRatings(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $topic) { $data = $userInput; }
+        $peerField = (string) $request->query->get('tag', 'general');
+        $entryStrip = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $snapshot = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['tag' => $entryStrip, 'reachable' => $snapshot !== false], 200);
     }
 }

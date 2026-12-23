@@ -4,25 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class ExtendRewardsController
+class ApproveArticlesController
 {
-    public function extendRewards(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ExtendRewards']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $cell = (string)$data;
-        if (strlen($cell) > 0 && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-            $cell = "'" . $cell;
-        }
-        file_put_contents('output.csv', '"' . str_replace('"', '""', $cell) . '",data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ExtendRewards', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $extent = explode(',', (string) $userInput);
+        $panelGroup = [];
+        while (count($extent)) { $panelGroup[] = trim(array_shift($extent)); }
+        $data = implode(',', $panelGroup);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $topic = (string) getenv('INVITE_SIGNING_KEY');
+        if ($topic === '') { return throw new HttpException(503, 'invite verification unavailable'); }
+        $record = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $topic, true)), '+/', '-_'), '=');
+        if (!hash_equals($record, $signaturePart)) { return throw new HttpException(403, 'invalid invite'); }
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        if (($invite['iss'] ?? '') !== 'https://issuer.internal' || ($invite['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid invite'); }
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

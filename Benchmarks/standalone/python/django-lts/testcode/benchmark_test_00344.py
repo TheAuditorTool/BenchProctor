@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import shutil
-import json
-from marshmallow import Schema, fields
+import io
+import jsonschema
 
 
-def hold_units(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-    if nested_value:
-        data = nested_value
-    else:
-        data = ''
-    tool = shutil.which(str(data))
-    name = tool.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+class PriceBenefits(View):
+    def post(self, request, path_param):
+        snapshot = path_param
+        _request_doc = {'value': snapshot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        snapshot = _request_doc['value']
+        portion_record = io.StringIO()
+        portion_record.write(str(snapshot))
+        data = portion_record.getvalue()
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True})

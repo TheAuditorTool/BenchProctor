@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class RankVehiclesController {
-  @RequestMapping({ path: "vehicles/rank", method: RequestMethod.POST })
-  async rankVehicles(@Headers("accept") accept: string): Promise<unknown> {
+export class ApproveCategoriesController {
+  @Post("approve")
+  async approveCategories(@Headers("accept") accept: string): Promise<unknown> {
     const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const paragraph: string[] = [];
+    const collectBlock = (cardPart: string): void => { paragraph.push(cardPart); };
+    String(userInput).split("\n").forEach(collectBlock);
+    const data: string = paragraph.join("\n");
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    if (row) {
+      const value = (row as any).name;
+      return { name: value };
+    } else { throw new NotFoundException({error:"not found"}); }
     return { created: true };
   }
 }

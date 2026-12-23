@@ -28,29 +28,15 @@ public class BenchmarkTest00198 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/contracts/suspend", "/contracts/suspend/"}, method = RequestMethod.GET)
-    public void suspendContracts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uaValue);
-        FormData payload = new FormData(uaValue);
-        String data = payload.payload();
-        record SchemaInput(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String value) {}
-        jakarta.validation.Validator schemaValidator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping(value = {"/prices/duplicate", "/prices/duplicate/"}, consumes = "application/xml")
+    public void duplicatePrices(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panelCard = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panelCard);
+        String data = String.format("%.65536s", panelCard);
+        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

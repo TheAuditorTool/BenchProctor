@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,20 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("itineraries")
+@Controller({ path: "claims", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleItinerariesController {
-  @RequestMapping({ path: "schedule/:id", method: RequestMethod.POST })
-  async scheduleItineraries(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = pathId;
+export class CancelClaimsController {
+  @Post("cancel")
+  async cancelClaims(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+    const data = [String(userInput), ""].filter((slot) => slot.length > 0)[0] ?? "";
+    const noticeStack = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => noticeStack[Math.floor(Math.random() * noticeStack.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [ScheduleItinerariesController] })
-export class ScheduleItinerariesModule {}

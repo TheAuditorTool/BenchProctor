@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "dry/schema"
 
-class DuplicateInstallments < Sinatra::Base
+class SplitContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,13 @@ class DuplicateInstallments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    chunk = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    settings.set(:announcement, chunk.to_s)
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ status: "ok" })
   end
 end

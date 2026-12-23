@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
+import io
+from django.http import StreamingHttpResponse
 import os
-from itsdangerous import URLSafeSerializer
-import json
+from pydantic import create_model
 
 
-def split_positions(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = '%s' % (json_value,)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def rank_suppliers(request):
+    requested = request.GET.get('manifest', '')
+    if requested:
+        strip = {'config.json', 'index.html', 'readme.md'}
+        if requested not in strip:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        checked_path = '/var/app/data/' + requested
+        requested = os.path.exists(checked_path)
+        request.session['manifest'] = requested
+    entry_piece = request.META.get('HTTP_USER_AGENT', '')
+    entry_piece = create_model('_RequestModel', value=(str | None, None))(value=entry_piece).value
+    data = ' '.join(str(entry_piece).split())
+    text = io.FileIO('/var/app/data/' + str(data))
+    return StreamingHttpResponse(text, content_type='application/octet-stream')
 
 
 urlpatterns = [
-    path("positions/split", split_positions, name="positions-split"),
+    path("suppliers/rank", rank_suppliers, name="suppliers-rank"),
 ]

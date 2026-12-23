@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "erb"
 
-class ReopenWorkordersController < ApplicationController
+class PauseSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,17 @@ class ReopenWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_workorders
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    sealed = Base64.strict_decode64(data.to_s)
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.decrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    aead.iv = sealed[0, 12]
-    aead.auth_tag = sealed[-16, 16]
-    aead.auth_data = ""
-    record = aead.update(sealed[12...-16]) + aead.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+  def pause_suppliers
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:pause_suppliers"]))).to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
+  end
+
+  def store_pause_suppliers
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:pause_suppliers", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

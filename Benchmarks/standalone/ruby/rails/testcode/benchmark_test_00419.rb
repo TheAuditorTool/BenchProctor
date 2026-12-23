@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "socket"
 
-class TransferRatingsController < ApplicationController
+class DuplicateParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +13,19 @@ class TransferRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_ratings
-    user_input = request.query_parameters[:q].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok" }
+  def duplicate_parcels
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
+    render json: { status: status }
   end
 end

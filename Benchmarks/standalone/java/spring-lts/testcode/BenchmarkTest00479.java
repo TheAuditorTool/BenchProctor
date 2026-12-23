@@ -38,23 +38,19 @@ public class BenchmarkTest00479 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
+    private static final class ChronicleGroup {
         static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
     }
 
-    @GetMapping({"/rosters/plan", "/rosters/plan/"})
-    public void planRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!authHeader.isBlank()) { property.setProperty("value", authHeader); }
-        String data = property.getProperty("value");
-        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        UserEntity accountOwner = em.find(UserEntity.class, Integer.valueOf(data));
-        String ownerName = accountOwner.getName();
-        response.setHeader("X-Account-Name", ownerName);
+    @RequestMapping(path = {"/badges/publish", "/badges/publish/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void publishBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topicPage = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(topicPage);
+        String data = topicPage.substring(0, Math.min(topicPage.length(), 1048576));
+        jakarta.persistence.EntityManager draft = ChronicleGroup.FACTORY.createEntityManager();
+        UserEntity fragment = draft.find(UserEntity.class, Integer.valueOf(data));
+        String page = fragment.getName();
+        response.setHeader("X-Account-Name", page);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

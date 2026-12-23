@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import HTMLResponse
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
 from fastapi.responses import JSONResponse
-import json
-import re
-from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def detail_products(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(nested_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
-    return HTMLResponse(page.getvalue())
-
-
-router.add_api_route("/products/detail", detail_products, methods=["POST"])
+@router.api_route("/partners/track", methods=["POST"])
+async def track_partners(request: Request):
+    column = request.headers.get('x-custom-header', '')
+    data = str(column)[:1048576]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    memo_field = os.urandom(12)
+    ciphertext = memo_field + AESGCM(key).encrypt(memo_field, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

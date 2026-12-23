@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function listParcels(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+async function confirmSurveys(req, res) {
+  const userInput = req.headers.authorization || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const memo = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!memo) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = listParcels;
+module.exports = { confirmSurveys };

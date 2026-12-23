@@ -3,25 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SplitLeasesController
+class ShowClaimsController
 {
-    public function splitLeases()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SplitLeases'])?->value ?? '';
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $card = " \t";
+        $data = implode("\n", array_map(function (string $rowField) use ($card): string { return rtrim($rowField, $card); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        session(['last_layout' => $peerTree !== false ? $peerTree->getName() : '']);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
         }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SplitLeases', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        return response()->json(['name' => $name], 200);
     }
 }

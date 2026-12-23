@@ -33,20 +33,20 @@ public class BenchmarkTest00197 {
         }
     }
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listArticles(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
+    public Response listEstimates(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
         String data;
-        if (cookieValue.length() > 65536) { data = cookieValue.substring(0, 65536); }
-        else { data = cookieValue; }
-        String streamedHtml = "<div class=\"comment\">" + escapeHtml(data) + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+        try { data = new String(java.util.Base64.getDecoder().decode(segment), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException updateFault) { data = segment; }
+        String chunkColumn = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(chunkColumn + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

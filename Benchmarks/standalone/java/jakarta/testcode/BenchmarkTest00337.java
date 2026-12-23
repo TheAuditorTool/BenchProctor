@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/pledges")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00337 {
 
@@ -45,15 +44,19 @@ public class BenchmarkTest00337 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @POST
-    @Path("/price")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pricePledges(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
-        try (java.sql.Statement lockStmt = connection.createStatement()) {
-            lockStmt.executeUpdate("UPDATE users SET locked = 1 WHERE name = '" + data + "'");
+    public Response reviewCustomers(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        String section = sideRequested.matches("^(asc|desc|name|created)$") ? sideRequested : "asc";
+        response.setHeader("X-Layout", section);
+        String pageUnit = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(pageUnit);
+        String data = java.net.URLDecoder.decode(pageUnit, java.nio.charset.StandardCharsets.UTF_8);
+        String sample = data.replaceAll("[^a-zA-Z0-9_]", "");
+        try (java.sql.Statement heading = connection.createStatement()) {
+            heading.executeUpdate("UPDATE users SET " + sample + " = '' WHERE id = 1");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_rewards(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let data = match display_name.chars().next() { Some(_) => display_name.clone(), None => "default".to_string() };
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn track_invoices(req: HttpRequest) -> HttpResponse {
+    let heading = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if heading.len() <= 65_536 { heading.clone() } else { heading.chars().take(65_536).collect() };
+    crate::shared::db_query_bind("SELECT * FROM users WHERE id = $1", &data);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

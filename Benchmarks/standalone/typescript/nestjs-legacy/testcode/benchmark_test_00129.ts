@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "plans", scope: Scope.DEFAULT })
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class PrioritizePlansController {
-  @Post("prioritize")
-  @UseInterceptors(AnyFilesInterceptor())
-  async prioritizePlans(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    return { quantity, totalCents };
+export class RateBidsController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  async rateBids(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const card = String(userInput).split(',').filter((portionLot) => portionLot.length > 0);
+    const data = card.join(' ');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RateBidsController] })
+export class RateBidsModule {}

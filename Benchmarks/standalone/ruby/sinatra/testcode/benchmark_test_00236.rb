@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "dry/schema"
 
-class SettleMilestones < Sinatra::Base
+class BatchWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +18,14 @@ class SettleMilestones < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    content = { value: user_input.to_s }
+    data = content[:value]
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    JSON.generate({ requests: limit })
   end
 end

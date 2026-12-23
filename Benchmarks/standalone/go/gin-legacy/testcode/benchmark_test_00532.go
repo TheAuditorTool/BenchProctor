@@ -2,27 +2,26 @@
 package testcode
 
 import (
-	"net"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateProjects(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+type CancelVehiclesHandler struct{}
+
+func (CancelVehiclesHandler) handle(c *gin.Context) {
+	row, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	_ = jwt.MapClaims{"value": row}
+	data := row
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

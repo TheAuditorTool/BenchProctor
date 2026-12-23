@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from pydantic import create_model
-from app_runtime import db_conn
+from fastapi import Request
+import json
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-@router.post("/price")
-async def price_vouchers(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    reader = make_reader(ua_value)
-    data = reader()
-    db_conn.execute('SELECT * FROM users WHERE id = ?', (data,))
+async def price_forecasts(request: Request):
+    element = request.query_params.get('id', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    try:
+        data = json.loads(element).get('value', element)
+    except (json.JSONDecodeError, AttributeError):
+        data = element
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/categories")
 @Validated
 public class BenchmarkTest00443 {
     @InitBinder
@@ -30,23 +28,19 @@ public class BenchmarkTest00443 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/plan", name = "categories.plan", consumes = "multipart/form-data")
-    public void planCategories(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uploadContent.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        org.owasp.html.PolicyFactory policy = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String processed = policy.sanitize(data);
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", processed);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    private static String condenseGroup(String v) { return v.strip(); }
+
+    @GetMapping("/teams/reconcile")
+    public void reconcileTeams(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = sessionToken != null ? sessionToken : "";
+        String data = condenseGroup(subject);
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException lookupFault) { response.sendError(400); return; }
+        var cardStrip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int recordCount = cardStrip;
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

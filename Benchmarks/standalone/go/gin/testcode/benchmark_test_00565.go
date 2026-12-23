@@ -2,26 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"bytes"
+	"html/template"
+	"log"
 	"net/http"
-	"strconv"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func DuplicateMemberships(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := forwardedIP
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func PriceAssets(c *gin.Context) {
+	subject := c.GetHeader("User-Agent")
+	data, _ := strings.CutPrefix(subject, "\ufeff")
+	partSheet := c.GetHeader("X-Channel")
+	if partSheet == "" {
+		partSheet = "retail"
 	}
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	block := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !block.MatchString(partSheet) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": boundedVal, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	log.Printf("request channel=%s", partSheet)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

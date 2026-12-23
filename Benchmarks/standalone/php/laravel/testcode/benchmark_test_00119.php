@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class RankCoursesController
+class PinDonationsController
 {
-    public function __invoke(Request $request)
+    public function pinDonations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        config(['tenant.display_name' => (string) $data]);
+        $userInput = $request->input('field', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        DB::select('SELECT * FROM users ORDER BY ' . $data);
         return response()->json(['ok' => 1]);
     }
 }

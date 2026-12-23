@@ -4,13 +4,16 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_ratings(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(referer_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    if let Some(at) = data.find('@') {
-        let mail_domain = &data[at + 1..];
-        let _ = mail_domain;
-    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
+pub async fn lock_rewards(headers: HeaderMap) -> impl IntoResponse {
+    let panel = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    struct PamphletLine { value: String }
+    let PamphletLine { value: data } = PamphletLine { value: panel.clone() };
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let order_total: u32 = quantities.iter().sum();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/rewards/lock", axum::routing::post(lock_rewards))
 }

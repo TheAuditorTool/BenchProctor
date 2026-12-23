@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi.responses import JSONResponse
+import io
 from pydantic import create_model
+from app_runtime import db
 
 
-async def unlock_articles(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    content = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+async def transfer_campaigns(request: Request):
+    field = request.headers.get('x-forwarded-for', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    sample_line = io.StringIO()
+    sample_line.write(str(field))
+    data = sample_line.getvalue()
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_donations() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  reset_code=$(head -c 16 /dev/urandom | xxd -p)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+assign_pledges() {
+  user_input="$APP_INPUT"
+  if part=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$part"
+  else
+    data="${user_input}"
+  fi
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-confirm_donations "$@"
+assign_pledges "$@"

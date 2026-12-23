@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
-#include <vector>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-struct TallyVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TallyVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void archive_agreements(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_header_value("User-Agent");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::vector<char> _dst(data.size() + 1);
-    std::strcpy(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    do {
+        if (std::strchr(_p, ';') != nullptr) break;
+        std::cout << std::strlen(_p) << std::endl;
+    } while (0);
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

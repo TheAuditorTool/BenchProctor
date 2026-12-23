@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ReservePlans < Sinatra::Base
+class ScheduleForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,14 @@ class ReservePlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    doc = REXML::Document.new(data.to_s)
+  post Mustermann.new("/forecasts/schedule/*id") do
+    user_input = params[:id].to_s
+    data = +""
+    data << user_input.to_s
+    topic = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    slot_leaf = ActiveSupport::MessageEncryptor.new(topic, cipher: "des-ede3-cbc")
+    sealed = slot_leaf.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ name: REXML::XPath.first(doc, "//name")&.text })
+    JSON.generate({ sealed: sealed })
   end
 end

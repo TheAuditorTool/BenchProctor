@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::OsRng;
+use base64::Engine;
+use base64::engine::general_purpose;
+use tokio::process::Command;
 
-pub async fn reopen_units(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
+pub async fn rate_benefits(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&cookie_value).unwrap_or_default()).to_string();
+    static ROSTER_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ROSTER_STACK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
         }
-        _mv
-    };
-    let data: String = multipart_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| multipart_value.clone());
-    let invite_code = uuid::Uuid::new_v4().simple().to_string();
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        _interp.wait().await.ok();
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/benefits/rate", axum::routing::post(rate_benefits))
 }

@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import bcrypt
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import numpy as np
 
 
-def reassign_periods(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = f'{raw_body!s}'
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+def estimate_batches(request):
+    passage = request.META.get('HTTP_USER_AGENT', '')
+    notice_card = list(str(passage).split(','))
+    remark = []
+    while notice_card:
+        remark.append(notice_card.pop(0).strip())
+    data = ','.join(remark)
+    count = int(str(data))
+    draft = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(draft.size)}, status=200)

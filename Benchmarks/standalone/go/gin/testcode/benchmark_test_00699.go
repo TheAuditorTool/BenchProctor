@@ -2,25 +2,29 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func DetailTimesheets(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := forwardedHost
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func ConfirmPayments(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	element := strings.Split(authHeader, ",")
+	data := strings.Join(element, " ")
+	headingItem, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(headingItem))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -2,33 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func ShowLessons(w http.ResponseWriter, r *http.Request) {
+func PrioritizeInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	tile := r.FormValue("multipart_field")
+	_ = validator.New().Var(tile, "omitempty")
+	combineField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	segments := strings.Split(graphqlVar, ",")
-	data := strings.Join(segments, " ")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	data := strings.Map(combineField, tile)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

@@ -2,27 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <sstream>
 #include <regex>
 
-void transfer_warranties(int, char **)
+static std::string derive_sheet(const std::string &remark) { std::string::size_type heading_unit = remark.find_first_not_of(" \t\r\n"); return heading_unit == std::string::npos ? remark : remark.substr(heading_unit); }
+
+void archive_patients(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string arg = data;
-    std::string _loc = arg;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = derive_sheet(user_input);
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::clog << "sort order: " << _opt_kept << std::endl;
+    std::string portion = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << portion << "</h1></main>";
+    std::string _html = _out.str();
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

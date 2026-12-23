@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const reserveContracts = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const rescheduleCarts = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  Object.assign(ctx.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveContracts };
+const router = new Router();
+router.post("/carts/reschedule", rescheduleCarts);
+module.exports = router;

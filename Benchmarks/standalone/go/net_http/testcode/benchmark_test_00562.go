@@ -2,18 +2,31 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func FinalizeProposals(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(pathValue, "****")
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+type LockBalancesHandler struct{}
+
+func (LockBalancesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	remark := r.Host
+	_ = (&yaml.Node{}).Encode(remark)
+	excerptPart := context.WithValue(context.Background(), ctxKey("request_value"), remark)
+	data, _ := excerptPart.Value(ctxKey("request_value")).(string)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerLockBalances(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /balances/lock", LockBalancesHandler{})
 }

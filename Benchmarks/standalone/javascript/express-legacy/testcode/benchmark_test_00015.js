@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function showPrograms(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showPrograms"])).rows[0]?.value ?? "");
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Function("return (" + String(parsedNum) + ");")();
+async function splitQuotes(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const heading = String(req.query.account ?? "none");
+  const quoteRecord = String(heading).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("account " + quoteRecord);
+  const reshapeTile = (slot) => String(slot).trim();
+  const data = reshapeTile(userInput);
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-async function storeShowPrograms(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showPrograms", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { showPrograms, storeShowPrograms };
+module.exports = { splitQuotes };

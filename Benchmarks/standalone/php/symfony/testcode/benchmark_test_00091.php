@@ -4,23 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class FinalizeWarehousesController
+class DuplicateEstimatesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function duplicateEstimates(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $removed = $conn->delete('documents', ['id' => (int)$ownedRecord]);
-        return new JsonResponse(['removed' => $removed], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $element = explode(',', (string) $userInput);
+        $summaryRecord = [];
+        while (count($element)) { $summaryRecord[] = trim(array_shift($element)); }
+        $data = implode(',', $summaryRecord);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $phrase = random_bytes(32);
+        $field = random_bytes(12);
+        $title = '';
+        $elementSheet = openssl_encrypt((string)$data, 'aes-256-gcm', $phrase, 0, $field, $title);
+        $subject = base64_encode($field . $title . $elementSheet);
+        openssl_public_encrypt($phrase, $paragraph, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$paragraph];
+        return new JsonResponse(['sealed' => base64_encode($subject), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

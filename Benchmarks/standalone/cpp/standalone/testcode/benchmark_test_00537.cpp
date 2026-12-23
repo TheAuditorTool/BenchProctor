@@ -2,18 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
 
-void publish_periods(int, char **)
+struct BinderSlip { std::string content; };
+
+void suspend_events(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    int _alloc;
-    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) return;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    BinderSlip sample_column{user_input};
+    std::string data = sample_column.content;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    char _first = _p[0];
+    std::cout << _first << std::endl;
 }

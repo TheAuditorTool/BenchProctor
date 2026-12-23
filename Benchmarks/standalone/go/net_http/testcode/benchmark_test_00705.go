@@ -2,32 +2,41 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func ReopenContacts(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := hostValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type ReviewReturnsHandler struct{}
+
+func (ReviewReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if panel := r.Header.Get("X-Pin"); panel != "" {
+		fieldLine := make([]byte, 16)
+		rand.Read(fieldLine)
+		outline := argon2.IDKey([]byte(panel), fieldLine, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", fieldLine, outline))
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var data string
+	if len(fieldValue) > 0 {
+		data = fieldValue
+	} else {
+		data = "default"
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	snapshot := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, snapshot))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerReviewReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /returns/review", ReviewReturnsHandler{})
 }

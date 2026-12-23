@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReserveAllocations < Sinatra::Base
+class CreateSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +17,17 @@ class ReserveAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/subscriptions/create" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    detail = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless detail.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", region: peer_field_value })
   end
 end

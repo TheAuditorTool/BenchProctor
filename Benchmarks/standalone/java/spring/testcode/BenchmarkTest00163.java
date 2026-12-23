@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00163 {
     @InitBinder
@@ -28,14 +28,16 @@ public class BenchmarkTest00163 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/pledges/publish", consumes="multipart/form-data")
-    public void publishPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = String.join(" ", multipartValue.split("[ \\t]+"));
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    @RequestMapping(value = "/grants/rank", method = RequestMethod.GET)
+    @ResponseBody
+    public void rankGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        String data = String.format("%.65536s", card);
+        String slotCard = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(slotCard + ",active" + System.lineSeparator());
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

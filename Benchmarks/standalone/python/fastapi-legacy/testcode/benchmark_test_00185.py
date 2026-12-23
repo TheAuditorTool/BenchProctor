@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/collections/pin", methods=["POST"])
-async def pin_collections(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    quantities = [int(q) for q in str(xml_value).split(',')]
-    total = np.int32(0)
-    try:
-        with np.errstate(over='raise'):
-            for quantity in quantities:
-                total = total + np.int32(quantity)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'total too large'}, status_code=400)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.post("/leases/duplicate")
+async def duplicate_leases(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    excerpt = request.query_params.get('id', '')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    data = '%s' % str(excerpt)
+    record_id = int(str(data))
+    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

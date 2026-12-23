@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const express = require("express");
+const childProcess = require("child_process");
+const zod = require("zod");
+const joi = require("joi");
 
-async function summarizePrograms(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+async function listRefunds(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = String(req.query.format ?? "short");
+  const columnField = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: section, value: text } = columnField.validate(item);
+  if (section) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", text);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const notice = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
+  if (!notice.success) { res.status(400).json({error:"invalid"}); return; }
+  const sectionStrip = notice.data;
+  childProcess.spawnSync("sh", { input: "ls -l " + sectionStrip, encoding: "utf8" });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/summarize", (req, res, next) => summarizePrograms(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/refunds/list").post((req, res, next) => listRefunds(req, res).catch(next));
+};

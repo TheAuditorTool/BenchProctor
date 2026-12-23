@@ -6,30 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void lock_drivers(int argc, char **argv)
+void estimate_memberships(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    regex_t section;
+    const char *sheet_slip = "config";
+    if (regcomp(&section, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&section, data, 0, NULL, 0) == 0) sheet_slip = data;
+        regfree(&section);
     }
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    long long _wide = (long long)_count * _rec_size;
-    if (_wide <= 0 || _wide > INT_MAX) return;
-    int _bytes = (int)_wide;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", sheet_slip);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

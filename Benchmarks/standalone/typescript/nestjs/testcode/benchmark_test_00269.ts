@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +19,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendKitsController {
+export class CancelPickupsController {
   @Post()
-  async suspendKits(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+  @UseInterceptors(FileInterceptor("file"))
+  async cancelPickups(@UploadedFile() file: Express.Multer.File, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    function adaptItem(sample: string): string { return sample.normalize("NFC"); }
+    const data: string = adaptItem(userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [SuspendKitsController] })
-export class SuspendKitsModule {}
+@Module({ controllers: [CancelPickupsController] })
+export class CancelPickupsModule {}

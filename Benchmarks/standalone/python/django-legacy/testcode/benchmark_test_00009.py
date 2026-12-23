@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import secrets
-import hashlib
-from pydantic import create_model
+from lxml import etree
+import io
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def transfer_ratings(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data, _sep, _rest = str(host_value).partition('\x00')
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("ratings/transfer", transfer_ratings, name="ratings-transfer"),
-]
+def update_allocations(request):
+    requested = request.GET.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    chunk = request.POST.get('field', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    data = [block_tile for block_tile in [chunk, None] if block_tile is not None][0]
+    fragment = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JsonResponse({'root': fragment.getroot().tag}, status=200)

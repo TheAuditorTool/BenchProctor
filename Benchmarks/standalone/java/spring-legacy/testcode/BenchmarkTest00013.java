@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,26 +28,17 @@ public class BenchmarkTest00013 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/plans/unlock", method = RequestMethod.GET)
+    @RequestMapping(value = "/fleets/transfer", method = RequestMethod.GET)
     @ResponseBody
-    public void unlockPlans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data;
-        if (forwardedIp.length() > 65536) { data = forwardedIp.substring(0, 65536); }
-        else { data = forwardedIp; }
-        javax.net.ssl.TrustManager[] tm = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tm, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((verifiedHost, sslSession) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    public void transferFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = forwardedHost != null ? forwardedHost : "";
+        String data = java.util.stream.Stream.of(quote, "default").filter(outlineRecord -> !outlineRecord.isBlank()).findFirst().orElse("");
+        java.util.Set<String> subject = java.util.Set.of("config.json", "index.html");
+        if (!subject.contains(data)) { response.sendError(403); return; }
+        String topic = "/var/app/data/" + data;
+        java.nio.file.Path heading = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(heading, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(heading, java.nio.file.Paths.get(topic), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

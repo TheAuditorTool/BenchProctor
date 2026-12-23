@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class CancelContactsController
+#[Route('/ratings/list', methods: ['POST'])]
+class ListRatingsController
 {
-    public function cancelContacts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $portion = " \t";
+        $data = implode("\n", array_map(function (string $cardTile) use ($portion): string { return rtrim($cardTile, $portion); }, explode("\n", (string) $userInput)));
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

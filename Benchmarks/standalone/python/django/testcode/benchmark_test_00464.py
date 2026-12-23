@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
+import ldap
+import os
+import re
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-class EstimatePurchases(View):
-    def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        _request_doc = {'value': raw_body}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        raw_body = _request_doc['value']
-        data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-        try:
-            _coerced = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        processed = _coerced
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-        find_user(tree)
-        return JsonResponse({"saved": True})
+def rate_budgets(request):
+    paragraph = request.POST.get('multipart_field', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    requested = request.GET.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True, "direction": requested})

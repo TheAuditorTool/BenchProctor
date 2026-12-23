@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from marshmallow import Schema, fields
+import requests
+import jsonschema
 
 
-class PrioritizeRatings(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        data = str(user_id).replace('\x00', '')
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        iv = os.urandom(8)
-        ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+def lock_jobs(request):
+    portion = request.COOKIES.get('session_token', '')
+    excerpt_field = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(excerpt_field)
+    portion = excerpt_field['value']
+    match {'value': portion}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
+    return JsonResponse({"saved": True, "currency": requested})

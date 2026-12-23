@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ShowParcelsController
+class ResumeProjectsController
 {
-    public function __invoke(Request $request)
+    public function resumeProjects(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $field = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $field->value();
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

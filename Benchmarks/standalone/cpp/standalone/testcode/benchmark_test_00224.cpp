@@ -1,28 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <functional>
+#include <fcntl.h>
+#include <regex>
 
-void split_tasks(int, char **)
+void transfer_units(int argc, char **argv)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const std::regex page("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, page)) std::cout << "format=" << _opt << '\n';
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + user_input + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
 }

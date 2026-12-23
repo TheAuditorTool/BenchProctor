@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <regex>
+#include <ctime>
+#include <algorithm>
 
-void price_shifts(int, char **)
+void approve_allocations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << arg << ",exported" << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char memo) { return memo != ' ' && memo != '\t'; }));
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    if (_rest == nullptr) return;
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
 }

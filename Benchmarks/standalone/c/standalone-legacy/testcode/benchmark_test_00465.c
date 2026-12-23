@@ -6,20 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <libgen.h>
 
-void resume_pickups(int argc, char **argv)
+static const char *settle_batch(const char *excerpt) { while (*excerpt == ' ') excerpt++; return excerpt; }
+
+void tally_patients(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char sample_card[512];
+    snprintf(sample_card, sizeof(sample_card), "%s", _opt);
+    printf("format: %s\n", basename(sample_card));
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *(*listing)(const char *) = settle_batch;
+    const char *data = listing(user_input);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, data, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
 }

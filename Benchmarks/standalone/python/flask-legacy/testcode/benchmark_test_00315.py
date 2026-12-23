@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, request, jsonify
+import urllib.parse
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("transfer_programs", __name__)
+bp = Blueprint("suspend_warranties", __name__)
 
 
-@bp.post("/programs/transfer")
-def transfer_programs():
-    upload_name = request.files['upload'].filename
-    data = RequestPayload(upload_name).value
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return jsonify({'items': int(arr.size)}), 200
+@bp.post("/suspend", endpoint="warranties_suspend")
+def suspend_warranties():
+    referer_value = request.headers.get('Referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    data = referer_value if referer_value else 'default'
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

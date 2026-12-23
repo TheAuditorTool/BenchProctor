@@ -4,10 +4,22 @@
 #include <cstdlib>
 #include <unistd.h>
 #include <libxml/parser.h>
-#include <sstream>
+#include <libxml/xinclude.h>
+#include <map>
 
-void detail_discounts(int, char **)
+void rate_projects(int, char **)
 {
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::clog << "client=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,12 +29,16 @@ void detail_discounts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
+    const std::map<std::string, std::string> part = {{"value", user_input}};
+    const auto sheet_block = part.find("value");
+    std::string data = sheet_block != part.end() ? sheet_block->second : std::string();
     std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
     if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
 }

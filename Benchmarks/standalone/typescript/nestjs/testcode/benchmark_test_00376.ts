@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +17,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("quotes")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateQuotesController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateQuotes(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class RescheduleWarehousesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async rescheduleWarehouses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const excerpt = zod.z.string().safeParse(requestValue);
+    const userInput = excerpt.success ? excerpt.data : requestValue;
+    const postingLot = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = postingLot;
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }
 
-@Module({ controllers: [EstimateQuotesController] })
-export class EstimateQuotesModule {}
+@Module({ controllers: [RescheduleWarehousesController] })
+export class RescheduleWarehousesModule {}

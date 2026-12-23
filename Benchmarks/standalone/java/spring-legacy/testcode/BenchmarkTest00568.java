@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/projects")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00568 {
     @InitBinder
@@ -29,15 +28,22 @@ public class BenchmarkTest00568 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reassign", name = "projects.reassign")
-    public void reassignProjects(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", userId);
-        String data = sw.toString();
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/itineraries/close", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void closeItineraries(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        StringBuilder sectionRecord = new StringBuilder();
+        sectionRecord.append(passage);
+        String data = sectionRecord.toString();
+        String sideRequested = request.getHeader("X-Parent");
+        if (sideRequested != null) {
+            java.net.URI listing = java.net.URI.create(sideRequested);
+            int clause = listing.getPort() != -1 ? listing.getPort() : "https".equalsIgnoreCase(listing.getScheme()) ? 443 : 80;
+            String headingRow = (listing.getScheme() + "://" + listing.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + clause;
+            if (listing.getRawUserInfo() != null || !headingRow.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        }
+        response.sendRedirect(data);
     }
 }

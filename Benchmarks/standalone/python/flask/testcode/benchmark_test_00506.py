@@ -1,24 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from sqlalchemy import text
-from app_runtime import db
-import os
-from sqlalchemy import create_engine
+from flask import Blueprint, request, jsonify
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-def rate_articles():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_articles',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return jsonify({'found': row is not None}), 200
+bp = Blueprint("reconcile_stores", __name__)
 
 
-def store_rate_articles():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_articles', draft))
-    return jsonify({'saved': True}), 200
+@bp.post("/reconcile", endpoint="stores_reconcile")
+def reconcile_stores():
+    note = (request.headers.getlist('X-Tag') or [''])[0]
+    data = '%s' % str(note)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(summary_field) <= 32 for summary_field in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return '', 200, {'Refresh': '0; url=' + str(data)}

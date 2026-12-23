@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,15 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class RescheduleDonationsController {
-  @Post("reschedule")
-  async rescheduleDonations(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class ReassignBatchesController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reassignBatches(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = String(userInput);
+    const elementSheet = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+    if (elementSheet.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = elementSheet.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const phrase = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", phrase, null).update(String(data));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignBatchesController] })
+export class ReassignBatchesModule {}

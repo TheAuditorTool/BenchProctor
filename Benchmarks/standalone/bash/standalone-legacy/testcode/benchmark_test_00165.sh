@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_addresses() {
-  user_input="`cat /etc/app/config`"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  _hash=`printf '%s' "$data" | openssl passwd -1 -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+tally_grants() {
+  user_input="`cat /dev/stdin`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  phrase=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^grouped=//p' | head -n 1`
+  phrase="${phrase:-true}"
+  content_block='^(true|false|1|0)$'
+  if [[ ! "$phrase" =~ $content_block ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf '%s\n' "$phrase" >> /var/app/data/grouped_usage.log
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-update_addresses "$@"
+tally_grants "$@"

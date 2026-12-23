@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/contacts")
+@Path("/plans")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00164 {
 
@@ -34,23 +34,17 @@ public class BenchmarkTest00164 {
         }
     }
 
-    @POST
-    @Path("/reassign")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/estimate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignContacts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
-        }
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response estimatePlans(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        org.owasp.html.PolicyFactory topicPanel = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String sample = topicPanel.sanitize(fragment);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(sample);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

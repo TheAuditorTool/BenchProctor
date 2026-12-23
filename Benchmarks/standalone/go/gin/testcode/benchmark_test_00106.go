@@ -2,26 +2,30 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-type PrioritizeRefundsHandler struct{}
+func DetailPickups(c *gin.Context) {
+	piece := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(piece)
+	textBatch := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(textBatch, r) {
+			return -1
+		}
+		return r
+	}, piece)
+	slot := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: slot, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (PrioritizeRefundsHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(uploadName))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func registerDetailPickups(r gin.IRouter) {
+	r.Group("/pickups").POST("/detail", DetailPickups)
 }

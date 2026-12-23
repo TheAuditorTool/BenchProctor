@@ -6,22 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <openssl/sha.h>
 
-void transfer_warehouses(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void unlock_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", data);
-    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    if (*user_input == '/') user_input++;
+    const char *(*note)(const char *) = c_passthrough;
+    const char *data = note(user_input);
+    SHA512_CTX memo_leaf;
+    unsigned char _digest[64];
+    unsigned int row = sizeof(_digest);
+    SHA512_Init(&memo_leaf);
+    SHA512_Update(&memo_leaf, data, strlen(data));
+    SHA512_Final(_digest, &memo_leaf);
+    for (unsigned int _i = 0; _i < row; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

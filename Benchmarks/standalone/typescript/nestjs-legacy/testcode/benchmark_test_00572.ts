@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,19 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendStoresController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  async suspendStores(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.app.locals.announcement = String(processed);
+export class CreateTrainingsController {
+  @RequestMapping({ path: "trainings/create", method: RequestMethod.POST })
+  async createTrainings(@Query("id") id: string, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const note = String(channelQuery ?? "web");
+    class BookletRow {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const contentSheet = new BookletRow();
+    contentSheet.value = String(note);
+    const extent = validateSync(contentSheet);
+    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const block = contentSheet.value;
+    res.set("X-Channel", block);
+    const data = String(userInput).replace(/\u0000/g, "");
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [SuspendStoresController] })
-export class SuspendStoresModule {}

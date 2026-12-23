@@ -3,20 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/jobs/reschedule', methods: ['POST'])]
-class RescheduleJobsController
+class ScheduleCouponsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/coupons/schedule', name: 'coupons_schedule', methods: ['POST'])]
+    public function scheduleCoupons(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $snapshot = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $snapshot->payload;
+        return new RedirectResponse($data);
     }
 }

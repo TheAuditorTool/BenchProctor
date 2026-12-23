@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class MergeBudgetsController
+class PinClaimsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/claims/pin', name: 'claims_pin', methods: ['POST'])]
+    public function pinClaims(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $parsedBool, 'data_updated_at' => time()]));
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sentence = " \t";
+        $data = implode("\n", array_map(function (string $pageStack) use ($sentence): string { return rtrim($pageStack, $sentence); }, explode("\n", (string) $userInput)));
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

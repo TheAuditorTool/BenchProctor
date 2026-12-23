@@ -6,25 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <pthread.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct c_profile { int id; char name[16]; };
 
-void reopen_drivers(int argc, char **argv)
+void suspend_terms(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t record;
+    if (pthread_key_create(&record, NULL) == 0) {
+        if (pthread_setspecific(record, user_input) == 0) data = (const char *)pthread_getspecific(record);
+        pthread_key_delete(record);
+    }
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
 }

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 
-const estimateTransfers = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const pinRatings = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const column = new Map([["value", String(userInput)]]);
+  const data = column.get("value") ?? "";
+  const token = crypto.randomBytes(16).toString("hex");
+  ctx.body = { token, label: String(data) };
 }
 
-module.exports = { estimateTransfers };
+module.exports = { pinRatings };

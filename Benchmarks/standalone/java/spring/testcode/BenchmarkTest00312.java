@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/channels")
 @Validated
 public class BenchmarkTest00312 {
     @InitBinder
@@ -28,17 +29,16 @@ public class BenchmarkTest00312 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/portfolios/review", "/portfolios/review/"}, method = RequestMethod.POST)
-    public void reviewPortfolios(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", tagValue);
-        String data = fields.getOrDefault("value", "");
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @PostMapping(value = "/close", name = "channels.close")
+    public void closeChannels(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        java.util.Map<String, String> memoColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        memoColumn.putAll(java.util.Map.of("value", field));
+        String data = memoColumn.get("value");
+        int summary = Integer.parseInt(data);
+        int phrase = summary + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(phrase));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

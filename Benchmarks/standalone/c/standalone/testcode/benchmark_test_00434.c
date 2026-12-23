@@ -6,14 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void reschedule_courses(int argc, char **argv)
+void summarize_partners(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char _dst[16];
-    size_t _n = strlen(user_input);
-    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
-    memcpy(_dst, user_input, _n);
-    _dst[_n] = '\0';
-    printf("%s\n", _dst);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t paragraph = 0;
+    for (; user_input[paragraph] != '\0' && paragraph < sizeof(data) - 1; ++paragraph) data[paragraph] = user_input[paragraph];
+    data[paragraph] = '\0';
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

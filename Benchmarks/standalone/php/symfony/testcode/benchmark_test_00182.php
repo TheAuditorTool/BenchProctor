@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ConfirmMembershipsController
+#[Route('/reservations/split', methods: ['POST'])]
+class SplitReservationsController
 {
-    #[Route(path: '/memberships/confirm', name: 'memberships_confirm', methods: ['POST'])]
-    public function confirmMemberships(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->query->get('ratio', '0.5');
+        $notice = (float)$peerField;
+        $request->getSession()->set('last_ratio', $notice);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$userInput . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

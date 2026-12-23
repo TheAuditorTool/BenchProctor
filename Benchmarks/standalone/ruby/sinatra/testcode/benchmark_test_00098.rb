@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReassignInspections < Sinatra::Base
+class TransferProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,14 @@ class ReassignInspections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    JSON.parse(data, create_additions: true)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/projects/transfer" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    outline = ->(sample_panel) { sample_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = outline.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    send_file("/var/app/data/" + data.to_s)
   end
 end

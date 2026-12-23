@@ -5,15 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankDepositsController
+class ApproveCreditsController
 {
-    public function __invoke(Request $request)
+    public function approveCredits(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('Origin', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $phrase = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $phrase['value'];
+        $sectionTile = str_replace('../', '', (string) $data);
+        return response()->download('/var/app/data/' . (string)$sectionTile);
     }
 }

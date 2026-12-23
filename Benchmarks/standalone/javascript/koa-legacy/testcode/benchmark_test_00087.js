@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const ratePlans = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  ctx.body = page;
+const estimateLocations = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const extent = [];
+  const reworkEntry = (sheetSlip) => { extent.push(sheetSlip); };
+  String(userInput).split("\n").forEach(reworkEntry);
+  const data = extent.join("\n");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { ratePlans };
+const router = new Router();
+router.post("/estimate", estimateLocations);
+module.exports = router;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lessons")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleLessonsController {
-  @Post("reschedule")
-  async rescheduleLessons(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+export class ReconcileDonationsController {
+  @RequestMapping({ path: "donations/reconcile", method: RequestMethod.POST })
+  async reconcileDonations(@Req() req: Request, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
   }
 }

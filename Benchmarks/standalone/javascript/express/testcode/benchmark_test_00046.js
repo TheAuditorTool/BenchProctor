@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const express = require("express");
 
-async function archiveContracts(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ done: true });
+async function tallyVouchers(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const strip = userInput;
+  const data = (strip && strip.length > 0) ? strip : 'default';
+  res.location(String(data)).sendStatus(303); return;
 }
 
 const router = express.Router();
-router.post("/archive", archiveContracts);
+router.post("/tally", tallyVouchers);
 module.exports = router;

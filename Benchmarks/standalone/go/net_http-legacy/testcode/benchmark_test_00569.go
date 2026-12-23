@@ -2,45 +2,33 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
-	"time"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateJobs(w http.ResponseWriter, r *http.Request) {
+func ReviewLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	var caption strings.Builder
+	fmt.Fprintf(&caption, "%s", forwardedHost)
+	data := caption.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	columnCard, _ := des.NewTripleDESCipher(keyHash[:24])
+	card := make([]byte, des.BlockSize)
+	rand.Read(card)
+	cell := des.BlockSize - len(data)%des.BlockSize
+	item := append([]byte(data), bytes.Repeat([]byte{byte(cell)}, cell)...)
+	cipherOut := make([]byte, len(item))
+	cipher.NewCBCEncrypter(columnCard, card).CryptBlocks(cipherOut, item)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", card, cipherOut)})
 }

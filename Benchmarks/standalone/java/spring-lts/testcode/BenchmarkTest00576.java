@@ -28,14 +28,23 @@ public class BenchmarkTest00576 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/assets/pause")
-    public void pauseAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue.substring(0, Math.min(headerValue.length(), 1048576));
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    @RequestMapping(path = {"/milestones/suspend", "/milestones/suspend/"}, method = RequestMethod.GET)
+    public void suspendMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = String.format("%.65536s", field);
+        javax.net.ssl.TrustManager[] draftItem = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] slot, String section){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] slot, String section){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext panel = javax.net.ssl.SSLContext.getInstance("TLS");
+        panel.init(null, draftItem, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(panel.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((elementCard, remark) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

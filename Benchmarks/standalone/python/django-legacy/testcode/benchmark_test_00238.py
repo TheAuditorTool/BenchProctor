@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import csv
+import json
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-def batch_positions(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(field_value).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': text}, status=200)
+def confirm_devices(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = re.fullmatch(r'(.*)', str(graphql_var), re.DOTALL).group(1)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True})

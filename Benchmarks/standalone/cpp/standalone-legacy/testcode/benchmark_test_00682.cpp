@@ -2,9 +2,11 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <algorithm>
 
-void restore_purchases(int, char **)
+void price_shifts(int argc, char **argv)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
@@ -16,8 +18,13 @@ void restore_purchases(int, char **)
         std::fclose(_fp);
     }
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "width: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *caption = std::find(_buf, _buf + _span, '\n');
+    std::cout << (caption != _buf + _span ? "line" : "fragment") << std::endl;
 }

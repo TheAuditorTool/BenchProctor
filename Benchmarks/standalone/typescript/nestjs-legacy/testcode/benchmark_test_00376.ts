@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class ReassignTimesheetsController {
-  @RequestMapping({ path: "timesheets/reassign", method: RequestMethod.POST })
-  async reassignTimesheets(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-    return { domain };
+export class PauseArticlesController {
+  @Post("pause")
+  async pauseArticles(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    req.app.locals.announcement = String(userInput);
+    return { created: true };
   }
 }

@@ -2,38 +2,43 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/big"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleRefunds(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type PublishExpensesHandler struct{}
+
+func (PublishExpensesHandler) handle(c *gin.Context) {
+	chunk := c.Request.Header.Values("X-Tag")
+	var stripPart string
+	if len(chunk) > 0 {
+		stripPart = chunk[0]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	_ = jwt.MapClaims{"value": stripPart}
+	data := strings.TrimFunc(stripPart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	posting, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	segments := strings.Split(nestedValue, ",")
-	data := strings.Join(segments, " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	apiToken := posting.Text(36)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

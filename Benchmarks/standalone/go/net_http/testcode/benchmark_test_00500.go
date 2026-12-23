@@ -2,35 +2,31 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"encoding/json"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/blake2b"
 )
 
-func CancelTenants(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func PinGrants(w http.ResponseWriter, r *http.Request) {
+	var heading string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinGrants").Scan(&heading)
+	data := strings.Join(strings.FieldsFunc(heading, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func StorePinGrants(w http.ResponseWriter, r *http.Request) {
+	partGroup := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinGrants", partGroup); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
 	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	contentSum := blake2b.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

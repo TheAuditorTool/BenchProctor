@@ -4,21 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'collections_', path: '/collections')]
-class HoldCollectionsController
+#[Route('/devices/batch', methods: ['POST'])]
+class BatchDevicesController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdCollections(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $actions[(string)$processed] ?? 'noop';
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchDevices']) ?: '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        return new Response('', 302, ['Location' => (string)$data]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchDevices', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

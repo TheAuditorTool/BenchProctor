@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
+import io
+from lxml import etree
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def reconcile_enrollments(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = f'{graphql_var!s}'
-    settings = json.loads(str(data)) or {}
-    tier = settings.get('plan', 'basic')
-    return JSONResponse({'plan': str(tier)}, status_code=200)
-
-
-router.add_api_route("/enrollments/reconcile", reconcile_enrollments, methods=["POST"])
+@router.post("/settle")
+async def settle_partners(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '%s' % (raw_body,)
+    requested = request.query_params.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return {"updated": True}

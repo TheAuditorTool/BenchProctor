@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
+require "sequel"
 
-class NotifyUnits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ApproveCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,9 +20,13 @@ class NotifyUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/units/notify") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    sample = user_input.split(',')
+    data = sample.join(' ')
+    token = rand(1000000)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -18,18 +18,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PlanCartsController {
+export class CancelStoresController {
   @Post()
-  async planCarts(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+  async cancelStores(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const userInput = joi.string().validate(requestValue).value;
     const data = nodeUtil.format("%s", userInput);
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [PlanCartsController] })
-export class PlanCartsModule {}
+@Module({ controllers: [CancelStoresController] })
+export class CancelStoresModule {}

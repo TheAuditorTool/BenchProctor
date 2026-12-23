@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const extendPickups = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const reopenDeliveries = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const segmentUnit = String(userInput);
+  const card = Object.freeze({ payload: segmentUnit, size: Buffer.byteLength(segmentUnit) });
+  if (card.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = card.payload;
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-const router = new Router();
-router.post("/extend", extendPickups);
-module.exports = router;
+module.exports = reopenDeliveries;

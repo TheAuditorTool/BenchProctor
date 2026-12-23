@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/collections")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00513 {
     @InitBinder
@@ -29,16 +28,16 @@ public class BenchmarkTest00513 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/list", name = "collections.list")
-    public void listCollections(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.Map.Entry<String, Boolean> kv = cookieValue.startsWith("\uFEFF") ? java.util.Map.entry(cookieValue.substring(1), true) : java.util.Map.entry(cookieValue, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
-        }
+    @RequestMapping(value = "/addresses/tally", method = RequestMethod.GET)
+    @ResponseBody
+    public void tallyAddresses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        String data = heading.substring(0, Math.min(heading.length(), 1048576));
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

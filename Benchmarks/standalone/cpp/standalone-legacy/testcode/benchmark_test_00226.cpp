@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <map>
+#include <regex>
+#include <stdexcept>
 
-void duplicate_registrations(int, char **)
+void settle_menus(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,14 +19,8 @@ void duplicate_registrations(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string segment = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", segment.c_str()); std::fclose(_log); }
 }

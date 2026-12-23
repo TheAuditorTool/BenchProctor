@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import request, jsonify
+import contextvars
 
 
-bp = Blueprint("estimate_departments", __name__)
+pattern_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@bp.post("/departments/estimate")
-def estimate_departments():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = '%s' % (upload_text,)
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    return Response('name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+class TrackSurveys(MethodView):
+    def post(self):
+        caption = request.get_data(as_text=True)
+        pattern_strip.set(caption)
+        data = pattern_strip.get()
+        try:
+            data = max(0, min(int(data), 2147483647))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        requested = int(data)
+        extent_slip = min(requested + 1, 2147483647)
+        return jsonify({'allocated': extent_slip}), 200

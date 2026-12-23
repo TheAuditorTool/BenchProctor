@@ -4,20 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class AssignDiscountsController
+#[Route(name: 'claims_', path: '/claims')]
+class ReserveClaimsController
 {
-    public function assignDiscounts(Connection $conn)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveClaims(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:AssignDiscounts']) ?: '';
-        return new Response(htmlspecialchars((string)$userInput, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 200, ['Content-Type' => 'text/html']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:AssignDiscounts', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $clause = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%\\-]+$#D'])]);
+        if (count($clause) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

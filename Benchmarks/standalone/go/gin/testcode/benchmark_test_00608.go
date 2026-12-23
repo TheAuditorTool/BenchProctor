@@ -2,68 +2,46 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchPositions(c *gin.Context) {
-	hostValue := c.Request.Host
-	tokenParts := strings.SplitN(hostValue, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+func RankSeasons(c *gin.Context) {
+	var snapshot struct {
+		Variables map[string]string `json:"variables"`
 	}
-	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	json.NewDecoder(c.Request.Body).Decode(&snapshot)
+	phraseCard := snapshot.Variables["input"]
+	_ = validator.New().Var(phraseCard, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(phraseCard)[1]
+	summary, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+	defer summary.Close()
+	title := make([]byte, 16)
+	if _, err := io.ReadFull(summary, title); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+	resetToken := hex.EncodeToString(title)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }
 
-func registerBatchPositions(r gin.IRouter) {
-	r.Group("/positions").POST("/batch", BatchPositions)
+func registerRankSeasons(r gin.IRouter) {
+	r.Group("/seasons").POST("/rank", RankSeasons)
 }

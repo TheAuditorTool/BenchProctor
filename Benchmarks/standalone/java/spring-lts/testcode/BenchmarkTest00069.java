@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/refunds")
 @Validated
 public class BenchmarkTest00069 {
     @InitBinder
@@ -30,16 +28,21 @@ public class BenchmarkTest00069 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/approve", name = "refunds.approve", consumes = "multipart/form-data")
-    public void approveRefunds(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadName);
-        String data = uploadName.replace("\u0000", "");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String targetUrl = data;
-        response.sendRedirect(targetUrl);
+    @GetMapping("/shipments/resume")
+    public void resumeShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Section", sideRequested);
+        String piece = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data = piece.isEmpty() ? "default" : piece;
+        java.util.Map<String, Object> captionExtent = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (captionExtent == null) {
+            captionExtent = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", captionExtent);
+        }
+        captionExtent.putAll(java.util.Map.of("displayName", data));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

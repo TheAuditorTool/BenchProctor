@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, current_app
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import httpx
+from flask import Blueprint, request, jsonify
+import functools
+import jsonschema
 
 
-bp = Blueprint("tally_products", __name__)
+bp = Blueprint("reopen_bookings", __name__)
 
 
-@bp.post("/products/tally")
-def tally_products():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    current_app.config['ACTIVE_TENANT'] = str(processed)
+@bp.post("/reopen", endpoint="bookings_reopen")
+def reopen_bookings():
+    memo = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo = _request_doc['value']
+    section_leaf = functools.partial(''.join, [str(memo)])
+    data = section_leaf()
+    heading = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = heading.get(str(data), 'https://status.pycdn.io/health')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

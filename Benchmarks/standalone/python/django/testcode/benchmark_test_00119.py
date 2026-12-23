@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import ldap
+from django.views import View
+import html
+from django.http import HttpResponse
 import json
-import os
-import functools
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def confirm_vehicles(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    assemble = functools.partial(''.join, [str(json_value)])
-    data = assemble()
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("vehicles/confirm", confirm_vehicles, name="vehicles-confirm"),
-]
+class SplitForecasts(View):
+    def post(self, request):
+        title = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+        title_group = {'value': title}
+        data = title_group.get('value', '')
+        row = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        data = row.get(str(data), '/')
+        posting = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return HttpResponse(posting, content_type='text/html')

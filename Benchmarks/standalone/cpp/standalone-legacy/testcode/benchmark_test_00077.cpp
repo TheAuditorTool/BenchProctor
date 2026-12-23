@@ -1,33 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <sstream>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstdio>
+#include <cstring>
 
-void archive_carriers(int, char **)
+void list_claims(int argc, char **argv)
 {
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing sort order " << _opt_text << std::endl;
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    char _name[16] = "";
+    if (std::sscanf(user_input.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
 }

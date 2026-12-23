@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const express = require("express");
+const zod = require("zod");
 
-async function showBalances(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+async function settleCategories(req, res) {
+  const requestValue = req.params.id || "";
+  const phrase = zod.z.string().safeParse(requestValue);
+  const userInput = phrase.success ? phrase.data : requestValue;
+  const rowPart = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(rowPart)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", rowPart);
+  process.stderr.write("user action: " + String(userInput) + "\n");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/show", showBalances);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/categories/settle/:id").post(settleCategories);
+};

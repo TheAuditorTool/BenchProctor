@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const publishPackages = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+export const resumeVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const [data] = String(userInput).split(',');
+  res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

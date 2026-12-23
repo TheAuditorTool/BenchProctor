@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn suspend_inspections(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(tag_field.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    use rand::TryRng;
-    let _token: u64 = rand::rngs::SysRng.try_next_u64().expect("OS randomness unavailable");
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn list_warehouses(headers: HeaderMap, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let strip = {
+        let mut heading_tile = String::new();
+        if let Ok(Some(slot)) = multipart.next_field().await {
+            heading_tile = slot.text().await.unwrap_or_default();
+        }
+        heading_tile
+    };
+    let mut data = strip.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/inspections/suspend", axum::routing::post(suspend_inspections))
 }

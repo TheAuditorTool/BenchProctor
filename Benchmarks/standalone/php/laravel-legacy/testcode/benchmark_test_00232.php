@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class LockAgreementsController
+class ReopenPositionsController
 {
-    public function __invoke(Request $request)
+    public function reopenPositions(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = base64_decode($userInput);
-        system('ping -c 1 -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $peerField = (string) $request->query('currency_order', 'code');
+        $page = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $itemColumn = DB::select('SELECT * FROM currencies ORDER BY ' . $page . str_replace($page, $page . $page, (string)$peerField) . $page);
+        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$userInput . '\'; ANALYZE users;');
+        return response()->json(['currencies' => $itemColumn, 'refreshed' => true], 200);
     }
 }

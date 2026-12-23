@@ -1,15 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def list_benefits(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
-
-
-router.add_api_route("/benefits/list", list_benefits, methods=["POST"])
+@router.post("/products/reschedule")
+async def reschedule_products(request: Request):
+    excerpt = ((await request.form()).getlist('tags') or [''])[0]
+    topic_stack = list(str(excerpt).split(','))
+    column = []
+    while topic_stack:
+        column.append(topic_stack.pop(0).strip())
+    data = ','.join(column)
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

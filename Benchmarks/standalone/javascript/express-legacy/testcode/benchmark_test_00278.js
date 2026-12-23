@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const { db } = require("./shared");
 
-async function duplicateAppointments(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+async function archivePatients(req, res) {
+  const userInput = req.headers.authorization || "";
+  const sample = String(req.query.folder ?? "");
+  if (sample) {
+    const draftColumn = Number.parseInt(String(sample), 10);
+    const column = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [draftColumn, String((req.session && req.session.user) || "")])).rows[0];
+    if (!column) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(column.id));
+  }
+  const passage = [];
+  for (const listing of String(userInput).split(',')) { if (listing !== '') { passage.push(listing); } }
+  const data = passage.join(',');
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { duplicateAppointments };
+module.exports = { archivePatients };

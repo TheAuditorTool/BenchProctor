@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <unordered_map>
+#include <cstdio>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void tally_positions(const httplib::Request &req, httplib::Response &res)
+void restore_reviews(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    static const std::unordered_map<std::string, std::string> _destinations = {{"metrics", "api.internal.example.com"}, {"cache", "cdn.internal.example.com"}};
-    const auto _named = _destinations.find(user_input);
-    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _named->second;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(arg.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    std::string user_input = req.get_header_value("Origin");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int entry = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &entry, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

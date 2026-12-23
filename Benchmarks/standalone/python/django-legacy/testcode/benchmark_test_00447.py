@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import os
+import subprocess
 from marshmallow import Schema, fields
-from app_runtime import db_conn
 
 
-class HoldPickups(View):
-    def post(self, request):
-        ua_value = request.META.get('HTTP_USER_AGENT', '')
-        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-        data = '%s' % (ua_value,)
-        db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-        return JsonResponse({"saved": True})
+def summarize_tickets(request):
+    requested = request.GET.get('reviewer', 'daemon')
+    requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
+    request.session['reviewer'] = requested
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data = '%s' % (ua_value,)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return JsonResponse({"saved": True})

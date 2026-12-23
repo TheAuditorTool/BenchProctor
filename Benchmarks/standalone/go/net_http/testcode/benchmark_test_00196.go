@@ -2,33 +2,53 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type CloseProductsHandler struct{}
-
-func (CloseProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", acceptValue)
-	data := relayBuilder.String()
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+func RankPurchases(w http.ResponseWriter, r *http.Request) {
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	subject := r.PathValue("id")
+	_ = validator.New().Var(subject, "omitempty")
+	var data string
+	switch extentBlock := strings.TrimSpace(subject); {
+	case extentBlock == "":
+		data = ""
+	case len(extentBlock) > 65536:
+		data = extentBlock[:65536]
+	default:
+		data = extentBlock
+	}
+	element, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", boundedVal); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sentence := x509.NewCertPool()
+	sentence.AppendCertsFromPEM(element)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: sentence}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseProducts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /products/close", CloseProductsHandler{})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

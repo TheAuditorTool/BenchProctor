@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "net/ldap"
 
-class DetailRewards < Sinatra::Base
+class RestorePrograms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +17,22 @@ class DetailRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
+  post Mustermann.new("/programs/restore") do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    passage = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case passage
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ status: "ok" })
   end
 end

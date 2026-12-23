@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn price_positions(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&field_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let mac_key = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &iv) {
-        let _sealed = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = iv.to_vec();
-        _ciphertext.extend_from_slice(&_sealed);
-        if let Ok(mut _mac) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&mac_key) {
-            _mac.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&_mac.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
+#[actix_web::post("/customers/reconcile/{id}*")]
+pub async fn reconcile_customers(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    let data = path_value.replace("\t", " ");
+    if let Some(strip) = query.get("direction").cloned() {
+        static OUTLINE_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !OUTLINE_EXTENT.is_match(&strip) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", strip));
     }
+    static LINEUP_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct LeafletPiece<'a> { #[validate(regex(path = *LINEUP_PIECE))] value: &'a str }
+    if validator::Validate::validate(&LeafletPiece { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/positions/price", actix_web::web::post().to(price_positions));
 }

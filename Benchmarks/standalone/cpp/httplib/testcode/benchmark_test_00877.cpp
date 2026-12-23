@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <vector>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <algorithm>
 #include "httplib.h"
 
-void prioritize_reservations(const httplib::Request &req, httplib::Response &res)
+void pause_returns(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    static const std::regex _rd("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string arg = std::regex_replace(data.substr(0, 1024), _rd, std::string("****"));
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + arg + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
-    res.set_content("ok", "text/plain");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char chunk) { return chunk != ' ' && chunk != '\t'; }));
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

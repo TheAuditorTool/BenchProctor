@@ -1,18 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+from flask import Blueprint, Response
+import re
 from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def settle_budgets():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return jsonify({'username': username}), 201
+def compose_record(fragment):
+    def prepare_line():
+        return fragment.strip()
+    return prepare_line
+
+bp = Blueprint("restore_appointments", __name__)
+
+
+@bp.post("/restore", endpoint="appointments_restore")
+def restore_appointments():
+    title_leaf = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_appointments',)) or {'value': ''})['value']
+    column = compose_record(title_leaf)
+    data = column()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+@bp.post("/restore/draft")
+def store_restore_appointments():
+    portion = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_appointments', portion))
+    return jsonify({'saved': True}), 200

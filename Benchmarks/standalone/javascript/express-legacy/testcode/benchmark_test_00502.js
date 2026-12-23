@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const vm = require("node:vm");
 
-async function lockRegistrations(req, res) {
-  const userInput = req.body || "";
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
+async function reconcileBookings(req, res) {
+  const userInput = req.body.field || "";
+  const heading = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+  switch (heading.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = heading.normalize('NFC'); break;
+    default: data = heading; break;
+  }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
-module.exports = { lockRegistrations };
+module.exports = reconcileBookings;

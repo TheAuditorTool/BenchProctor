@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/coupons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00025 {
 
@@ -36,15 +35,20 @@ public class BenchmarkTest00025 {
     }
 
     @GET
-    @Path("/")
+    @Path("/estimate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmTransfers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = refererValue.replace("\u0000", "");
-        java.nio.file.Path baseName = java.nio.file.Paths.get(data).getFileName();
-        String checkedPath = "/var/app/data/" + (baseName == null ? "index" : baseName.toString());
-        Files.write(Paths.get(checkedPath), "data".getBytes());
+    public Response estimateCoupons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        String data = extent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        double sheetStrip;
+        try { sheetStrip = Double.parseDouble(data); }
+        catch (NumberFormatException recordException) { return Response.status(400).build(); }
+        String note = String.valueOf(sheetStrip);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + note + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

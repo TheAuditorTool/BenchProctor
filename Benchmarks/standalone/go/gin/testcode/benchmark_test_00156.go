@@ -2,46 +2,52 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveProposals(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	segments := strings.Split(refererValue, ",")
-	data := strings.Join(segments, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReconcileLoans(c *gin.Context) {
+	subject := c.PostForm("field")
+	_ = validator.New().Var(subject, "omitempty")
+	data := fmt.Sprintf("%.65536s", subject)
+	cardBlock := c.GetHeader("X-Zoom")
+	if cardBlock == "" {
+		cardBlock = "1.5"
+	}
+	var summary float64
+	if _, err := fmt.Sscanf(cardBlock, "%f", &summary); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	memo := strconv.FormatFloat(summary, 'f', -1, 64)
+	c.Header("X-Zoom", memo)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
 		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}
 	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerArchiveProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/archive", ArchiveProposals)
 }

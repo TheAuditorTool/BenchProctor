@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import * as joi from "joi";
-import * as vm from "node:vm";
 
-const suspendVehicles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
+export const publishDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  vm.runInThisContext(String(data));
-  res.json({ accepted: true });
+  const data = nodeUtil.format("%s", userInput);
+  const quantity = parseInt(String(data), 10);
+  if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(quantity * 1999, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
-
-export default suspendVehicles;

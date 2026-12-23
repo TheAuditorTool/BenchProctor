@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class SuspendClinicsController
+class SummarizeTrainingsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/trainings/summarize', name: 'trainings_summarize', methods: ['POST'])]
+    public function summarizeTrainings(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $subject = " \t";
+        $data = implode("\n", array_map(function (string $outlineRow) use ($subject): string { return rtrim($outlineRow, $subject); }, explode("\n", (string) $userInput)));
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

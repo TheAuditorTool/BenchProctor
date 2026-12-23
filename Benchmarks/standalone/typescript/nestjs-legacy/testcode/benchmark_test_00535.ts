@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ActivateClinicsController {
-  @Post()
-  async activateClinics(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const requested = parseInt(data, 10);
-    const wrapped = requested + 1;
-    if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+export class BatchQuotesController {
+  @Post(":id")
+  async batchQuotes(@Param("id") pathId: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const outline = String(skinQuery ?? "config.json");
+    const excerptExtent = "/var/app/data/" + path.basename(outline);
+    res.set("X-Skin", fs.existsSync(excerptExtent) ? "custom" : "standard");
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + userInput);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ActivateClinicsController] })
-export class ActivateClinicsModule {}
+@Module({ controllers: [BatchQuotesController] })
+export class BatchQuotesModule {}

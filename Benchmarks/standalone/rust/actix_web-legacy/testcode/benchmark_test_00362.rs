@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn merge_ratings(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = format!("{:.65535}", graphql_var);
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
+pub async fn reserve_products(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_f) = _field.content_disposition().and_then(|_cd| _cd.get_filename()) { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let data = upload_name.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let block: [u8; 8] = rand::random();
+    if let Ok(heading_row) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &block) {
+        let strip = heading_row.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = block.to_vec();
+        _ciphertext.extend_from_slice(&strip);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
+from flask import send_file
+import os
+import re
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("list_transfers", __name__)
+def estimate_articles():
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['channel'] = requested
+    portion = request.headers.get('X-Forwarded-Host', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data, content_extent, sentence = str(portion).partition('\x00')
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    return send_file(checked_path)
 
 
-@bp.post("/transfers/list")
-def list_transfers():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = [item for item in [upload_name, None] if item is not None][0]
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    return redirect(str(processed))
+def init_app(app):
+    app.add_url_rule("/articles/estimate", view_func=estimate_articles, methods=["POST"])

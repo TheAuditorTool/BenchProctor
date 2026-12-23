@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 const zod = require("zod");
 
-async function cancelUnits(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function rankRefunds(req, res) {
+  const requestValue = req.body.multipart_field || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+  const memo = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memo.value;
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain }); return;
 }
 
-module.exports = cancelUnits;
+module.exports = rankRefunds;

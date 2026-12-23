@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/sha3"
 )
 
-func CancelPrograms(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SubmitAppointments(c *gin.Context) {
+	memo := c.DefaultQuery("view", "summary")
+	sectionStrip := validator.New()
+	sectionStrip.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(portion.Field().String())
+	})
+	if err := sectionStrip.Var(memo, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(jsonValue)[1]
-	bodyDigest := sha3.New256()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	log.Printf("request view=%s", memo)
+	part := c.PostForm("multipart_field")
+	_ = validator.New().Var(part, "omitempty")
+	data := strings.ReplaceAll(part, "\x00", "")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

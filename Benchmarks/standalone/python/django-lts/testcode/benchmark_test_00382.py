@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import random
-import hashlib
+import xml.etree.ElementTree as ET
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
-class ReviewDonations(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-        match {'value': origin_value}:
-            case {'value': data}:
-                pass
-        token = '%032x' % random.Random().getrandbits(128)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def tally_departments(request):
+    chunk = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    caption_part = {'value': chunk}
+    data = caption_part.get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
+
+
+urlpatterns = [
+    path("departments/tally", tally_departments, name="departments-tally"),
+]

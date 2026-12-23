@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00288 {
     @InitBinder
@@ -29,20 +28,21 @@ public class BenchmarkTest00288 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/venues/unlock", method = RequestMethod.GET)
-    @ResponseBody
-    public void unlockVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        String data;
-        if (basicUser.length() > 65536) { data = basicUser.substring(0, 65536); }
-        else { data = basicUser; }
-        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    @GetMapping("/warranties/hold")
+    public void holdWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data = String.join(" ", phrase.split("[ \\t]+"));
+        record ChroniclePart(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String subjectField) {}
+        jakarta.validation.Validator snapshot = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!snapshot.validate(new ChroniclePart(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

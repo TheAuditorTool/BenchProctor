@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Res, Scope } from "@nestjs/common";
+import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "refunds", scope: Scope.DEFAULT })
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class TrackRefundsController {
-  @Post("track")
-  async trackRefunds(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+export class NotifyAllocationsController {
+  @Post("notify")
+  async notifyAllocations(@Req() req: Request): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.format("%s", userInput);
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

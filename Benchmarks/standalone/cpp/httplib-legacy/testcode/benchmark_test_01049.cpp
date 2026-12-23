@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <algorithm>
-#include <fcntl.h>
+#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-void price_loans(const httplib::Request &req, httplib::Response &res)
+void reschedule_clinics(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex item("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, item) ? _opt : std::string("default");
+    std::cout << "client: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string item_row;
+    for (char _c : data) {
+        if (_c == '&') item_row += "&amp;";
+        else if (_c == '<') item_row += "&lt;";
+        else if (_c == '>') item_row += "&gt;";
+        else if (_c == '"') item_row += "&quot;";
+        else if (_c == '\'') item_row += "&#39;";
+        else item_row.push_back(_c);
+    }
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << item_row << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
+}
+
+void register_reschedule_clinics(httplib::Server &svr)
+{
+    svr.Post("/clinics/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_clinics(req, res); });
 }

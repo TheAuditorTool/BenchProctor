@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+from lxml import etree
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/registrations/batch", methods=["POST"])
-async def batch_registrations(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = '%s' % (ua_value,)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/terms/restore", methods=["POST"])
+async def restore_terms(request: Request):
+    note = request.headers.get('origin', '')
+    data = ' '.join(str(note).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

@@ -33,19 +33,19 @@ public class BenchmarkTest00427 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewAppointments(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", tagValue);
-        String data = sw.toString();
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + processed), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response suspendContracts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Compact"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Compact", sideRequested);
+        String panel = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        java.util.List<String> panelRow = new java.util.ArrayList<>();
+        for (String entry : panel.split(",")) { panelRow.add(entry.trim()); }
+        String data = String.join(",", panelRow);
+        System.setProperty("app.support.contact", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

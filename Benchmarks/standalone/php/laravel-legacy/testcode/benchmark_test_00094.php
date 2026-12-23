@@ -3,19 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReconcilePatientsController
+class MergeDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function mergeDepartments()
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $result = eval('return ' . (string)$processed . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:MergeDepartments'])?->value ?? '';
+        $data = sprintf('%s', $userInput);
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $page = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $page], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:MergeDepartments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

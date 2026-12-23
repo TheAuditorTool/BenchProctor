@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import csv
-from rest_framework import serializers
+import jwt
+import json
+from pydantic import create_model
 
 
-class DuplicateChannels(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = '%s' % str(xml_value)
-        page = request.GET.get('page', '1')
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[0-9]{1,4}\\Z")
-        _ser = _InputSerializer(data={'value': str(page)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[a-zA-Z0-9 _.#%]+\\Z")
-        _ser = _InputSerializer(data={'value': str(data)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-            writer.writeheader()
-            writer.writerows([{'name': str(processed), 'status': 'active'}])
-        return JsonResponse({"saved": True, "page": page})
+def activate_discounts(request):
+    clause = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = '%s' % (clause,)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

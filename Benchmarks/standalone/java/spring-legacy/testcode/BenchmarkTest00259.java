@@ -28,19 +28,13 @@ public class BenchmarkTest00259 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping("/loans/rank")
-    public void rankLoans(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = normalize(fieldValue);
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(issuerKey.getEncoded()));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @PostMapping(path="/reservations/approve", consumes="multipart/form-data")
+    public void approveReservations(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = panel.isEmpty() ? "default" : panel;
+        byte[] portionTile = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(portionTile));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

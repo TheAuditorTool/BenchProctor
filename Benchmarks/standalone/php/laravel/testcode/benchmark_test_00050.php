@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewAddressesController
+class ExtendDiscountsController
 {
-    public function reviewAddresses(Request $request)
+    public function extendDiscounts(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        return redirect($processed);
+        $userInput = $request->header('Referer', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $peerField = (string) $request->query('tag', 'general');
+        $sample = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
+        if ($sample->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['tag' => $peerField, 'ok' => 1]);
     }
 }

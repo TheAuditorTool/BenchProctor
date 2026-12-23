@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class ExtendFulfillmentsController < ApplicationController
+class ApprovePaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,20 @@ class ExtendFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_fulfillments
-    user_input = (params[:variables] || {})[:input].to_s
+  def approve_payments
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { exported: true }
+    field = user_input.to_s.split(',', -1)
+    page_extent = []
+    page_extent << field.shift.strip until field.empty?
+    data = page_extent.join(',')
+    peer_field_value = (request.query_parameters[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_sort] = peer_field_value
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { output: output }
   end
 end

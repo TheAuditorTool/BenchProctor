@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "invoices", scope: Scope.DEFAULT })
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class TransferInvoicesController {
-  @Post("transfer")
-  async transferInvoices(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _input = String(userInput);
+export class SummarizeReviewsController {
+  @Post("summarize")
+  async summarizeReviews(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const passage = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(passage))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", passage);
+    const chunkLine = String(userInput);
     let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
+    switch (chunkLine.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = chunkLine.normalize('NFC'); break;
+      default: data = chunkLine; break;
     }
-    const recordId = Number.parseInt(String(data), 10);
-    const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!owned) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    vm.runInNewContext(String(data), { Math });
+    return { created: true };
   }
 }

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
-from pydantic import create_model
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 
 
-def schedule_payouts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    tool = shutil.which(str(data))
-    name = tool.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+def review_carts(request):
+    sentence = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data, part_stack, sheet = str(sentence).partition('\x00')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    card = os.urandom(8)
+    ciphertext = card + Blowfish.new(key, Blowfish.MODE_OFB, iv=card).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

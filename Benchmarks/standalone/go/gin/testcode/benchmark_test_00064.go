@@ -2,31 +2,23 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ExtendBudgetsHandler struct{}
-
-func (ExtendBudgetsHandler) handle(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, forwardedHost)
-	reportFile, err := os.Open("/var/app/data/" + data)
+func ActivateReturns(c *gin.Context) {
+	block, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	pageBatch := string(block)
+	var data string
+	if pageBatch != "" {
+		data = pageBatch
+	}
+	content := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(content))
 }

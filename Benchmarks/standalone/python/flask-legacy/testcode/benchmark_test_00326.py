@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+import hashlib
+import os
+import base64
+from cryptography.fernet import Fernet
+from flask import Blueprint, jsonify
 
 
-def lock_subscriptions():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    pending = list(str(tag_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+bp = Blueprint("summarize_pickups", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/subscriptions/lock", view_func=lock_subscriptions, methods=["POST"])
+@bp.post("/summarize/<path:path_param>", endpoint="pickups_summarize")
+def summarize_pickups(path_param):
+    field = path_param
+    data = '%s' % str(field)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(blob))
+    return jsonify({'length': len(plaintext)}), 200

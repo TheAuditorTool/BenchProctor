@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00500 {
     @InitBinder
@@ -29,16 +28,16 @@ public class BenchmarkTest00500 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/leads/split", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void splitLeads(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(uploadContent);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        response.getWriter().print(refreshPage);
+    @GetMapping({"/orders/activate/{*pathId}"})
+    public void activateOrders(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        double tileStack;
+        try { tileStack = Double.parseDouble(excerpt); }
+        catch (NumberFormatException lookupFault) { response.sendError(400); return; }
+        String cell = String.valueOf(tileStack);
+        System.setProperty("app.support.contact", cell);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import json
+import os
+import re
+import base64
 from marshmallow import Schema, fields
 
 
-def tally_shifts(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-    data = str(nested_value)[:1048576]
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True})
+class ListWishlists(View):
+    def post(self, request):
+        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+        parts = str(basic_user).split(',')
+        data = ' '.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        os.system('echo ' + str(data))
+        return JsonResponse({"saved": True})

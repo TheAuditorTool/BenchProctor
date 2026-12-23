@@ -6,17 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'categories_', path: '/categories')]
-class ScheduleCategoriesController
+class FinalizeLeadsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleCategories(Request $request)
+    #[Route(path: '/leads/finalize', name: 'leads_finalize', methods: ['POST'])]
+    public function finalizeLeads(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('Origin', '');
+        $sentence = explode(',', (string) $userInput);
+        $captionPiece = [];
+        while (count($sentence)) { $captionPiece[] = trim(array_shift($sentence)); }
+        $data = implode(',', $captionPiece);
+        $strip = new \phpseclib4\Crypt\ChaCha20();
+        $strip->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $strip->setNonce($tile = random_bytes(12));
+        $strip->enablePoly1305();
+        $ciphertext = $tile . $strip->encrypt((string)$data) . $strip->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

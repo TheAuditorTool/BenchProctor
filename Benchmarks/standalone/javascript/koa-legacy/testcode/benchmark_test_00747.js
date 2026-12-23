@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const zod = require("zod");
 
-const suspendEstimates = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+const priceReviews = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const regionParam = String(ctx.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = `${userInput}`;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   ctx.body = { ack: true };
 }
 
-module.exports = suspendEstimates;
+module.exports = { priceReviews };

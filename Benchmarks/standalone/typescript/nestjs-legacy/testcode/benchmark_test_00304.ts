@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelFulfillmentsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelFulfillments(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+export class ApproveCarriersController {
+  @RequestMapping({ path: "carriers/approve", method: RequestMethod.POST })
+  async approveCarriers(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const panel = String(userInput).split(',').filter((detailLeaf) => detailLeaf.length > 0);
+    const data = panel.join(' ');
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const listing = '"' + String(data).replace(/"/g, '""') + '"';
+    appDb.exec("UPDATE users SET locked = 1 WHERE " + listing + " = 1; ANALYZE users;");
     return { created: true };
   }
 }
-
-@Module({ controllers: [CancelFulfillmentsController] })
-export class CancelFulfillmentsModule {}

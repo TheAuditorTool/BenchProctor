@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class EstimateDonationsController
+class ConfirmDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function confirmDeliveries(Request $request)
     {
         $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $portion): string => strtoupper($portion[0]), (string) $userInput);
+        $snapshotBlock = (string) $data;
+        if (!str_starts_with($snapshotBlock, '/') || str_starts_with($snapshotBlock, '//') || str_contains($snapshotBlock, '\\') || preg_match('/[\x00-\x20]/', $snapshotBlock)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return response('', 302)->header('Location', (string)$snapshotBlock);
     }
 }

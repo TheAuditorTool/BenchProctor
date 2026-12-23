@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
-import jsonschema
+import csv
+from rest_framework import serializers
+from pydantic import create_model
 
 
-def pause_periods(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(forwarded_ip), re.DOTALL).group(1)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+def duplicate_plans(request):
+    requested = request.GET.get('page', '1')
+    class LeafletStrip(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%]+\\Z")
+    title = LeafletStrip(data={'value': str(requested)})
+    if not title.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session['page'] = requested
+    memo_stack = request.COOKIES.get('session_token', '')
+    memo_stack = create_model('_RequestModel', value=(str | None, None))(value=memo_stack).value
+    match {'value': memo_stack}:
+        case {'value': data}:
+            pass
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("plans/duplicate", duplicate_plans, name="plans-duplicate"),
+]

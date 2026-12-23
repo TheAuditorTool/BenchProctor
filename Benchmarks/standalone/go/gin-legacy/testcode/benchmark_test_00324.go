@@ -2,40 +2,67 @@
 package testcode
 
 import (
-	"html"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockFleets(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:UnlockFleets").Scan(&storedValue)
-	data, unquoteErr := strconv.Unquote(storedValue)
-	if unquoteErr != nil {
-		data = storedValue
+func EstimateInspections(c *gin.Context) {
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		phrase := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(sectionSheet *jwt.Token) (interface{}, error) {
+			consentSecret := phrase[fmt.Sprint(sectionSheet.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	entry, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
-}
-
-func registerUnlockFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/unlock", UnlockFleets)
-	r.Group("/fleets").POST("/unlock/draft", StoreUnlockFleets)
-}
-
-func StoreUnlockFleets(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:UnlockFleets", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	item := string(entry)
+	_ = (&yaml.Node{}).Encode(item)
+	tile := strings.Split(item, ",")
+	data := strings.Join(tile, " ")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	segmentPart := os.Getenv("JWT_SIGNING_KEY")
+	if segmentPart == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(segmentPart))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -2,19 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-struct LockPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct VolumeLeaf { virtual std::string adapt_record() const = 0; virtual ~VolumeLeaf() = default; };
+struct AlbumSlip : VolumeLeaf { std::string snapshot; explicit AlbumSlip(const std::string &field_row) : snapshot(field_row) {} std::string adapt_record() const override { return snapshot; } };
+struct NotifyParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void LockPartnersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void NotifyParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    AlbumSlip draft(user_input);
+    const VolumeLeaf &memo = draft;
+    std::string data = memo.adapt_record();
+    unsigned char sample[16];
+    if (RAND_bytes(sample, sizeof(sample)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char portion_entry[33];
+    for (int element = 0; element < 16; ++element) std::snprintf(portion_entry + 2 * element, 3, "%02x", sample[element]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << portion_entry << std::endl;
     res.set_content("ok", "text/plain");
 }

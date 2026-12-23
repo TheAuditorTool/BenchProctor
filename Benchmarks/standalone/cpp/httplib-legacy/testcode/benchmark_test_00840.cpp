@@ -1,31 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <unordered_map>
 #include "httplib.h"
 
-void approve_facilities(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct RatePlan { int limit; };
+struct EstimateCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_approve_facilities(httplib::Server &svr)
+void EstimateCoursesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/facilities/approve", [](const httplib::Request &req, httplib::Response &res) { approve_facilities(req, res); });
+    std::string user_input = req.get_header_value("Authorization");
+    const std::string::size_type column = 1048576;
+    auto passage_leaf = [column](const std::string &portion) { return portion.size() > column ? portion.substr(0, column) : portion; };
+    std::string data = passage_leaf(user_input);
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+    res.set_content("ok", "text/plain");
 }

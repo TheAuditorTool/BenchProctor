@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import sys
-from fastapi import Form
-import jsonschema
+from fastapi import Request
+import urllib.parse
+from fastapi.responses import JSONResponse
+import json
 
 
-router = APIRouter()
-
-
-@router.api_route("/subscriptions/price", methods=["POST"])
-async def price_subscriptions(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True}
+async def archive_trips(request: Request):
+    posting = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    posting_stack = []
+    for sheet in str(posting).split(','):
+        posting_stack.append(sheet.strip())
+    data = ','.join(posting_stack)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

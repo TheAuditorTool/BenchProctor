@@ -2,41 +2,48 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"encoding/json"
+	"html"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RatePeriods(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RatePeriods").Scan(&storedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(storedValue)
-	data := draftBuf.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ReopenPositions(c *gin.Context) {
+	var element struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&element)
+	sectionColumn := element.Variables["input"]
+	_ = validator.New().Var(sectionColumn, "omitempty")
+	var data string
+	if len(sectionColumn) > 0 {
+		data = sectionColumn
+	} else {
+		data = "default"
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreRatePeriods(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RatePeriods", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

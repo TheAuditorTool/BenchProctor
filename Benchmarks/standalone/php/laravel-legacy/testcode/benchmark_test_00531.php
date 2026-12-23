@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignWarrantiesController
+class PublishFacilitiesController
 {
-    public function __invoke(Request $request)
+    public function publishFacilities(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $export = "name,status\r\n" . (string)$processed . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $quote = " \t";
+        $data = implode("\n", array_map(function (string $cardSlip) use ($quote): string { return rtrim($cardSlip, $quote); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('expanded', 'no');
+        $row = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['expanded' => $row, 'email' => $email], 200);
     }
 }

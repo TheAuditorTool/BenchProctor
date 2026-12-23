@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("channels")
+@Controller()
 @UseFilters(FailureFilter)
-export class CloseChannelsController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeChannels(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    net.connect(80, new URL(String(processed)).hostname);
-    return { created: true };
+export class RankTermsController {
+  @RequestMapping({ path: "terms/rank", method: RequestMethod.POST })
+  async rankTerms(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("include") includeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const clause = String(includeQuery ?? "own");
+    if (clause === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Include", clause === "all" ? "all" : "own");
+    const portionColumn: string[] = [];
+    for (const excerpt of String(userInput).split(',')) { if (excerpt !== '') { portionColumn.push(excerpt); } }
+    const data: string = portionColumn.join(',');
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
-
-@Module({ controllers: [CloseChannelsController] })
-export class CloseChannelsModule {}

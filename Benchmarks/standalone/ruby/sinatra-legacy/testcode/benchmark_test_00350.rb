@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "sequel"
 
-class ExtendPrices < Sinatra::Base
-  enable :logging
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +20,13 @@ class ExtendPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/extend" do
-    user_input = request.body.read
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    logger.info("Action: " + data)
+  post Mustermann.new("/stores/extend") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:region] || "main").to_s
+    peer_found = DB[:regions].where(code: peer_field_value).get(:name)
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", region: peer_found })
   end
 end

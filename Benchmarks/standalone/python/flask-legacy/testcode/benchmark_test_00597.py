@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import json
+from flask import request, jsonify
+from pydantic import create_model
+import importlib
 
 
-bp = Blueprint("prioritize_stores", __name__)
+def assemble_page(page):
+    caption_block = page.pop('__type__', None)
+    if caption_block is None:
+        return page
+    paragraph, _, text = caption_block.rpartition('.')
+    return getattr(importlib.import_module(paragraph), text)(**page)
 
-
-@bp.post("/prioritize", endpoint="stores_prioritize")
-def prioritize_stores():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = '%s' % (field_value,)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+class MergeLocations(MethodView):
+    def post(self):
+        content = (request.form.getlist('tags') or [''])[0]
+        content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+        deliver_sheet = lambda cell_slip: cell_slip.strip()
+        data = deliver_sheet(content)
+        listing = json.JSONDecoder(object_hook=assemble_page).decode(str(data))
+        return jsonify({'parsed': str(listing)}), 200

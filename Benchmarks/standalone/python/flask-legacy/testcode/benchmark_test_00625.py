@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import numpy as np
+from flask import Blueprint, request, jsonify
 
 
-def tally_seasons():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = ' '.join(str(basic_user).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = ChaCha20_Poly1305.new(key=key)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class JournalLine:
+    def __init__(self, fragment):
+        self._raw = fragment
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("show_articles", __name__)
+
+
+@bp.post("/show", endpoint="articles_show")
+def show_articles():
+    paragraph_block = (request.get_json(silent=True) or {}).get('payload', '')
+    data = JournalLine(paragraph_block).value
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
+    return jsonify({'total': int(total)}), 200

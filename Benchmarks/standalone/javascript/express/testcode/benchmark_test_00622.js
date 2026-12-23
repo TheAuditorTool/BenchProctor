@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const fs = require("fs");
 
-async function confirmFulfillments(req, res) {
-  const requestValue = req.headers.origin || "";
+async function rankCategories(req, res) {
+  const requestValue = req.headers.referer || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+  const strip = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
+  const userInput = strip.value;
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  res.json({ done: true });
 }
 
-module.exports = { confirmFulfillments };
+module.exports = (app) => {
+  app.route("/categories/rank").post(rankCategories);
+};

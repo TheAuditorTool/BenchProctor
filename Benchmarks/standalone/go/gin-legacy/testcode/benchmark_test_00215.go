@@ -2,34 +2,39 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"bytes"
+	"crypto/aes"
 	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyPositions(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func ReservePositions(c *gin.Context) {
+	note := c.GetHeader("Accept")
+	_ = validator.New().Var(note, "omitempty")
+	entryLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(entryLeaf, r) {
+			return -1
+		}
+		return r
+	}, note)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	block, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(rawBody)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	detail := aes.BlockSize - len(data)%aes.BlockSize
+	paragraph := append([]byte(data), bytes.Repeat([]byte{byte(detail)}, detail)...)
+	cipherOut := make([]byte, len(paragraph))
+	for outlinePart := 0; outlinePart < len(paragraph); outlinePart += aes.BlockSize {
+		block.Encrypt(cipherOut[outlinePart:outlinePart+aes.BlockSize], paragraph[outlinePart:outlinePart+aes.BlockSize])
+	}
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -2,39 +2,47 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitSeasons(w http.ResponseWriter, r *http.Request) {
+func CancelBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, forwardedHost)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	caption := r.Header.Get("Origin")
+	_ = (&yaml.Node{}).Encode(caption)
+	var noteSlip strings.Builder
+	fmt.Fprintf(&noteSlip, "%s", caption)
+	data := noteSlip.String()
+	var draft int
+	if _, err := fmt.Sscanf(data, "%d", &draft); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", processed); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if draft < 0 {
+		draft = 0
+	} else if draft > 2147483647 {
+		draft = 2147483647
+	}
+	content := strconv.Itoa(draft)
+	const exportRecordSize = 512
+	const remark = 10000
+	recordCount, err := strconv.ParseInt(content, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > remark {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCancelBalances(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/balances/cancel", func(w http.ResponseWriter, r *http.Request) { CancelBalances(w, r) })
 }

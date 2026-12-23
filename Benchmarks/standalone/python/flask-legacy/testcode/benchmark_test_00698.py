@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import subprocess
-import jsonschema
-from flask import request, jsonify
-from app_runtime import db
+import ctypes
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class SplitReservations(MethodView):
-    def post(self):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_reservations',)) or {'value': ''})['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(stored_value)
-        page = request.args.get('page', '1')
-        try:
-            jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        subprocess.Popen('echo ' + str(processed), shell=True).wait()
-        return jsonify({"result": "success", "page": page})
+bp = Blueprint("pin_vendors", __name__)
 
 
-class StoreSplitReservations(MethodView):
-    def post(self):
-        draft = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_reservations', draft))
-        return jsonify({'saved': True}), 200
+@bp.post("/vendors/pin")
+def pin_vendors():
+    block = request.headers.get('Referer', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    match {'value': block}:
+        case {'value': data}:
+            pass
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    count = int(data)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

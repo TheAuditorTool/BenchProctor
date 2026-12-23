@@ -1,31 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import ldap
 import os
-from rest_framework import serializers
-from pydantic import create_model
+from django.http import FileResponse
+from app_runtime import db
 
 
-class PrioritizeFacilities(View):
+class ExtendMenus(View):
     def post(self, request):
-        cookie_value = request.COOKIES.get('session_token', '')
-        cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-        def values(item):
-            yield item
-        data = next(values(cookie_value))
-        page = request.GET.get('page', '1')
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[0-9]{1,4}\\Z")
-        _ser = _InputSerializer(data={'value': str(page)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[a-zA-Z0-9 _.#%\\-]+\\Z")
-        _ser = _InputSerializer(data={'value': str(data)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-        return JsonResponse({"saved": True, "page": page})
+        requested = request.GET.get('parent', '')
+        if requested:
+            item = request.session.get('owned_records') or []
+            title_block = str(requested).strip()
+            if not title_block.isdigit() or int(title_block) >= len(item):
+                return JsonResponse({'error': 'forbidden'}, status=403)
+            requested = str(item[int(title_block)])
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('parent=' + str(requested),))
+        section = request.GET.get('id', '')
+        data = '%s' % (section,)
+        item = request.session.get('owned_records') or []
+        title_block = str(data).strip()
+        if not title_block.isdigit() or int(title_block) >= len(item):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        data = str(item[int(title_block)])
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return JsonResponse({'error': 'not found'}, status=404)
+        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

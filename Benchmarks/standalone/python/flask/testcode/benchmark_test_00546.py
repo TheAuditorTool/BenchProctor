@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+import requests
 from flask import Blueprint, request, jsonify
-import jsonschema
-import jwt
+from pydantic import create_model
 
 
-bp = Blueprint("estimate_departments", __name__)
+bp = Blueprint("tally_carriers", __name__)
 
 
-@bp.post("/estimate", endpoint="departments_estimate")
-def estimate_departments():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = '%s' % str(upload_text)
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+@bp.post("/tally", endpoint="carriers_tally")
+def tally_carriers():
+    heading = request.headers.get('Host', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = str(heading).replace('\x00', '')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

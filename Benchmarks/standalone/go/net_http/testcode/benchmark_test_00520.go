@@ -3,34 +3,34 @@ package testcode
 
 import (
 	"fmt"
+	"log"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PinInvoices(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", acceptValue)
-	data := relayBuilder.String()
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func ShowBookings(w http.ResponseWriter, r *http.Request) {
+	paragraph := r.URL.Query().Get("campaign")
+	if paragraph == "" {
+		paragraph = "none"
+	}
+	clausePiece := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(paragraph, "****")
+	log.Printf("request campaign=%s", clausePiece)
+	row := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": row})
+	data := acceptForm(submissionForm{payload: row, size: len(row)})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(processed)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

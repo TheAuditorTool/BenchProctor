@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const estimateCoupons = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  childProcess.execFileSync("echo", [data]);
+const prioritizeUnits = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = [String(userInput), ""].filter((memo) => memo.length > 0)[0] ?? "";
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   ctx.body = { ack: true };
 }
 
-module.exports = { estimateCoupons };
+const router = new Router();
+router.post("/prioritize", prioritizeUnits);
+module.exports = router;

@@ -4,23 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/menus/merge', methods: ['POST'])]
-class MergeMenusController
+class TransferEventsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function transferEvents(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $stored = password_hash(base64_encode(hash_final($passwordCtx, true)), PASSWORD_BCRYPT, ['cost' => 12]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $note = [];
+        foreach (explode(',', (string) $userInput) as $clauseExtent) { $note[] = trim($clauseExtent); }
+        $data = implode(',', $note);
+        $peerField = (string) $request->query->get('pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $heading = random_bytes(16);
+        $entry = hash_pbkdf2('sha256', (string)$data, $heading, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($heading), $entry);
         $login = 'member-' . bin2hex(random_bytes(6));
         $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
         return new JsonResponse(['username' => $login], 200);

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/accounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00255 {
 
@@ -35,18 +34,18 @@ public class BenchmarkTest00255 {
     }
 
     @GET
-    @Path("/batch")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchAccounts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        String data = String.join(" ", cookieValue.split("[ \\t]+"));
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        if (regionEndpoint != null) {
-            boolean secureEndpoint = regionEndpoint.startsWith("https://");
-            response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
-        } else { return Response.status(404).entity("unknown region").build(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reserveVehicles(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(posting)); }
+        catch (NumberFormatException e) { data = posting; }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

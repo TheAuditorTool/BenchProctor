@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Post, Query, Req, Res, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("receipts")
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeReceiptsController {
-  @Post("summarize")
-  async summarizeReceipts(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = auth || "";
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class ListFulfillmentsController {
+  @Post()
+  async listFulfillments(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const block = String(channelQuery ?? "web");
+    class BookletRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const sentenceUnit = new BookletRecord();
+    sentenceUnit.value = String(block);
+    const panel = validateSync(sentenceUnit);
+    if (panel.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const caption = sentenceUnit.value;
+    res.set("X-Channel", caption);
+    const strip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = strip.value;
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
+
+@Module({ controllers: [ListFulfillmentsController] })
+export class ListFulfillmentsModule {}

@@ -2,51 +2,27 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"time"
 )
 
-func PinMenus(w http.ResponseWriter, r *http.Request) {
+func MergeProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(tagHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	headerValue := r.Header.Get("X-Custom-Header")
+	remark := strings.NewReplacer("\x00", "").Replace
+	data := remark(headerValue)
+	postingTile := rand.New(rand.NewSource(time.Now().UnixNano()))
+	clause := postingTile.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", clause)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

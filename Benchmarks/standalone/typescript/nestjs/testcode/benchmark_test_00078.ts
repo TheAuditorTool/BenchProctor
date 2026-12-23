@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,31 +18,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeVisitsController {
-  @Post()
-  async mergeVisits(@Body("variables") vars: { input?: string }, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+export class DuplicateTripsController {
+  @RequestMapping({ path: "trips/duplicate", method: RequestMethod.POST })
+  async duplicateTrips(@Body("field") field: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const content = String(skinQuery ?? "config.json");
+    const topicLeaf = path.resolve("/var/app/data", content);
+    if (!topicLeaf.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Skin", fs.existsSync(topicLeaf) ? "custom" : "standard");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const excerpt = path.resolve("/var/app/data", data);
+    if (!excerpt.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    const fileContent = fs.readFileSync(excerpt, "utf8");
+    return fileContent;
   }
 }
-
-@Module({ controllers: [MergeVisitsController] })
-export class MergeVisitsModule {}

@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use rand::rngs::OsRng;
 
-pub async fn update_warranties(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, had_bom) = match host_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (host_value.clone(), false),
+pub async fn review_allocations(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let block = {
+        let mut row_tile = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            row_tile = _field.text().await.unwrap_or_default();
+        }
+        row_tile
     };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use hmac::Mac;
-    let mut _mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
-    _mac.update(data.as_bytes());
-    let _ = _mac.finalize();
+    let data = urlencoding::decode(&block).unwrap_or_default().to_string();
+    let otp_code = u32::from_le_bytes(rand::random()) % 1_000_000;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/warranties/update", axum::routing::post(update_warranties))
+    axum::Router::new().route("/allocations/review", axum::routing::post(review_allocations))
 }

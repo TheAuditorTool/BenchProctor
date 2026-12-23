@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,13 +30,15 @@ public class BenchmarkTest00323 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/categories/reassign", "/categories/reassign/"}, method = RequestMethod.POST)
-    public void reassignCategories(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + fieldValue);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(path = {"/parcels/approve", "/parcels/approve/"}, method = RequestMethod.POST)
+    public void approveParcels(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        java.util.Map.Entry<String, Boolean> partLot = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
+        String data = partLot.getValue() ? partLot.getKey().strip() : partLot.getKey();
+        java.nio.file.Path card = java.nio.file.Paths.get(data).getFileName();
+        String heading = "/var/app/data/" + (card == null ? "index" : card.toString());
+        Files.delete(Paths.get(heading));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

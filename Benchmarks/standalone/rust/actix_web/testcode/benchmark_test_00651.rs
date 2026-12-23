@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn split_surveys(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(cookie_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+pub async fn review_warranties(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    if let Some(sample) = query.get("target").cloned() {
+        let chunk_stack = match sample.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("target set to {}", chunk_stack);
+    }
+    let segment = match raw_body.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", segment))).finish()
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/warranties/review", actix_web::web::post().to(review_warranties));
 }

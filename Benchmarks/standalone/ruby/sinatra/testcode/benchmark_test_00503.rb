@@ -7,7 +7,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class RestorePartners < Sinatra::Base
+class TransferDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +19,22 @@ class RestorePartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/partners/restore" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
+  post Mustermann.new("/dispatches/transfer") do
+    user_input = DB[:kv_cache].where(k: "draft:transfer_dispatches").get(:value).to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    content_type :json
+    JSON.generate({ view: peer_field_value, updated: updated })
+  end
+
+  post Mustermann.new("/dispatches/transfer/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:transfer_dispatches", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

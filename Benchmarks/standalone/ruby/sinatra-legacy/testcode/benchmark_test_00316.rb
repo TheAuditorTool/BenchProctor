@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class ApproveCourses < Sinatra::Base
+class PausePositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,12 @@ class ApproveCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/approve" do
-    user_input = request.body.read
+  post "/positions/pause" do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ digest: digest })
   end
 end

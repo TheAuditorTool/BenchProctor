@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+from dataclasses import dataclass
 import re
-import jsonschema
+from app_runtime import db
 
 
-def rank_invoices(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+@dataclass
+class BinderRow:
+    payload: str
+    content_type: str = 'text/plain'
+
+def rank_accounts(request):
+    slot = request.POST.get('multipart_field', '')
+    field_tile = BinderRow(payload=slot)
+    data = field_tile.payload
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return JsonResponse({"saved": True})

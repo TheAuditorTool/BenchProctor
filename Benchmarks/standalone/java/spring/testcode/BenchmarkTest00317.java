@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00317 {
+    private static class RosterLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterLeaf() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +33,18 @@ public class BenchmarkTest00317 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/menus/reschedule", consumes="multipart/form-data")
-    public void rescheduleMenus(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = java.util.Arrays.stream(uploadContent.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        org.springframework.web.servlet.FlashMap accountFlash = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        accountFlash.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    private static String gatherPage(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/budgets/reconcile", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void reconcileBudgets(@RequestBody RosterLeaf req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        String data = gatherPage(tile);
+        byte[] subjectTile = new byte[16];
+        try (java.io.InputStream passage = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { passage.readNBytes(subjectTile, 0, 16); }
+        String notice = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(subjectTile);
+        response.setHeader("X-Reset-Token", notice);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

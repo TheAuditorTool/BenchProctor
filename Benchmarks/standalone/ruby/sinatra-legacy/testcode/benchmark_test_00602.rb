@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
 
-class PriceLots < Sinatra::Base
+class ShowLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +16,16 @@ class PriceLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/lots/price") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
-    content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+  post "/locations/show" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

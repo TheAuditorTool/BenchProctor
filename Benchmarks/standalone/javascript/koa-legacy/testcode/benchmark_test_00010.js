@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const childProcess = require("child_process");
 
-const closeEvents = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+const priceDeposits = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-module.exports = { closeEvents };
+module.exports = { priceDeposits };

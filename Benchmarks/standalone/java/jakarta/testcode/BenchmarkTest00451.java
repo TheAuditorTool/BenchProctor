@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00451 {
+    private static class PamphletColumn {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public PamphletColumn() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,19 +39,19 @@ public class BenchmarkTest00451 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankRewards(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response mergeSubscriptions(PamphletColumn req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data;
+        try { data = String.valueOf(Integer.parseInt(passage)); }
+        catch (NumberFormatException updateProblem) { data = passage; }
+        int clauseStrip = Integer.parseInt(data);
+        long strip = (long) clauseStrip * 1250;
+        if (strip < Integer.MIN_VALUE || strip > Integer.MAX_VALUE) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        if (strip > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(strip));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,37 @@ public class BenchmarkTest00370 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveBookings(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        java.util.Map.Entry<String, Boolean> pair = uploadName.startsWith("\uFEFF") ? java.util.Map.entry(uploadName.substring(1), true) : java.util.Map.entry(uploadName, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response summarizeVisits(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = id != null ? id : "";
+        java.util.function.Function<String,String> titleItem = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = titleItem.apply(chunk);
+        String sideRequested = request.getParameter("site");
+        if (sideRequested != null) {
+            StringBuilder sentence = new StringBuilder();
+            for (char cell : sideRequested.toCharArray()) {
+                if (",+\"\\<>;=# ".indexOf(cell) >= 0) sentence.append(String.format("\\%02x", (int) cell));
+                else sentence.append(cell);
+            }
+            String portion = sentence.toString();
+            response.setHeader("X-Site-Length", String.valueOf(portion.length()));
+        }
+        class LeafletPanel {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String sheetStrip;
+            LeafletPanel(String sheetStrip) { this.sheetStrip = sheetStrip; }
+        }
+        javax.validation.Validator remark = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!remark.validate(new LeafletPanel(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "open3"
 
-class PausePartnersController < ApplicationController
+class RankDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,15 @@ class PausePartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_partners
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      render json: { error: "document type declarations are refused" }, status: 400
+  def rank_discounts
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
       return
     end
-    render json: { name: doc.at_xpath("//name")&.text }
+    output, status = Open3.capture2("sh", stdin_data: data.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
+require "erb"
+require "net/ldap"
 
-class UnlockPickupsController < ApplicationController
+class ReassignInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +13,18 @@ class UnlockPickupsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_pickups
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def reassign_inspections
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
       return
     end
-    target_url = data
-    uri = URI(target_url.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

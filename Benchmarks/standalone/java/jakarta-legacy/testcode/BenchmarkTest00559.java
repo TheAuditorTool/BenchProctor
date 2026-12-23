@@ -36,18 +36,14 @@ public class BenchmarkTest00559 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveAllocations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher desedeEngine = new org.bouncycastle.crypto.engines.DESedeEngine();
-        byte[] ctrIv = new byte[8]; new java.security.SecureRandom().nextBytes(ctrIv);
-        org.bouncycastle.crypto.modes.CTRModeCipher ctrMode = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(desedeEngine);
-        ctrMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), ctrIv));
-        byte[] plain = hostValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        ctrMode.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response publishArticles(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = uaValue.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Grouped", sideRequested);
+        Object codeResult = new javax.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

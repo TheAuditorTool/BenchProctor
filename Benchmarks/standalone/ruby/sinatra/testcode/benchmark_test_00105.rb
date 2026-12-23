@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "nokogiri"
 
-class PublishShifts < Sinatra::Base
+class UnlockJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,15 @@ class PublishShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/shifts/publish" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post "/" do
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    halt 200, { "set-cookie" => "__Host-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
+    title = lambda do |chunk_leaf|
+      chunk_leaf.to_s.strip
+    end
+    data = title.call(user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    content_type :json
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

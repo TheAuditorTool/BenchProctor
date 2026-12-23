@@ -2,46 +2,66 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
+	"context"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TrackTrainings(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func RankPortfolios(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = validator.New().Var(cookieValue, "omitempty")
-	var data string
-	if cookieValue != "" {
-		data = cookieValue
+	caption := reqBody.Payload
+	_ = jwt.MapClaims{"value": caption}
+	remarkLine := context.WithValue(context.Background(), ctxKey("request_value"), caption)
+	data, _ := remarkLine.Value(ctxKey("request_value")).(string)
+	avatar := c.GetHeader("X-Avatar")
+	if avatar == "" {
+		avatar = "https://cdn.gocdn.net/avatars/default.png"
 	}
-	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	avatarParsedURL, err := url.Parse(avatar)
+	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarOriginPort := avatarParsedURL.Port()
+	if avatarOriginPort == "" {
+		switch avatarParsedURL.Scheme {
+		case "https":
+			avatarOriginPort = "443"
+		case "http":
+			avatarOriginPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func registerTrackTrainings(r gin.IRouter) {
-	r.Group("/trainings").POST("/track", TrackTrainings)
+	c.JSON(200, gin.H{"code": "OK"})
 }

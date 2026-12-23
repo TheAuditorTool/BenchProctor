@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, abort
-from flask import redirect
+import re
 from flask import request, jsonify
-from app_runtime import db
+import subprocess
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reassign_tickets", __name__)
+def prioritize_proposals():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+    if tag_value:
+        data = tag_value
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/tickets/reassign")
-def reassign_tickets():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_tickets',)) or {'value': ''})['value']
-    data = '%s' % (stored_value,)
-    abort(redirect(str(data)))
-
-
-@bp.post("/tickets/reassign/draft")
-def store_reassign_tickets():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_tickets', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/proposals/prioritize", view_func=prioritize_proposals, methods=["POST"])

@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
 
-void reopen_batches(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void restore_warranties(int argc, char **argv)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
     std::string data = user_input.substr(0, 1048576);
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    std::cout.write(_p, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(_p);
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page: " << _opt_rows << std::endl;
+    int _port;
+    bool portion = cpp_parse_port(data, _port);
+    if (!portion) std::cout << "using the configured port" << std::endl;
+    else std::cout << "port " << _port << std::endl;
 }

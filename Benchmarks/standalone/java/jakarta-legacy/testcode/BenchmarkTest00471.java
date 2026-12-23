@@ -33,18 +33,22 @@ public class BenchmarkTest00471 {
         }
     }
 
-    @POST
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00471.class);
+
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showClinics(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        if (!("true".equals(fieldValue) || "false".equals(fieldValue))) { return Response.status(400).build(); }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(fieldValue);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    public Response trackPeriods(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(text)); }
+        catch (NumberFormatException networkFailure) { data = text; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String postingSlip = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
+        response.setHeader("X-Region", postingSlip);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

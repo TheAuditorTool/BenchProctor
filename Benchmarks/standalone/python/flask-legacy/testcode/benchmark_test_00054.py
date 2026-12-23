@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import request, jsonify
-import os
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
 from marshmallow import Schema, fields
 
 
-def activate_vehicles():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    data = '{}'.format(json_value)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+bp = Blueprint("estimate_fleets", __name__)
+
+
+@bp.post("/fleets/estimate")
+def estimate_fleets():
+    paragraph = request.headers.get('Referer', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function notifyDiscounts(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (emailMatch) {
-    const domain = emailMatch[1];
-    res.json({ domain }); return;
-  } else { res.status(400).json({ error: "not an email address" }); return; }
+async function submitCategories(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { notifyDiscounts };
+module.exports = { submitCategories };

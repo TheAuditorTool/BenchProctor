@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ScheduleLessonsController
+class RankDiscountsController
 {
-    public function scheduleLessons(Request $request, Connection $conn)
+    #[Route(path: '/discounts/rank', name: 'discounts_rank', methods: ['POST'])]
+    public function rankDiscounts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = sprintf('%s', $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

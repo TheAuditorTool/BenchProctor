@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/bookings/list")]
-pub async fn list_bookings(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn plan_rosters(body: web::Bytes) -> HttpResponse {
+    let listing = url::form_urlencoded::parse(&body).filter(|(tile_row, _)| tile_row == "tag").map(|(_, caption)| caption.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
-    let data = format!("{:.65535}", accept_value);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    crate::shared::ldap_search(&format!("uid={}", processed));
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let mut data = listing.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

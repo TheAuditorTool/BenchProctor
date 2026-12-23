@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SummarizeWorkordersController
+class BatchShiftsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $whois = popen('whois -- ' . (string)$data, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return response()->json(['record' => $record], 200);
     }
 }

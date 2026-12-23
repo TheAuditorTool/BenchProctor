@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class RateTransfersController
+#[Route(name: 'leads_', path: '/leads')]
+class CancelLeadsController
 {
-    public function rateTransfers(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelLeads(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Secure-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $panel = $conn->fetchAssociative('SELECT * FROM users WHERE id = ?', [$data]);
+        return new JsonResponse(['user' => $panel], 200);
     }
 }

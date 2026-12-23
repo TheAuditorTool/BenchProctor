@@ -6,32 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void summarize_timesheets(int argc, char **argv)
+void price_wishlists(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    _head = NULL;
-    strcat(_buf, data);
-    printf("%s\n", _buf);
-    free(_buf);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("page size: %d\n", _opt_rows);
+    struct { int id; int flags; } _rec;
+    int outline = 0;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    if (strchr(data, '!') != NULL) { _rec.flags = 1; outline = 1; }
+    printf("%d %d\n", _rec.id, outline ? _rec.flags : 0);
 }

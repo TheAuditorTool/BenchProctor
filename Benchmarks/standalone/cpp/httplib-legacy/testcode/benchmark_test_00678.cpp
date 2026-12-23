@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <map>
 #include "httplib.h"
 
-void detail_assets(const httplib::Request &req, httplib::Response &res)
+void duplicate_carts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "offset: " << _opt_rows << std::endl;
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

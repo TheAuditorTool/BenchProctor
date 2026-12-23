@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
+require "open3"
+require "sequel"
 
-class CreateSeasons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class BatchQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +20,25 @@ class CreateSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+  post "/quotes/batch" do
+    user_input = DB[:kv_cache].where(k: "draft:batch_quotes").get(:value).to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
+  end
+
+  post "/quotes/batch/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:batch_quotes", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

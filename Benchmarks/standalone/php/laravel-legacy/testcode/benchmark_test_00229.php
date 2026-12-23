@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ApprovePartnersController
+class DetailTenantsController
 {
-    public function approvePartners(Request $request)
+    public function detailTenants(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $entry = explode(',', (string) $userInput);
+        $quotePage = [];
+        while (count($entry)) { $quotePage[] = trim(array_shift($entry)); }
+        $data = implode(',', $quotePage);
+        $peerField = (string) $request->query('theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        return new \Illuminate\Http\JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

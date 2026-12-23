@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
 
-class ReconcileBenefitsController < ApplicationController
+class UpdateReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,15 @@ class ReconcileBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_benefits
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def update_reservations
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    quote = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case quote
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

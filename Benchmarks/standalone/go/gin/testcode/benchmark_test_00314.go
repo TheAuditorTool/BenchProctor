@@ -2,36 +2,39 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/argon2"
 	"gopkg.in/yaml.v3"
 )
 
-func MergeWarranties(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SuspendCollections(c *gin.Context) {
+	view := c.GetHeader("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	block := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !block.MatchString(view) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(rawBody)[1]
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerMergeWarranties(r gin.IRouter) {
-	r.Group("/warranties").POST("/merge", MergeWarranties)
+	c.Header("X-View", view)
+	quoteRow := c.Param("id")
+	_ = (&yaml.Node{}).Encode(quoteRow)
+	data, _ := url.QueryUnescape(quoteRow)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

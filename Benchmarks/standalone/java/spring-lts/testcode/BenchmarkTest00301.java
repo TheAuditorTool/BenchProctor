@@ -29,19 +29,15 @@ public class BenchmarkTest00301 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00301.class);
-
-    @RequestMapping(path = {"/badges/create", "/badges/create/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void createBadges(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties container = new java.util.Properties(fieldDefaults);
-        if (!uploadContent.isBlank()) { container.setProperty("value", uploadContent); }
-        String data = container.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
-        String searchTerm = data.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    @PostMapping(value = {"/carriers/tally", "/carriers/tally/"}, consumes = "multipart/form-data")
+    public void tallyCarriers(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = file != null ? file.getOriginalFilename() : "";
+        String data = entry.substring(0, Math.min(entry.length(), 1048576));
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

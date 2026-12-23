@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <regex>
 
-void schedule_carts(int argc, char **argv)
+void estimate_surveys(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::cout.flush();
+    std::string paragraph = std::string("ls -- ") + data;
+    std::system(paragraph.c_str());
 }

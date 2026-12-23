@@ -4,31 +4,32 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ReviewTimesheets(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func RatePrices(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
-		return r
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	data := strings.Map(toPlainSpace, multipartValue)
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(processed)
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	xmlBody := string(rawBytes)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", xmlBody).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

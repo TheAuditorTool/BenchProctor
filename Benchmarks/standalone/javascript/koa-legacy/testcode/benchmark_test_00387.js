@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const dgram = require("dgram");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const suspendLoans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const schedulePrograms = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (!cipherInfo) { ctx.status = 404; ctx.body = { error: "unknown cipher" }; return; }
-  const keyLength = cipherInfo.keyLength;
-  ctx.body = { keyLength }; return;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const probe = dgram.createSocket("udp4");
+  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendLoans };
+const router = new Router();
+router.post("/programs/schedule", schedulePrograms);
+module.exports = router;

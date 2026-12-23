@@ -15,11 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00147 {
-    private static class UserInput {
+    private static class DossierTile {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public DossierTile() {}
+        public DossierTile(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,16 +35,15 @@ public class BenchmarkTest00147 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/purchases/merge", "/purchases/merge/"})
-    public void mergePurchases(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : jsonValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @RequestMapping(path = {"/listings/finalize", "/listings/finalize/"}, method = RequestMethod.POST)
+    public void finalizeListings(@Valid @RequestBody DossierTile req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        String data = column;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        byte[] passagePage = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(passagePage));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

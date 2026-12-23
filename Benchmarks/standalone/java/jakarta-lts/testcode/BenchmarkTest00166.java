@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/units")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00166 {
 
@@ -33,16 +34,20 @@ public class BenchmarkTest00166 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/reserve")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailPlans(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + tagValue + System.lineSeparator());
-        }
+    public Response reserveUnits(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String caption = sessionToken != null ? sessionToken : "";
+        java.io.StringWriter itemGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(itemGroup).printf("%s", caption);
+        String data = itemGroup.toString();
+        long page = 0;
+        int excerpt = Integer.parseInt(data);
+        for (int heading = 0; heading < 24; heading++) { page += excerpt; }
+        if (page < Integer.MIN_VALUE || page > Integer.MAX_VALUE) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        if (page > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(page));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

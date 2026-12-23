@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
+import csv
+import re
+import jsonschema
 from app_runtime import db
 
 
-def update_workorders(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_workorders',)) or {'value': ''})['value']
-    pending = list(str(stored_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def rank_collections(request):
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    excerpt = request.POST.get('field', '')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    data = '%s' % (excerpt,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})
 
 
-def store_update_workorders(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_workorders', draft))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("collections/rank", rank_collections, name="collections-rank"),
+]

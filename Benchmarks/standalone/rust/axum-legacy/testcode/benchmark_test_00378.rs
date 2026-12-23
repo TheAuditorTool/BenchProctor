@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn restore_leases(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn batch_registrations(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let piece = params.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data: String = json_value.chars().take(1_048_576).collect();
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
+    let data = String::from_utf8_lossy(&hex::decode(&piece).unwrap_or_default()).to_string();
+    let mut detail_batch = String::new();
+    pulldown_cmark::html::push_html(&mut detail_batch, pulldown_cmark::Parser::new(&data));
+    let topic = ammonia::clean(&detail_batch);
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&topic);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/registrations/batch", axum::routing::post(batch_registrations))
 }

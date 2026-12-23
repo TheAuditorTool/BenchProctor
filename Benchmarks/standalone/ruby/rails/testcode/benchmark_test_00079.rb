@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "zlib"
+require "active_model"
+require "erb"
 
-class PinVehiclesController < ApplicationController
+class ReassignLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,18 @@ class PinVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_vehicles
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    digest = Zlib.crc32(data.to_s).to_s(16)
-    render json: { digest: digest }
+  def reassign_leads
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    peer_field_value = (request.query_parameters[:next] || "/orders").to_s
+    title = peer_field_value.to_s
+    unless title.start_with?("/") && !title.start_with?("//") && !title.include?("\\") && !title.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    session[:last_next] = title
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

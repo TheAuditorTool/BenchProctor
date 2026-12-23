@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeSuppliersController
+class PriceBidsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $data = urldecode($userInput);
+        $detail = max(0, min((int)$data, 1048576));
+        $requested = (int) $detail;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

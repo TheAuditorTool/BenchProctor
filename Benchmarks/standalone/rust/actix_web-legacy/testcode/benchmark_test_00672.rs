@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn prioritize_invoices(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = xml_value.chars().filter(|c| !invisible.contains(c)).collect();
-    static _RE_REDACT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
-    let processed = _RE_REDACT.replace_all(&data, "****").to_string();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", processed).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn schedule_devices(req: HttpRequest) -> HttpResponse {
+    let text = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let part_page = text.trim();
+    let data = match part_page.len() {
+        0 => String::new(),
+        n if n > 65_536 => part_page.chars().take(65_536).collect(),
+        _ => part_page.to_string(),
+    };
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(detail) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let block: [u8; 12] = rand::random();
+        let mut _ciphertext = block.to_vec();
+        _ciphertext.extend(detail.encrypt(aes_gcm::Nonce::from_slice(&block), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

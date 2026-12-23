@@ -5,20 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'tickets_', path: '/tickets')]
-class PublishTicketsController
+#[Route(name: 'leads_', path: '/leads')]
+class PublishLeadsController
 {
     #[Route('/publish', methods: ['POST'])]
-    public function publishTickets(Request $request)
+    public function publishLeads(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = array_sum($quantities) * 1999;
-        if (!is_int($orderTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $remark = new \phpseclib4\Crypt\AES('gcm');
+        $remark->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $remark->setNonce($entryUnit = random_bytes(12));
+        $ciphertext = $entryUnit . $remark->encrypt((string)$data) . $remark->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

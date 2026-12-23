@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ssl
-import urllib.parse
+import logging
+import re
 import jsonschema
 
 
-def estimate_payments(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
+logging.basicConfig(level=logging.INFO)
+
+def create_reservations(request):
+    paragraph = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': paragraph}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': origin_value}
-    data = options['value']
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
+    paragraph = _request_doc['value']
+    data = paragraph if paragraph else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    logging.info('User action: ' + str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("payments/estimate", estimate_payments, name="payments-estimate"),
-]

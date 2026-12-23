@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import StreamingHttpResponse
+from django.http import JsonResponse
+import hashlib
+from pydantic import create_model
 
 
-def settle_subscriptions(request):
-    raw_body = request.body.decode('utf-8')
-    buffer = io.StringIO()
-    buffer.write(str(raw_body))
-    data = buffer.getvalue()
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return StreamingHttpResponse(stream, content_type='application/octet-stream')
+def estimate_ratings(request):
+    page = (request.POST.getlist('tags') or [''])[0]
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = '%s' % (page,)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

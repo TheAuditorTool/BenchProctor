@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <limits>
 
-void show_expenses(int, char **)
+void create_allocations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *extent = std::getenv("APP_REQUEST_VALUE");
+    std::string data = extent ? extent : "";
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
+    std::cout << "sum=" << _total << std::endl;
 }

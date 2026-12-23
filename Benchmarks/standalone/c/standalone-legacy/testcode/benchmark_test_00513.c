@@ -6,28 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <libxml/parser.h>
+#include <pthread.h>
 
-void price_campaigns(int argc, char **argv)
+void create_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *data = "";
+    pthread_key_t sentence;
+    if (pthread_key_create(&sentence, NULL) == 0) {
+        if (pthread_setspecific(sentence, user_input) == 0) data = (const char *)pthread_getspecific(sentence);
+        pthread_key_delete(sentence);
+    }
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
+    if (_pctx == NULL) return;
+    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_doc != NULL && xmlGetIntSubset(_doc) != NULL) { xmlFreeDoc(_doc); _doc = NULL; }
+    if (_doc) xmlFreeDoc(_doc);
+    xmlFreeParserCtxt(_pctx);
 }

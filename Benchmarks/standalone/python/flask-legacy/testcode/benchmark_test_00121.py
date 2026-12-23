@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+import io
+import xml.sax
+import defusedxml.sax
+from flask import Blueprint, request, jsonify
+from flask import session
+from lxml import etree
 from pydantic import create_model
 
 
-def hold_batches():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = str(nested_value)[:1048576]
-    exec(str(data))
+bp = Blueprint("suspend_events", __name__)
+
+
+@bp.post("/events/suspend")
+def suspend_events():
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    session['filters'] = requested
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    card = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = card['value']
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/batches/hold", view_func=hold_batches, methods=["POST"])

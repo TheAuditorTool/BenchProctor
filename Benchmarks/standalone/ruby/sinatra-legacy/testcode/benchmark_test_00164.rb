@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class SplitFulfillments < Sinatra::Base
+class SummarizeDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,15 @@ class SplitFulfillments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
-    content_type :json
-    JSON.generate({ status: "ok" })
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import subprocess
-import sys
-import jsonschema
+import requests
+from app_runtime import db
 
 
-def create_prices(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    fields = {'value': origin_value}
-    data = fields.get('value', '')
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+def finalize_portfolios(request):
+    cell = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_portfolios',)) or {'value': ''})['value']
+    data = ' '.join(str(cell).split())
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['currency'] = requested
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("prices/create", create_prices, name="prices-create"),
-]
+def store_finalize_portfolios(request):
+    heading_line = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_portfolios', heading_line))
+    return JsonResponse({'saved': True}, status=200)

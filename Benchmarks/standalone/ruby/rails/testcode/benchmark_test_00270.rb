@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
 
-class ReopenBalancesController < ApplicationController
+class NotifyReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +11,23 @@ class ReopenBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_balances
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def notify_receipts
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = user_input.to_s.split(',', -1)
+    subject_strip = []
+    subject_strip << note.shift.strip until note.empty?
+    data = subject_strip.join(',')
+    peer_field_value = request.query_parameters[:folder].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.with_connection { |peer_conn| peer_conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM folders WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s])) }
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_folder] = peer_field_value.to_i
     end
-    target_url = data
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(target_url.to_s) + "\">"
-    render html: (page).html_safe
+    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

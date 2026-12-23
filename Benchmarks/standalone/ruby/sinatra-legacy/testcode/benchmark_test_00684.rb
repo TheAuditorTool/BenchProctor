@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "erb"
 require "open-uri"
 
-class SplitFleets < Sinatra::Base
+class LockGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +19,12 @@ class SplitFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fleets/split" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    URI.open(data, redirect: false).read
+  post "/grants/lock" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    outline = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(outline, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

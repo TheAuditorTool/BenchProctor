@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListPackagesController {
+export class ConfirmCarriersController {
   @Post()
-  async listPackages(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
+  async confirmCarriers(@Headers("origin") origin: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
     }
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [ListPackagesController] })
-export class ListPackagesModule {}
+@Module({ controllers: [ConfirmCarriersController] })
+export class ConfirmCarriersModule {}

@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowRewardsController
+class UpdateSuppliersController
 {
-    public function showRewards(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = urldecode($userInput);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "carriers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchiveLeasesController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archiveLeases(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveLeases"])).rows[0]?.value ?? "");
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export class UnlockCarriersController {
+  @Post("unlock")
+  async unlockCarriers(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockCarriers"])).rows[0]?.value ?? "");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const checkedPath = path.normalize(data);
+    fs.unlinkSync("/var/app/data/" + checkedPath);
     return { created: true };
   }
 
-  @RequestMapping({ path: "archive/draft", method: RequestMethod.POST })
-  async storeArchiveLeases(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveLeases", String(draft ?? "")]);
+  @Post("unlock/draft")
+  async storeUnlockCarriers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockCarriers", String(draft ?? "")]);
     return { saved: true };
   }
 }
-
-@Module({ controllers: [ArchiveLeasesController] })
-export class ArchiveLeasesModule {}

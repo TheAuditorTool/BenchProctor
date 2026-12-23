@@ -7,16 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void prioritize_tasks(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+
+void reassign_vehicles(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_found = strchr(data, '=');
-    if (_found == NULL) return;
-    printf("%c\n", *_found);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("sort order=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
 }

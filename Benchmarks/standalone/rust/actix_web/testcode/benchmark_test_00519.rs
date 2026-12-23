@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_refunds(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: host_value.clone() };
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+#[actix_web::post("/reviews/finalize")]
+pub async fn finalize_reviews(req: HttpRequest) -> HttpResponse {
+    let heading = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data: String = heading.chars().take(1_048_576).collect();
+    use rand::Rng;
+    let mut field_record = rand::make_rng::<rand::rngs::StdRng>();
+    let _token = field_record.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

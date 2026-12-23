@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from pydantic import create_model
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/pause")
-async def pause_channels(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    fields = {'value': forwarded_host}
-    data = fields.get('value', '')
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+@router.api_route("/quotes/resume", methods=["POST"])
+async def resume_quotes(request: Request):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(tag_value)), timeout=10).read()
     return {"updated": True}

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "cgi/escape"
 
-class TransferSurveysController < ApplicationController
+class MergeDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +13,10 @@ class TransferSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_surveys
+  def merge_discounts
     user_input = params.require(:user).permit(:name)[:name].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    flash.notice = data.to_s
-    render json: { ok: true }
+    ActiveModel::Type::String.new.cast(user_input)
+    data = CGI.unescape(user_input)
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

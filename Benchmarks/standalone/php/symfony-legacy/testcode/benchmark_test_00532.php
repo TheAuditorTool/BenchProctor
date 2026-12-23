@@ -4,19 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'subscriptions_', path: '/subscriptions')]
-class RateSubscriptionsController
+class ArchiveBatchesController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateSubscriptions(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $user = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['user' => $user], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $card): string => strtoupper($card[0]), (string) $userInput);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
     }
 }

@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const showCarriers = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+const notifyRefunds = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunk = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(chunk))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", chunk);
+  const noteLot = String(userInput);
+  let data;
+  switch (noteLot.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = noteLot.normalize('NFC'); break;
+    default: data = noteLot; break;
+  }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/carriers/show", showCarriers);
-module.exports = router;
+module.exports = { notifyRefunds };

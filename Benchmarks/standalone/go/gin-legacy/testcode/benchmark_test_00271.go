@@ -2,42 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
+	"encoding/json"
 	"fmt"
-	"io/ioutil"
-	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type UpdateTripsHandler struct{}
-
-func (UpdateTripsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:UpdateTrips").Scan(&storedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(storedValue)
-	data := draftBuf.String()
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+func SettleDeliveries(c *gin.Context) {
+	var part struct {
+		Variables map[string]string `json:"variables"`
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	json.NewDecoder(c.Request.Body).Decode(&part)
+	excerptCard := part.Variables["input"]
+	_ = (&yaml.Node{}).Encode(excerptCard)
+	var cell strings.Builder
+	fmt.Fprintf(&cell, "%s", excerptCard)
+	data := cell.String()
+	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-type StoreUpdateTripsHandler struct{}
-
-func (StoreUpdateTripsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:UpdateTrips", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerSettleDeliveries(r gin.IRouter) {
+	r.Group("/deliveries").POST("/settle", SettleDeliveries)
 }

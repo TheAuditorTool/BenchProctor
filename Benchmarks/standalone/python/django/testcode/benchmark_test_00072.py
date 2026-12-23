@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jsonschema
+import io
+import xml.sax
+import json
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-class ShowDonations(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (data,))
-        return JsonResponse({"saved": True})
+def update_parcels(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['widgets'] = requested
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

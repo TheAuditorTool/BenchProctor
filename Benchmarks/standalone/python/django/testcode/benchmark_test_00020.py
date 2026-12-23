@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import urllib.parse
-import jsonschema
+from app_runtime import db
 
 
-class PlanClinics(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        if origin_value:
-            data = origin_value
-        else:
-            data = ''
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+def plan_balances(request, path_param):
+    requested = request.GET.get('duplicate_of', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['duplicate_of'] = requested
+    path_value = path_param
+    data = ','.join(map(str.strip, str(path_value).split(',')))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

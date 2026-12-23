@@ -4,13 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "securerandom"
-require "sequel"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReviewPayouts < Sinatra::Base
+class ArchiveBudgets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,19 +18,28 @@ class ReviewPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/budgets/archive") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    _salt = SecureRandom.hex(16)
-    stored = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(Base64.strict_encode64(peppered), salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    unless user_input =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + user_input.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ order: peer_field_value, updated: updated })
   end
 end

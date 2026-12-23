@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -16,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00218 {
+    private static class UserInput {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public UserInput() {}
+        public UserInput(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,23 +35,26 @@ public class BenchmarkTest00218 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/reservations/create", "/reservations/create/"}, method = RequestMethod.GET)
-    public void createReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = java.util.Optional.ofNullable(originValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> originValue);
-        javax.net.ssl.TrustManager[] tm = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tm, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((verifiedHost, sslSession) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    @PostMapping("/branches/pin")
+    public void pinBranches(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String jsonValue = req.payload;
+        com.fasterxml.jackson.databind.JsonNode panelCard = new com.fasterxml.jackson.databind.ObjectMapper().readTree(jsonValue);
+        String data = panelCard.path("value").asText();
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
+        }
+        javax.xml.transform.TransformerFactory field = javax.xml.transform.TransformerFactory.newInstance();
+        field.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.transform.Transformer normalizer = field.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

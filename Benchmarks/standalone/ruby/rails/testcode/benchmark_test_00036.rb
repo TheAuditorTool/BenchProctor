@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "digest"
 
-class DetailJobsController < ApplicationController
+class ActivateLoansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,17 @@ class DetailJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_jobs
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+  def activate_loans
+    user_input = (ActiveRecord::Base.with_connection { |conn| conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:activate_loans"])) }).to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    content = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = content.shuffle.first(24).join
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
+  end
+
+  def store_activate_loans
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:activate_loans", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

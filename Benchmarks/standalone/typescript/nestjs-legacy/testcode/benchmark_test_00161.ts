@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +19,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "estimates", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishEstimatesController {
-  @Post("publish")
-  async publishEstimates(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishEstimates"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
-  }
-
-  @Post("publish/draft")
-  async storePublishEstimates(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishEstimates", String(draft ?? "")]);
-    return { saved: true };
+export class ActivateClinicsController {
+  @RequestMapping({ path: "clinics/activate", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async activateClinics(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function reworkCard(entry: string): string { return entry.normalize("NFC"); }
+    const data: string = reworkCard(userInput);
+    const subjectLot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await fetch(String(subjectLot), { redirect: "manual" });
+    return { created: true };
   }
 }

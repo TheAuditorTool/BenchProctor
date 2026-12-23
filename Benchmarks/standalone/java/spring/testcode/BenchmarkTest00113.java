@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00113 {
+    private static class DossierPiece {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public DossierPiece() {}
+        public DossierPiece(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,20 +35,27 @@ public class BenchmarkTest00113 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/collections/activate", "/collections/activate/"}, method = RequestMethod.GET)
-    public void activateCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(acceptValue);
-        byte[] gcmIv = new byte[12]; new java.security.SecureRandom().nextBytes(gcmIv);
-        javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator keyGen = javax.crypto.KeyGenerator.getInstance("AES");
-        keyGen.init(256);
-        javax.crypto.SecretKey key = keyGen.generateKey();
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key, new javax.crypto.spec.GCMParameterSpec(128, gcmIv));
-        byte[] ct = cipher.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(ct));
+    @RequestMapping(path = {"/transfers/close", "/transfers/close/"}, method = RequestMethod.POST)
+    public void closeTransfers(@Valid @RequestBody DossierPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Layout-Spec");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+        }
+        String entry = req.payload;
+        String data = String.format("%.65536s", entry);
+        javax.xml.transform.TransformerFactory cellPage = javax.xml.transform.TransformerFactory.newInstance();
+        cellPage.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.transform.Transformer normalizer = cellPage.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

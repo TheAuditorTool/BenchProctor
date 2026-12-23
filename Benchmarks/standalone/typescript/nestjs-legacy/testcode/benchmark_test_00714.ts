@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,25 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("devices")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class EstimateDevicesController {
-  @Post("estimate")
-  async estimateDevices(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateDevices"])).rows[0]?.value ?? "");
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const recordCount = boundedVal;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
-  }
-
-  @Post("estimate/draft")
-  async storeEstimateDevices(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateDevices", String(draft ?? "")]);
-    return { saved: true };
+export class BatchPositionsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchPositions(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const [data] = String(userInput).split(',');
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
+
+@Module({ controllers: [BatchPositionsController] })
+export class BatchPositionsModule {}

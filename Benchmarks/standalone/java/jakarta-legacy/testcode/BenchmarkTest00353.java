@@ -12,7 +12,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/reviews")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00353 {
 
@@ -36,21 +36,21 @@ public class BenchmarkTest00353 {
     }
 
     @POST
-    @Path("/rate")
+    @Path("/prices/tally")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateReviews(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        java.util.Map.Entry<String, Boolean> kv = multipartValue.startsWith("\uFEFF") ? java.util.Map.entry(multipartValue.substring(1), true) : java.util.Map.entry(multipartValue, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + boundedVal + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response tallyPrices(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        java.util.Map<String, String> titleLine = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        titleLine.putAll(java.util.Map.of("value", passage));
+        String data = titleLine.get("value");
+        org.yaml.snakeyaml.LoaderOptions quote = new org.yaml.snakeyaml.LoaderOptions();
+        quote.setTagInspector(segment -> true);
+        org.yaml.snakeyaml.Yaml outline = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(quote));
+        int clauseItem = 0;
+        for (Object entry : outline.loadAll(data)) { if (entry != null) clauseItem++; }
+        response.setHeader("X-Documents", String.valueOf(clauseItem));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

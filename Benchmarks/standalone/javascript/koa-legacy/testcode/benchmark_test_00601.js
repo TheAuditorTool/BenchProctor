@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
-const pauseExpenses = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  console.info("user action: " + String(processed));
-  ctx.body = { ack: true };
+const holdTerms = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = column.value;
+  const phrasePanel = path.resolve("/var/app/data", data);
+  if (!phrasePanel.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.body = fs.createReadStream(phrasePanel);
 }
 
-module.exports = { pauseExpenses };
+module.exports = { holdTerms };

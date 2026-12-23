@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
+import os
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def pin_registrations():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data, _sep, _rest = str(json_value).partition('\x00')
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+def publish_deliveries():
+    sentence = (request.form.getlist('tags') or [''])[0]
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    data = sentence if sentence else 'default'
+    os.system('echo ' + str(data))
     return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/registrations/pin", view_func=pin_registrations, methods=["POST"])
+    app.add_url_rule("/deliveries/publish", view_func=publish_deliveries, methods=["POST"])

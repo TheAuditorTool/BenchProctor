@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn list_packages(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let mut data = auth_header.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    crate::shared::ldap_search(&format!("uid={}", processed));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn cancel_prices(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(piece) = params.get("group").cloned() {
+        static ALMANAC_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ALMANAC_EXTENT.is_match(&piece) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", piece));
+    }
+    let path_value = path_id.clone();
+    let data = if path_value.len() <= 65_536 { path_value.clone() } else { path_value.chars().take(65_536).collect() };
+    static MOTIF_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !MOTIF_BLOCK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _chunk = format!("<div>{}</div>", data);
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
 }

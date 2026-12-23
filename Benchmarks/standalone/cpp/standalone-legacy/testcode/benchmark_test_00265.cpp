@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fstream>
+#include <limits>
 
-void tally_subscriptions(int, char **)
+void finalize_memberships(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,10 +18,16 @@ void tally_subscriptions(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (user_input == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    std::ifstream _in(arg);
-    if (_in.is_open()) _in.close();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "showing page " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
 }

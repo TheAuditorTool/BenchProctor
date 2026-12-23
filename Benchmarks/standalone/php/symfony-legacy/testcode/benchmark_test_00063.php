@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class CreateTrainingsController
+#[Route(name: 'surveys_', path: '/surveys')]
+class SummarizeSurveysController
 {
-    public function createTrainings(Request $request)
+    #[Route('/summarize', methods: ['POST'])]
+    public function summarizeSurveys(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $_coerced = in_array(strtolower((string)$userInput), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$parsedBool . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        $sentence = explode(',', $userInput);
+        $data = implode(' ', $sentence);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

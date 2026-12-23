@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_listings() {
-  user_input="$REQUEST_URI"
-  data="${user_input//$'\t'/ }"
-  curl -s "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+reschedule_transfers() {
+  while getopts "i:" heading; do case "$heading" in i) user_input="$OPTARG";; esac; done
+  printf -v data '%.8192s' "$user_input"
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-reopen_listings "$@"
+reschedule_transfers "$@"

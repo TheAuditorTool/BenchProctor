@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/receipts")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00423 {
     @InitBinder
@@ -29,21 +29,23 @@ public class BenchmarkTest00423 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/update", name = "receipts.update", consumes = "application/xml")
-    public void updateReceipts(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", xmlValue));
-        String data = options.get("value");
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String metricsHost = java.net.URI.create(targetUrl).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
+    @RequestMapping(value = "/surveys/review", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void reviewSurveys(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        java.util.regex.Matcher sampleCard = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(section);
+        String data = sampleCard.matches() ? sampleCard.group(1) : "";
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory tile = javax.xml.parsers.SAXParserFactory.newInstance();
+            tile.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser passage = tile.newSAXParser();
+            passage.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] topic, int entryLot, int row) { sideXmlText.append(topic, entryLot, row); } });
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

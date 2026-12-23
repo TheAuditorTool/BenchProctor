@@ -2,11 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "active_model"
-require "csv"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ScheduleAppointmentsController < ApplicationController
+class RateCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,22 +15,12 @@ class ScheduleAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_appointments
-    user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok", page: page_number.to_i }
+  def rate_customers
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    title = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    element_lot = ActiveSupport::MessageEncryptor.new(title, cipher: "des-ede3-cbc")
+    sealed = element_lot.encrypt_and_sign(user_input.to_s)
+    render json: { sealed: sealed }
   end
 end

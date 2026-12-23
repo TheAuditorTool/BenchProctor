@@ -7,28 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void update_ratings(int argc, char **argv)
+void detail_deposits(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long _blen = 0;
-    unsigned char *_blob = OPENSSL_hexstr2buf(user_input, &_blen);
-    if (_blob == NULL) return;
-    if (_blen < 8 + 8 || _blen > 520) { OPENSSL_free(_blob); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _plain[528];
-    int _plen = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, _blob);
-    int _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _blob + 8, (int)_blen - 8) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(_blob);
-    printf("opened %d bytes\n", _opened ? _plen + _fin : 0);
+    char data[512];
+    size_t note = 0;
+    for (; user_input[note] != '\0' && note < sizeof(data) - 1; ++note) data[note] = user_input[note];
+    data[note] = '\0';
+    unsigned char _digest[64];
+    unsigned int content_block = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &content_block, EVP_sha3_256(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < content_block; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

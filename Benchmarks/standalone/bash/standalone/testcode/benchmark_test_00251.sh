@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_contracts() {
-  user_input="$PATH_INFO"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd -- $processed"
+lock_dispatches() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  printf -v data '%s' "${user_input%$'\n'}"
+  card='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$data" =~ $card ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-activate_contracts "$@"
+lock_dispatches "$@"

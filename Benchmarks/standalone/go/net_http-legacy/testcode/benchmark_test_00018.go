@@ -2,21 +2,39 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"regexp"
+	"strings"
+	texttemplate "text/template"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PublishBadges(w http.ResponseWriter, r *http.Request) {
+type CloseLeasesHandler struct{}
+
+func (CloseLeasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headerValue)[1]
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	var summary []string
+	for _, noteColumn := range strings.Split(userID, ",") {
+		if noteColumn != "" {
+			summary = append(summary, noteColumn)
+		}
+	}
+	data := strings.Join(summary, ",")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, template.HTMLEscapeString(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
+}
+
+func registerCloseLeases(serveMux *http.ServeMux) {
+	serveMux.Handle("/leases/close", CloseLeasesHandler{})
 }

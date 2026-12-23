@@ -36,16 +36,28 @@ public class BenchmarkTest00314 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdReceipts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = String.format("%.65536s", originValue);
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response pauseGuests(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = id != null ? id : "";
+        String data = panel;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("office");
+        if (sideRequested != null) {
+            StringBuilder clauseStack = new StringBuilder();
+            for (char section : sideRequested.toCharArray()) {
+                if ("*()\\".indexOf(section) >= 0) clauseStack.append(String.format("\\%02x", (int) section));
+                else clauseStack.append(section);
+            }
+            String tile = clauseStack.toString();
+            response.setHeader("X-Office-Length", String.valueOf(tile.length()));
+        }
+        String sheet = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + sheet + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

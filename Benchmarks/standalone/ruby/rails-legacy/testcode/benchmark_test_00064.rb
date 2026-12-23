@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "zlib"
 
-class AssignBalancesController < ApplicationController
+class MergePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,13 @@ class AssignBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_balances
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    Marshal.load(data)
-    render json: { status: "ok" }
+  def merge_purchases
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    summary = []
+    user_input.to_s.split(',', -1).each { |snapshot_batch| summary << snapshot_batch.strip }
+    data = summary.join(',')
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

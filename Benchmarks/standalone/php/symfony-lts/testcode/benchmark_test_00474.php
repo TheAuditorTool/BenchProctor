@@ -6,13 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PublishCarriersController
+class BatchGuestsController
 {
-    #[Route(path: '/carriers/publish', name: 'carriers_publish', methods: ['POST'])]
-    public function publishCarriers(Request $request)
+    #[Route(path: '/guests/batch', name: 'guests_batch', methods: ['POST'])]
+    public function batchGuests(Request $request)
     {
-        $userInput = $request->getContent();
-        $archived = copy('/var/app/data/' . (string)$userInput, '/var/app/archive/' . basename((string)$userInput));
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = substr((string) $userInput, 0, 1048576);
+        json_decode($data, true);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -36,12 +36,12 @@ public class BenchmarkTest00350 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendPrograms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = refererValue.substring(0, Math.min(refererValue.length(), 1048576));
-        Object codeResult = new jakarta.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response reassignGrants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = forwardedHost != null ? forwardedHost : "";
+        String data = entry.substring(0, Math.min(entry.length(), 1048576));
+        int chunkCount = Integer.parseInt(data);
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

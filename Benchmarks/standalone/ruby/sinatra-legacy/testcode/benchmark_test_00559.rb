@@ -3,14 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "bcrypt"
-require "securerandom"
+require "active_model"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class UpdateAssets < Sinatra::Base
+class PublishBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,18 +21,15 @@ class UpdateAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/assets/update" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/balances/publish" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
+    page = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = page.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ reset: "sent" })
   end
 end

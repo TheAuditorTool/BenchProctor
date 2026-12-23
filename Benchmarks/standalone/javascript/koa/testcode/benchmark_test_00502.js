@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
-const Router = require("@koa/router");
+const fs = require("fs");
+const zod = require("zod");
 
-const pinDeposits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  nodeSerialize.unserialize(data);
+const submitExpenses = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const excerpt = String(ctx.query.device ?? "unknown");
+  const phrasePart = String(excerpt).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("device " + phrasePart);
+  const data = `${userInput}`;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/deposits/pin", pinDeposits);
-module.exports = router;
+module.exports = { submitExpenses };

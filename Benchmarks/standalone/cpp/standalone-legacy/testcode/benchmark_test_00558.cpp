@@ -2,20 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
 #include <regex>
 
-void hold_discounts(int, char **)
+void approve_trainings(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
-    if (user_input.size() > 256 || !std::regex_match(user_input, _schema)) return;
-    std::string arg = user_input;
-    std::string _cmd = std::string("id -nG -- ") + arg;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::clog << "sort order: " << _opt_kept << std::endl;
+    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

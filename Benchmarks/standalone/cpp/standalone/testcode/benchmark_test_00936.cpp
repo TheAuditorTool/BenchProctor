@@ -2,19 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <random>
-#include <sstream>
+#include <cstring>
+#include <unistd.h>
 
-void suspend_fulfillments(int, char **)
+void reconcile_refunds(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "region=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *piece = static_cast<char *>(std::realloc(_p, _keep));
+    if (piece == nullptr) { std::free(_p); return; }
+    std::cout.write(piece, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(piece);
 }

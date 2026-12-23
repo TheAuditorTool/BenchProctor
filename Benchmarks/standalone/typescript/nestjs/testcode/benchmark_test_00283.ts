@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class RescheduleClaimsController {
-  @Post("reschedule")
-  async rescheduleClaims(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-    return { created: true };
+export class RateStoresController {
+  @Post("rate")
+  async rateStores(@Headers("x-forwarded-host") forwardedHost: string, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const text = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(text);
+    const userInput = text.value;
+    const fragmentStack = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(fragmentStack)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", fragmentStack);
+    const sample: string[] = [];
+    for (const heading of String(userInput).split(',')) { if (heading !== '') { sample.push(heading); } }
+    const data: string = sample.join(',');
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle({ client: appDb });
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }

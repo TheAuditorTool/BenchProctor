@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +19,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ScheduleForecastsController {
-  @RequestMapping({ path: "forecasts/schedule", method: RequestMethod.POST })
-  async scheduleForecasts(@Headers("authorization") basicAuth: string): Promise<unknown> {
+export class RankCarriersController {
+  @RequestMapping({ path: "carriers/rank", method: RequestMethod.POST })
+  async rankCarriers(@Headers("authorization") basicAuth: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const [ivHex, sealedHex, tagHex] = String(userInput).split(".");
-    const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-    opener.setAuthTag(Buffer.from(tagHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      const text = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + text + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

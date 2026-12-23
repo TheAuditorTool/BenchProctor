@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const zod = require("zod");
 
-async function closeBalances(req, res) {
-  const userInput = req.query.id || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+async function duplicateCarriers(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/balances/close").post((req, res, next) => closeBalances(req, res).catch(next));
-};
+module.exports = { duplicateCarriers };

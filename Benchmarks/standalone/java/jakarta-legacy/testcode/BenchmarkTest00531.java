@@ -5,15 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
-import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00531 {
 
@@ -36,19 +33,17 @@ public class BenchmarkTest00531 {
         }
     }
 
-    @POST
-    @Path("/courses/settle")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleCourses(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = java.util.stream.Stream.of(fieldValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        try {
-            java.net.http.HttpRequest httpReq = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
-            java.net.http.HttpResponse<String> httpResp = java.net.http.HttpClient.newHttpClient().send(httpReq, java.net.http.HttpResponse.BodyHandlers.ofString());
-            response.setHeader("X-Fetch-Status", String.valueOf(httpResp.statusCode()));
-        } catch (Exception e) { return Response.status(502).build(); }
+    public Response estimateSubscriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        String data = java.util.Arrays.stream(originValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        int requested = Integer.parseInt(data);
+        long allocSize = (long) requested + 1;
+        if (allocSize > Integer.MAX_VALUE) { return Response.status(422).entity("size out of range").build(); }
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

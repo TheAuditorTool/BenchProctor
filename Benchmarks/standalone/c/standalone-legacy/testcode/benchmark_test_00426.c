@@ -6,17 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void assign_warehouses(int argc, char **argv)
+void publish_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("showing locale %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *arg = user_input;
-    if (strcmp(user_input, "/bin/echo") != 0 && strcmp(user_input, "/bin/cat") != 0) arg = "/bin/echo";
-    char _script[512];
-    snprintf(_script, sizeof(_script), "%s\n", arg);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    char data[512];
+    size_t page = 0;
+    for (; user_input[page] != '\0' && page < sizeof(data) - 1; ++page) data[page] = user_input[page];
+    data[page] = '\0';
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
 }

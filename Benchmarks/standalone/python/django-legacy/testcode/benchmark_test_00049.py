@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import random
-import string
-from dataclasses import dataclass
-import hashlib
-import jsonschema
+import subprocess
+import sys
+import re
 from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class PauseTrips(View):
-    def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': upload_text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_text = _request_doc['value']
-        form = FormData(payload=upload_text)
-        data = form.payload
-        chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
-        token = ''.join(chars)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def activate_vehicles(request):
+    paragraph = request.META.get('HTTP_USER_AGENT', '')
+    data = ' '.join(str(paragraph).split())
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return JsonResponse({"saved": True})

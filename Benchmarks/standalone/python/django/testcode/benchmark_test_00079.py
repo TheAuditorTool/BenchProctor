@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import zlib
-from pydantic import create_model
+import subprocess
+from urllib.parse import unquote
+import jsonschema
 
 
-def settle_drivers(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '{}'.format(upload_text)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JsonResponse({'digest': str(digest)}, status=200)
+def cancel_facilities(request):
+    section = request.GET.get('id', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = unquote(section)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True})

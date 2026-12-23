@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+import io
+import xml.sax
 from flask import Blueprint, request, jsonify
-import os
+from flask import session
+from lxml import etree
 from pydantic import create_model
 
 
-bp = Blueprint("reopen_pickups", __name__)
+bp = Blueprint("reconcile_packages", __name__)
 
 
-@bp.post("/reopen", endpoint="pickups_reopen")
-def reopen_pickups():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", upload_name):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = upload_name
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+@bp.post("/reconcile", endpoint="packages_reconcile")
+def reconcile_packages():
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    session['filters'] = requested
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    piece = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = piece['value']
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_clinics() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  echo "`date -u +%FT%TZ`" "user action: $data" >&2
+archive_reviews() {
+  user_input="`cat /var/app/data/input.txt`"
+  data=`printf "%b" "$user_input"`
+  sentence='^-?[0-9]+$'
+  if [[ ! "$data" =~ $sentence ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = $data"
 }
 
-list_clinics "$@"
+archive_reviews "$@"

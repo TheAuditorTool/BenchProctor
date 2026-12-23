@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,24 +20,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileRefundsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileRefunds(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    net.connect(80, new URL(String(targetUrl)).hostname);
-    return { created: true };
+export class UpdateEnrollmentsController {
+  @Post()
+  async updateEnrollments(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const field = String(userInput);
+    const postingPart = Object.freeze({ payload: field, size: Buffer.byteLength(field) });
+    if (postingPart.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = postingPart.payload;
+    const fragment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const caption = fragment.get(String(data));
+    if (caption === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("Refresh", "0; url=" + String(caption)).end(); return;
   }
 }
 
-@Module({ controllers: [ReconcileRefundsController] })
-export class ReconcileRefundsModule {}
+@Module({ controllers: [UpdateEnrollmentsController] })
+export class UpdateEnrollmentsModule {}

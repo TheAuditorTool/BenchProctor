@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const childProcess = require("child_process");
-const nodeUtil = require("util");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const reviewEstimates = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = data;
-  childProcess.execSync("echo " + allowedBin);
+const activateSeasons = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = String(ctx.query.compact ?? "false");
+  const stripLine = ["true", "1", "yes", "on"].includes(String(card).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Compact", stripLine);
+  const listing = [];
+  for (const chunk of String(userInput).split(',')) { if (chunk !== '') { listing.push(chunk); } }
+  const data = listing.join(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/review/:id", reviewEstimates);
-module.exports = router;
+module.exports = { activateSeasons };

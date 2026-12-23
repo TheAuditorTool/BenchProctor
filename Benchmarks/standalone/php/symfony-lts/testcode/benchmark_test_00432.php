@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class LockAddressesController
+class ReassignQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/quotes/reassign', name: 'quotes_reassign', methods: ['POST'])]
+    public function reassignQuotes(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $strip = str_replace('../', '', (string) $data);
+        $captionTile = copy('/var/app/data/' . (string)$strip, '/var/app/archive/' . basename((string)$strip));
+        return new JsonResponse(['archived' => $captionTile], 200);
     }
 }

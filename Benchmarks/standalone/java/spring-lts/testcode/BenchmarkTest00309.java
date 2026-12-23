@@ -28,16 +28,19 @@ public class BenchmarkTest00309 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/badges/approve", "/badges/approve/"}, method = RequestMethod.POST)
-    public void approveBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = fieldValue.substring(0, Math.min(fieldValue.length(), 1048576));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @RequestMapping(path = {"/categories/cancel", "/categories/cancel/"}, method = RequestMethod.GET)
+    public void cancelCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data;
+        if (content.length() > 65536) { data = content.substring(0, 65536); }
+        else { data = content; }
+        int quantity = Integer.parseInt(data);
+        int orderTotalCents;
+        try { orderTotalCents = Math.multiplyExact(quantity, 1250); }
+        catch (ArithmeticException handlerCause) { response.sendError(422, "order exceeds credit limit"); return; }
+        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import HTMLResponse
-import base64
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/stores/finalize")
-async def finalize_stores(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HTMLResponse(page.getvalue())
+@router.post("/rate")
+async def rate_addresses(request: Request):
+    cell = request.query_params.get('id', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    quantity = int(str(cell))
+    card_batch = quantity * 1999
+    if not -2147483648 <= card_batch <= 2147483647:
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    total_cents = np.int32(card_batch)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

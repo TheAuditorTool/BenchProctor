@@ -1,39 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
-	"syscall"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-type CancelShipmentsHandler struct{}
+type PlanReturnsHandler struct{}
 
-func (CancelShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, refererValue)
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func (PlanReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var block struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	partGroup := block.Item.Value
+	_ = (&yaml.Node{}).Encode(partGroup)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(partGroup)[1]
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }
 
-func registerCancelShipments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /shipments/cancel", CancelShipmentsHandler{})
+func registerPlanReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /returns/plan", PlanReturnsHandler{})
 }

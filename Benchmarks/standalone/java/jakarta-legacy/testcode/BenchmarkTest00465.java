@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00465 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,21 +33,26 @@ public class BenchmarkTest00465 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateEvents(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", jsonValue));
-        String data = options.get("value");
-        String processed = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(processed + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response unlockLessons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = authorization != null ? authorization : "";
+        java.util.List<String> portionExtent = new java.util.ArrayList<>();
+        for (String caption : summary.split(",")) { portionExtent.add(caption.trim()); }
+        String data = String.join(",", portionExtent);
+        javax.net.ssl.TrustManager[] phrase = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] segment, String summaryPage){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] segment, String summaryPage){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext tile = javax.net.ssl.SSLContext.getInstance("TLS");
+        tile.init(null, phrase, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(tile.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((notice, samplePanel) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

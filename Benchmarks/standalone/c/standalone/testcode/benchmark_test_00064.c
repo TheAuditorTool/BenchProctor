@@ -6,33 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
 
-void approve_courses(int argc, char **argv)
+static const char *deliver_stack(const char *detail) { while (*detail == ' ') detail++; return detail; }
+
+void prioritize_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    regex_t _re;
-    const char *arg = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(arg, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = deliver_stack(user_input);
+    char note_record[512];
+    snprintf(note_record, sizeof(note_record), "/var/app/data/%s", data);
+    rename("/var/app/staging/upload.part", note_record);
 }

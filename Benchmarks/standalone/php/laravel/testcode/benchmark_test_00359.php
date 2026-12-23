@@ -3,22 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListBadgesController
+class ExtendCategoriesController
 {
-    public function listBadges(Request $request)
+    public function extendCategories(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('reason', 'none');
+        $heading = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['reason' => $heading, 'ok' => 1]);
     }
 }

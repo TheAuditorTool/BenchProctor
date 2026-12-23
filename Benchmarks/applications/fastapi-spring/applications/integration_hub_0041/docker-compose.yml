@@ -13,14 +13,14 @@ services:
       timeout: 3s
       retries: 12
     depends_on:
+      connector-api:
+        condition: service_healthy
       db:
         condition: service_healthy
-      partner-registry:
-        condition: service_healthy
-  partner-registry:
-    build: ./services/partner-registry
+  connector-api:
+    build: ./services/connector-api
     environment:
-      - SERVICE_NAME=partner-registry
+      - SERVICE_NAME=connector-api
       - DATABASE_URL=postgres://app:app@db:5432/app
     ports:
       - "8080"

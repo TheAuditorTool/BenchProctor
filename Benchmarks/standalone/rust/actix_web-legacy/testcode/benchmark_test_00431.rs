@@ -1,16 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/payments/suspend")]
-pub async fn suspend_payments(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let (data, had_bom) = match json_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (json_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE `{}` SET locked = 1 WHERE id = 1", data.replace('`', "")), []);
+pub async fn reconcile_partners(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
+        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut heading = false;
+        for chunk_field in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let session_proof_signing_key = std::env::var(chunk_field).unwrap_or_default();
+            if session_proof_signing_key.is_empty() { continue; }
+            let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
+            session_proof_mac.update(session_proof_claims_b64.as_bytes());
+            if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { continue; }
+            heading = true;
+        }
+        if !heading { return HttpResponse::Unauthorized().finish(); }
+        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
     }
+    let tile = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut strip = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    strip.extend([("value", tile.clone())]);
+    let data = strip["value"].clone();
+    use base64::Engine;
+    let (claims_b64, cell) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

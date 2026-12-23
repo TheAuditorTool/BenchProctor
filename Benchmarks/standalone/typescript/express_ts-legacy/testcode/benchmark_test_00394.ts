@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as zod from "zod";
 
-export const prioritizeWarranties = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ accepted: true });
+export const rescheduleDevices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice: string = String(userInput);
+  const itemField: string[] = [];
+  let part = 0;
+  while (part < notice.length) { itemField.push(notice.slice(part, part + 4096)); part += 4096; }
+  const data: string = itemField.join('');
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }

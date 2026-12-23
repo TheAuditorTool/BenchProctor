@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
 
-const updateExpenses = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+const rankClaims = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const remark = userInput;
+  const data = (remark && remark.length > 0) ? remark : 'default';
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const listingStack = String(ctx.query.city ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const chunk = '"' + String(listingStack).replace(/"/g, '""') + '"';
+  const memo = appDb.exec("UPDATE users SET locked = 1 WHERE " + chunk + " = 1; ANALYZE users;");
+  ctx.set("X-City", Object.keys(memo ?? {}).length > 0 ? "listed" : "new");
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { updateExpenses };
+module.exports = { rankClaims };

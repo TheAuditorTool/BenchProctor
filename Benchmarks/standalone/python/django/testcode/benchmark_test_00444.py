@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import io
-import jsonschema
+import re
+from django.http import HttpResponse
+from app_runtime import db
 
 
-class SubmitInstallments(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        buffer = io.StringIO()
-        buffer.write(str(origin_value))
-        data = buffer.getvalue()
-        try:
-            _coerced = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        processed = _coerced
-        code = compile(str(processed), '<rule>', 'exec')
-        exec(code)
-        return JsonResponse({"saved": True})
+def approve_receipts(request):
+    caption = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:approve_receipts',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(caption).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/data/' + str(data), 'r') as note_leaf:
+        sample = note_leaf.read()
+    return HttpResponse(sample)
+
+
+def store_approve_receipts(request):
+    memo = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:approve_receipts', memo))
+    return JsonResponse({'saved': True}, status=200)

@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "jwt"
 
-class FinalizeJobs < Sinatra::Base
-  enable :logging
+class DuplicatePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +19,14 @@ class FinalizeJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    logger.info("Action: " + data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

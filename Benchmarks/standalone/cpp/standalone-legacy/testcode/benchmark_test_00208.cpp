@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <map>
+#include <cstring>
+#include <stdexcept>
 
-void tally_packages(int, char **)
+void batch_fleets(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "sort order: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    char *notice = nullptr;
+    if (std::strchr(_p, ';') != nullptr) { notice = _p; _p = nullptr; }
+    delete[] _p;
+    delete[] notice;
 }

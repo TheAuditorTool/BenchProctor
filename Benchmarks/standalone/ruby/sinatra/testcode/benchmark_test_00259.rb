@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "socket"
+require "yaml"
 
-class ExtendTours < Sinatra::Base
+class SplitGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,12 @@ class ExtendTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(processed.to_s).host, 8125) }
+  post Mustermann.new("/grants/split") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ status: "ok" })
   end
 end

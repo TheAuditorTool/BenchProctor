@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import random
+import hashlib
 import jsonschema
-import jwt
+from app_runtime import db
 
 
-def hold_donations(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
+def submit_collections(request):
+    draft = request.POST.get('field', '')
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = [item for item in [tag_value, None] if item is not None][0]
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+    draft = _request_doc['value']
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(draft), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("collections/submit", submit_collections, name="collections-submit"),
+]

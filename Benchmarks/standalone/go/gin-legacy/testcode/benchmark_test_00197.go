@@ -2,33 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
 )
 
-func SplitUnits(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ReopenReceipts(c *gin.Context) {
+	if paragraph := c.GetHeader("X-Folder"); paragraph != "" {
+		chunkRecord, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var tile []string
+		for chunkRecord.Next() {
+			var caption string
+			if chunkRecord.Scan(&caption) == nil {
+				tile = append(tile, caption)
+			}
+		}
+		chunkRecord.Close()
+		sheet, err := strconv.Atoi(strings.TrimSpace(paragraph))
+		if err != nil || sheet < 0 || sheet >= len(tile) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		sampleStrip := tile[sheet]
+		c.Header("X-Folder-Id", sampleStrip)
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	sample := c.GetHeader("Authorization")
+	data := sample
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,36 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func ScheduleRewards(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func ShowKits(c *gin.Context) {
+	var field string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowKits").Scan(&field)
+	headingRow := strings.Split(field, ",")
+	data := strings.Join(headingRow, " ")
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func StoreShowKits(c *gin.Context) {
+	block := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowKits", block); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + cookieValue + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

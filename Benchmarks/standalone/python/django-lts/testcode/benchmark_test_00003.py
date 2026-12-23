@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
 import json
-from pydantic import create_model
-import contextvars
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def lock_returns(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    _request_value.set(nested_value)
-    data = _request_value.get()
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+def transfer_budgets(request):
+    posting = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = '%s' % str(posting)
+    column_row = json.loads(str(data)).get('profile')
+    name = column_row['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

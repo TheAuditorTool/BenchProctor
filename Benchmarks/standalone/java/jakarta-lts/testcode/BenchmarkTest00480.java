@@ -33,22 +33,21 @@ public class BenchmarkTest00480 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreCustomers(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reserveQuotes(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        String data = notice.substring(0, Math.min(notice.length(), 1048576));
+        String sideRequested = request.getParameter("docs");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(paragraphPiece -> paragraphPiece <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        }
+        java.util.Map<String, String> element = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String entry = element.get(data);
+        if (entry == null) { return Response.status(400).entity("unknown destination").build(); }
+        return Response.status(Response.Status.FOUND).header("Location", entry).build();
     }
 }

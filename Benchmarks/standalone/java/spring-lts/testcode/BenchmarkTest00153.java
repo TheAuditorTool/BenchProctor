@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00153 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +28,22 @@ public class BenchmarkTest00153 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/vehicles/batch", "/vehicles/batch/"}, consumes = "application/json")
-    public void batchVehicles(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = graphqlVar.replace("\u0000", "");
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+    @RequestMapping(value = "/tickets/review", method = RequestMethod.GET)
+    @ResponseBody
+    public void reviewTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Assignee");
+        if (sideRequested != null) {
+            java.util.List<Process> outline = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            outline.get(outline.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         }
+        String passageStrip = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(passageStrip);
+        String data = java.util.Optional.ofNullable(passageStrip).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> passageStrip);
+        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            lookupIn.println("getent passwd -- " + data);
+        }
+        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

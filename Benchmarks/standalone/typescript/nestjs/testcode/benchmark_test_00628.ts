@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tours", scope: Scope.DEFAULT })
+@Controller({ path: "contracts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ResumeToursController {
-  @Post("resume")
-  async resumeTours(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class PinContractsController {
+  @Post("pin")
+  async pinContracts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+    const cell = crypto.getRandomValues(new Uint8Array(16));
+    const extentBatch = Buffer.from(cell);
+    const token = extentBatch.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

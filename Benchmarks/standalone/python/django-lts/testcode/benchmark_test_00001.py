@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import jsonschema
+import bcrypt
+import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def update_fleets(request):
-    upload_name = request.FILES['upload'].name
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = [item for item in [upload_name, None] if item is not None][0]
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class CreateClaims(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        requested = request.GET.get('pin', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        password_hash = bcrypt.hashpw(str(json_value).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return JsonResponse({'username': username}, status=201)

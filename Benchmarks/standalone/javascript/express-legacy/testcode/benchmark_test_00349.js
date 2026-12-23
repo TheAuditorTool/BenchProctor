@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function prioritizeCategories(req, res) {
-  const userInput = req.body.field || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+async function restoreProjects(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = [];
+  for (const noteUnit of String(userInput).split(',')) { if (noteUnit !== '') { detail.push(noteUnit); } }
+  const data = detail.join(',');
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ done: true });
 }
 
-module.exports = { prioritizeCategories };
+module.exports = (app) => {
+  app.route("/projects/restore").post((req, res, next) => restoreProjects(req, res).catch(next));
+};

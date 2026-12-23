@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockPayoutsController
+class TrackArticlesController
 {
-    #[Route(path: '/payouts/unlock', name: 'payouts_unlock', methods: ['POST'])]
-    public function unlockPayouts(Request $request)
+    #[Route(path: '/articles/track', name: 'articles_track', methods: ['POST'])]
+    public function trackArticles(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        putenv('TENANT_DISPLAY_NAME=' . (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $sample = " \t";
+        $data = implode("\n", array_map(function (string $passageRow) use ($sample): string { return rtrim($passageRow, $sample); }, explode("\n", (string) $userInput)));
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        return new RedirectResponse($data);
     }
 }

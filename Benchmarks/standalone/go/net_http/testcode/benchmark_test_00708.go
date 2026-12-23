@@ -2,37 +2,43 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
-
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type ShowPrescriptionsHandler struct{}
-
-func (ShowPrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+func BatchTeams(w http.ResponseWriter, r *http.Request) {
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planRoots := x509.NewCertPool()
+	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, planCaFile := range planCaFiles {
+		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
 		}
-		return r
-	}, pathValue)
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	if err := mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource)); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	sentence := r.Header.Get("User-Agent")
+	data := strings.Join(strings.FieldsFunc(sentence, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := mdBuf.String()
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
-}
-
-func registerShowPrescriptions(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /prescriptions/show/{id}", ShowPrescriptionsHandler{})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

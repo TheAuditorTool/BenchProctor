@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, UnauthorizedException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import { Controller, Header, Headers, Module, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("memberships")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreMembershipsController {
-  @RequestMapping({ path: "restore", method: RequestMethod.POST })
-  async restoreMemberships(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = userInput != null ? userInput : '';
-    const tokenParts = String(data).split(".");
-    const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+export class FinalizeExpensesController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async finalizeExpenses(@Headers("accept") accept: string, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const column = String(headlineQuery ?? "");
+    if (column) {
+      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: column });
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const processed = shared.sanitizeHtml(data);
+    return "<div>" + processed + "</div>";
   }
 }
 
-@Module({ controllers: [RestoreMembershipsController] })
-export class RestoreMembershipsModule {}
+@Module({ controllers: [FinalizeExpensesController] })
+export class FinalizeExpensesModule {}

@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-const pauseWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  process.stderr.write("user action: " + String(processed) + "\n");
-  res.json({ accepted: true });
+export const restoreMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const row = String(userInput);
+  let data;
+  switch (row.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = row.normalize('NFC'); break;
+    default: data = row; break;
+  }
+  const blockStack = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => blockStack[crypto.randomInt(blockStack.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
-
-const router = Router();
-router.post("/pause", (req: Request, res: Response, next: NextFunction): void => { pauseWarehouses(req, res).catch(next); });
-export default router;

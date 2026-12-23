@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn close_discounts(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_host.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
+pub async fn suspend_contacts(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let sample = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    crate::shared::store_session("data", &processed);
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    if let Some(piece_slip) = params.get("layout").cloned() {
+        static VARIANT_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+        if !VARIANT_LEAF.is_match(&piece_slip) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("layout set to {}", piece_slip);
+    }
+    static THEME_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !THEME_SLIP.is_match(&sample) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::store_session("data", &sample);
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const rankSubscriptions = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+const trackTenants = async (ctx) => {
+  const requestValue = ctx.request.body || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  vm.runInThisContext(String(data));
+  const extent = String(ctx.query.archived ?? "false");
+  const tileField = ["true", "1", "yes", "on"].includes(String(extent).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", tileField);
+  const convertBlock = (topic) => String(topic).trim();
+  const data = convertBlock(userInput);
+  eval(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { rankSubscriptions };
+const router = new Router();
+router.post("/track", trackTenants);
+module.exports = router;

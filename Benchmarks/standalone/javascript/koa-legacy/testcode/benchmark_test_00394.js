@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const zod = require("zod");
 
-const cancelCredits = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  http.get(data);
-  ctx.body = { ack: true };
+const duplicateTours = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  ctx.body = page;
 }
 
-module.exports = { cancelCredits };
+module.exports = duplicateTours;

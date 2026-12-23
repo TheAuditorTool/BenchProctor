@@ -2,31 +2,34 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 
-struct Payload { std::string value; };
+struct LeafletStrip { std::string heading; };
 
-void unlock_kits(int, char **)
+void pin_programs(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
-    std::string _blob = _unhex(data);
-    if (_blob.size() < 8 + 8 || _blob.size() > 520) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *_iv = reinterpret_cast<const unsigned char *>(_blob.data());
-    const unsigned char *_body = _iv + 8;
-    int _body_len = static_cast<int>(_blob.size()) - 8;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, _iv);
-    unsigned char _plain[528]; int _plen = 0, _fin = 0;
-    bool _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _body, _body_len) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}" << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    LeafletStrip tile_line{user_input};
+    std::string data = tile_line.heading;
+    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
+    std::string passage = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + passage + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
 }

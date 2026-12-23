@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
+const { db } = require("./shared");
 
-async function prioritizeBadges(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function extendAllocations(req, res) {
+  const userInput = req.body || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { prioritizeBadges };
+module.exports = { extendAllocations };

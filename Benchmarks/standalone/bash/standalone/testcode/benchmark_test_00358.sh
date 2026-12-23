@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_invoices() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  _subject=$(printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+review_products() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  slot=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *referral=//p' | head -n 1)
+  slot="${slot:-none}"
+  snapshot_record=$(echo "$slot" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
+  logger -t report-api "referral=$snapshot_record"
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-approve_invoices "$@"
+review_products "$@"

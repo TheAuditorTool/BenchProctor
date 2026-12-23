@@ -6,23 +6,30 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func HoldPeriods(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func PinPrescriptions(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var snapshot strings.Builder
+	fmt.Fprintf(&snapshot, "%s", multipartValue)
+	data := snapshot.String()
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var matched []User
-	if err := gormDB.Table(fmt.Sprintf(`"%s"`, strings.ReplaceAll(data, `"`, `""`))).Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerPinPrescriptions(r gin.IRouter) {
+	r.Group("/prescriptions").POST("/pin", PinPrescriptions)
 }

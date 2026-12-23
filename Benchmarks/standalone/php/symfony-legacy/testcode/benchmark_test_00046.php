@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class EstimateInstallmentsController
+class PlanBranchesController
 {
-    public function estimateInstallments(Request $request, Connection $conn)
+    public function planBranches(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-For', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$ownedRecord]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

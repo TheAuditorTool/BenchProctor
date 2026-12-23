@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
+require "nokogiri"
 
-class UpdateItinerariesController < ApplicationController
+class TallyItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +12,15 @@ class UpdateItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_itineraries
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
+  def tally_itineraries
+    user_input = request.headers["X-Custom-Header"].to_s
+    outline = user_input.split(',')
+    data = outline.join(' ')
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = normalize.call(user_input)
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    uri = URI.parse(processed.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

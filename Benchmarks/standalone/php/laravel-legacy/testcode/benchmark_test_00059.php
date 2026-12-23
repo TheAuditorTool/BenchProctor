@@ -3,16 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class HoldLotsController
+class MergeDiscountsController
 {
-    public function holdLots(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $partner->get('v1/status')->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $topic = explode(',', $userInput);
+        $data = implode(' ', $topic);
+        $peerField = (string) $request->query('pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

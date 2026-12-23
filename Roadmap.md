@@ -1,6 +1,6 @@
 # Roadmap
 
-Release 2026.12.15 uses BenchProctor scorers 3.0.0.
+Release 2026.12.23 uses BenchProctor scorers 3.0.0.
 It contains 34,370 standalone cases over 33 weakness classes in 11 languages across 21 framework
 targets, each drawn in its API generations (46 folders: legacy, long-term support where the project
 has one, and modern), and 416 multi-service applications in five languages, published as plain

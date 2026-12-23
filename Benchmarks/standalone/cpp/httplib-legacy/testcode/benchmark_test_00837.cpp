@@ -2,25 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void create_vendors(const httplib::Request &req, httplib::Response &res)
+void submit_promotions(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    bool _same_site = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') _same_site = false;
-    if (!_same_site) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _loc = arg;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "showing page size " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_create_vendors(httplib::Server &svr)
-{
-    svr.Post("/vendors/create", [](const httplib::Request &req, httplib::Response &res) { create_vendors(req, res); });
 }

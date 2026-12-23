@@ -2,32 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
+#include <limits>
 
-void split_products(int, char **)
+void list_installments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (_cipher && EVP_EncryptInit_ex(_ctx, _cipher, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(_cipher);
-    if (_default) OSSL_PROVIDER_unload(_default);
-    if (_legacy) OSSL_PROVIDER_unload(_legacy);
+    if (!user_input.empty()) data = user_input;
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
 }

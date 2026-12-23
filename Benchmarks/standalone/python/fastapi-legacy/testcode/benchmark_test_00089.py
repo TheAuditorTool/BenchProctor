@@ -1,15 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import yaml
-from fastapi import Form
+from fastapi import Request
+import numpy as np
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.post("/resume")
-async def resume_patients(request: Request, field: str = Form('')):
-    field_value = field
-    data = '{}'.format(field_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+async def rank_allocations(request: Request):
+    item = (await request.form()).get('multipart_field', '')
+    data = '%s' % (item,)
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

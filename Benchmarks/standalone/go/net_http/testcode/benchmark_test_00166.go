@@ -2,45 +2,34 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleDispatches(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func AssignBookings(w http.ResponseWriter, r *http.Request) {
+	var part struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var fields []string
-	for _, field := range strings.Split(jsonValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	clausePiece := part.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": clausePiece})
+	var title strings.Builder
+	fmt.Fprintf(&title, "%s", clausePiece)
+	data := title.String()
+	summary := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	summary.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", summary.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

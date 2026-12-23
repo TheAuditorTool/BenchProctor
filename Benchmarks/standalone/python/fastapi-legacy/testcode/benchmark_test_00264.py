@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
+import hashlib
+import os
+from Crypto.Cipher import AES
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import io
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/batch")
-async def batch_rosters(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = '{}'.format(referer_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(status_code=302, headers={'Location': str(target_url)})
+@router.post("/list")
+async def list_lessons(request: Request):
+    column = request.headers.get('referer', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    note_item = io.StringIO()
+    note_item.write(str(column))
+    data = note_item.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    snapshot = AES.new(key, AES.MODE_GCM)
+    ciphertext, piece = snapshot.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

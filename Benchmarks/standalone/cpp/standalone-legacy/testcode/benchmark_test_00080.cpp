@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 
-struct ProfileRecord { int id; char name[16]; };
-
-void finalize_tickets(int argc, char **argv)
+void finalize_trainings(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strcpy(_prof->name, data.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> page = {{"value", user_input}};
+    const auto fragment_line = page.find("value");
+    std::string data = fragment_line != page.end() ? fragment_line->second : std::string();
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn settle_carriers(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", ua_value.clone())]);
-    let data = options["value"].clone();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", processed)).await.ok();
+pub async fn publish_leases(Path(path_id): Path<String>) -> impl IntoResponse {
+    let part = path_id.clone();
+    let data = part.replace("\t", " ");
+    use rand::{Rng, SeedableRng};
+    let mut item_line = rand::rngs::StdRng::from_entropy();
+    let _token: u64 = item_line.gen();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

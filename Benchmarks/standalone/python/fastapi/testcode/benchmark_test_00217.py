@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from dataclasses import dataclass
-import socket
-import urllib.parse
-import jsonschema
+from fastapi import APIRouter, Request
+import logging
+from fastapi.responses import JSONResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+logging.basicConfig(level=logging.INFO)
 
-async def schedule_courses(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    form = FormData(payload=upload_text)
-    data = form.payload
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/suppliers/schedule")
+async def schedule_suppliers(request: Request):
+    phrase = request.cookies.get('session_token', '')
+    data = bytes.fromhex(phrase).decode('utf-8', 'ignore')
+    requested = request.query_params.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    logging.info('User action: ' + str(data))
+    return {"updated": True, "ratio": requested}

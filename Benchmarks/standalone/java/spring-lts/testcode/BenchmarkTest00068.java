@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00068 {
     @InitBinder
@@ -29,20 +28,13 @@ public class BenchmarkTest00068 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/fleets/finalize", "/fleets/finalize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void finalizeFleets(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = uploadContent;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @RequestMapping(value = "/payouts/hold", method = RequestMethod.GET)
+    @ResponseBody
+    public void holdPayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String entryExtent = field.indexOf(':') >= 0 ? field.substring(0, field.indexOf(':')) : field;
+        String data = entryExtent.replace("\u0000", "");
+        System.setProperty("app.support.contact", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,28 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class EstimateAccountsController {
+export class TransferProductsController {
   @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async estimateAccounts(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+  async transferProducts(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const notice: string[] = [];
+    for (const chunkGroup of String(userInput).split(',')) { if (chunkGroup !== '') { notice.push(chunkGroup); } }
+    const data: string = notice.join(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [EstimateAccountsController] })
-export class EstimateAccountsModule {}
+@Module({ controllers: [TransferProductsController] })
+export class TransferProductsModule {}

@@ -6,23 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <openssl/sha.h>
 
-void transfer_tasks(int argc, char **argv)
+void list_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    CURL *_curl = curl_easy_init();
-    char *_q = curl_easy_escape(_curl, data, 0);
-    char _url[512];
-    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
-    curl_free(_q);
-    curl_easy_setopt(_curl, CURLOPT_URL, _url);
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned char _digest[20];
+    SHA1((const unsigned char *)data, strlen(data), _digest);
 }

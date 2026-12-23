@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
-#include <sqlite3.h>
 #include "httplib.h"
 
-void suspend_categories(const httplib::Request &req, httplib::Response &res)
+struct NotifyLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void NotifyLocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing format " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    std::string user_input = req.body;
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

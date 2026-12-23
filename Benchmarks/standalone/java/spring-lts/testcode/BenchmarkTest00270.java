@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00270 {
     @InitBinder
@@ -28,17 +28,16 @@ public class BenchmarkTest00270 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/units/transfer", method = RequestMethod.GET)
-    @ResponseBody
-    public void transferUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = String.format("%.65536s", refererValue);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/itineraries/pin", "/itineraries/pin/"}, method = RequestMethod.GET)
+    public void pinItineraries(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(subject)); }
+        catch (NumberFormatException messageFailure) { data = subject; }
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

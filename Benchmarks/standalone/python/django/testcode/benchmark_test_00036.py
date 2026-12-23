@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import json
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
+import subprocess
+import base64
+from marshmallow import Schema, fields
 
 
-def rate_itineraries(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    page = request.GET.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True, "page": page})
+def plan_wishlists(request):
+    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data = basic_user if basic_user else 'default'
+    requested = request.GET.get('reviewer', '')
+    if requested:
+        requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True, "reviewer": requested})

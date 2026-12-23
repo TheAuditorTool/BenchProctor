@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00286 {
 
@@ -35,14 +34,17 @@ public class BenchmarkTest00286 {
     }
 
     @GET
-    @Path("/tasks/duplicate")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateTasks(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        String data = hostValue.replace("\u0000", "");
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        request.getServletContext().setAttribute("siteBanner", processed);
+    public Response activateFacilities(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.util.Map.Entry<String, Boolean> phraseExtent = sentence.startsWith("\uFEFF") ? java.util.Map.entry(sentence.substring(1), true) : java.util.Map.entry(sentence, false);
+        String data = phraseExtent.getValue() ? phraseExtent.getKey().strip() : phraseExtent.getKey();
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

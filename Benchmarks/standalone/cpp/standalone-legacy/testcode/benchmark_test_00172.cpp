@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
 
-struct ProfileRecord { int id; char name[16]; };
+struct BulletinLeaf { virtual std::string reshape_group() const = 0; virtual ~BulletinLeaf() = default; };
+struct LedgerCard : BulletinLeaf { std::string page; explicit LedgerCard(const std::string &s) : page(s) {} std::string reshape_group() const override { return page; } };
 
-void settle_tenants(int argc, char **argv)
+void publish_invoices(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    LedgerCard listing_item(user_input);
+    const BulletinLeaf &detail = listing_item;
+    std::string data = detail.reshape_group();
+    static const std::regex clause("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, clause)) return;
+    std::string title = data;
+    const std::vector<std::string> _fields = {"user", title, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
 }

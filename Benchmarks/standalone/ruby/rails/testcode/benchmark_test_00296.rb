@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "active_model"
 
-class RescheduleContractsController < ApplicationController
+class DuplicateQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,21 @@ class RescheduleContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_contracts
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+  def duplicate_quotes
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+    data = "%s" % user_input
+    part = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: data.to_s)
+    unless part.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = normalize.call(user_input)
-    send_data("<div>" + ERB::Util.html_escape(data) + "</div>", type: "text/html", disposition: "inline")
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

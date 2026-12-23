@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+from dataclasses import dataclass
+import re
+from app_runtime import db
 
 
-def create_tickets(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    if auth_header:
-        data = auth_header
-    else:
-        data = ''
-    processed = html.escape(data)
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(processed) + '</div>')
-    return resp
+@dataclass
+class ChronicleItem:
+    payload: str
+    content_type: str = 'text/plain'
+
+def finalize_tasks(request):
+    part = request.POST.get('multipart_field', '')
+    chunk_leaf = ChronicleItem(payload=part)
+    data = chunk_leaf.payload
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

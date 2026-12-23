@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00539 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,15 +30,18 @@ public class BenchmarkTest00539 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/parcels/track", "/parcels/track/"})
-    public void trackParcels(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : jsonValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @RequestMapping(path = {"/deposits/rank", "/deposits/rank/"}, method = RequestMethod.GET)
+    public void rankDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        java.util.Map<String, String> contentEntry = java.util.Map.of("value", heading);
+        String data = contentEntry.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("manual"), "index.html");
+        java.nio.file.Path block = java.nio.file.Paths.get(sideRequested).getFileName();
+        String sideCheckedPath = "/var/app/data/" + (block == null ? "index" : block.toString());
+        response.setHeader("X-Manual-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String quote = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(quote.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

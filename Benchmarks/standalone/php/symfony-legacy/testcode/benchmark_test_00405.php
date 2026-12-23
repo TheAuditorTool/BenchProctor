@@ -3,26 +3,27 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class PriceShipmentsController
+#[Route(name: 'refunds_', path: '/refunds')]
+class TransferRefundsController
 {
-    #[Route(path: '/shipments/price', name: 'shipments_price', methods: ['POST'])]
-    public function priceShipments(Request $request)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferRefunds(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sentence = " \t";
+        $data = implode("\n", array_map(function (string $extentRecord) use ($sentence): string { return rtrim($extentRecord, $sentence); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $posting = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $quote = $posting[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $quote);
+        $topic = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $snapshotColumn = $topic[(string) $data] ?? '/';
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$snapshotColumn);
+        return $response;
     }
 }

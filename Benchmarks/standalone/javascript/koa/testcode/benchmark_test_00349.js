@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const mergeMilestones = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-  ctx.body = { ack: true };
+const splitCarts = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
 const router = new Router();
-router.post("/milestones/merge", mergeMilestones);
+router.post("/carts/split", splitCarts);
 module.exports = router;

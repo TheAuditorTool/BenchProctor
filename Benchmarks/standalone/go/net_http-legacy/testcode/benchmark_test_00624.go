@@ -2,50 +2,55 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PriceAddressesHandler struct{}
-
-func (PriceAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TallyMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(acceptValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	var portion struct {
+		Payload string `json:"payload"`
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&portion); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
+	chunkCard := portion.Payload
+	_ = jwt.MapClaims{"value": chunkCard}
+	var tile []string
+	for _, item := range strings.Split(chunkCard, ",") {
+		if item != "" {
+			tile = append(tile, item)
+		}
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerPriceAddresses(serveMux *http.ServeMux) {
-	serveMux.Handle("/addresses/price", PriceAddressesHandler{})
+	data := strings.Join(tile, ",")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

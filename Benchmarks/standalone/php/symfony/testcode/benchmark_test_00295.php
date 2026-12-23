@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveWorkordersController
+class SplitBranchesController
 {
-    public function approveWorkorders(Request $request, Connection $conn)
+    #[Route(path: '/branches/split', name: 'branches_split', methods: ['POST'])]
+    public function splitBranches(Request $request)
     {
-        $userInput = $request->getContent();
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $tokenBytes = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Referer', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $extent);
+        $data = $extent[1];
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
     }
 }

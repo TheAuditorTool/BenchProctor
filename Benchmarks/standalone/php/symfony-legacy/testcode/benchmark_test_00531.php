@@ -4,23 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'trainings_', path: '/trainings')]
-class RescheduleTrainingsController
+class HoldPlansController
 {
-    #[Route('/reschedule', methods: ['POST'])]
-    public function rescheduleTrainings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $curl = curl_init((string)$processed);
-        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($curl);
-        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

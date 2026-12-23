@@ -2,31 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func FinalizeSegments(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:FinalizeSegments").Scan(&storedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), storedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func ActivateMenus(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreFinalizeSegments(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:FinalizeSegments", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	tile := string(rawBytes)
+	_ = validator.New().Var(tile, "omitempty")
+	var sheetRow bytes.Buffer
+	sheetRow.WriteString(tile)
+	data := sheetRow.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	record, err := chacha20poly1305.NewX(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	slot := make([]byte, record.NonceSize())
+	rand.Read(slot)
+	cipherOut := record.Seal(slot, slot, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

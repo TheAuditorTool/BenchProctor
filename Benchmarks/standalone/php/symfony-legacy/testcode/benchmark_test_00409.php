@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class LockSurveysController
+#[Route(name: 'claims_', path: '/claims')]
+class ReviewClaimsController
 {
-    public function __invoke(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewClaims(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($payloadKey === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $signedPayload = (string) $data;
-        $payloadDot = strrpos($signedPayload, '.');
-        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
-        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
-        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($verifiedPayload, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $snapshot): string => strtoupper($snapshot[0]), (string) $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $partUnit = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return new JsonResponse(['archived' => $partUnit], 200);
     }
 }

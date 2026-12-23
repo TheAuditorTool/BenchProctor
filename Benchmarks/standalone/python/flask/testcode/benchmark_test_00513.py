@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+import jwt
 from pydantic import create_model
 
 
-bp = Blueprint("track_payouts", __name__)
-
-
-@bp.post("/payouts/track")
-def track_payouts():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body)[:1048576]
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def detail_facilities():
+    portion = request.headers.get('User-Agent', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    def compose_record(section_sheet):
+        return section_sheet.strip()
+    data = compose_record(portion)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import base64
-import pickle
+import os
+import hashlib
+from app_runtime import db
 
 
-class ApproveProjects(View):
+class TransferCampaigns(View):
     def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-        match kind:
-            case 'json':
-                data = str(xml_value).strip()
-            case _:
-                data = str(xml_value)
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+        field = request.body.decode('utf-8')
+        data = '{}'.format(field)
+        token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

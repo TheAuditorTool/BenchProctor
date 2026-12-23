@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
 
-const reconcileTerms = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  ctx.body = { ack: true };
+const duplicateGrants = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const card = zod.z.string().safeParse(requestValue);
+  const userInput = card.success ? card.data : requestValue;
+  const outlineLeaf = String(ctx.query.scope ?? "own");
+  if (outlineLeaf === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Scope", outlineLeaf === "all" ? "all" : "own");
+  const data = decodeURIComponent(userInput);
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { reconcileTerms };
+module.exports = { duplicateGrants };

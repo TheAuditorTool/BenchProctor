@@ -28,25 +28,14 @@ public class BenchmarkTest00184 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/proposals/duplicate")
-    public void duplicateProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!originValue.isBlank()) { property.setProperty("value", originValue); }
-        String data = property.getProperty("value");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher desedeEngine = new org.bouncycastle.crypto.engines.DESedeEngine();
-        byte[] ctrIv = new byte[8]; new java.security.SecureRandom().nextBytes(ctrIv);
-        org.bouncycastle.crypto.modes.CTRModeCipher ctrMode = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(desedeEngine);
-        ctrMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), ctrIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        ctrMode.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/carts/submit", "/carts/submit/"}, method = RequestMethod.GET)
+    public void submitCarts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = accept != null ? accept : "";
+        String data = sheet.replace("\u0000", "");
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

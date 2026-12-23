@@ -2,31 +2,39 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"io"
 	"net/http"
-	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
 )
 
-type ApproveShipmentsHandler struct{}
-
-func (ApproveShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReviewRosters(w http.ResponseWriter, r *http.Request) {
 	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(rawBody, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	subject := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	panelStrip := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panelStrip, r) {
+			return -1
+		}
+		return r
+	}, subject)
+	bodyDigest, _ := blake2b.New256(nil)
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerApproveShipments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /shipments/approve", ApproveShipmentsHandler{})
+func registerReviewRosters(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rosters/review", func(w http.ResponseWriter, r *http.Request) { ReviewRosters(w, r) })
 }

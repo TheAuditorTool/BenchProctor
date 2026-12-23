@@ -6,49 +6,62 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
-#include <ctype.h>
+#include <openssl/sha.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-void pin_reservations(int argc, char **argv)
+void review_batches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt, strlen(_opt), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
     }
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    unsigned char sentence[288];
+    memcpy(sentence, _salt, sizeof(_salt));
+    size_t listing_batch = strlen(data);
+    if (listing_batch > sizeof(sentence) - sizeof(_salt)) listing_batch = sizeof(sentence) - sizeof(_salt);
+    memcpy(sentence + sizeof(_salt), data, listing_batch);
+    unsigned char topic[32];
+    SHA256(sentence, sizeof(_salt) + listing_batch, topic);
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    char _stored[160];
+    size_t _o = 0;
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = ':';
+    for (size_t _i = 0; _i < sizeof(topic); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", topic[_i]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", arg);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    sqlite3_close(_db);
 }

@@ -4,22 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'milestones_', path: '/milestones')]
-class TransferMilestonesController
+class PauseVehiclesController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferMilestones(Request $request)
+    public function pauseVehicles(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item?->getAttribute('price') ?? '';
-        return new JsonResponse(['price' => $price], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

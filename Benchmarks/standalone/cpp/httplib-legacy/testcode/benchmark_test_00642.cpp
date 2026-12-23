@@ -1,35 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <vector>
+#include <regex>
 #include <algorithm>
-#include <unordered_map>
 #include "httplib.h"
 
-void split_contacts(const httplib::Request &req, httplib::Response &res)
+struct SubmitStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SubmitStoresHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    static const std::unordered_map<std::string, std::string> _destinations = {{"metrics", "api.internal.example.com"}, {"cache", "cdn.internal.example.com"}};
-    const auto _named = _destinations.find(data);
-    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _named->second;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(arg.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    std::string column = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

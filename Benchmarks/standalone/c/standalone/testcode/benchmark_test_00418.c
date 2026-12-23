@@ -6,28 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-void hold_rewards(int argc, char **argv)
+void settle_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, _enc_key, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, _mac_key, NULL);
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    int _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, (const unsigned char *)user_input, (int)strnlen(user_input, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) return;
-    size_t _total = 16 + (size_t)(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, NULL);
-    fwrite(_sealed, 1, _total + 32, stdout);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = _parts[0];
+    printf("%s\n", _parts[0]);
+    for (int detail = 0; detail < 2; detail++) free(_parts[detail]);
 }

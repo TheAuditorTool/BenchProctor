@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,18 +23,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class CreateClinicsController {
-  @RequestMapping({ path: "clinics/create/:id", method: RequestMethod.POST })
-  async createClinics(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + parsedNum + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class PriceInspectionsController {
+  @Post("price")
+  async priceInspections(@Cookies("session_token") cookieToken: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const data = String(userInput).replace(/\u0000/g, "");
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }

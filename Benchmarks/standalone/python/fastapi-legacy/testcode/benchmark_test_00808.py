@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
+from fastapi import APIRouter, Request
+from lxml import etree
 import re
-from fastapi import Form
 from fastapi.responses import JSONResponse
-import jsonschema
+import io
+from pydantic import create_model
 
 
-async def close_deposits(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '%s' % (field_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+router = APIRouter()
+
+
+@router.post("/agreements/merge")
+async def merge_agreements(request: Request):
+    user_id = request.query_params.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    slot = io.StringIO()
+    slot.write(str(user_id))
+    data = slot.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.unlink('/var/app/data/' + str(processed))
-    return {"updated": True}
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

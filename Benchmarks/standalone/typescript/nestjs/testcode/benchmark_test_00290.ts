@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "donations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateSegmentsController {
-  @RequestMapping({ path: "segments/rate", method: RequestMethod.POST })
-  async rateSegments(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class ReconcileDonationsController {
+  @Post("reconcile")
+  async reconcileDonations(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

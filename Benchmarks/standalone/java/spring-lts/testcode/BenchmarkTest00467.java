@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00467 {
     @InitBinder
@@ -28,14 +28,16 @@ public class BenchmarkTest00467 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/devices/schedule", "/devices/schedule/"})
-    public void scheduleDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data = String.format("%.65536s", forwardedIp);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00467.class);
+
+    @RequestMapping(value = "/addresses/reconcile/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void reconcileAddresses(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        if (!quote.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        String searchTerm = quote.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

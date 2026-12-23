@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class UpdateTripsController {
-  @RequestMapping({ path: "trips/update", method: RequestMethod.POST })
-  async updateTrips(@Headers("host") host: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.app.set("announcement", String(processed));
-    return { created: true };
+export class ActivateSurveysController {
+  @Post("activate")
+  async activateSurveys(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
+    return { name: value };
   }
 }

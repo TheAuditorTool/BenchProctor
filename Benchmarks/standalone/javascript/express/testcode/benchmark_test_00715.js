@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
-const { escapeHtml } = require("./shared");
 
-async function publishPledges(req, res) {
-  const requestValue = req.headers.host || "";
+async function suspendBalances(req, res) {
+  const requestValue = req.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+  const portion = String(req.query.format ?? "short");
+  const snapshotItem = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: column, value: panel } = snapshotItem.validate(portion);
+  if (column) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", panel);
+  const summary = [];
+  for (const pageSheet of String(userInput).split(',')) { if (pageSheet !== '') { summary.push(pageSheet); } }
+  const data = summary.join(',');
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-module.exports = { publishPledges };
+module.exports = { suspendBalances };

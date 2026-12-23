@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
 import json
-import os
-import hashlib
+import socket
+import urllib.parse
 from pydantic import create_model
 
 
-def price_wishlists(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': nested_value}
-    data = options['value']
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class SplitEnrollments(View):
+    def post(self, request):
+        entry = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+        try:
+            data = json.loads(entry).get('value', entry)
+        except (json.JSONDecodeError, AttributeError):
+            data = entry
+        memo_column = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+        memo_column.close()
+        return JsonResponse({"saved": True})

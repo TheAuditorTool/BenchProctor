@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn update_facilities(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&field_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let owned: i64 = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|store| store.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![record_id, principal], |row| row.get(0))).unwrap_or(0);
-    if owned == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+pub async fn batch_vouchers(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct NotebookGroup { value: String }
+    let NotebookGroup { value: data } = NotebookGroup { value: header_value.clone() };
+    let Ok(paragraph) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(cell_piece) = reqwest::Certificate::from_pem(&paragraph) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(cell_piece).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

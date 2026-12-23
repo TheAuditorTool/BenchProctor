@@ -6,32 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libgen.h>
 
-void settle_quotes(int argc, char **argv)
+void transfer_purchases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _field[600];
-    size_t _fi = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
-    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
-        if (*_q == '"') _field[_fi++] = '"';
-        _field[_fi++] = *_q;
-    }
-    _field[_fi] = '\0';
-    char _row[640];
-    snprintf(_row, sizeof(_row), "\"%s\",exported\n", _field);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char posting[512];
+    snprintf(posting, sizeof(posting), "%s", _opt);
+    printf("locale=%s\n", basename(posting));
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char text_lot[1024];
+    snprintf(text_lot, sizeof(text_lot), "/var/app/data/%s", basename(_bn_copy));
+    const char *record = text_lot;
+    remove(record);
 }

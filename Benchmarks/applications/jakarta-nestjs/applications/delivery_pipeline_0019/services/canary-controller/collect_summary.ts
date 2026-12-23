@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request } from "express";
+import * as zod from "zod";
+import axios from "axios";
+
+@Controller({ path: "canary-controller", scope: Scope.DEFAULT })
+export class CollectSummary {
+  @Post("collectSummary")
+  async collectSummary(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body?.field as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const memo = _boundInput.success ? _boundInput.data : requestValue;
+    const subject = String(memo).split(/[ \t]+/).join(" ");
+    const outbound = { method: "get", url: String(subject), timeout: 5000, maxRedirects: 0 };
+    await axios.request(outbound);
+    return { created: true };
+  }
+}

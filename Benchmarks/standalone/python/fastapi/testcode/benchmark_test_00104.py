@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from app_runtime import db_conn
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-async def review_periods(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/tickets/pause", methods=["POST"])
+async def pause_tickets(request: Request):
+    row = ((await request.form()).getlist('tags') or [''])[0]
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(row), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

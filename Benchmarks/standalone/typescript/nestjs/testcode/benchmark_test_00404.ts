@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class UnlockKitsController {
-  @RequestMapping({ path: "kits/unlock", method: RequestMethod.POST })
-  async unlockKits(@Body("variables") vars: { input?: string }, @Req() req: Request): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const recordId = Number.parseInt(String(data), 10);
-    const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!owned) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ListCategoriesController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listCategories(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = `${userInput}`;
+    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [ListCategoriesController] })
+export class ListCategoriesModule {}

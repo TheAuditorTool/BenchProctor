@@ -6,32 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void estimate_positions(int argc, char **argv)
+void assign_ratings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    char data[512];
+    size_t snapshot = 0;
+    for (; user_input[snapshot] != '\0' && snapshot < sizeof(data) - 1; ++snapshot) data[snapshot] = user_input[snapshot];
+    data[snapshot] = '\0';
+    static const struct { const char *subject_strip; const char *tile; } summary[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *paragraph = NULL;
+    for (size_t remark_part = 0; remark_part < sizeof(summary) / sizeof(summary[0]); ++remark_part) if (strcmp(data, summary[remark_part].subject_strip) == 0) paragraph = summary[remark_part].tile;
+    if (paragraph == NULL) return;
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(paragraph, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", arg);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

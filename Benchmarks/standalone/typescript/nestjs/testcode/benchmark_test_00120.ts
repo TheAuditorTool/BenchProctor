@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("plans")
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreatePlansController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  async createPlans(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class MergeReservationsController {
+  @Post("merge")
+  async mergeReservations(@Body("variables") vars: { input?: string }, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const folderRecordId = Number.parseInt(String(folderParam), 10);
+      const folderOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [folderRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!folderOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(folderOwned.id));
+    }
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [CreatePlansController] })
-export class CreatePlansModule {}

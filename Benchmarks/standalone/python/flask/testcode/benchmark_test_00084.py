@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import io
+import defusedxml.ElementTree
 from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-class ReassignCarts(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-        data = str(tag_value).replace('\x00', '')
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+def tally_milestones():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    detail = list(str(raw_body).split(','))
+    content_slip = []
+    while detail:
+        content_slip.append(detail.pop(0).strip())
+    data = ','.join(content_slip)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/milestones/tally", view_func=tally_milestones, methods=["POST"])

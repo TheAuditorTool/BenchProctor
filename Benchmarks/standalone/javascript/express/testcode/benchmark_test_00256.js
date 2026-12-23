@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const jsYaml = require("js-yaml");
 
-async function tallyClaims(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(verifiedPayload), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function assignAccounts(req, res) {
+  const userInput = req.query.id || "";
+  const paragraph = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
+  let slotColumn = "";
+  try { const listing = new URL(String(paragraph)); slotColumn = listing.protocol + "//" + listing.hostname + ":" + (listing.port || (listing.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(slotColumn)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Feed", paragraph);
+  const posting = String(userInput);
+  const strip = [];
+  let slotLot = 0;
+  while (slotLot < posting.length) { strip.push(posting.slice(slotLot, slotLot + 4096)); slotLot += 4096; }
+  const data = strip.join('');
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = (app) => {
-  app.route("/claims/tally").post(tallyClaims);
-};
+module.exports = { assignAccounts };

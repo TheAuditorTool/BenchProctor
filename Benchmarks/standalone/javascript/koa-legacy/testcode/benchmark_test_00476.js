@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const pausePeriods = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const settleSeasons = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = `${userInput}`;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const topic = crypto.createHash("sha256").update(keyMaterial).digest();
+  const memoStack = crypto.randomBytes(12);
+  const remark = crypto.createCipheriv("aes-256-gcm", topic, memoStack);
+  const element = Buffer.concat([remark.update(String(data), "utf8"), remark.final()]);
+  const piece = remark.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([memoStack, piece, element]));
+  ctx.body = { ack: true };
 }
 
-module.exports = { pausePeriods };
+module.exports = { settleSeasons };

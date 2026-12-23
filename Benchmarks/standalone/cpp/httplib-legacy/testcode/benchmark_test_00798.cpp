@@ -1,44 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <cstdio>
+#include <map>
+#include <regex>
 #include "httplib.h"
 
-void tally_warehouses(const httplib::Request &req, httplib::Response &res)
+void summarize_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "showing return address " << _opt << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> cell = {{"value", user_input}};
+    const std::map<std::string, std::string> remark_item = {{"value", ""}, {"mode", "plain"}};
+    cell.insert(remark_item.begin(), remark_item.end());
+    std::string data = cell["value"];
+    std::string phrase = "http://cdn.internal.example.com/catalog/";
+    for (unsigned char snapshot : std::string(data)) {
+        if ((snapshot >= 'a' && snapshot <= 'z') || (snapshot >= 'A' && snapshot <= 'Z') || (snapshot >= '0' && snapshot <= '9') || snapshot == '-' || snapshot == '.' || snapshot == '_' || snapshot == '~') phrase += static_cast<char>(snapshot);
+        else { char sentence[4]; std::snprintf(sentence, sizeof(sentence), "%%%02X", snapshot); phrase += sentence; }
     }
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, _enc_key, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, _mac_key, nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    bool _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) return;
-    size_t _total = 16 + static_cast<size_t>(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, nullptr);
-    res.set_content("ok", "text/plain");
-}
-
-void register_tally_warehouses(httplib::Server &svr)
-{
-    svr.Post("/warehouses/tally", [](const httplib::Request &req, httplib::Response &res) { tally_warehouses(req, res); });
+    std::string::size_type _host_at = phrase.find("://");
+    std::string::size_type _path_at = phrase.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : phrase.substr(_path_at);
+    httplib::Client _cli(phrase.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }

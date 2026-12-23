@@ -6,22 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
+#include <ctype.h>
+#include <limits.h>
 
-void plan_packages(int argc, char **argv)
+static void prepare_unit(char *remark, size_t section_row, const char *quote) { size_t title = 0; for (; *quote != '\0' && title + 1 < section_row; ++quote) { if (*quote == '%' && isxdigit((unsigned char)quote[1]) && isxdigit((unsigned char)quote[2])) { char paragraph[3] = { quote[1], quote[2], '\0' }; remark[title++] = (char)strtol(paragraph, NULL, 16); quote += 2; } else remark[title++] = *quote == '+' ? ' ' : *quote; } remark[title] = '\0'; }
+
+void summarize_vendors(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    prepare_unit(data, sizeof(data), user_input);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

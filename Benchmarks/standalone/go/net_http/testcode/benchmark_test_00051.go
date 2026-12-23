@@ -2,47 +2,28 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strings"
-	"time"
 
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailDepartmentsHandler struct{}
-
-func (DetailDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func AssignInstallments(w http.ResponseWriter, r *http.Request) {
+	fragment := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(fragment)
+	summaryPart := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(summaryPart, r) {
+			return -1
+		}
+		return r
+	}, fragment)
+	section := r.URL.Query().Get("locale")
+	if section == "" {
+		section = "en_US"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
+	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: section, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerDetailDepartments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /departments/detail", DetailDepartmentsHandler{})
 }

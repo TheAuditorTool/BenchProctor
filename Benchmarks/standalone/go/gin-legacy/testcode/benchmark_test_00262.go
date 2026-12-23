@@ -2,25 +2,36 @@
 package testcode
 
 import (
-	"log"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseProposals(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func FinalizePromotions(c *gin.Context) {
+	posting := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(posting, "omitempty")
+	data := strings.ReplaceAll(posting, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	stripRecord, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	detail, err := cipher.NewGCM(stripRecord)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	block := make([]byte, detail.NonceSize())
+	rand.Read(block)
+	cipherOut := detail.Seal(block, block, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

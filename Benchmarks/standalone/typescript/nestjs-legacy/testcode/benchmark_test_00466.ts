@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeContractsController {
-  @Post()
-  async prioritizeContracts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class UnlockPayoutsController {
+  @RequestMapping({ path: "payouts/unlock", method: RequestMethod.POST })
+  async unlockPayouts(@Headers("authorization") basicAuth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const notice = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", notice);
+    const data = `${userInput}`;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [PrioritizeContractsController] })
-export class PrioritizeContractsModule {}

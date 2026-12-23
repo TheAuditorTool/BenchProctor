@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstring>
 #include <map>
-#include <openssl/evp.h>
 
-void update_contacts(int, char **)
+struct CasebookRecord { int id; char name[16]; };
+
+void prioritize_vehicles(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    unsigned char _digest[32];
-    size_t _dlen = 0;
-    EVP_Q_digest(nullptr, "SHA3-256", nullptr, data.data(), data.size(), _digest, &_dlen);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::map<std::string, std::string> content = {{"value", user_input}};
+    const std::map<std::string, std::string> detail_stack = {{"value", ""}, {"mode", "plain"}};
+    content.insert(detail_stack.begin(), detail_stack.end());
+    std::string data = content["value"];
+    CasebookRecord *_prof = new CasebookRecord();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
 }

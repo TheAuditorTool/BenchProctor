@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+import numpy as np
 from pydantic import create_model
 
 
-def summarize_bookings(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def settle_unit(memo):
+    def recast_lot():
+        return memo.strip()
+    return recast_lot
+
+class PriceDrivers(View):
+    def post(self, request, path_param):
+        section_piece = path_param
+        section_piece = create_model('_RequestModel', value=(str | None, None))(value=section_piece).value
+        notice = settle_unit(section_piece)
+        data = notice()
+        column = int(str(data))
+        posting = np.int32(column) * np.int32(1999)
+        return JsonResponse({'total_cents': int(posting)}, status=200)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,18 +15,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class PlanPricesController {
-  @Post("plan")
-  async planPrices(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: String(data) });
-    return page;
+export class ExtendBidsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendBids(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = id || "";
+    const sheet = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+    const userInput = sheet.value;
+    const data = `${userInput}`;
+    class FolioRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const headingColumn = new FolioRecord();
+    headingColumn.value = String(data);
+    const excerpt = validateSync(headingColumn);
+    if (excerpt.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const element = headingColumn.value;
+    req.app.locals.announcement = String(element);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ExtendBidsController] })
+export class ExtendBidsModule {}

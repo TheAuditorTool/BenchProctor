@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-struct CreateWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void CreateWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void price_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + user_input + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_param_value("id");
+    std::map<std::string, std::string> slot = {{"value", user_input}};
+    const std::map<std::string, std::string> field_line = {{"value", ""}, {"mode", "plain"}};
+    slot.insert(field_line.begin(), field_line.end());
+    std::string data = slot["value"];
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
     res.set_content("ok", "text/plain");
+}
+
+void register_price_lessons(httplib::Server &svr)
+{
+    svr.Post("/lessons/price", [](const httplib::Request &req, httplib::Response &res) { price_lessons(req, res); });
 }

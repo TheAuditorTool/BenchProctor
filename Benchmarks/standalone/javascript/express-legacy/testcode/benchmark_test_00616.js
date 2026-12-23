@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function resumeLots(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function finalizeRentals(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const quote = String(req.query.back ?? "/");
+  const detailLot = String(quote);
+  if (!detailLot.startsWith("/") || detailLot.startsWith("//") || detailLot.includes("\\") || /[\x00-\x20]/.test(detailLot)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Back", detailLot);
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.redirect(data);
 }
 
-module.exports = { resumeLots };
+const router = express.Router();
+router.post("/finalize/:id", (req, res, next) => finalizeRentals(req, res).catch(next));
+module.exports = router;

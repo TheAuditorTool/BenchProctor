@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/ratings")
 @Validated
 public class BenchmarkTest00426 {
     @InitBinder
@@ -28,14 +29,23 @@ public class BenchmarkTest00426 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    private static String reshapeUnit(String v) { return v.strip(); }
 
-    @RequestMapping(path = {"/forecasts/track", "/forecasts/track/"}, method = RequestMethod.GET)
-    public void trackForecasts(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = normalize(userId);
-        byte[] contentFingerprint = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    @PostMapping(value = "/settle", name = "ratings.settle", consumes = "application/xml")
+    public void settleRatings(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Delegate-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
+            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Delegate-Token-Subject", sideTokenSubject);
+        }
+        String xmlValue = xmlBody;
+        String data = reshapeUnit(xmlValue);
+        java.security.interfaces.RSAPublicKey excerpt = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(excerpt, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { Router } from "express";
+import * as zod from "zod";
 
-const prioritizePackages = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:prioritizePackages"])).rows[0]?.value ?? "");
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export const detailPackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentence = userInput;
+  const data = (sentence && sentence.length > 0) ? sentence : 'default';
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ accepted: true });
 }
-
-const storePrioritizePackages = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:prioritizePackages", draft]);
-  res.json({ saved: true });
-};
-
-const router = Router();
-router.post("/prioritize", prioritizePackages);
-router.post("/prioritize/draft", storePrioritizePackages);
-export default router;

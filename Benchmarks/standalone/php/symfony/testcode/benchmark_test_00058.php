@@ -4,15 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ListDepositsController
+class ReassignEventsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/events/reassign', name: 'events_reassign', methods: ['POST'])]
+    public function reassignEvents(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

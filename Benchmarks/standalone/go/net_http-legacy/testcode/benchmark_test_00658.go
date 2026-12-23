@@ -1,54 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"math/bits"
 	"net/http"
-	"strconv"
 	"strings"
-	"syscall"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReconcileRewardsHandler struct{}
-
-func (ReconcileRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PauseInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	tile := r.Host
+	var topicRow strings.Builder
+	fmt.Fprintf(&topicRow, "%s", tile)
+	data := topicRow.String()
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var summary uint32
+		recipientCount, summary = bits.Add32(recipientCount, 1, 0)
+		if summary != 0 {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
 		}
-		return r
 	}
-	data := strings.Map(toPlainSpace, jsonValue)
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
-}
-
-func registerReconcileRewards(serveMux *http.ServeMux) {
-	serveMux.Handle("/rewards/reconcile", ReconcileRewardsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
 }

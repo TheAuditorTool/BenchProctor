@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PriceDevicesController
+class PauseLeasesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/leases/pause', name: 'leases_pause', methods: ['POST'])]
+    public function pauseLeases(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $quota], 200);
     }
 }

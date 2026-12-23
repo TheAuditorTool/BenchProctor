@@ -2,49 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"regexp"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferRosters(w http.ResponseWriter, r *http.Request) {
+func ReserveSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
 	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferRosters(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/rosters/transfer", func(w http.ResponseWriter, r *http.Request) { TransferRosters(w, r) })
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class ShowCampaignsController {
-  @Post()
-  async showCampaigns(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    fs.unlinkSync("/var/app/data/" + data);
+export class ReopenReservationsController {
+  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
+  async reopenReservations(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const checkedPath = "/var/app/data/" + path.basename(userInput);
+    fs.writeFileSync(checkedPath, "data");
     return { created: true };
   }
 }
 
-@Module({ controllers: [ShowCampaignsController] })
-export class ShowCampaignsModule {}
+@Module({ controllers: [ReopenReservationsController] })
+export class ReopenReservationsModule {}

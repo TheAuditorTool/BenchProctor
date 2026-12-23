@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn unlock_purchases(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data: String = field_value.chars().take(1_048_576).collect();
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
-    use hmac::Mac;
-    let peppered = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let member_salt: [u8; 16] = rand::random();
-    let mut derived_key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(peppered.as_bytes(), &member_salt, 600_000, &mut derived_key);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(member_salt), hex::encode(derived_key));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/purchases/unlock", actix_web::web::post().to(unlock_purchases));
+pub async fn confirm_shipments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let page = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: page.len(), payload: page.clone() });
+    if let Some(block_stack) = query.get("channel").cloned() {
+        static PATTERN_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct LedgerBatch<'a> { #[validate(regex(path = *PATTERN_GROUP))] value: &'a str }
+        if validator::Validate::validate(&LedgerBatch { value: &block_stack }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("channel set to {}", block_stack);
+    }
+    let phrase = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", phrase)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

@@ -36,9 +36,9 @@ public class BenchmarkTest00410 {
     @POST
     @Path("/draft")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response storeMergeAllocations(@jakarta.validation.constraints.Size(max = 4096) @FormParam("draft") String draft) throws Exception {
+    public Response storeNotifyCollections(@jakarta.validation.constraints.Size(max = 4096) @FormParam("draft") String draft) throws Exception {
         try (java.sql.PreparedStatement saveDraft = connection.prepareStatement("MERGE INTO kv_cache (k, value) KEY (k) VALUES (?, ?)")) {
-            saveDraft.setString(1, "draft:allocations/merge");
+            saveDraft.setString(1, "draft:collections/notify");
             saveDraft.setString(2, draft);
             saveDraft.executeUpdate();
         }
@@ -65,17 +65,26 @@ public class BenchmarkTest00410 {
             return "";
         }
     }
+    record PamphletLeaf(String payload) {
+        PamphletLeaf { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
 
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeAllocations(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String storedDraft = dbReadColumn("SELECT value FROM kv_cache WHERE k = 'draft:allocations/merge'");
-        try { Double.parseDouble(storedDraft); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = storedDraft;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    public Response notifyCollections(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String storedDraft = dbReadColumn("SELECT value FROM kv_cache WHERE k = 'draft:collections/notify'");
+        PamphletLeaf payload = new PamphletLeaf(storedDraft);
+        String data = payload.payload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("scale"), "1");
+        double fragment;
+        try { fragment = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException updateIssue) { return Response.status(400).build(); }
+        String headingLeaf = String.valueOf(fragment);
+        response.setHeader("X-Scale", headingLeaf);
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

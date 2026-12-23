@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -30,15 +29,41 @@ public class BenchmarkTest00379 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/reservations/reassign", "/reservations/reassign/"})
-    public void reassignReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", acceptValue);
-        String data = sw.toString();
-        String content = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    @PostMapping(path="/tenants/hold", consumes="multipart/form-data")
+    public void holdTenants(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> stripItem = java.util.Map.of("value", remark);
+        String data = stripItem.getOrDefault("value", "");
+        String sideRequested = request.getParameter("site");
+        if (sideRequested != null) {
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
+                sideTrustStore.load(sideTrustIn, null);
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/site?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
+        }
+        javax.net.ssl.TrustManager[] slot = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] field, String section){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] field, String section){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext stripRow = javax.net.ssl.SSLContext.getInstance("TLS");
+        stripRow.init(null, slot, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(stripRow.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((quote, card) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

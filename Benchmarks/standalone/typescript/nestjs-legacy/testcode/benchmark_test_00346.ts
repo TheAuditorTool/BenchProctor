@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,17 +16,11 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankRegistrationsController {
-  @RequestMapping({ path: "registrations/rank", method: RequestMethod.POST })
-  async rankRegistrations(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const _drizzle = drizzle(new Database(":memory:"));
-    await _drizzle.run(sql.raw("SELECT * FROM users ORDER BY " + processed));
-    return { created: true };
+export class NotifyDepartmentsController {
+  @RequestMapping({ path: "departments/notify", method: RequestMethod.POST })
+  async notifyDepartments(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

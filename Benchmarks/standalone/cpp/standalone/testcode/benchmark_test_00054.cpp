@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <regex>
 
-void unlock_rentals(int, char **)
+void review_bookings(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,12 +17,15 @@ void unlock_rentals(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ckey[32] = {0};
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string::size_type fragment = user_input.size();
+    while (fragment > 0 && (user_input[fragment - 1] == ' ' || user_input[fragment - 1] == '\t')) --fragment;
+    std::string data = user_input.substr(0, fragment);
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex part_extent("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string excerpt = std::regex_replace(_opt.substr(0, 1024), part_extent, std::string("****"));
+    std::cout << "client: " << excerpt << std::endl;
+    static const std::regex posting("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string content = std::regex_replace(data.substr(0, 1024), posting, std::string("****"));
+    std::cerr << "login attempt user=" << content << std::endl;
 }

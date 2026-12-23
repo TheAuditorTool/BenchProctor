@@ -6,17 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-void create_lessons(int argc, char **argv)
+void settle_refunds(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char *_parts[2];
-    _parts[0] = malloc(strlen(user_input) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], user_input);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("region: %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSubstituteEntitiesDefault(1);
+    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
+    if (_xd != NULL) xmlFreeDoc(_xd);
 }

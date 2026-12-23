@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PinPurchasesController
+class RescheduleReviewsController
 {
-    public function __invoke(Request $request)
+    public function rescheduleReviews(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $user = DB::selectOne('SELECT * FROM users WHERE id = ?', [$data]);
-        return response()->json(['user' => $user], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

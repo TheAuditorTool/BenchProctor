@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TransferTripsController
+class CloseParcelsController
 {
-    public function transferTrips(Request $request)
+    public function closeParcels(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        return response()->download('/var/app/data/' . (string)$processed);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        json_decode($data, true);
+        return response()->json(['ok' => 1]);
     }
 }

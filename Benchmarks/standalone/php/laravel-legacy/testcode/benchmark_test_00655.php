@@ -4,16 +4,23 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeProjectsController
+class RestorePlansController
 {
-    public function summarizeProjects(Request $request)
+    public function __invoke()
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        ['value' => $data] = ['value' => $userInput];
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, session('user', '')]);
-        return response()->json(['document' => $document], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RestorePlans'])?->value ?? '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->execute([$data]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return response()->json(['rows' => $rows], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RestorePlans', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

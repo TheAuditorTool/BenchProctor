@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as dgram from "dgram";
+import * as joi from "joi";
 
-export const holdPurchases = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const token = new URLSearchParams(String(data)).get("token")!.trim();
-  res.json({ token }); return;
+export const duplicateSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = String(req.query.section ?? "general");
+  const detailCard = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(segment));
+  res.set("X-Section", detailCard);
+  const sample = userInput;
+  const data = (sample && sample.length > 0) ? sample : 'default';
+  const subject = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const listing = subject.get(String(data));
+  if (listing === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const segmentEntry = dgram.createSocket("udp4");
+  segmentEntry.send("ping", 514, new URL(String(listing)).hostname, () => segmentEntry.close());
+  res.json({ accepted: true });
 }

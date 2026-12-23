@@ -2,48 +2,47 @@
 package testcode
 
 import (
-	"io"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ReserveTenantsHandler struct{}
-
-func (ReserveTenantsHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+func DetailLoans(c *gin.Context) {
+	strip := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(strip)
+	data := strings.ReplaceAll(strip, "\x00", "")
+	if detailEntry := c.GetHeader("X-Consent-Token"); detailEntry != "" {
+		chunk := jwt.MapClaims{}
+		outline := os.Getenv("JWT_SIGNING_KEY")
+		if outline == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(detailEntry, chunk, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(chunk["scope"]))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	targetUrl := data
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

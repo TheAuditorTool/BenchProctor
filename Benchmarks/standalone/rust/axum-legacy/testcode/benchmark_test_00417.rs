@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn price_subscriptions(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&cookie_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let mut cell = data.clone();
-    if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        cell = format!("'{}", cell);
+pub async fn settle_expenses(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(posting) = params.get("reference").cloned() {
+        static ROSTER_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+        let passage_batch = ROSTER_STACK.replace_all(&posting, "****").to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("reference={}", passage_batch));
     }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([cell.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response();
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut text = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    text.extend([("value", display_name.clone())]);
+    let data = text["value"].clone();
+    eprintln!("User action: {}", data);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

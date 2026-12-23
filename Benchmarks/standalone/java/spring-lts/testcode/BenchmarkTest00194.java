@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00194 {
     @InitBinder
@@ -28,11 +29,22 @@ public class BenchmarkTest00194 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tenants/resume", "/tenants/resume/"}, method = RequestMethod.GET)
-    public void resumeTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = String.join(" ", forwardedIp.split("[ \\t]+"));
-        response.getWriter().print("<div>" + data + "</div>");
+    private static String convertLeaf(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @RequestMapping(value = "/clinics/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void suspendClinics(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("greeting"), "Overview");
+        response.setHeader("X-Greeting-Length", String.valueOf(convertLeaf(sideRequested).length()));
+        String block = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = block.isEmpty() ? "default" : block;
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

@@ -3,16 +3,31 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PublishTeamsController
+class SettleTrainingsController
 {
-    public function __invoke(Request $request)
+    public function settleTrainings(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->getContent();
+        $page = function ($slotPiece): string { return trim((string) $slotPiece); };
+        $data = $page($userInput);
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'device') { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $remark = (string) getenv('INVITE_SIGNING_KEY');
+        if ($remark === '') { return abort(503, 'invite verification unavailable'); }
+        $cell = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $remark, true)), '+/', '-_'), '=');
+        if (!hash_equals($cell, $signaturePart)) { return abort(403, 'invalid invite'); }
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        if (($invite['iss'] ?? '') !== 'https://issuer.internal' || ($invite['aud'] ?? '') !== 'orders-api') { return abort(403, 'invalid invite'); }
+        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

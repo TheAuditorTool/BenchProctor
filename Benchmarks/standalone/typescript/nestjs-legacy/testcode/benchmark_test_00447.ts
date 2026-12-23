@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,22 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller({ path: "carriers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitCategoriesController {
-  @Post("submit")
-  async submitCategories(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class TransferCarriersController {
+  @Post("transfer")
+  @UseInterceptors(FileInterceptor("file"))
+  async transferCarriers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    const snapshot: string = String(userInput);
+    const sectionPiece: string[] = [];
+    let remark = 0;
+    while (remark < snapshot.length) { sectionPiece.push(snapshot.slice(remark, remark + 4096)); remark += 4096; }
+    const data: string = sectionPiece.join('');
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }

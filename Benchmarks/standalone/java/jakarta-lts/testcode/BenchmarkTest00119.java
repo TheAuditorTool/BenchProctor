@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,21 @@ public class BenchmarkTest00119 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateMemberships(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : userId.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response settleLessons(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> outlineField = java.util.Map.of("value", posting);
+        String data = outlineField.getOrDefault("value", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

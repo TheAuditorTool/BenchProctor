@@ -2,27 +2,20 @@
 package testcode
 
 import (
-	"net/http"
-	"strings"
+	"fmt"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ScheduleContacts(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+func ExtendUnits(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data, err := strconv.Unquote(refererValue)
+	if err != nil {
+		data = refererValue
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerScheduleContacts(r gin.IRouter) {
-	r.Group("/contacts").POST("/schedule", ScheduleContacts)
 }

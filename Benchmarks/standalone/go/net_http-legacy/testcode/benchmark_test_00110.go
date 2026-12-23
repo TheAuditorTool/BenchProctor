@@ -2,77 +2,56 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func ListMemberships(w http.ResponseWriter, r *http.Request) {
+type FinalizePledgesHandler struct{}
+
+func (FinalizePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	_, excerpt, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	subjectLot := excerpt.Filename
+	data := fmt.Sprintf("%.65536s", subjectLot)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	beaconURL, err := url.Parse(targetUrl)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "invalid member id", http.StatusBadRequest)
 		return
 	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerListMemberships(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/memberships/list", func(w http.ResponseWriter, r *http.Request) { ListMemberships(w, r) })
+func registerFinalizePledges(serveMux *http.ServeMux) {
+	serveMux.Handle("/pledges/finalize", FinalizePledgesHandler{})
 }

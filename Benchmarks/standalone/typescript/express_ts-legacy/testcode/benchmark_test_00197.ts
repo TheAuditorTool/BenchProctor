@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import Database from "better-sqlite3";
 
-export const planFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ accepted: true });
+export const finalizeRentals = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const extent: string[] = [];
+  extent.push(String(userInput));
+  const data = extent.join("");
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }

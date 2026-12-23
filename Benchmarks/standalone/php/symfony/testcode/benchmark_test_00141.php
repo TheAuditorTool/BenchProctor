@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class LockFacilitiesController
+class LockDepositsController
 {
-    public function lockFacilities(Request $request)
+    #[Route(path: '/deposits/lock', name: 'deposits_lock', methods: ['POST'])]
+    public function lockDeposits(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $excerpt);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_region', $peerListing !== false);
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

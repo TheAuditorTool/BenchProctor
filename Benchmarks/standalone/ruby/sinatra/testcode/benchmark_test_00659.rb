@@ -3,12 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReviewFleets < Sinatra::Base
+class TrackParcels < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +21,24 @@ class ReviewFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fleets/review" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
-    content_type :json
-    JSON.generate({ removed: removed })
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

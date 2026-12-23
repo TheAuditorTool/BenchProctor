@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function reassignCredits(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function splitLeases(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/credits/reassign").post((req, res, next) => reassignCredits(req, res).catch(next));
-};
+module.exports = { splitLeases };

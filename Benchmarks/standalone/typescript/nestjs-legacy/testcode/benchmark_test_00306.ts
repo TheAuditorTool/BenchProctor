@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ScheduleInspectionsController {
+export class RankRentalsController {
   @Post()
-  async scheduleInspections(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-    await _dataSource.initialize();
-    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-    return { created: true };
+  async rankRentals(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const topic = userInput;
+    const data = (topic && topic.length > 0) ? topic : 'default';
+    return res.redirect(303, String(data));
   }
 }
 
-@Module({ controllers: [ScheduleInspectionsController] })
-export class ScheduleInspectionsModule {}
+@Module({ controllers: [RankRentalsController] })
+export class RankRentalsModule {}

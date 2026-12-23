@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from lxml import etree
-from flask import request, jsonify
-from pydantic import create_model
+import subprocess
+import re
+from flask import Blueprint, jsonify
+from marshmallow import Schema, fields
 
 
-class ScheduleFleets(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-        match {'value': multipart_value}:
-            case {'value': data}:
-                pass
-        for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-            element.clear()
-        return jsonify({"result": "success"})
+bp = Blueprint("suspend_branches", __name__)
+
+
+@bp.post("/suspend/<path:path_param>", endpoint="branches_suspend")
+def suspend_branches(path_param):
+    caption = path_param
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data, cell_page, listing = str(caption).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.run('echo ' + str(data), shell=True)
+    return jsonify({"result": "success"})

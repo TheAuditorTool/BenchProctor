@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn review_loans(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let (data, had_bom) = match tag_header.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (tag_header.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reopen_segments(body: Bytes) -> impl IntoResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let column = std::collections::HashMap::from([("value", xml_value.clone())]);
+    let data = column.get("value").cloned().unwrap_or_default();
+    static ALMANAC_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ALMANAC_SLIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }

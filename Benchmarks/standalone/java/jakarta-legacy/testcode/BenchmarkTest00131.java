@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/rosters")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00131 {
 
@@ -34,17 +34,18 @@ public class BenchmarkTest00131 {
         }
     }
 
-    @GET
-    @Path("/transfer")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferRosters(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        String data = String.format("%.65536s", basicUser);
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new javax.el.ELProcessor().eval(processed);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response trackBadges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        String item = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+        response.setHeader("X-Format", item);
+        String cellSheet = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(cellSheet);
+        java.util.Map<String, String> sentence = java.util.Map.of("value", cellSheet);
+        String data = sentence.getOrDefault("value", "");
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

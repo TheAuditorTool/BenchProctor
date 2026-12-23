@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-from pydantic import BaseModel
-import os
+from starlette.responses import JSONResponse
+import base64
 import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/installments/publish", methods=["POST"])
-async def publish_installments(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.post("/resume")
+async def resume_venues(request: Request):
+    portion = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': portion}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '{}'.format(json_value)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+    portion = _request_doc['value']
+    data = str(portion).replace('\x00', '')
+    requested = request.query_params.get('tab', 'summary')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

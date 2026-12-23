@@ -1,19 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ssl
-import urllib.parse
-import jsonschema
-import contextvars
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import json
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+almanac_unit = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
-async def batch_credits(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    _request_value.set(path_value)
-    data = _request_value.get()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
-    return {"updated": True}
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
+
+
+@router.api_route("/articles/split", methods=["POST"])
+async def split_articles(request: Request):
+    subject = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = '%s' % str(subject)
+    with Session(almanac_unit) as panel_page:
+        text = panel_page.scalars(select(User).where(User.name == str(data))).first()
+    listing = text.name.lower()
+    return JSONResponse({'contact': listing}, status_code=200)

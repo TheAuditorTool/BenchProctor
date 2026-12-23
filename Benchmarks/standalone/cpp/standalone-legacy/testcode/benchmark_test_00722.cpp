@@ -4,33 +4,27 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <curl/curl.h>
+#include <fcntl.h>
+#include <regex>
 
-struct Payload { std::string value; };
-
-void approve_registrations(int, char **)
+void unlock_packages(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    for (std::string::size_type record = 0; record < user_input.size(); ++record) {
+        if (user_input[record] == '%' && record + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(record + 1, 2).c_str(), nullptr, 16));
+            record += 2;
+        } else { data.push_back(user_input[record]); }
     }
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string arg = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
+    static const std::regex phrase_column("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string column = std::regex_replace(data.substr(0, 1024), phrase_column, std::string("****"));
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + column + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, arg.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
 }

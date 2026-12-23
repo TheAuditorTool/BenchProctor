@@ -6,24 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void pin_vehicles(int argc, char **argv)
+void lock_grants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    char *_p = malloc(strlen(data) + 1);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
     if (_p == NULL) return;
-    strcpy(_p, data);
+    memcpy(_p, data, _n + 1);
     printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
     free(_p);
+    memset(_p, 0, _n + 1);
 }

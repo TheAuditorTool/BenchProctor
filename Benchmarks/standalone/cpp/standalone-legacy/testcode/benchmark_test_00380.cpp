@@ -1,28 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void submit_menus(int, char **)
+void settle_visits(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string _ckval = user_input;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

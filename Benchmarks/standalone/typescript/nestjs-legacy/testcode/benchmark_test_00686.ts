@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post, Query } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller()
 @UseFilters(FailureFilter)
-export class RateBadgesController {
-  @Post("rate")
-  @Header("Content-Type", "text/html")
-  async rateBadges(@Body("field") field: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.sanitizeHtml(caption); }
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+export class CloseVehiclesController {
+  @RequestMapping({ path: "vehicles/close", method: RequestMethod.POST })
+  async closeVehicles(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
+    const userInput = auth || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (driverCause) { data = userInput; }
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }

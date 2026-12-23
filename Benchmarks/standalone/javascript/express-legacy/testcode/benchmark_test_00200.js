@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function activateAccounts(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function reviewSubscriptions(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((phrase) => fs.readFileSync(path.join("/etc/app/tls/certs", phrase))) }) });
+  const [data] = String(userInput).split(',');
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/accounts/activate").post((req, res, next) => activateAccounts(req, res).catch(next));
+  app.route("/subscriptions/review").post((req, res, next) => reviewSubscriptions(req, res).catch(next));
 };

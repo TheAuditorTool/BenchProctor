@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TransferPledgesController
+class PublishAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $userInput = $request->header('X-Forwarded-Host', '');
         $data = vsprintf('%1$s', [$userInput]);
-        $digest = hash('sha256', (string)$data);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return response()->json(['digest' => $digest], 200);
     }
 }

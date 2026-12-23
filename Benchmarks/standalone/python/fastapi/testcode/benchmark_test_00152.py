@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
+import numpy as np
 from fastapi.responses import JSONResponse
 import jsonschema
-from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_forecasts(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    data = ' '.join(str(accept_value).split())
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True, "page": page}
+@router.api_route("/quotes/batch", methods=["POST"])
+async def batch_quotes(request: Request):
+    panel = request.headers.get('accept', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data, extent_part, text = str(panel).partition('\x00')
+    quantities = [int(q) for q in str(data).split(',')]
+    sheet = sum(quantities)
+    if not -2147483648 <= sheet <= 2147483647:
+        return JSONResponse({'error': 'total too large'}, status_code=400)
+    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+    return JSONResponse({'total': int(total)}, status_code=200)

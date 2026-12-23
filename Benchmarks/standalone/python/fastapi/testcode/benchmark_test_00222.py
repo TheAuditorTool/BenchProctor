@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import re
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
+import ctypes
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/agreements/prioritize", methods=["POST"])
-async def prioritize_agreements(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(raw_body).strip()
-        case _:
-            data = str(raw_body)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return {"updated": True}
+@router.post("/credits/unlock")
+async def unlock_credits(request: Request):
+    panel = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    if panel:
+        data = panel
+    else:
+        data = ''
+    requested = int(str(data))
+    fragment_page = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': fragment_page}, status_code=200)

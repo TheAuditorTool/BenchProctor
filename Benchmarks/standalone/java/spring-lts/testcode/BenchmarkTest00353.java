@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00353 {
+    private static class ChronicleBlock {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ChronicleBlock() {}
+        public ChronicleBlock(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,19 +35,19 @@ public class BenchmarkTest00353 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/discounts/prioritize")
-    public void prioritizeDiscounts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data;
-        switch (tagValue.isEmpty() ? '\0' : tagValue.charAt(0)) {
-            case '\uFEFF': data = tagValue.substring(1); break;
-            case ' ': case '\t': data = tagValue.strip(); break;
-            default: data = tagValue; break;
-        }
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
+    @PostMapping("/inspections/price")
+    public void priceInspections(@Valid @RequestBody ChronicleBlock req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        java.io.StringWriter segmentExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(segmentExtent).printf("%s", subject);
+        String data = segmentExtent.toString();
+        org.bouncycastle.crypto.Digest outline = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] field = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        outline.update(field, 0, field.length);
+        byte[] digest = new byte[outline.getDigestSize()];
+        outline.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

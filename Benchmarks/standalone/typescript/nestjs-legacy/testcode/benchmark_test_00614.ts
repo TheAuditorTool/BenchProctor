@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -17,19 +17,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileAssetsController {
-  @Post(":id")
-  async reconcileAssets(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class AssignInvoicesController {
+  @RequestMapping({ path: "invoices/assign", method: RequestMethod.POST })
+  async assignInvoices(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const notice = String(data).match(/@([A-Za-z0-9.-]+)$/);
+    if (!notice) { throw new BadRequestException({ error: "not an email address" }); }
+    const draftPage = notice[1];
+    return { domain: draftPage };
   }
 }
-
-@Module({ controllers: [ReconcileAssetsController] })
-export class ReconcileAssetsModule {}

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const stream = require("node:stream");
-const Router = require("@koa/router");
 
-const reviewForecasts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const prioritizeInspections = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const item = [];
+  for (const topicLine of String(userInput).split(',')) { if (topicLine !== '') { item.push(topicLine); } }
+  const data = item.join(',');
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-const router = new Router();
-router.post("/review", reviewForecasts);
-module.exports = router;
+module.exports = { prioritizeInspections };

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
 
-const batchFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+const reviewVenues = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row?.name ?? "";
+  res.json({ name: value }); return;
 }
 
-const router = Router();
-router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchFleets(req, res).catch(next); });
-export default router;
+export default reviewVenues;

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00199 {
 
@@ -34,22 +35,22 @@ public class BenchmarkTest00199 {
     }
 
     @GET
-    @Path("/")
+    @Path("/departments/schedule")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignInspections(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        String data = java.util.Optional.ofNullable(headerValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> headerValue);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    public Response scheduleDepartments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data = part.replace("\u0000", "");
+        double fieldRow;
+        try { fieldRow = Double.parseDouble(data); }
+        catch (NumberFormatException updateIssue) { return Response.status(400).build(); }
+        String snapshot = String.valueOf(fieldRow);
+        java.util.Map<String, Object> tile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (tile == null) {
+            tile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", tile);
         }
+        tile.putAll(java.util.Map.of("displayName", snapshot));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

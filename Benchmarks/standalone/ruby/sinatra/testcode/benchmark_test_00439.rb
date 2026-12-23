@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "nokogiri"
 
-class RestoreBalances < Sinatra::Base
-  enable :sessions
+class ReopenVisits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +18,16 @@ class RestoreBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
+  post Mustermann.new("/visits/reopen") do
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session.update(display_name: parsed_num.to_s, updated_at: Time.now.to_i)
+    item = []
+    user_input.to_s.split(',', -1).each { |field_piece| item << field_piece.strip }
+    data = item.join(',')
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

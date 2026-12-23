@@ -3,44 +3,21 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func UpdateAccounts(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(headerValue)
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		c.String(http.StatusBadGateway, bindErr.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		c.String(http.StatusInternalServerError, modErr.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type EstimateBalancesHandler struct{}
 
-func registerUpdateAccounts(r gin.IRouter) {
-	r.Group("/accounts").POST("/update", UpdateAccounts)
+func (EstimateBalancesHandler) handle(c *gin.Context) {
+	paragraph := c.GetHeader("Accept")
+	data := strings.TrimFunc(paragraph, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,37 +2,44 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"io"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeLeases(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+func RankPackages(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	posting, err := os.Open("/dev/urandom")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerResumeLeases(r gin.IRouter) {
-	r.Group("/leases").POST("/resume", ResumeLeases)
+	defer posting.Close()
+	segmentPart := make([]byte, 16)
+	if _, err := io.ReadFull(posting, segmentPart); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiToken := hex.EncodeToString(segmentPart)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

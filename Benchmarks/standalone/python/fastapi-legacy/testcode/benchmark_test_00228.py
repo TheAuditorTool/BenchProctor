@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ctypes
+from fastapi import APIRouter, Request
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def detail_departments(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_value.set(multipart_value)
-    data = _request_value.get()
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+
+async def cancel_grants(request: Request):
+    host_value = request.headers.get('host', '')
+    def recast_sheet(chunk):
+        yield chunk
+    data = next(recast_sheet(host_value))
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+
+
+router.add_api_route("/grants/cancel", cancel_grants, methods=["POST"])

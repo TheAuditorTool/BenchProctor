@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_partners() {
-  user_input="$REQUEST_URI"
+price_loans() {
+  user_input="$HTTP_USER_AGENT"
   data="${user_input:-default}"
-  local -a _cmd=("printf" "%s" "$data")
-  flock -w 10 /run/app/report.lock "${_cmd[@]}"
+  extent='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$data" =~ $extent ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-restore_partners "$@"
+price_loans "$@"

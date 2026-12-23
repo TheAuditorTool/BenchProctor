@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
+import secrets
+import string
 from flask import request, jsonify
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def plan_orders():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
-    return jsonify({"result": "success"})
+def pin_dispatches():
+    item = (request.form.getlist('tags') or [''])[0]
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    data = str(item).replace('\x00', '')
+    sample_batch = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+    token = ''.join(sample_batch)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/guests")
 @Validated
 public class BenchmarkTest00559 {
     @InitBinder
@@ -28,16 +29,26 @@ public class BenchmarkTest00559 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/dispatches/settle")
-    public void settleDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        byte[] hexBytes = new byte[headerValue.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(headerValue.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
-        }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        request.getServletContext().setAttribute("siteBanner", data);
+    @GetMapping(value = "/merge", name = "guests.merge")
+    public void mergeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.util.Map<String, String> snapshotRecord = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        snapshotRecord.putAll(java.util.Map.of("value", phrase));
+        String data = snapshotRecord.get("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        String draft = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
+        response.setHeader("X-Section", draft);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

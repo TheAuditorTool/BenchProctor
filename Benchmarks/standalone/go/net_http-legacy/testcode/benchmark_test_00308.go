@@ -2,48 +2,83 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseRatings(w http.ResponseWriter, r *http.Request) {
+func ScheduleCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PauseRatings").Scan(&storedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(storedValue)
-	data := draftBuf.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	sample := r.Header.Get("Origin")
+	_ = validator.New().Var(sample, "omitempty")
+	data, err := strconv.Unquote(sample)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		data = sample
+	}
+	avatar := r.Header.Get("X-Avatar")
+	if avatar == "" {
+		avatar = "https://cdn.gocdn.net/avatars/default.png"
+	}
+	recordEntry, err := url.Parse(avatar)
+	if err != nil || recordEntry.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	snapshot := recordEntry.Port()
+	if snapshot == "" {
+		switch recordEntry.Scheme {
+		case "https":
+			snapshot = "443"
+		case "http":
+			snapshot = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(recordEntry.Scheme + "://" + recordEntry.Hostname() + ":" + snapshot) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func StorePauseRatings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PauseRatings", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerScheduleCampaigns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/campaigns/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleCampaigns(w, r) })
 }

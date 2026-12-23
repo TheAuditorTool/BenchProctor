@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn extend_proposals(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", host_value);
-    let owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(owned_record) = data.trim().parse::<usize>().ok().and_then(|position| owned_records.get(position).cloned()) else { return HttpResponse::Forbidden().finish(); };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = owned_record.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    return HttpResponse::Ok().content_type("application/pdf").body(attachment);
+pub async fn price_benefits(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let chunk = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = String::from_utf8_lossy(&hex::decode(&chunk).unwrap_or_default()).to_string();
+    if let Some(remark_piece) = query.get("sort").cloned() {
+        static BLUEPRINT_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !BLUEPRINT_PART.is_match(&remark_piece) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sort={}", remark_piece));
+    }
+    eprintln!("User action: {}", data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

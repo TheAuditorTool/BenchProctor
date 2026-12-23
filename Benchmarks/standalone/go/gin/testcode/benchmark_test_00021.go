@@ -2,34 +2,34 @@
 package testcode
 
 import (
-	"io"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignShipments(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func PublishClinics(c *gin.Context) {
+	section := c.GetHeader("Accept")
+	_ = validator.New().Var(section, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	remarkBatch, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, rawBody)
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
+	row, err := cipher.NewGCM(remarkBatch)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
+	content := make([]byte, row.NonceSize())
+	rand.Read(content)
+	cipherOut := row.Seal(content, content, []byte(section), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

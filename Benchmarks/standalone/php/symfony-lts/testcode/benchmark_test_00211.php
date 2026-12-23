@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'fulfillments_', path: '/fulfillments')]
-class FinalizeFulfillmentsController
+class ReconcileKitsController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizeFulfillments(Request $request, EntityManagerInterface $em)
+    #[Route(path: '/kits/reconcile', name: 'kits_reconcile', methods: ['POST'])]
+    public function reconcileKits(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $title = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $title['value'];
+        $noticePanel = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$noticePanel . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

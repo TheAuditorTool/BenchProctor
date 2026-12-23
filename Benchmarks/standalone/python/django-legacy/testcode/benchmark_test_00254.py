@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from pydantic import create_model
+import random
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def settle_periods(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
-
-
-urlpatterns = [
-    path("periods/settle", settle_periods, name="periods-settle"),
-]
+def schedule_portfolios(request):
+    entry = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    panel_tile = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(panel_tile)
+    entry = panel_tile['value']
+    data = str(entry).replace('\x00', '')
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

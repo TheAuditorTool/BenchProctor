@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "cgi/escape"
 
-class SettleCarts < Sinatra::Base
+class PublishReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,15 @@ class SettleCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carts/settle") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    JSON::Parser.new(data.to_s).parse
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/receipts/publish" do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    listing = ->(chunk_panel) { chunk_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = listing.call(user_input)
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

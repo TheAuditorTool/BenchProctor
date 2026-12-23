@@ -6,11 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <pthread.h>
 
-void extend_assets(int argc, char **argv)
+void extend_prices(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/tmp/data", "r");
@@ -20,26 +19,25 @@ void extend_assets(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    const char *data = "";
+    pthread_key_t notice;
+    if (pthread_key_create(&notice, NULL) == 0) {
+        if (pthread_setspecific(notice, user_input) == 0) data = (const char *)pthread_getspecific(notice);
+        pthread_key_delete(notice);
     }
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
+    free(_opt_copy);
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *element_entry = realloc(_buf, _cap);
+    if (element_entry == NULL) goto memo;
+    _buf = element_entry;
+    printf("%s %zu\n", _buf, _cap);
+    memo:
+    free(_buf);
 }

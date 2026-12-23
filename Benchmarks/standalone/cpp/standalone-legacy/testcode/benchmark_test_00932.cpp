@@ -1,32 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
+#include <limits>
 
-void resume_plans(int, char **)
+void reconcile_portfolios(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { std::cerr << "invalid token" << std::endl; return; }
-    const std::string _bound = ";" + _claims + ";";
-    if (_bound.find(";iss=https://issuer.internal;") == std::string::npos || _bound.find(";aud=orders-api;") == std::string::npos) return;
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size = _rows * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
 }

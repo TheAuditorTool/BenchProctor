@@ -2,21 +2,21 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 import re
-import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/surveys/track")
-async def track_surveys(request: Request):
-    host_value = request.headers.get('host', '')
-    data = re.fullmatch(r'(.*)', str(host_value), re.DOTALL).group(1)
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True, "page": page}
+@router.post("/assign")
+async def assign_payments(request: Request):
+    slot = (await request.body()).decode('utf-8')
+    data = str(slot)[:1048576]
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

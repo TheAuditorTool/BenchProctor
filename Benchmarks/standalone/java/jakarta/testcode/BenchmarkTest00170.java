@@ -5,7 +5,9 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,16 +38,22 @@ public class BenchmarkTest00170 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockSuppliers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = xmlValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public Response submitStores(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
+        java.nio.file.Path memo = java.nio.file.Paths.get(sideRequested).getFileName();
+        String sideCheckedPath = "/var/app/data/" + (memo == null ? "index" : memo.toString());
+        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String sectionPage = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sectionPage);
+        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sectionPage);
+        String data = captured.matches() ? captured.group(1) : "";
+        java.nio.file.Path draft = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path extent = draft.resolve(data).normalize();
+        if (!extent.startsWith(draft)) { return Response.status(403).build(); }
+        String part = extent.toString();
+        Files.delete(Paths.get(part));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

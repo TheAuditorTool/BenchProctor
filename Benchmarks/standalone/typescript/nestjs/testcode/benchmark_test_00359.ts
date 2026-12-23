@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReviewVendorsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reviewVendors(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const label = String(data).slice(0, 8);
-    const code = Math.floor(Math.random() * 900000) + 100000;
-    return { code, label };
+export class CreateTasksController {
+  @RequestMapping({ path: "tasks/create", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async createTasks(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const adaptPart = (column: string): string => column.trim();
+    const data: string = adaptPart(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const listingPage = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", listingPage, null).update(String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewVendorsController] })
-export class ReviewVendorsModule {}

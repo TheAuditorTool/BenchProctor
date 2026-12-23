@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import uuid
-import json
-import hashlib
-import jsonschema
-from app_runtime import db
+import shutil
+import os
+from pydantic import create_model
 
 
-def split_periods(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = ','.join(map(str.strip, str(graphql_var).split(',')))
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def duplicate_reviews(request):
+    element = request.POST.get('multipart_field', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = ' '.join(str(element).split())
+    checked_path = os.path.normpath(data)
+    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+    return JsonResponse({"saved": True})

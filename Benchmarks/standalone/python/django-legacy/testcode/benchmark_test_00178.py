@@ -1,17 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-import io
-from pydantic import create_model
+from urllib.parse import urlparse
+import socket
+import urllib.parse
+import re
+from marshmallow import Schema, fields
 
 
-class ResumeListings(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-        buffer = io.StringIO()
-        buffer.write(str(xml_value))
-        data = buffer.getvalue()
-        digest = MD4.new(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def prioritize_installments(request):
+    note = request.body.decode('utf-8')
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    data = '%s' % str(note)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    record_row = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    record_row.close()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("installments/prioritize", prioritize_installments, name="installments-prioritize"),
+]

@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SplitClaimsController
+class ShowMembershipsController
 {
-    public function __invoke(Request $request)
+    public function showMemberships(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($sealed, 12), '', substr($sealed, 0, 12), $aeadKey);
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = function ($elementSlip): string { return trim((string) $elementSlip); };
+        $data = $passage($userInput);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

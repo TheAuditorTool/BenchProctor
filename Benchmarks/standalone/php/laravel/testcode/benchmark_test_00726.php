@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CancelContractsController
+class ShowDonationsController
 {
-    public function cancelContracts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask import session
+import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("tally_invoices", __name__)
+def show_events():
+    outline = (request.form.getlist('tags') or [''])[0]
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = '%s' % (outline,)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    session.update({'data': str(data)})
+    return jsonify({"result": "success"})
 
 
-@bp.post("/tally", endpoint="invoices_tally")
-def tally_invoices():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_invoices',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return jsonify({'count': int(count)}), 200
-
-
-@bp.post("/tally/draft")
-def store_tally_invoices():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_invoices', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/events/show", view_func=show_events, methods=["POST"])

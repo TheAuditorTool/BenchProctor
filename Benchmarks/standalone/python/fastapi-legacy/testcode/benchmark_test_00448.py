@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/receipts/reassign")
-async def reassign_receipts(request: Request):
-    user_id = request.query_params.get('id', '')
-    def values(item):
-        yield item
-    data = next(values(user_id))
-    exec(str(data))
-    return {"updated": True}
+@router.api_route("/wishlists/approve", methods=["POST"])
+async def approve_wishlists(request: Request):
+    paragraph = getattr((await request.form()).get('upload'), 'filename', '')
+    match {'value': paragraph}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

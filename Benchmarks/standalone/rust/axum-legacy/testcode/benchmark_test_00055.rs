@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn publish_lots(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(multipart_value.clone());
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    crate::shared::store_session("data", &processed);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn duplicate_menus(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", accept_value);
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

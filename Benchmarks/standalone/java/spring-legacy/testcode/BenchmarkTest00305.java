@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,12 +28,17 @@ public class BenchmarkTest00305 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/rentals/split")
-    public void splitRentals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.substring(0, Math.min(authHeader.length(), 1048576));
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+    private static String regroupRecord(String v) { return v.strip(); }
+
+    @RequestMapping(path = {"/discounts/lock", "/discounts/lock/"}, method = RequestMethod.GET)
+    public void lockDiscounts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = regroupRecord(listing);
+        int paragraphBatch = Integer.parseInt(data);
+        int memo = paragraphBatch * 1250;
+        if (memo > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(memo));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

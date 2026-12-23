@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
 
-class SubmitRewards < Sinatra::Base
+class NotifyDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,15 @@ class SubmitRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rewards/submit" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/devices/notify" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

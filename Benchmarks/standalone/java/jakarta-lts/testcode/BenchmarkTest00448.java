@@ -33,21 +33,18 @@ public class BenchmarkTest00448 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @POST
     @Path("/")
     @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendWarehouses(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = normalize(xmlValue);
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response settleCustomers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        StringBuilder rowExtent = new StringBuilder();
+        rowExtent.append(entry);
+        String data = rowExtent.toString();
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(sheet -> sheet <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        String snapshot = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        return Response.ok(snapshot, MediaType.TEXT_HTML).build();
     }
 }

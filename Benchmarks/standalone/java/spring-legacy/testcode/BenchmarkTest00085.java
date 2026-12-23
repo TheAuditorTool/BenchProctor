@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vehicles")
 @Validated
 public class BenchmarkTest00085 {
     @InitBinder
@@ -29,20 +28,22 @@ public class BenchmarkTest00085 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/archive", name = "vehicles.archive", consumes = "text/plain")
-    public void archiveVehicles(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        byte[] raw = rawData.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(data)) { response.sendError(403); return; }
-        String allowedBin = data;
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println(allowedBin);
+    @RequestMapping(path = {"/warranties/notify", "/warranties/notify/"}, method = RequestMethod.GET)
+    public void notifyWarranties(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = heading;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Channel", sideRequested);
         }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        String contentSheet = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + contentSheet + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

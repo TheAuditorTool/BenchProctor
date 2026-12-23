@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,21 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeToursController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  @Header("Content-Type", "text/html")
-  async prioritizeTours(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
-    return page;
+export class RestorePayoutsController {
+  @Post("restore")
+  async restorePayouts(@Headers("user-agent") ua: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeToursController] })
-export class PrioritizeToursModule {}

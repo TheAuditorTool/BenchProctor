@@ -3,49 +3,23 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowCustomers(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, headerValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func CreateTenants(c *gin.Context) {
+	cell := c.GetHeader("User-Agent")
+	_ = validator.New().Var(cell, "omitempty")
+	cellItem := strings.Split(cell, ",")
+	for i, text := range cellItem {
+		cellItem[i] = strings.TrimSpace(text)
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	data := strings.Join(cellItem, ",")
+	theme := c.DefaultQuery("theme", "classic")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

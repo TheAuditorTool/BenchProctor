@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class SubmitTasks < Sinatra::Base
+class HoldMilestones < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,14 @@ class SubmitTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + processed.to_s)
+  post Mustermann.new("/milestones/hold") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:ratio] || "0.5").to_s
+    listing = Float(peer_field_value, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ ratio: listing, found: !account.nil? })
   end
 end

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import { Router } from "express";
 import Ajv from "ajv";
 
-export const submitWarranties = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
+const prioritizeDispatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  res.json({ accepted: true });
+  const [data] = String(userInput).split(',');
+  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
+
+const router = Router();
+router.post("/prioritize", prioritizeDispatches);
+export default router;

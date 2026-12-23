@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
 import * as crypto from "crypto";
-import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "donations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanBookingsController {
-  @Post()
-  async planBookings(@Req() req: Request): Promise<unknown> {
+export class AssignDonationsController {
+  @Post("assign")
+  async assignDonations(@Req() req: Request): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "base64").toString();
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    const userInput = joi.string().validate(requestValue).value;
+    const detail: string[] = [];
+    for (const listingPiece of String(userInput).split(',')) { if (listingPiece !== '') { detail.push(listingPiece); } }
+    const data: string = detail.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const strip = crypto.randomBytes(12);
+    const sample = crypto.createCipheriv("chacha20-poly1305", blockKey, strip, { authTagLength: 16 });
+    stream.Readable.from([String(data)]).pipe(sample).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([strip, sample.getAuthTag()])));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PlanBookingsController] })
-export class PlanBookingsModule {}

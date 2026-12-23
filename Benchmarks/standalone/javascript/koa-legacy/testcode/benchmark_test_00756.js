@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
 const zod = require("zod");
 
-const trackCategories = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+const reassignPlans = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const caption = String(userInput);
+  const textSheet = Object.freeze({ payload: caption, size: Buffer.byteLength(caption) });
+  if (textSheet.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = textSheet.payload;
+  const digest = crypto.hash("sha3-256", String(data));
+  ctx.body = { fingerprint: digest }; return;
 }
 
-module.exports = trackCategories;
+module.exports = reassignPlans;

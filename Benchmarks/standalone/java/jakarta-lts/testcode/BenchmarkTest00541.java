@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,18 +33,15 @@ public class BenchmarkTest00541 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendDiscounts(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = java.util.Arrays.stream(multipartValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response priceWarranties(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        String data = java.util.Arrays.stream(draft.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        int documentId = Integer.parseInt(data);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        return Response.ok(attachment, "application/pdf").build();
     }
 }

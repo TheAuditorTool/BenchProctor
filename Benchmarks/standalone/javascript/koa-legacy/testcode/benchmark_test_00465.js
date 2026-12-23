@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const duplicateClaims = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const publishMilestones = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const slot = String(userInput);
+  const contentStrip = [];
+  let sentence = 0;
+  while (sentence < slot.length) { contentStrip.push(slot.slice(sentence, sentence + 4096)); sentence += 4096; }
+  const data = contentStrip.join('');
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = duplicateClaims;
+module.exports = publishMilestones;

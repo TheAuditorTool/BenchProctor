@@ -2,19 +2,36 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ActivateBenefits(c *gin.Context) {
-	pathValue := c.Param("id")
-	data, _ := url.QueryUnescape(pathValue)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func RescheduleCategories(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	itemSheet := reqBody.Item.Value
+	segments := strings.Split(itemSheet, ",")
+	data := strings.Join(segments, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

@@ -2,23 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <limits>
-#include <algorithm>
+#include <cstring>
 
-void list_grants(int, char **)
+void show_teams(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _count = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_count) * _rec_size;
-    if (_wide <= 0 || _wide > std::numeric_limits<int>::max()) return;
-    const int _bytes = static_cast<int>(_wide);
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const int snapshot = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(snapshot > 0 ? static_cast<std::string::size_type>(snapshot) : 0, '\0');
+    if (snapshot > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
 }

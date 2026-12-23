@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "securerandom"
+require "nokogiri"
 
-class TrackRostersController < ApplicationController
+class CloseWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,15 @@ class TrackRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_rosters
-    user_input = request.body.read
+  def close_workorders
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: _salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

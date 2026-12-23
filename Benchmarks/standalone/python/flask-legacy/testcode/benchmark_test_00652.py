@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
-import re
-from urllib.parse import unquote
-from flask import request, jsonify
-import jsonschema
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def split_trips():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = unquote(multipart_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session['data'] = str(processed)
+bp = Blueprint("pin_prices", __name__)
+
+
+@bp.post("/prices/pin")
+def pin_prices():
+    title = request.headers.get('Referer', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = str(title)[:1048576]
+    checked_path = os.path.normpath(data)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(checked_path))
     return jsonify({"result": "success"})

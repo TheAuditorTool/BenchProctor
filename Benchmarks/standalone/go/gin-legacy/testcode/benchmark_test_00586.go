@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"bytes"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func SettleBids(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+func SettleBudgets(c *gin.Context) {
+	row := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": row}
+	var entryPanel []string
+	for _, section := range strings.Split(row, ",") {
+		if section != "" {
+			entryPanel = append(entryPanel, section)
+		}
 	}
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
+	data := strings.Join(entryPanel, ",")
+	var note bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &note); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	processed := note.String()
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

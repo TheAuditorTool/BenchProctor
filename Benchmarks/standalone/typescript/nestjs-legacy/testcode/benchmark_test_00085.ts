@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class ReviewParcelsController {
-  @Post()
-  async reviewParcels(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class EstimateDiscountsController {
+  @Post("estimate")
+  async estimateDiscounts(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const record = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
+    const userInput = record.value;
+    const rangeParam = String(rangeQuery ?? "own");
+    if (rangeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", rangeParam === "all" ? "all" : "own");
+    const elementPanel = userInput;
+    const data = (elementPanel && elementPanel.length > 0) ? elementPanel : 'default';
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [ReviewParcelsController] })
-export class ReviewParcelsModule {}

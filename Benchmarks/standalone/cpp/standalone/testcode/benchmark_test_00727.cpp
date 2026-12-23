@@ -1,16 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <libxml/parser.h>
 
-void merge_departments(int, char **)
+void prioritize_registrations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string _xdoc = data;
+    xmlSubstituteEntitiesDefault(0);
+    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
+    if (_xd) xmlFreeDoc(_xd);
 }

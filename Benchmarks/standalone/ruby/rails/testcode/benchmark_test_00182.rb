@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
+require "erb"
+require "zlib"
 
-class EstimateDeliveriesController < ApplicationController
+class PinCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +13,10 @@ class EstimateDeliveriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_deliveries
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
-    render json: { text: text }
+  def pin_categories
+    user_input = (params[:variables] || {})[:input].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

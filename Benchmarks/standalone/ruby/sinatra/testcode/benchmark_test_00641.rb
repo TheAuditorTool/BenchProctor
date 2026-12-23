@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "erb"
+require "sequel"
 
-class TransferLots < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankReviews < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +22,26 @@ class TransferLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/lots/transfer" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match&.captures&.map(&:to_i) || [0, 0]
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_drafts] = !peer_field_value.empty?
+    detail = Array(session[:owned_records])
+    slot_page = data.to_s.strip
+    unless slot_page.match?(/\A\d+\z/) && slot_page.to_i < detail.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    entry = detail[slot_page.to_i].to_s
+    documents = DB[:documents].where(id: entry.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ removed: removed })
   end
 end

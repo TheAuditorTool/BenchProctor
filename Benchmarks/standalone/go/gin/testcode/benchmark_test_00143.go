@@ -2,37 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicatePackages(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func ResumeDepartments(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerDuplicatePackages(r gin.IRouter) {
-	r.Group("/packages").POST("/duplicate", DuplicatePackages)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := strings.ReplaceAll(rawBody, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	section, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(section, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

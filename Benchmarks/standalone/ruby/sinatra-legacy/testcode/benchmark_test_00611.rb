@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "securerandom"
+require "sequel"
 
-class SummarizeFacilities < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TransferTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,22 @@ class SummarizeFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    data = +""
-    data << user_input.to_s
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+  post "/timesheets/transfer" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = peppered.unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

@@ -33,15 +33,27 @@ public class BenchmarkTest00104 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewVouchers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data = String.join(" ", pathValue.split("[ \\t]+"));
-        if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response restoreInstallments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = java.util.Arrays.stream(heading.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getParameter("layout_spec");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory pageTile = javax.xml.stream.XMLInputFactory.newInstance();
+            pageTile.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            javax.xml.stream.XMLStreamReader extent = pageTile.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (extent.hasNext()) { if (extent.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(extent.getText()); } }
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+        }
+        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

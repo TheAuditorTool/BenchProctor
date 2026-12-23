@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataTypes, Sequelize } from "sequelize";
+import * as fs from "fs";
+import * as joi from "joi";
 
-export const tallyVouchers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
+const finalizeSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion: string[] = [];
+  portion.push(String(userInput));
+  const data = portion.join("");
+  const extentTile = parseFloat(String(data));
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(extentTile) + "\n");
   res.json({ accepted: true });
 }
+
+export default finalizeSubscriptions;

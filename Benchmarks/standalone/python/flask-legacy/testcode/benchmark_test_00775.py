@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import Blueprint, jsonify
-import re
-import jsonschema
+import bcrypt
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
+from app_runtime import db
+import contextvars
 
 
-bp = Blueprint("split_teams", __name__)
+preset_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def reserve_coupons():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    preset_record.set(field_value)
+    data = preset_record.get()
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201
 
 
-@bp.post("/split/<path:path_param>", endpoint="teams_split")
-def split_teams(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/coupons/reserve", view_func=reserve_coupons, methods=["POST"])

@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/courses/pause', methods: ['POST'])]
-class PauseCoursesController
+class AssignShipmentsController
 {
-    public function __invoke(Request $request)
+    public function assignShipments(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response(\Parsedown::instance()->setSafeMode(true)->text($caption), 200, ['Content-Type' => 'text/html']); }
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $detail = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $rowPiece = $detail[(string)$data];
+        $content = $rowPiece->getName();
+        return new JsonResponse(['zone' => $content], 200);
     }
 }

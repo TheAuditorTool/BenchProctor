@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function finalizePrices(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.status(302).set("Location", String(processed)).end(); return;
+async function transferBenefits(req, res) {
+  const userInput = req.body || "";
+  const quote = String(req.query.folder ?? "");
+  if (quote) {
+    const remarkRow = Number.parseInt(String(quote), 10);
+    const passage = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [remarkRow, String((req.session && req.session.user) || "")])).rows[0];
+    if (!passage) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(passage.id));
+  }
+  const data = String(userInput).split(",").map((column) => column.trim()).join(",");
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { finalizePrices };
+module.exports = { transferBenefits };

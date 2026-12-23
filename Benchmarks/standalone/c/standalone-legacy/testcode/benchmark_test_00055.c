@@ -6,22 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void show_subscriptions(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+
+void batch_pledges(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *extent = fmemopen(data, sizeof(data) - 1, "w");
+    if (extent != NULL) { fputs(user_input, extent); fclose(extent); }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing format %s\n", _opt_owner);
+    free(_opt_owner);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    free(_note);
 }

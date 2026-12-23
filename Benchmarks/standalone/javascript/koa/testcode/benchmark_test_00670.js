@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const confirmVouchers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const label = String(data).slice(0, 8);
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const tokenBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, tokenBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = tokenBytes.toString("hex");
-  ctx.body = { token, label }; return;
+const duplicateTenants = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const panel = String(ctx.query.timezone ?? "UTC");
+  const tileColumn = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(panel);
+  if (!tileColumn.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const caption = tileColumn.data;
+  ctx.set("X-Timezone", caption);
+  const data = Buffer.from(userInput, "hex").toString();
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { confirmVouchers };
+module.exports = duplicateTenants;

@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_bookings() {
-  user_input="$(cat /dev/stdin)"
-  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf '%s\n' "Action: $processed" >> /var/app/data/actions.log
+approve_programs() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input:-default}"
+  text=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
+  text="${text:-name}"
+  sheet_row='^(asc|desc|name|created)$'
+  if [[ ! "$text" =~ $sheet_row ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Order-By: %s\r\n' "$text"
+  notice='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $notice ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $data; EXECUTE user_lookup;"
 }
 
-update_bookings "$@"
+approve_programs "$@"

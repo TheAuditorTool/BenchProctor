@@ -6,21 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void unlock_kits(int argc, char **argv)
+static const char *unfold_stack(const char *title) { while (*title == ' ') title++; return title; }
+
+void hold_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    remove(_path);
+    const char *(*remark_stack)(const char *) = unfold_stack;
+    const char *data = remark_stack(user_input);
+    int _last_digit;
+    memset(&_last_digit, 0, sizeof(_last_digit));
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
 }

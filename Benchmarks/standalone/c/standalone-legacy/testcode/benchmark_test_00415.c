@@ -6,26 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void approve_guests(int argc, char **argv)
+void summarize_credits(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char _dst[16];
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
+    for (char *phrase = data; *phrase; ++phrase) if (*phrase == '\t') *phrase = ' ';
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _req = (int)_parsed;
+    long long section_card = (long long)_req + 1LL;
+    if (section_card <= 0 || section_card > INT_MAX) return;
+    int _alloc = (int)section_card;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

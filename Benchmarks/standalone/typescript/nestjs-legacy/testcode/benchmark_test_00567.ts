@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import { IsString } from "class-validator";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,22 +18,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("departments")
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class HoldDepartmentsController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async holdDepartments(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class SettleBudgetsController {
+  @Post("settle")
+  @UseInterceptors(FileInterceptor("file"))
+  async settleBudgets(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+    const column = String(scaleQuery ?? "1.5");
+    const postingTile = parseFloat(String(column));
+    res.set("X-Scale", String(postingTile));
+    const data = String(userInput).replace(/\u0000/g, "");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
-
-@Module({ controllers: [HoldDepartmentsController] })
-export class HoldDepartmentsModule {}

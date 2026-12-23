@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import re
 from fastapi.responses import JSONResponse
 from pydantic import create_model
 
@@ -8,12 +8,14 @@ from pydantic import create_model
 router = APIRouter()
 
 
-async def detail_guests(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '{}'.format(upload_name)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
-
-
-router.add_api_route("/guests/detail", detail_guests, methods=["POST"])
+@router.api_route("/fleets/confirm", methods=["POST"])
+async def confirm_fleets(request: Request):
+    caption = request.headers.get('referer', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    match {'value': caption}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}

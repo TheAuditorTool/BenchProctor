@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class LockTimesheets < Sinatra::Base
+class ResumePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,18 @@ class LockTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post Mustermann.new("/patients/resume") do
+    user_input = request.env["HTTP_REFERER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
-    content_type :json
-    JSON.generate({ page_size: page_size })
+    remark = ->(slot_batch) { slot_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = remark.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

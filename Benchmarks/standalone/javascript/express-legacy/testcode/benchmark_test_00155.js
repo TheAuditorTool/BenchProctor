@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const express = require("express");
 
-async function cancelEvents(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelEvents"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function reopenMenus(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = String(req.query.help ?? "http://api.trustmesh.internal/help");
+  let segmentLot = "";
+  try { const detail = new URL(String(panel)); segmentLot = detail.protocol + "//" + detail.hostname + ":" + (detail.port || (detail.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(segmentLot)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Help", panel);
+  const fragment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = fragment.value;
+  const quote = String(data);
+  if (!quote.startsWith("/") || quote.startsWith("//") || quote.includes("\\") || /[\x00-\x20]/.test(quote)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.location(String(quote)).sendStatus(303); return;
 }
 
-async function storeCancelEvents(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelEvents", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/cancel", (req, res, next) => cancelEvents(req, res).catch(next));
-router.post("/cancel/draft", (req, res, next) => storeCancelEvents(req, res).catch(next));
-module.exports = router;
+module.exports = { reopenMenus };

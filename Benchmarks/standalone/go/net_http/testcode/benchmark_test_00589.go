@@ -3,30 +3,41 @@ package testcode
 
 import (
 	"bytes"
-	"html/template"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmWishlists(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type DuplicateSegmentsHandler struct{}
+
+func (DuplicateSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var chunk bytes.Buffer
+	chunk.WriteString(jsonValue)
+	data := chunk.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerConfirmWishlists(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /wishlists/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmWishlists(w, r) })
+func registerDuplicateSegments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /segments/duplicate", DuplicateSegmentsHandler{})
 }

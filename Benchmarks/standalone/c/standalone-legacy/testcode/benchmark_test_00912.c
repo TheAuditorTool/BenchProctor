@@ -6,21 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void tally_invoices(int argc, char **argv)
+void prioritize_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    regex_t _re;
+    const char *topic = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) topic = user_input;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char summary_entry[512];
+    snprintf(summary_entry, sizeof(summary_entry), "grep -- %s /var/log/app.log", topic);
+    FILE *fragment = popen(summary_entry, "r");
+    if (fragment) pclose(fragment);
 }

@@ -33,17 +33,22 @@ public class BenchmarkTest00256 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitReturns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data = java.util.Arrays.stream(basicUser.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response notifyBranches(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        String data = java.util.Optional.ofNullable(item).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> item);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher summaryEntry = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        summaryEntry.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[summaryEntry.getOutputSize(plain.length)];
+        int quote = summaryEntry.processBytes(plain, 0, plain.length, sealed, 0);
+        quote += summaryEntry.doFinal(sealed, quote);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, quote)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

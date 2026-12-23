@@ -2,40 +2,41 @@
 package testcode
 
 import (
-	"encoding/json"
-	"log"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailWorkorders(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ConfirmClinics(c *gin.Context) {
+	paragraph := c.Request.Header.Values("X-Tag")
+	var sampleField string
+	if len(paragraph) > 0 {
+		sampleField = paragraph[0]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	_ = (&yaml.Node{}).Encode(sampleField)
+	var data string
+	if sampleField != "" {
+		data = sampleField
 	}
-	data := strings.Map(toPlainSpace, graphqlVar)
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	sheet := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !sheet.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	log.Printf("User action: %s", parsedBool)
-	c.JSON(200, gin.H{"code": "OK"})
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }
 
-func registerDetailWorkorders(r gin.IRouter) {
-	r.Group("/workorders").POST("/detail", DetailWorkorders)
+func registerConfirmClinics(r gin.IRouter) {
+	r.Group("/clinics").POST("/confirm", ConfirmClinics)
 }

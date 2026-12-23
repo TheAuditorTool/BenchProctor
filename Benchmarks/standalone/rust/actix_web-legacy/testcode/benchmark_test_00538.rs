@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/purchases/merge")]
-pub async fn merge_purchases(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
+pub async fn publish_events(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(sample) = query.get("position").cloned() {
+        let part_item = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(sentence) = sample.trim().parse::<usize>().ok().and_then(|block| part_item.get(block).cloned()) else { return HttpResponse::Forbidden().finish(); };
+        log::info!("position set to {}", sentence);
+    }
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    let data = if multipart_value.len() <= 65_536 { multipart_value.clone() } else { multipart_value.chars().take(65_536).collect() };
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
+    fn resolve_batch(value: String) -> String { value.trim().to_string() }
+    let data = resolve_batch(forwarded_host.clone());
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

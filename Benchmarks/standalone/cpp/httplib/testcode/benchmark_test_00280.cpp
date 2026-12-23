@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <functional>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct ExtendProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct FinalizeLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ExtendProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void FinalizeLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::vector<std::string> fragment;
+    for (std::string::size_type excerpt_part = 0, item = 0; item != std::string::npos; excerpt_part = item + 1) { item = user_input.find(',', excerpt_part); fragment.push_back(user_input.substr(excerpt_part, item == std::string::npos ? std::string::npos : item - excerpt_part)); }
+    std::transform(fragment.begin(), fragment.end(), fragment.begin(), [](std::string notice) { notice.erase(0, notice.find_first_not_of(" \t")); notice.erase(notice.find_last_not_of(" \t") + 1); return notice; });
+    std::string data = std::accumulate(std::next(fragment.begin()), fragment.end(), fragment.front(), [](const std::string &phrase, const std::string &passage_record) { return phrase + "," + passage_record; });
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

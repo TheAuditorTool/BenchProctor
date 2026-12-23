@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type UpdateTransfersHandler struct{}
+type UpdateFulfillmentsHandler struct{}
 
-func (UpdateTransfersHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func (UpdateFulfillmentsHandler) handle(c *gin.Context) {
+	strip := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": strip})
+	data := strip
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
-	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

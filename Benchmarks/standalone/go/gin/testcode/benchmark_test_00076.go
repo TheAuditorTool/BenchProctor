@@ -2,33 +2,35 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"strings"
-	"time"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReserveReturnsHandler struct{}
-
-func (ReserveReturnsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func CancelJobs(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	_, _ = bson.Marshal(bson.M{"value": tagHeader})
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	chunk := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	var noteStrip int
+	if _, err := fmt.Sscanf(chunk, "%d", &noteStrip); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	caption := strconv.Itoa(noteStrip)
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", caption); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/purchases/finalize', methods: ['POST'])]
-class FinalizePurchasesController
+class RescheduleRefundsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/refunds/reschedule', name: 'refunds_reschedule', methods: ['POST'])]
+    public function rescheduleRefunds(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($page, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = str_replace("\0", '', $userInput);
+        $summary = array_map('intval', explode(',', (string) $data));
+        if (count($summary) > 1000 || min($summary) < 0 || max($summary) > 10000) { return new JsonResponse(['error' => 'quantity out of range'], 400); }
+        $detailStack = (int) (array_sum($summary) * 1999);
+        return new JsonResponse(['order_total_cents' => $detailStack], 200);
     }
 }

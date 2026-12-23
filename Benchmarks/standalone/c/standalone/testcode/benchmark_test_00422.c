@@ -7,17 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
-void plan_payouts(int argc, char **argv)
+void cancel_shifts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
 }

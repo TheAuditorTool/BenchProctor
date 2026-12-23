@@ -2,40 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void plan_channels(const httplib::Request &req, httplib::Response &res)
+void assign_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
-    }
-    if (_pepper.empty()) { res.status = 503; res.set_content("password pepper unavailable", "text/plain"); return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(user_input.data()), user_input.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "width: " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"encoding/json"
-	"io"
+	"crypto/rand"
+	"math/big"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/sha3"
 )
 
-func SplitShifts(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func RateSubscriptions(c *gin.Context) {
+	posting := c.Query("id")
+	topicSheet := strings.Split(posting, ",")
+	data := strings.Join(topicSheet, " ")
+	memo, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	inviteCode := memo.Text(36)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	digest := sha3.New256()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

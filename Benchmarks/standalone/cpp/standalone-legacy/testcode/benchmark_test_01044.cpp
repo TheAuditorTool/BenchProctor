@@ -1,21 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void submit_courses(int, char **)
+void schedule_transfers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const int record = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(record > 0 ? static_cast<std::string::size_type>(record) : 0, '\0');
+    if (record > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/tls/ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

@@ -2,38 +2,24 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldTasks(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(originValue)
-	if unquoteErr != nil {
-		data = originValue
-	}
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: roots}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+func SubmitVenues(w http.ResponseWriter, r *http.Request) {
+	part := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(part)
+	captionPart := strings.NewReplacer("\x00", "").Replace
+	data := captionPart(part)
+	contentSum := sha256.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSubmitVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /venues/submit", func(w http.ResponseWriter, r *http.Request) { SubmitVenues(w, r) })
 }

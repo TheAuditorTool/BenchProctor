@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'departments_', path: '/departments')]
-class TallyDepartmentsController
+#[Route('/addresses/pin', methods: ['POST'])]
+class PinAddressesController
 {
-    #[Route('/tally/{id<.+>}', methods: ['POST'])]
-    public function tallyDepartments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $outline = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $outline);
+        $detailExtent = new \phpseclib3\Crypt\AES('gcm');
+        $detailExtent->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $detailExtent->setNonce($detail = random_bytes(12));
+        $ciphertext = $detail . $detailExtent->encrypt((string)$data) . $detailExtent->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

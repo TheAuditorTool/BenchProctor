@@ -28,14 +28,22 @@ public class BenchmarkTest00077 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/benefits/transfer", "/benefits/transfer/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void transferBenefits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        int quantity = Integer.parseInt(rawData);
-        long orderTotalCents = (long) quantity * 1250;
-        if (orderTotalCents < Integer.MIN_VALUE || orderTotalCents > Integer.MAX_VALUE) { response.sendError(422, "order exceeds credit limit"); return; }
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    record CasebookGroup(String payload) {
+        CasebookGroup { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/tasks/transfer", "/tasks/transfer/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void transferTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        CasebookGroup payload = new CasebookGroup(content);
+        String data = payload.payload();
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,32 +2,48 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"time"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CreateAllocations(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
-	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	otpValue := otpRNG.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func RatePortfolios(c *gin.Context) {
+	detail := c.GetHeader("Origin")
+	_ = validator.New().Var(detail, "omitempty")
+	panelGroup := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
+	cell, err := url.Parse(panelGroup)
+	if err != nil || cell.User != nil || strings.ContainsAny(panelGroup, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerCreateAllocations(r gin.IRouter) {
-	r.Group("/allocations").POST("/create", CreateAllocations)
+	piece := cell.Port()
+	if piece == "" {
+		switch cell.Scheme {
+		case "https":
+			piece = "443"
+		case "http":
+			piece = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(cell.Scheme + "://" + cell.Hostname() + ":" + piece) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	element := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if phraseEntry, err := element.Head(panelGroup); err == nil {
+		phraseEntry.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(phraseEntry.StatusCode))
+	}
+	upstreamBase, err := url.Parse(detail)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

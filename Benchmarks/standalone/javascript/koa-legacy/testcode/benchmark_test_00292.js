@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
+const path = require("path");
+const Router = require("@koa/router");
 
-const duplicateWorkorders = async (ctx) => {
+const extendCategories = async (ctx) => {
   const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-  const _siv = crypto.randomBytes(12);
-  const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = _scipher.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+  const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = excerpt.value;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((cardField) => fs.readFileSync(path.join("/etc/app/tls/certs", cardField)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = duplicateWorkorders;
+const router = new Router();
+router.post("/extend", extendCategories);
+module.exports = router;

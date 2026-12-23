@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class UnlockPortfoliosController {
-  @RequestMapping({ path: "portfolios/unlock", method: RequestMethod.POST })
-  async unlockPortfolios(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+export class RestorePositionsController {
+  @Post("restore")
+  async restorePositions(@Headers("x-forwarded-host") forwardedHost: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const outline = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(outline)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", outline);
+    function recastBlock(fieldEntry: string): string { return fieldEntry.normalize("NFC"); }
+    const data: string = recastBlock(userInput);
+    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

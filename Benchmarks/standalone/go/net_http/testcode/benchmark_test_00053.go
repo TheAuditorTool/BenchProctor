@@ -2,27 +2,29 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"regexp"
 )
 
-func SettleReceipts(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	data := strings.TrimFunc(originValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+type DetailDiscountsHandler struct{}
+
+func (DetailDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	topic := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(topic)))
+	excerptStack := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+excerptStack)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSettleReceipts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /receipts/settle", func(w http.ResponseWriter, r *http.Request) { SettleReceipts(w, r) })
+func registerDetailDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /discounts/detail", DetailDiscountsHandler{})
 }

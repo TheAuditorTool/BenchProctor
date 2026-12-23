@@ -6,19 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'menus_', path: '/menus')]
-class AssignMenusController
+#[Route(name: 'wishlists_', path: '/wishlists')]
+class PrioritizeWishlistsController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignMenus(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeWishlists(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        $whois = popen('whois -- ' . (string)$quotedArg, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return new JsonResponse(['record' => $record], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -36,16 +36,18 @@ public class BenchmarkTest00416 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackPatients(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = uaValue.substring(0, Math.min(uaValue.length(), 1048576));
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { return Response.status(401).entity("unknown signing key").build(); }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response notifyPayouts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
+        record BulletinPiece(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String piece) {}
+        jakarta.validation.Validator memoPanel = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!memoPanel.validate(new BulletinPiece(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Locale", sideRequested);
+        String item = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        String data = String.format("%.65536s", item);
+        ProcessBuilder notice = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        notice.redirectErrorStream(true);
+        notice.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

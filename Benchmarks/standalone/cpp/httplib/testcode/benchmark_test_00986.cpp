@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
+#include <stdexcept>
 #include "httplib.h"
 
-void restore_proposals(const httplib::Request &req, httplib::Response &res)
+struct SummarizeRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeRefundsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
+    std::string user_input = req.get_header_value("Cookie");
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string arg;
-    for (char _c : data) {
-        if (_c == '&') arg += "&amp;";
-        else if (_c == '<') arg += "&lt;";
-        else if (_c == '>') arg += "&gt;";
-        else if (_c == '"') arg += "&quot;";
-        else if (_c == '\'') arg += "&#39;";
-        else arg.push_back(_c);
-    }
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << arg << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string _opt = req.get_param_value("sort");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    res.set_content("ok", "text/plain");
 }

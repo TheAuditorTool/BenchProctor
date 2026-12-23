@@ -4,28 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/periods/archive', methods: ['POST'])]
-class ArchivePeriodsController
+class PublishListingsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/listings/publish', name: 'listings_publish', methods: ['POST'])]
+    public function publishListings(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$processed, 'active']);
-        fclose($export);
-        return new JsonResponse(['page' => (int) $pageNumber, 'exported' => true], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $part = function ($noteLine): string { return trim((string) $noteLine); };
+        $data = $part($userInput);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

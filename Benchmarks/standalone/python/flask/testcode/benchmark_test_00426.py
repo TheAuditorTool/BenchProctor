@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
+import jwt
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import session
+import jsonschema
 
 
-def show_terms():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+def merge_courses():
+    portion = request.headers.get('Origin', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = ' '.join(str(portion).split())
+    requested = request.args.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        session['device_token'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/terms/show", view_func=show_terms, methods=["POST"])
+    app.add_url_rule("/courses/merge", view_func=merge_courses, methods=["POST"])

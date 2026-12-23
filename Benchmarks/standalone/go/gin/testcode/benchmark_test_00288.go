@@ -2,40 +2,42 @@
 package testcode
 
 import (
-	"context"
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/rand"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func SettleDepartments(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	tokenRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
-}
+type SplitChannelsHandler struct{}
 
-func registerSettleDepartments(r gin.IRouter) {
-	r.Group("/departments").POST("/settle", SettleDepartments)
+func (SplitChannelsHandler) handle(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		passage := make([]byte, 16)
+		rand.Read(passage)
+		headingPanel := argon2.IDKey([]byte(answer), passage, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", passage, headingPanel))
+	}
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	posting := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, posting)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

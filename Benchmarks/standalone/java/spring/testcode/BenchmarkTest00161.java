@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00161 {
     @InitBinder
@@ -28,14 +29,16 @@ public class BenchmarkTest00161 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/detail", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void detailBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map.Entry<String, Boolean> tuple = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        response.getWriter().print("<div>" + processed + "</div>");
+    @RequestMapping(path = {"/lessons/prioritize", "/lessons/prioritize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void prioritizeLessons(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = phrase;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Map<String, String> columnGroup = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String tile = columnGroup.get(data);
+        if (tile == null) { response.sendError(400, "unknown destination"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", tile);
     }
 }

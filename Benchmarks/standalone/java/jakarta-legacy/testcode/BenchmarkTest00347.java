@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,20 +34,19 @@ public class BenchmarkTest00347 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateDispatches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = originValue.replace("\u0000", "");
-        org.bouncycastle.crypto.Mac contentMac = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        contentMac.init(new org.bouncycastle.crypto.params.KeyParameter(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentMac.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentMac.getMacSize()];
-        contentMac.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinPositions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.util.regex.Matcher snapshotLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(item);
+        String data = snapshotLine.matches() ? snapshotLine.group(1) : "";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

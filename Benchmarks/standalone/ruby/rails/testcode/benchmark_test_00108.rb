@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class CreateRegistrationsController < ApplicationController
+class ScheduleTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,16 @@ class CreateRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_registrations
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
-    render json: { status: "ok" }
+  def schedule_trainings
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    redirect_to data, allow_other_host: true
   end
 end

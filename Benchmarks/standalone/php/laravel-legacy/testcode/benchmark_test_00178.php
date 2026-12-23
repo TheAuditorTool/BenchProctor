@@ -3,24 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReschedulePrescriptionsController
+class TallyLotsController
 {
-    public function reschedulePrescriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $dataKey = random_bytes(32);
-        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $aeadKey = hash('sha256', (string) $dataKey, true);
-        $sealed = $nonce . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $nonce, $aeadKey);
-        openssl_public_encrypt($dataKey, $wrappedKey, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        return response()->json(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($card) => $card !== null))[0];
+        $peerField = (string) $request->query('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

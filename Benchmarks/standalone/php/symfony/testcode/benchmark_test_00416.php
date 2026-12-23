@@ -3,19 +3,30 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class MergeKitsController
+enum PlanBranchesBillingCycle: string
 {
-    public function mergeKits(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = (string) $request->getUser();
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route('/branches/plan', methods: ['POST'])]
+class PlanBranchesController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $data = ($userInput !== null) ? $userInput : '';
+        $section = PlanBranchesBillingCycle::tryFrom((string)$data);
+        $noticeLot = $section->label();
+        return new JsonResponse(['cycle' => $noticeLot], 200);
     }
 }

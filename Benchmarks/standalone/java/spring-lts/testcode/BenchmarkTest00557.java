@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/articles")
 @Validated
 public class BenchmarkTest00557 {
     @InitBinder
@@ -29,23 +28,16 @@ public class BenchmarkTest00557 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/update", name = "articles.update")
-    public void updateArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", acceptValue);
-        String data = sw.toString();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String targetUrl = data;
-        String metricsHost = java.net.URI.create(targetUrl).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
+    @GetMapping({"/batches/detail", "/batches/detail/"})
+    public void detailBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = java.util.stream.Stream.of(panel, "default").filter(cellStrip -> !cellStrip.isBlank()).findFirst().orElse("");
+        java.net.URL topic = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection text = (java.net.HttpURLConnection) topic.openConnection();
+        text.setInstanceFollowRedirects(false);
+        text.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(text.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,20 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void detail_prices(int argc, char **argv)
+static const char *reshape_panel(const char *record) { while (*record == ' ') record++; return record; }
+
+void publish_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    const char *segment_tile = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) segment_tile = "/usr/bin/less";
+    printf("pager=%s\n", segment_tile);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *(*fragment)(const char *) = reshape_panel;
+    const char *data = fragment(user_input);
+    fflush(stdout);
+    char sheet[512];
+    snprintf(sheet, sizeof(sheet), "ls -- %s", data);
+    system(sheet);
 }

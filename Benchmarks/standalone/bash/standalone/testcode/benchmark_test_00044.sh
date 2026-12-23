@@ -1,10 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_rewards() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input//$'\t'/ }"
-  cp -- "/var/app/data/$data" /var/app/outbox/
+estimate_lessons() {
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=$(printf '%s' "$answer" | mkpasswd --stdin --method=bcrypt --rounds=12)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  user_input="$APP_INPUT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=yescrypt)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-list_rewards "$@"
+estimate_lessons "$@"

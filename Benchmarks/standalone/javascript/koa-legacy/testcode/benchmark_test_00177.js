@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const cancelDevices = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const extendContracts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const entry = [];
+  const collectLeaf = (stripPanel) => { entry.push(stripPanel); };
+  String(userInput).split("\n").forEach(collectLeaf);
+  const data = entry.join("\n");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { cancelDevices };
+const router = new Router();
+router.post("/extend", extendContracts);
+module.exports = router;

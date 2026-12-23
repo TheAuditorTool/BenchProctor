@@ -2,20 +2,24 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn plan_payouts(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
+pub async fn reserve_plans(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let draft = {
+        let mut sentence_slip = String::new();
+        while let Some(Ok(listing)) = payload.next().await {
+            if let Some(phrase) = listing.content_disposition().and_then(|title| title.get_filename()) { sentence_slip = phrase.to_string(); break; }
         }
-        _fname
+        sentence_slip
     };
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&upload_name).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Some(total_cents) = quantity.checked_mul(1299) else { return HttpResponse::BadRequest().finish(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
+    struct CasebookPiece { value: String }
+    let CasebookPiece { value: data } = CasebookPiece { value: draft.clone() };
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/plans/reserve", actix_web::web::post().to(reserve_plans));
 }

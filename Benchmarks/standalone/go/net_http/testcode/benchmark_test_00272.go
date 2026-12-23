@@ -2,29 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"io"
 	"net/http"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ScheduleAppointments(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data, _ := strings.CutPrefix(basicUser, "\ufeff")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+func PublishLeases(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var sample bytes.Buffer
+	sample.WriteString(headerValue)
+	data := sample.String()
+	stripBlock := data
+	if len(stripBlock) > 0 && strings.ContainsRune("=+-@\t\r", rune(stripBlock[0])) {
+		stripBlock = "'" + stripBlock
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	stripBlock = `"` + strings.ReplaceAll(stripBlock, `"`, `""`) + `"`
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + stripBlock + ",active\r\n")
 }

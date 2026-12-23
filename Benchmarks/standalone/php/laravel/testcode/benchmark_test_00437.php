@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PrioritizeWishlistsController
+class SettleBalancesController
 {
-    public function prioritizeWishlists(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        system('ping -c 1 -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('tag', 'general');
+        $paragraph = [];
+        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $paragraph));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $fieldRecord = popen('whois -- ' . (string)$data, 'r');
+        $phrase = stream_get_contents($fieldRecord);
+        pclose($fieldRecord);
+        return response()->json(['record' => $phrase], 200);
     }
 }

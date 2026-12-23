@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00465 {
     @InitBinder
@@ -28,15 +28,18 @@ public class BenchmarkTest00465 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/clinics/cancel", method = RequestMethod.GET)
-    @ResponseBody
-    public void cancelClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = uaValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping("/vehicles/merge")
+    public void mergeVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = String.format("%.65536s", detail);
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            java.util.Map<String, String> textBlock = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String phrase = textBlock.get(sideRequested);
+            if (phrase == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + phrase + ">; rel=\"help\"");
+        }
+        response.sendRedirect(data);
     }
 }

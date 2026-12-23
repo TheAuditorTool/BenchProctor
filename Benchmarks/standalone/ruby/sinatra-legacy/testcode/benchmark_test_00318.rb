@@ -5,12 +5,8 @@ require "uri"
 require "openssl"
 require "active_model"
 require "digest"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SplitSegments < Sinatra::Base
+class BatchBadges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,20 +18,13 @@ class SplitSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/segments/split") do
-    user_input = request.body.read
+  post Mustermann.new("/badges/batch") do
+    user_input = request.env["HTTP_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    salt = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(salt)
-    hasher.update(data.to_s)
-    stored = salt + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    remark = user_input.split(',')
+    data = remark.join(' ')
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ digest: digest })
   end
 end

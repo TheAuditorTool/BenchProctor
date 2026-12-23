@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/shifts/prioritize', methods: ['POST'])]
-class PrioritizeShiftsController
+#[Route('/carts/restore', methods: ['POST'])]
+class RestoreCartsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $row = escapeshellarg((string)$data);
+        $contentStack = popen('whois -- ' . (string)$row, 'r');
+        $summary = stream_get_contents($contentStack);
+        pclose($contentStack);
+        return new JsonResponse(['record' => $summary], 200);
     }
 }

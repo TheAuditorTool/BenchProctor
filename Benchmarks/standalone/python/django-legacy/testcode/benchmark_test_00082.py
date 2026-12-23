@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import base64
-import json
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
-from pydantic import create_model
+from app_runtime import db_conn
+from django.contrib.auth.models import User
 
 
-def reserve_kits(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = str(ua_value).replace('\x00', '')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        issuer_key = serialization.load_pem_public_key(fh.read())
-    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def close_bids(request):
+    field_value = request.POST.get('field', '')
+    def arrange_panel(item):
+        return item.strip()
+    data = arrange_panel(field_value)
+    requested = request.GET.get('article', '3')
+    requested = [section_part['title'] for section_part in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+    request.session['article'] = requested
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("bids/close", close_bids, name="bids-close"),
+]

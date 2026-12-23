@@ -3,18 +3,19 @@ package testcode
 
 import (
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type TrackJobsHandler struct{}
-
-func (TrackJobsHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
+func DuplicateWorkorders(c *gin.Context) {
+	passage := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": passage})
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	fmt.Fprintf(&relayBuilder, "%s", passage)
 	data := relayBuilder.String()
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

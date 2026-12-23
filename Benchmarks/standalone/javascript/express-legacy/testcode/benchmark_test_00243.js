@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function listAddresses(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+async function mergePatients(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = String(userInput).split(',').filter((draftTile) => draftTile.length > 0);
+  const data = sentence.join(' ');
+  const detail = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  req.session.data = String(detail);
   res.json({ done: true });
 }
 
-module.exports = { listAddresses };
+module.exports = mergePatients;

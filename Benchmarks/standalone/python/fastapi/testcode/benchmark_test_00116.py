@@ -1,23 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import io
-from fastapi.responses import JSONResponse
-import json
-import jsonschema
+from pydantic import BaseModel
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+class AlbumPart(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-async def detail_memberships(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = '%s' % (graphql_var,)
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/memberships/detail", detail_memberships, methods=["POST"])
+@router.post("/shipments/unlock")
+async def unlock_shipments(request: Request, req: AlbumPart):
+    sample = req.payload
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    reader = make_reader(sample)
+    data = reader()
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return {"updated": True}

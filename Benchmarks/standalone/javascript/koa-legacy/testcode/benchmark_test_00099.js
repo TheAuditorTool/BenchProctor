@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
 
-const reviewVouchers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const holdClinics = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + userInput + "']").select({ node: usersDoc });
-  ctx.body = { ack: true };
+  const data = `${userInput}`;
+  const checkedPath = path.normalize(data);
+  ctx.body = fs.createReadStream("/var/app/data/" + checkedPath);
 }
 
-module.exports = { reviewVouchers };
+module.exports = { holdClinics };

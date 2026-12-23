@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const joi = require("joi");
 
-async function reschedulePlans(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  res.writeHead(302, { Location: String(data) }).end(); return;
+async function mergeTenants(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = userInput;
+  const data = (item && item.length > 0) ? item : 'default';
+  const subjectSheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  eval(subjectSheet);
+  res.json({ done: true });
 }
 
-module.exports = { reschedulePlans };
+module.exports = (app) => {
+  app.route("/tenants/merge").post(mergeTenants);
+};

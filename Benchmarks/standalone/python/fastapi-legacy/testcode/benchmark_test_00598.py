@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi.responses import JSONResponse
+import os
+import functools
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/approve")
-async def approve_promotions(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    reader = make_reader(cookie_value)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.post("/fulfillments/merge")
+async def merge_fulfillments(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    text = functools.partial(''.join, [str(forwarded_ip)])
+    data = text()
+    listing_piece = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(listing_piece, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

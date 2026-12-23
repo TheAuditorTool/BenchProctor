@@ -36,19 +36,15 @@ public class BenchmarkTest00150 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitWarehouses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.net.URI parsed = java.net.URI.create(authHeader);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        String targetUrl = authHeader;
-        jakarta.ws.rs.client.Client fetchClient = jakarta.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
-        try {
-            String upstream = fetchClient.target(targetUrl).request().get(String.class);
-            response.setHeader("X-Fetch-Length", String.valueOf(upstream.length()));
-        } finally { fetchClient.close(); }
+    public Response updateSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        record NotebookBlock(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String sheetTile) {}
+        jakarta.validation.Validator title = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!title.validate(new NotebookBlock(notice)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + notice + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

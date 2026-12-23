@@ -2,29 +2,34 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
+	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReserveLessons(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": headerValue})
-	var fields []string
-	for _, field := range strings.Split(headerValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func FinalizeLessons(w http.ResponseWriter, r *http.Request) {
+	var part struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Join(fields, ",")
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+	json.NewDecoder(r.Body).Decode(&part)
+	excerptSlip := part.Variables["input"]
+	_ = validator.New().Var(excerptSlip, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerptSlip)[1]
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+}
+
+func registerFinalizeLessons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /lessons/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeLessons(w, r) })
 }

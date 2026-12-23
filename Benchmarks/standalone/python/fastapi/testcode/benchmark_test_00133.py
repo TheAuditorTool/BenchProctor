@@ -1,19 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import defusedxml.ElementTree
-from pydantic import BaseModel
+import ldap3
+import jsonschema
+from fastapi.responses import JSONResponse
+import os
+import re
+import contextvars
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/tickets/unlock")
-async def unlock_tickets(request: Request, req: UserInput):
-    json_value = req.payload
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(json_value).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return {"updated": True}
+async def reassign_periods(request: Request):
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    entry = (await request.body()).decode('utf-8')
+    _request_value.set(entry)
+    data = _request_value.get()
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True, "direction": requested}
+
+
+router.add_api_route("/periods/reassign", reassign_periods, methods=["POST"])

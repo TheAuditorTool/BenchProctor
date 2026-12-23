@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const joi = require("joi");
 
-const restoreRefunds = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  net.connect(80, new URL(String(data)).hostname);
-  ctx.body = { ack: true };
+const scheduleBookings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
-module.exports = { restoreRefunds };
+module.exports = { scheduleBookings };

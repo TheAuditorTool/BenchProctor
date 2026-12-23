@@ -2,25 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <libpq-fe.h>
+#include <cstdlib>
+#include <algorithm>
 
-void hold_inspections(int, char **)
+void show_units(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string remark;
+    for (char _c : data) {
+        if (_c == '&') remark += "&amp;";
+        else if (_c == '<') remark += "&lt;";
+        else if (_c == '>') remark += "&gt;";
+        else if (_c == '"') remark += "&quot;";
+        else if (_c == '\'') remark += "&#39;";
+        else remark.push_back(_c);
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, remark);
+        _at += remark.size();
+    }
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fputs(_page.c_str(), stdout);
 }

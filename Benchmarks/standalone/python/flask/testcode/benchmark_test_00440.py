@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import shutil
+from markupsafe import Markup
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import render_template_string
+from flask import session
 
 
-class TransferJobs(MethodView):
+class RescheduleCoupons(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        data = '%s' % str(auth_header)
-        tool = shutil.which(str(data))
-        name = tool.rsplit('/', 1)[-1]
-        return jsonify({'tool': name}), 200
+        column = request.get_data(as_text=True)
+        def normalize(value):
+            return value.strip()
+        data = normalize(column)
+        requested = request.args.get('theme', 'light')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['theme'] = requested
+        content = Markup('<div>' + str(data) + '</div>')
+        return render_template_string('<section>{{ content }}</section>', content=content)

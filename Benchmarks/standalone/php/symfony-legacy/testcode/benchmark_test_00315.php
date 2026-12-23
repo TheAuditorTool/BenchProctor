@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'invoices_', path: '/invoices')]
-class ConfirmInvoicesController
+class RateLeasesController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmInvoices(Request $request, EntityManagerInterface $em)
+    #[Route(path: '/leases/rate', name: 'leases_rate', methods: ['POST'])]
+    public function rateLeases(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^[^<>]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

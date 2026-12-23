@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_inspections() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
+split_guests() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-merge_inspections "$@"
+split_guests "$@"

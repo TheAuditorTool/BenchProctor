@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from flask.views import MethodView
+from flask import flash
+from flask import request, jsonify
+import io
+from pydantic import Field, ValidationError, create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("review_allocations", __name__)
-
-
-@bp.post("/allocations/review")
-def review_allocations():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    reader = make_reader(origin_value)
-    data = reader()
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class UnlockPatients(MethodView):
+    def post(self):
+        sentence = request.headers.get('X-Forwarded-Host', '')
+        memo_batch = io.StringIO()
+        memo_batch.write(str(sentence))
+        data = memo_batch.getvalue()
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        flash(str(data), 'notice')
+        return jsonify({'queued': True}), 200

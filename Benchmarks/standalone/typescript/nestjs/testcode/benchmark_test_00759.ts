@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,13 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "claims", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleClaimsController {
-  @Post("settle")
-  async settleClaims(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(userInput)).digest("hex");
-    return { fingerprint };
+export class PauseInvoicesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async pauseInvoices(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const content = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", content, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
+
+@Module({ controllers: [PauseInvoicesController] })
+export class PauseInvoicesModule {}

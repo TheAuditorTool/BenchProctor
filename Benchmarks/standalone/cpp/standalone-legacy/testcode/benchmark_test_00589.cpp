@@ -1,36 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 #include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void reschedule_venues(int, char **)
+void plan_tasks(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string text_card = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(text_card.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
     }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

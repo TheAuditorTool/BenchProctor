@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
-use tokio::process::Command;
 
-pub async fn approve_contacts(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn archive_projects(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let text = params.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(field_value.clone());
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &text });
+    let mut data = text.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    if let Some(column_page) = params.get("direction").cloned() {
+        static SERIES_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SERIES_FIELD.is_match(&column_page) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("direction set to {}", column_page);
+    }
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+    };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
         }
-        _interp.wait().await.ok();
+        let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

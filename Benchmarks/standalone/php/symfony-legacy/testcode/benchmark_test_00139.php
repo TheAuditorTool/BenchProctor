@@ -6,21 +6,25 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'teams_', path: '/teams')]
-class MergeTeamsController
+#[Route(name: 'ratings_', path: '/ratings')]
+class ShowRatingsController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeTeams(Request $request)
+    #[Route('/show', methods: ['POST'])]
+    public function showRatings(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $_violations = Validation::createValidator()->validate((string)$userInput, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9_.%]+$#D'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$userInput;
-        $lookup = function () use ($processed) {
-            passthru('whois -- ' . (string)$processed);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $clause = random_bytes(32);
+        $topicRecord = hash_hmac('sha256', 'enc', (string) $clause, true);
+        $record = hash_hmac('sha256', 'mac', (string) $clause, true);
+        $detail = random_bytes(16);
+        $outline = $detail . openssl_encrypt((string)$data, 'aes-256-cbc', $topicRecord, OPENSSL_RAW_DATA, $detail);
+        $panelSlip = $outline . hash_hmac('sha256', $outline, $record, true);
+        openssl_public_encrypt($clause, $page, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$page];
+        return new JsonResponse(['sealed' => base64_encode($panelSlip), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

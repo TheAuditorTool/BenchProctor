@@ -1,31 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <sstream>
-#include <fcntl.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include "httplib.h"
 
-void reconcile_shifts(const httplib::Request &req, httplib::Response &res)
+void review_partners(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::string::size_type column = user_input.size();
+    while (column > 0 && (user_input[column - 1] == ' ' || user_input[column - 1] == '\t')) --column;
+    std::string data = user_input.substr(0, column);
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("user[@name='") + data + "']/email";
+    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
+    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }
 
-void register_reconcile_shifts(httplib::Server &svr)
+void register_review_partners(httplib::Server &svr)
 {
-    svr.Post("/shifts/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_shifts(req, res); });
+    svr.Post("/partners/review", [](const httplib::Request &req, httplib::Response &res) { review_partners(req, res); });
 }

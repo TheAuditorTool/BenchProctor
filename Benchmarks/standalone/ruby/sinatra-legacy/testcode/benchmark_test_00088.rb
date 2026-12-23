@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/http"
+require "base64"
 
-class UpdateAllocations < Sinatra::Base
+class UnlockBudgets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,21 @@ class UpdateAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/allocations/update") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_file = "/etc/app/tls/ca.pem"
-    http.request(Net::HTTP::Get.new(uri))
+    content = user_input.to_s.split(',', -1)
+    column_entry = []
+    column_entry << content.shift.strip until content.empty?
+    data = column_entry.join(',')
+    sealed = Base64.strict_decode64(data.to_s)
+    portion = OpenSSL::Cipher::AES256.new(:GCM)
+    portion.decrypt
+    portion.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, portion.key_len]
+    portion.iv = sealed[0, 12]
+    portion.auth_tag = sealed[-16, 16]
+    record = portion.update(sealed[12...-16]) + portion.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

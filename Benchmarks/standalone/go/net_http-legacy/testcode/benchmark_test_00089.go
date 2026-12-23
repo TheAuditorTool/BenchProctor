@@ -2,29 +2,35 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"io/ioutil"
 	"net/http"
 	"regexp"
-	"strings"
 )
 
-func NotifyDepartments(w http.ResponseWriter, r *http.Request) {
+func ArchivePortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, uaValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	rawBody := string(rawBytes)
+	cell, _ := base64.StdEncoding.DecodeString(rawBody)
+	data := string(cell)
+	passagePanel := r.Header.Get("X-View")
+	if passagePanel == "" {
+		passagePanel = "summary"
+	}
+	card := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !card.MatchString(passagePanel) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-View", passagePanel)
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

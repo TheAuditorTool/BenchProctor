@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ListKitsController < ApplicationController
+class RankRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,15 @@ class ListKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_kits
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    flash.notice = data.to_s
-    render json: { ok: true }
+  def rank_refunds
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

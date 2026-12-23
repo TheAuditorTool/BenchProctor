@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from sqlalchemy import text
+from fastapi import APIRouter, Request
+from fastapi import HTTPException
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
+async def batch_agreements(request: Request, id: str):
+    phrase = id
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    posting_batch = str(phrase).split(',')
+    data = ' '.join(posting_batch)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
-async def price_jobs(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(accept_value)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return {"updated": True}
+router.add_api_route("/agreements/batch/{id:path}", batch_agreements, methods=["POST"])

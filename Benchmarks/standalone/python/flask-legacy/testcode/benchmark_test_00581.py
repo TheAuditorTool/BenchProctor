@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+def approve_receipts(path_param):
+    topic = path_param
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    match {'value': topic}:
+        case {'value': data}:
+            pass
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return jsonify({'plan': value}), 200
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class SettleUnits(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        parts = str(xml_value).split(',')
-        data = ' '.join(parts)
-        with Session(_engine) as _session:
-            user = _session.scalars(select(User).where(User.name == str(data))).first()
-        contact = user.name.lower()
-        return jsonify({'contact': contact}), 200
+def init_app(app):
+    app.add_url_rule("/receipts/approve/<path:path_param>", view_func=approve_receipts, methods=["POST"])

@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.responses import JSONResponse
-import os
-import hashlib
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/units/close")
-async def close_units(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    def values(item):
-        yield item
-    data = next(values(host_value))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.api_route("/carriers/rate", methods=["POST"])
+async def rate_carriers(request: Request):
+    cell = request.headers.get('x-forwarded-host', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = '{}'.format(cell)
+    requested = request.query_params.get('ratio', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True, "ratio": requested}

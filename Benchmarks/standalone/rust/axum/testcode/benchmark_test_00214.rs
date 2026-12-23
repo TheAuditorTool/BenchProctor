@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn duplicate_tickets(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn suspend_assets(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let posting = params.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    let data = match origin_value.chars().next() { Some(_) => origin_value.clone(), None => "default".to_string() };
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    tokio::task_local! { static VARIANT_LINE: String; }
+    let data = VARIANT_LINE.scope(posting.clone(), async { VARIANT_LINE.with(|card_piece| card_piece.clone()) }).await;
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+    };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
+        let _ = _ldap.unbind().await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/assets/suspend", axum::routing::post(suspend_assets))
 }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PublishSubscriptionsController < ApplicationController
+class ReserveLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,15 @@ class PublishSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_subscriptions
-    user_input = request.headers["Accept"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
-    render json: { moved: true }
+  def reserve_lessons
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

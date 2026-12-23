@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
+require "erb"
+require "digest"
 
-class ResumeMembershipsController < ApplicationController
+class ShowAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +13,12 @@ class ResumeMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_memberships
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+  def show_allocations
+    user_input = (params[:variables] || {})[:input].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

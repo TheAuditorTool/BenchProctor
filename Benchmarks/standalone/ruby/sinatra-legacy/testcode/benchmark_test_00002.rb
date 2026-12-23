@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class ReconcileLoans < Sinatra::Base
+class PriceSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +18,12 @@ class ReconcileLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/segments/price") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = sprintf("%s", user_input)
-    $stderr.puts("action=" + data.to_s)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

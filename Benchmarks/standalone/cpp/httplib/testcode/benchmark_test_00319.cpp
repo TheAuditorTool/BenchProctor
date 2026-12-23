@@ -1,39 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <regex>
 #include "httplib.h"
 
-struct ReassignFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReassignFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string excerpt = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string slot_unit = std::string("ls -- ") + excerpt;
+    std::system(slot_unit.c_str());
     res.set_content("ok", "text/plain");
 }

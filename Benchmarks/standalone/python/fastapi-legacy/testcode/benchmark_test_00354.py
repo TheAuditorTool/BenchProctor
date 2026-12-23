@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
+from fastapi import Request
+import xml.etree.ElementTree as ET
 import jsonschema
+from fastapi.responses import JSONResponse
+import json
+import re
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def cancel_pickups(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
+async def price_shipments(request: Request):
+    note = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': note}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = ' '.join(str(raw_body).split())
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
-
-
-router.add_api_route("/pickups/cancel", cancel_pickups, methods=["POST"])
+    note = _request_doc['value']
+    data = '%s' % str(note)
+    requested = request.query_params.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

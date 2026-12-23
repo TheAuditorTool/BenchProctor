@@ -7,25 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void pin_seasons(int argc, char **argv)
+void reopen_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    size_t _size = strlen(data) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, data, _size);
-    size_t _keep = strcspn(_p, ";");
-    if (_keep == 0) { free(_p); return; }
-    char *_head = realloc(_p, _keep);
-    if (_head == NULL) { free(_p); return; }
-    fwrite(_head, 1, _keep, stdout);
-    putchar('\n');
-    free(_head);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *memo = fmemopen(data, sizeof(data) - 1, "w");
+    if (memo != NULL) { fputs(user_input, memo); fclose(memo); }
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *portion_record = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", portion_record);
 }

@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileRostersController
+class RescheduleAssetsController
 {
-    public function reconcileRosters(Request $request)
+    public function rescheduleAssets(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return response()->json(['ok' => 1]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('cancel', 'account');
+        $detail = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $headingColumn = $detail[(string) $peerField] ?? '/';
+        session(['last_cancel' => $headingColumn]);
+        $summary = (string) $data;
+        if (!str_starts_with($summary, '/') || str_starts_with($summary, '//') || str_contains($summary, '\\') || preg_match('/[\x00-\x20]/', $summary)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return redirect($summary);
     }
 }

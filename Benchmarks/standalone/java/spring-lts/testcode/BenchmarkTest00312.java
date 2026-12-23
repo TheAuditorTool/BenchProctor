@@ -28,21 +28,16 @@ public class BenchmarkTest00312 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/kits/approve")
-    public void approveKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = java.util.Arrays.stream(uaValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + processed + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @GetMapping({"/purchases/pause", "/purchases/pause/"})
+    public void pausePurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        record ScrollPiece(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String pageExtent) {}
+        jakarta.validation.Validator paragraph = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!paragraph.validate(new ScrollPiece(heading)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        org.springframework.web.servlet.FlashMap piece = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        piece.put("verifiedNotice", heading);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

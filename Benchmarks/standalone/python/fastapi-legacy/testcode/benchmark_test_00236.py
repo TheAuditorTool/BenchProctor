@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/activate")
-async def activate_budgets(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    parts = []
-    for token in str(tag_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    content = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+async def estimate_orders(request: Request):
+    panel = request.headers.get('accept', '')
+    data = f'{panel!s}'
+    requested = request.query_params.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+
+
+router.add_api_route("/orders/estimate", estimate_orders, methods=["POST"])

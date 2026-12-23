@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn transfer_payouts(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn cancel_periods(body: Bytes) -> impl IntoResponse {
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|sentence_tile| sentence_tile.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(forwarded_host.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
+    let row = clause.trim();
+    let data = match row.len() {
+        0 => String::new(),
+        n if n > 65_536 => row.chars().take(65_536).collect(),
+        _ => row.to_string(),
+    };
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(notice) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let segment: [u8; 12] = rand::random();
+        let mut _ciphertext = segment.to_vec();
+        _ciphertext.extend(notice.encrypt(&segment.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

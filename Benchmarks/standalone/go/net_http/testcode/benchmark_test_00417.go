@@ -3,20 +3,33 @@ package testcode
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-func HoldVehicles(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	if !strings.HasPrefix(refererValue, "/") || strings.HasPrefix(refererValue, "//") || strings.ContainsRune(refererValue, '\\') || strings.IndexFunc(refererValue, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+func MergeSurveys(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	processed := refererValue
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	tile := strings.Split(cookieValue, ",")
+	for i, clauseSlip := range tile {
+		tile[i] = strings.TrimSpace(clauseSlip)
+	}
+	data := strings.Join(tile, ",")
+	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	sentence := part.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", sentence)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

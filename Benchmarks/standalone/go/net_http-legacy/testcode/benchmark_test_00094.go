@@ -2,51 +2,41 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/tls"
 	"fmt"
-	"io"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendProducts(w http.ResponseWriter, r *http.Request) {
+func CloseTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	item, _, _ := r.BasicAuth()
+	_ = validator.New().Var(item, "omitempty")
+	data := strings.Join(strings.FieldsFunc(item, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	urandom, err := os.Open("/dev/urandom")
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer urandom.Close()
-	buf := make([]byte, 32)
-	if _, err := io.ReadFull(urandom, buf); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerSuspendProducts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/products/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendProducts(w, r) })
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

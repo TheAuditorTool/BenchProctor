@@ -1,21 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ssl
-import urllib.parse
+from sqlalchemy import text
 from flask import jsonify
-import jsonschema
-import contextvars
+import re
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
-class SchedulePayments(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        _request_doc = {'value': path_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        path_value = _request_doc['value']
-        _request_value.set(path_value)
-        data = _request_value.get()
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
-        return jsonify({"result": "success"})
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def detail_receipts(path_param):
+    sentence = path_param
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    reader = make_reader(sentence)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users ORDER BY ' + str(data))).all()
+    return jsonify({"result": "success"})

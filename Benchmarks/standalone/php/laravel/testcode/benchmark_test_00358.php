@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RateVendorsController
+class ReserveWarehousesController
 {
-    public function rateVendors(Request $request)
+    public function reserveWarehouses(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $quote['value'];
+        $topicItem = ltrim((string) $data, '/');
+        $content = file_get_contents('/var/app/data/' . (string)$topicItem);
+        return response()->json(['content' => $content], 200);
     }
 }

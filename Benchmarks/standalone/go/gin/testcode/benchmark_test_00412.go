@@ -2,33 +2,36 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeMilestones(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func HoldEvents(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var posting bytes.Buffer
+	posting.WriteString(jsonValue)
+	data := posting.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

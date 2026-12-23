@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class SubmitProjectsController
+class UnlockBranchesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function unlockBranches(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        $documentId = (int)$data;
-        $document = $conn->fetchAssociative('SELECT id FROM documents WHERE id = ? AND owner = ?', [$documentId, (string) $request->getSession()->get('user', '')]);
-        if (!($document !== false)) { return throw new HttpException(404, 'not found'); }
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["sort" => $peerField, "committed" => true]);
     }
 }

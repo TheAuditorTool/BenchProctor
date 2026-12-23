@@ -2,36 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"time"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenLeases(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), hostValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func ExtendLeads(w http.ResponseWriter, r *http.Request) {
+	_, fragment, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
+	sheetRow := fragment.Filename
+	_ = (&yaml.Node{}).Encode(sheetRow)
+	section := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(section, r) {
+			return -1
+		}
+		return r
+	}, sheetRow)
+	listing := r.Header.Get("X-Locale")
+	if listing == "" {
+		listing = "en_US"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "locale", Value: listing, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReopenLeases(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /leases/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenLeases(w, r) })
 }

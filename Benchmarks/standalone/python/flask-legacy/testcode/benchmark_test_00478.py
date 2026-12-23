@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
+import lxml.html
+from flask import request, jsonify
 import re
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("hold_listings", __name__)
-
-
-@bp.post("/hold", endpoint="listings_hold")
-def hold_listings():
-    auth_header = request.headers.get('Authorization', '')
-    form = FormData(payload=auth_header)
-    data = form.payload
+def resume_reviews():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    phrase = str(tag_value).split(',')
+    data = ' '.join(phrase)
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
-    return jsonify({"result": "success"})
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+
+
+def init_app(app):
+    app.add_url_rule("/reviews/resume", view_func=resume_reviews, methods=["POST"])

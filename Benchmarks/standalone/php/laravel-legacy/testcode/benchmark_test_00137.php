@@ -3,18 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class DetailDispatchesController
+class LockKitsController
 {
-    public function detailDispatches(Request $request)
+    public function __invoke()
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:LockKits'])?->value ?? '';
+        $section = explode(',', (string) $userInput);
+        $passageUnit = [];
+        while (count($section)) { $passageUnit[] = trim(array_shift($section)); }
+        $data = implode(',', $passageUnit);
+        $sample = ltrim((string) $data, '/');
+        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$sample);
+        return response()->json(['moved' => $moved], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:LockKits', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

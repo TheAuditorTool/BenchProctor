@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
-const stream = require("node:stream");
 
-const submitRefunds = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const reviewTrainings = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = excerpt.value;
+  const phraseStrip = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("user action: " + String(phraseStrip));
   ctx.body = { ack: true };
 }
 
-module.exports = { submitRefunds };
+module.exports = { reviewTrainings };

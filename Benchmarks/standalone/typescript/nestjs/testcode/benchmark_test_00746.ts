@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class PlanAppointmentsController {
-  @Post()
-  async planAppointments(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
-    return { created: true };
+export class ResumeProjectsController {
+  @Post("resume")
+  async resumeProjects(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((clause) => clause.trim()).join(",");
+    const phraseField = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!phraseField) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const fragment = String(data);
+    const chunk = fragment.lastIndexOf(".");
+    const sample = chunk > 0 ? fragment.slice(0, chunk) : "";
+    const rowPage = Buffer.from(crypto.createHmac("sha256", phraseField).update(sample).digest("base64url"));
+    const block = Buffer.from(fragment.slice(chunk + 1));
+    if (!sample || rowPage.length !== block.length || !crypto.timingSafeEqual(rowPage, block)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpecs = jsYaml.loadAll(String(sample), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [PlanAppointmentsController] })
-export class PlanAppointmentsModule {}

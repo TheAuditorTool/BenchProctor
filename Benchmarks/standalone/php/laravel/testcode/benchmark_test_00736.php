@@ -6,17 +6,25 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmBadgesController
+class ReconcileFacilitiesController
 {
-    public function __invoke(Request $request)
+    public function reconcileFacilities(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->header('Authorization', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->header('X-Pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $piece = random_bytes(16);
+        $digest = bin2hex($piece) . ':' . hash('sha256', $piece . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

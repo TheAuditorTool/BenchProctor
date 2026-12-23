@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
 
-class CloseEnrollmentsController < ApplicationController
+class ScheduleCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +11,12 @@ class CloseEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_enrollments
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def schedule_courses
+    user_input = request.host.to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Host-layout"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

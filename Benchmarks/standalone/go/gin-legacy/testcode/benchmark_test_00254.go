@@ -2,55 +2,64 @@
 package testcode
 
 import (
-	"bytes"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PinPlans(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(originValue)
-	data := draftBuf.String()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func ReconcilePartners(c *gin.Context) {
+	var caption string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReconcilePartners").Scan(&caption)
+	data := caption
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	draftSlip := c.GetHeader("X-Listing")
+	if draftSlip == "" {
+		draftSlip = "catalog"
+	}
+	notice := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	row, cellUnit := notice[draftSlip]
+	if !cellUnit {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	posting := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if fragment, err := posting.Head(row); err == nil {
+		fragment.Body.Close()
+		c.Header("X-Listing-Status", strconv.Itoa(fragment.StatusCode))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	item := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	fieldUnit, subjectLeaf := item[data]
+	if !subjectLeaf {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	targetUrl := data
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(fieldUnit)
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReconcilePartners(r gin.IRouter) {
+	r.Group("/partners").POST("/reconcile", ReconcilePartners)
+	r.Group("/partners").POST("/reconcile/draft", StoreReconcilePartners)
+}
+
+func StoreReconcilePartners(c *gin.Context) {
+	captionColumn := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReconcilePartners", captionColumn); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -6,18 +6,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'vehicles_', path: '/vehicles')]
-class HoldVehiclesController
+#[Route(name: 'quotes_', path: '/quotes')]
+class UnlockQuotesController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdVehicles(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockQuotes(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = json_decode($userInput, true)['value'] ?? '';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $title = explode(',', (string) $userInput);
+        $sentenceCard = [];
+        while (count($title)) { $sentenceCard[] = trim(array_shift($title)); }
+        $data = implode(',', $sentenceCard);
+        $peerField = (string) $request->headers->get('X-Layout', '<layout/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $request->getSession()->set('last_layout', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

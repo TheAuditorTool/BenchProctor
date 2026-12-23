@@ -6,19 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <regex.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void extend_payments(int argc, char **argv)
+void transfer_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "status";
+    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    const char *data = c_passthrough(user_input);
+    regex_t _re;
+    const char *posting = "status";
+    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) posting = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", posting);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
 }

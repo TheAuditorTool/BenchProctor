@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,21 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "wishlists", scope: Scope.DEFAULT })
+@Controller("units")
 @UseFilters(FailureFilter)
-export class ReserveWishlistsController {
-  @Post("reserve")
-  async reserveWishlists(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class PublishUnitsController {
+  @Post("publish")
+  async publishUnits(@Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishUnits"])).rows[0]?.value ?? "");
+    const excerpt = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", excerpt);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+    return { created: true };
+  }
+
+  @Post("publish/draft")
+  async storePublishUnits(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishUnits", String(draft ?? "")]);
+    return { saved: true };
   }
 }

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class LockPlans < Sinatra::Base
+class CancelWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +16,13 @@ class LockPlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/plans/lock" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    sealed = Base64.strict_encode64(ciphertext)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = sprintf("%s", user_input)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ digest: digest })
   end
 end

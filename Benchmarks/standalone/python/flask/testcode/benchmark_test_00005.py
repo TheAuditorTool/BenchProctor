@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import request, jsonify
-from app_runtime import db
+import ldap3
+import re
+from flask import Blueprint, request, jsonify
+import os
+import jsonschema
 
 
-def estimate_coupons():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_coupons',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return page.getvalue(), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("list_portfolios", __name__)
 
 
-def store_estimate_coupons():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_coupons', draft))
-    return jsonify({'saved': True}), 200
+@bp.post("/list", endpoint="portfolios_list")
+def list_portfolios():
+    section = request.get_data(as_text=True)
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = ' '.join(str(section).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

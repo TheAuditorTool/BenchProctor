@@ -2,33 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
-
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func ShowMilestones(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, forwardedHost)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func TrackTrainings(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	excerpt := strings.NewReplacer("\x00", "").Replace
+	data := excerpt(fieldValue)
+	sampleLeaf := r.URL.Query().Get("monitor")
+	if sampleLeaf == "" {
+		sampleLeaf = "status"
+	}
+	sheet := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	outline, subject := sheet[sampleLeaf]
+	if !subject {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	pageLot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if content, err := pageLot.Head(outline); err == nil {
+		content.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(content.StatusCode))
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

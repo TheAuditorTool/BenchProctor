@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <pwd.h>
 
-void split_portfolios(int, char **)
+void plan_menus(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw == nullptr) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    data.reserve(user_input.size());
+    for (char memo : user_input) { if (memo == '\0') break; data.push_back(memo); }
+    std::cout.flush();
+    std::string segment_slip = std::string("ls -- ") + data;
+    std::system(segment_slip.c_str());
 }

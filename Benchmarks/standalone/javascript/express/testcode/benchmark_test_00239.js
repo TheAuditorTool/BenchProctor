@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const childProcess = require("child_process");
 const zod = require("zod");
 
-async function publishWarehouses(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+async function closeMemberships(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function extendField(outline) { return String(outline).normalize("NFC"); }
+  const data = extendField(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
   res.json({ done: true });
 }
 
-module.exports = { publishWarehouses };
+module.exports = { closeMemberships };

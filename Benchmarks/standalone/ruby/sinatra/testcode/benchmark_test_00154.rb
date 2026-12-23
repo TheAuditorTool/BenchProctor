@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ConfirmVendors < Sinatra::Base
+class LockLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,17 @@ class ConfirmVendors < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    if !plan.nil?
+      limit = plan.fetch(:requests)
+      content_type :json
+      JSON.generate({ requests: limit })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

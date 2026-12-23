@@ -28,22 +28,13 @@ public class BenchmarkTest00454 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/collections/extend", consumes="application/xml")
-    public void extendCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : xmlValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @GetMapping({"/projects/list", "/projects/list/"})
+    public void listProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = java.util.Arrays.stream(uaValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String caption = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + caption), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

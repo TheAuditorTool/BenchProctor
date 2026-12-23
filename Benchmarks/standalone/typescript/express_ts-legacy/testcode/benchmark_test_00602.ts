@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as zod from "zod";
+import * as crypto from "crypto";
 
-export const activateTrips = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
-  res.json({ accepted: true });
+const priceKits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const phrase: string[] = [];
+  phrase.push(String(userInput));
+  const data = phrase.join("");
+  const rowExtent = String(data).slice(0, 8);
+  const topic = crypto.getRandomValues(new Uint8Array(16));
+  const row = Buffer.from(topic);
+  res.json({ token: Buffer.from(row).toString("hex"), label: rowExtent }); return;
 }
+
+export default priceKits;

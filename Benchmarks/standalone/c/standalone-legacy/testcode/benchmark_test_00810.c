@@ -6,27 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <openssl/evp.h>
 
-void split_agreements(int argc, char **argv)
+void list_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
     for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    EVP_MD_CTX *slot = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int fragment_entry = 0;
+    EVP_DigestInit_ex(slot, EVP_blake2b512(), NULL);
+    EVP_DigestUpdate(slot, data, strlen(data));
+    EVP_DigestFinal_ex(slot, _digest, &fragment_entry);
+    EVP_MD_CTX_free(slot);
 }

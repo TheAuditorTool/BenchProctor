@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
 #include "httplib.h"
 
-void duplicate_devices(const httplib::Request &req, httplib::Response &res)
+void hold_batches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input.substr(0, 1048576);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input = req.body;
+    char *_p = new char[user_input.size() + 1];
+    std::strcpy(_p, user_input.c_str());
+    delete[] _p;
+    _p = nullptr;
     res.set_content("ok", "text/plain");
 }

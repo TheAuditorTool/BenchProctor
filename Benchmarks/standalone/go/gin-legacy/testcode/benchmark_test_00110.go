@@ -2,33 +2,33 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func RankUnits(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data, _ := strings.CutPrefix(uaValue, "\ufeff")
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ConfirmProducts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	reshapePiece := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	data := strings.Map(reshapePiece, authHeader)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-from rest_framework import serializers
+import base64
+import io
+import numpy as np
 from marshmallow import Schema, fields
 
 
-def summarize_coupons(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    fields = {'value': upload_text}
-    data = fields.get('value', '')
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return JsonResponse({"saved": True, "page": page})
+def reassign_expenses(request):
+    panel = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = '%s' % str(panel)
+    strip_record = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JsonResponse({'items': int(strip_record.size)}, status=200)

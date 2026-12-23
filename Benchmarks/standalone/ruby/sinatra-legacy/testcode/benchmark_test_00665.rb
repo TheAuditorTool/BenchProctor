@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "sequel"
 
-class PauseContracts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SubmitLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +20,17 @@ class PauseContracts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = user_input ? user_input : ''
-    sealed = Base64.strict_decode64(data.to_s)
-    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    legacy.decrypt
-    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
-    legacy.iv = sealed[0, 8]
-    record = legacy.update(sealed[8..]) + legacy.final
+    peer_field_value = (params[:offset] || "0").to_s
+    sample = Integer(peer_field_value, exception: false).to_s
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ offset: sample, updated: updated })
   end
 end

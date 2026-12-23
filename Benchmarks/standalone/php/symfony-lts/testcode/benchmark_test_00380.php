@@ -3,17 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class HoldDiscountsController
+class ShowFacilitiesController
 {
-    #[Route(path: '/discounts/hold', name: 'discounts_hold', methods: ['POST'])]
-    public function holdDiscounts(Request $request)
+    public function showFacilities(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

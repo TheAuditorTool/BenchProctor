@@ -3,21 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class ReassignRentalsController
+class UnlockExpensesController
 {
-    public function reassignRentals(Request $request)
+    public function unlockExpenses(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $record): string => strtoupper($record[0]), (string) $userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $rowRecord = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
+        $outline = $rowRecord[(string)$data] ?? 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $outline . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

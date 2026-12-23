@@ -28,14 +28,14 @@ public class BenchmarkTest00187 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/lots/notify", method = RequestMethod.POST)
+    @RequestMapping(value = "/orders/archive", method = RequestMethod.GET)
     @ResponseBody
-    public void notifyLots(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        String data = String.join(" ", tagValue.split("[ \\t]+"));
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public void archiveOrders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object extentRow = objectMapper.readValue(block, Object.class);
+        response.setHeader("X-Deserialized-Class", extentRow != null ? extentRow.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

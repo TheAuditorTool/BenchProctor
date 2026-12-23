@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,24 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "programs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseReceiptsController {
-  @RequestMapping({ path: "receipts/close", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async closeReceipts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    eval(processed);
-    return { created: true };
+export class MergeProgramsController {
+  @Post("merge")
+  async mergePrograms(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergePrograms"])).rows[0]?.value ?? "");
+    const data = nodeUtil.format("%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+  }
+
+  @Post("merge/draft")
+  async storeMergePrograms(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergePrograms", String(draft ?? "")]);
+    return { saved: true };
   }
 }

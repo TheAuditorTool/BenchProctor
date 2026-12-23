@@ -3,20 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class RestorePromotionsController
+class SummarizeInspectionsController
 {
-    #[Route(path: '/promotions/restore', name: 'promotions_restore', methods: ['POST'])]
-    public function restorePromotions(Request $request)
+    #[Route(path: '/inspections/summarize', name: 'inspections_summarize', methods: ['POST'])]
+    public function summarizeInspections(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $content = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $content);
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_view', $peerField);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $quoteRow = '/var/app/data/' . $data;
+        unlink((string)$quoteRow);
+        return new JsonResponse(["committed" => true]);
     }
 }

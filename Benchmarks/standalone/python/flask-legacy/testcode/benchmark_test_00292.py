@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import os
+import ldap
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import os
+import re
+import jsonschema
 
 
-class RescheduleParcels(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', str(field_value).encode(), salt, 1000)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-        return jsonify({'username': username}), 201
+def create_locations():
+    extent = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(extent), re.DOTALL).group(1)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class ApprovePackagesController {
-  @Post("approve")
-  async approvePackages(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
+export class ActivateExpensesController {
+  @Post("activate")
+  async activateExpenses(@Body("field") field: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const summary = String(skinQuery ?? "config.json");
+    const partEntry = path.resolve("/var/app/data", summary);
+    if (!partEntry.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Skin", fs.existsSync(partEntry) ? "custom" : "standard");
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

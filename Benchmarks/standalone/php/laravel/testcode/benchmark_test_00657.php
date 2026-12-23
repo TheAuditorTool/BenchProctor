@@ -5,17 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizePositionsController
+class NotifyKitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $passage = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $passage);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

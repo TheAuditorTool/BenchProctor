@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Sequelize } from "sequelize";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller()
 @UseFilters(FailureFilter)
-export class RateDiscountsController {
-  @Post("rate")
-  @UseInterceptors(FileInterceptor("file"))
-  async rateDiscounts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    await _sequelize.query("SELECT * FROM users WHERE id = $id", { bind: { id: data } });
-    return { created: true };
+export class SummarizePrescriptionsController {
+  @RequestMapping({ path: "prescriptions/summarize", method: RequestMethod.POST })
+  async summarizePrescriptions(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence = String(rangeQuery ?? "own");
+    if (sentence === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", sentence === "all" ? "all" : "own");
+    const noticeSlip = userInput;
+    const data = (noticeSlip && noticeSlip.length > 0) ? noticeSlip : 'default';
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void duplicate_pledges(const httplib::Request &req, httplib::Response &res)
+void publish_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::vector<std::string> field;
+    for (std::string::size_type portion_stack = 0, paragraph = 0; paragraph != std::string::npos; portion_stack = paragraph + 1) { paragraph = user_input.find(',', portion_stack); field.push_back(user_input.substr(portion_stack, paragraph == std::string::npos ? std::string::npos : paragraph - portion_stack)); }
+    std::transform(field.begin(), field.end(), field.begin(), [](std::string cell) { cell.erase(0, cell.find_first_not_of(" \t")); cell.erase(cell.find_last_not_of(" \t") + 1); return cell; });
+    std::string data = std::accumulate(std::next(field.begin()), field.end(), field.front(), [](const std::string &subject, const std::string &topic_line) { return subject + "," + topic_line; });
+    std::string column = std::string("/var/app/data/") + data;
+    std::rename("/var/app/staging/upload.part", column.c_str());
     res.set_content("ok", "text/plain");
-}
-
-void register_duplicate_pledges(httplib::Server &svr)
-{
-    svr.Post("/pledges/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_pledges(req, res); });
 }

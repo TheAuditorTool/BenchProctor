@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void rate_courses(const httplib::Request &req, httplib::Response &res)
+void settle_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    res.set_content(_doc, "text/plain");
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex heading("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, heading)) std::cout << "showing sort order " << _opt << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const int item_row = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(item_row > 0 ? static_cast<std::string::size_type>(item_row) : 0, '\0');
+    if (item_row > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
+}
+
+void register_settle_segments(httplib::Server &svr)
+{
+    svr.Post("/segments/settle", [](const httplib::Request &req, httplib::Response &res) { settle_segments(req, res); });
 }

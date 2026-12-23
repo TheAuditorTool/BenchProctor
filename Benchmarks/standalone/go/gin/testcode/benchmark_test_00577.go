@@ -2,54 +2,47 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateRentals(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	tokenParts := strings.SplitN(fieldValue, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+func ReopenTerms(c *gin.Context) {
+	sampleTile := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(sampleTile)
+	var data string
+	if len(sampleTile) > 0 {
+		data = sampleTile
+	} else {
+		data = "default"
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if signingKeys[0] == "" {
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	outline := os.Getenv("JWT_SIGNING_KEY")
+	if outline == "" {
 		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	signedOk := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(signingKey))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			signedOk = true
-		}
-	}
-	if !signedOk {
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil }); err != nil {
 		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

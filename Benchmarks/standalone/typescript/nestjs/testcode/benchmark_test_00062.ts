@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class ShowReturnsController {
-  @RequestMapping({ path: "returns/show", method: RequestMethod.POST })
-  async showReturns(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = `${userInput}`;
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReassignDepartmentsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignDepartments(@Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignDepartments"])).rows[0]?.value ?? "");
+    const piece = String(headlineQuery ?? "");
+    if (piece) {
+      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: piece });
+    }
+    const draftField: string[] = [];
+    for (const subject of String(userInput).split(',')) { if (subject !== '') { draftField.push(subject); } }
+    const data: string = draftField.join(',');
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
+  }
+
+  @RequestMapping({ path: "reassign/draft", method: RequestMethod.POST })
+  async storeReassignDepartments(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignDepartments", String(draft ?? "")]);
+    return { saved: true };
   }
 }
+
+@Module({ controllers: [ReassignDepartmentsController] })
+export class ReassignDepartmentsModule {}

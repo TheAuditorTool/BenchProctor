@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jsonschema
+from fastapi import Request
+import shutil
+from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/plan")
-async def plan_badges(request: Request):
-    origin_value = request.headers.get('origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+async def cancel_tours(request: Request):
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['sort'] = requested
+    outline = (await request.body()).decode('utf-8')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    piece_field = {'value': outline}
+    data = piece_field.get('value', '')
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return {"updated": True}

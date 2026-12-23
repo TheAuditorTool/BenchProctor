@@ -6,15 +6,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/pledges/update', methods: ['POST'])]
-class UpdatePledgesController
+#[Route('/loans/activate', methods: ['POST'])]
+class ActivateLoansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        json_decode($userInput, true);
-        return new JsonResponse(["committed" => true]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query->get('tag', 'general');
+        $section = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%\\-]+$#D')]);
+        if (count($section) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['tag' => $peerField, 'updated' => $updated], 200);
     }
 }

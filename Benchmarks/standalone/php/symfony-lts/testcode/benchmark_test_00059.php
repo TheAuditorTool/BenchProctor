@@ -6,19 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/clinics/extend', methods: ['POST'])]
-class ExtendClinicsController
+class BatchEventsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/events/batch/{id<.+>}', name: 'events_batch', methods: ['POST'])]
+    public function batchEvents(Request $request)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $requested = '/var/app/data/' . (string)$data;
-        if (!is_file($requested) || !is_readable($requested)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $card = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($card === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $passageLeaf = (string) $data;
+        $strip = strrpos($passageLeaf, '.');
+        $heading = $strip ? substr($passageLeaf, 0, $strip) : '';
+        $entry = rtrim(strtr(base64_encode(hash_hmac('sha256', $heading, $card, true)), '+/', '-_'), '=');
+        if ($heading === '' || !hash_equals($entry, rtrim(substr($passageLeaf, $strip + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($heading);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,18 +30,18 @@ public class BenchmarkTest00269 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/fulfillments/duplicate")
-    public void duplicateFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = acceptValue.replace("\u0000", "");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String targetUrl = data;
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        response.getWriter().print(refreshPage);
+    @GetMapping("/tenants/update")
+    public void updateTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = java.util.Arrays.stream(phrase.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String fieldPiece = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-Region", fieldPiece);
+        String note = data.matches("^(config|data|index|schema)$") ? data : "config";
+        String piece = Files.readString(Paths.get("/var/app/data/" + note), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(piece.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

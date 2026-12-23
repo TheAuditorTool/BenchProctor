@@ -2,45 +2,27 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
 	"strings"
+	texttemplate "text/template"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CloseClaims(c *gin.Context) {
+func SummarizeRosters(c *gin.Context) {
 	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	data := strings.TrimFunc(cookieValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + processed + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
 }

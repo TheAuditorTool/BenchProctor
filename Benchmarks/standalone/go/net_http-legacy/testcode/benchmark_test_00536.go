@@ -2,47 +2,48 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
 	"os"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"gopkg.in/yaml.v3"
 )
 
-func DetailInvoices(w http.ResponseWriter, r *http.Request) {
+type ReserveVouchersHandler struct{}
+
+func (ReserveVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	strip, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	portionPart := string(strip)
+	field := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(field, r) {
+			return -1
 		}
 		return r
+	}, portionPart)
+	posting := data
+	if len(posting) > 0 && strings.ContainsRune("=+-@\t\r", rune(posting[0])) {
+		posting = "'" + posting
 	}
-	data := strings.Map(toPlainSpace, authHeader)
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	posting = `"` + strings.ReplaceAll(posting, `"`, `""`) + `"`
+	row := strings.Join([]string{posting, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReserveVouchers(serveMux *http.ServeMux) {
+	serveMux.Handle("/vouchers/reserve", ReserveVouchersHandler{})
 }

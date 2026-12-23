@@ -2,42 +2,20 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishInstallments(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerPublishInstallments(r gin.IRouter) {
-	r.Group("/installments").POST("/publish", PublishInstallments)
+func EstimateSubscriptions(c *gin.Context) {
+	entry := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": entry})
+	data, _ := url.QueryUnescape(entry)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

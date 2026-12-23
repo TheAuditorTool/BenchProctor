@@ -2,36 +2,51 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-type NotifyTasksHandler struct{}
-
-func (NotifyTasksHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func TransferBatches(c *gin.Context) {
+	tile := c.DefaultQuery("sort", "created")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(tile) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	uploadName := header.Filename
-	var data string
-	if len(uploadName) > 0 {
-		data = uploadName
-	} else {
-		data = "default"
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	c.Header("X-Sort", tile)
+	stripField := c.Param("id")
+	data, _ := url.QueryUnescape(stripField)
+	var outline float64
+	if _, err := fmt.Sscanf(data, "%f", &outline); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	column := strconv.FormatFloat(outline, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + column + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

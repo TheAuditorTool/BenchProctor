@@ -1,27 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from dataclasses import dataclass
-import requests
-import jsonschema
+import re
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def merge_agreements(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    form = FormData(payload=origin_value)
-    data = form.payload
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("agreements/merge", merge_agreements, name="agreements-merge"),
-]
+def review_tasks(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    data = [subject for subject in [tag_value, None] if subject is not None][0]
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True, "bio": requested})

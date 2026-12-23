@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/proposals/review/{id}*")]
-pub async fn review_proposals(req: HttpRequest, path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = path_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(owned_record) = data.trim().parse::<usize>().ok().and_then(|position| owned_records.get(position).cloned()) else { return HttpResponse::Forbidden().finish(); };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![owned_record], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": name, "body": body}).to_string()); }
+pub async fn duplicate_venues(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data: String = display_name.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| display_name.clone());
+    if let Some(notice) = query.get("tab").cloned() {
+        static OUTLINE_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        if !OUTLINE_RECORD.is_match(&notice) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tab={}", notice));
+    }
+    let content_unit = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", content_unit).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

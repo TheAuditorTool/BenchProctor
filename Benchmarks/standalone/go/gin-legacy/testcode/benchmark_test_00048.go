@@ -2,47 +2,61 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func UpdateInvoices(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(originValue)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+func RescheduleQuotes(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		topic, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(topic))
+	}
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	detailColumn := strings.Split(jsonValue, ",")
+	for i, tile := range detailColumn {
+		detailColumn[i] = strings.TrimSpace(tile)
 	}
-	boundedVal := strconv.Itoa(_num)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(boundedVal, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+	data := strings.Join(detailColumn, ",")
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	if quantity > math.MaxUint32/uint64(unitPriceCents) {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerRescheduleQuotes(r gin.IRouter) {
+	r.Group("/quotes").POST("/reschedule", RescheduleQuotes)
 }

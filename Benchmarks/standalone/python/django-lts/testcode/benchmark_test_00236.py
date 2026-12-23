@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
-from pydantic import create_model
 
 
-def duplicate_products(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = ' '.join(str(multipart_value).split())
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, False)
-    parser.setFeature(xml.sax.handler.feature_external_pes, False)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+class ArchiveSurveys(View):
+    def post(self, request):
+        requested = request.GET.get('channel', 'stable')
+        accept_value = request.META.get('HTTP_ACCEPT', '')
+        if accept_value:
+            data = accept_value
+        else:
+            data = ''
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+        return resp

@@ -6,31 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void schedule_payments(int argc, char **argv)
+void create_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    char *_next = malloc(strlen(data) + 1);
-    if (_next == NULL) goto cleanup;
-    strcpy(_next, data);
-    printf("%s\n", _next);
-    cleanup:
-    free(_next);
-    free(_p);
+    size_t subject = 0, draft_block = 0;
+    for (const char *element = user_input; ; ) {
+        const char *topic = strchr(element, ',');
+        size_t entry = topic != NULL ? (size_t)(topic - element) : strlen(element);
+        while (entry > 0 && isspace((unsigned char)*element)) { ++element; --entry; }
+        while (entry > 0 && isspace((unsigned char)element[entry - 1])) --entry;
+        if (draft_block++ > 0 && subject < sizeof(data) - 1) data[subject++] = ',';
+        if (entry > sizeof(data) - 1 - subject) entry = sizeof(data) - 1 - subject;
+        memcpy(data + subject, element, entry);
+        subject += entry;
+        data[subject] = '\0';
+        if (topic == NULL) break;
+        element = topic + 1;
+    }
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
 }

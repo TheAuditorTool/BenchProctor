@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
 
-async function archivePrices(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
-  res.json({ token }); return;
+async function estimateRosters(req, res) {
+  const userInput = req.body?.field || "";
+  const sheet = String(req.query.ratio ?? "0.5");
+  const pieceUnit = parseFloat(String(sheet));
+  res.set("X-Ratio", String(pieceUnit));
+  function deliverUnit(caption) { return String(caption).normalize("NFC"); }
+  const data = deliverUnit(userInput);
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+  res.json({ done: true });
 }
 
-module.exports = archivePrices;
+module.exports = { estimateRosters };

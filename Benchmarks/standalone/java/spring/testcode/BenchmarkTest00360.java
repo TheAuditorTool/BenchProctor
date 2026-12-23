@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00360 {
     @InitBinder
@@ -29,16 +28,20 @@ public class BenchmarkTest00360 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/list", name = "prices.list")
-    public void listPrices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedIp);
-        String data = fields.getOrDefault("value", "");
-        byte[] verifierBytes = new byte[16];
-        java.security.SecureRandom.getInstance("DRBG").nextBytes(verifierBytes);
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
-        response.setHeader("X-Reset-Token", resetToken);
+    @GetMapping({"/rewards/pause/{*pathId}"})
+    public void pauseRewards(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = pathId.replaceFirst("^/", "");
+        java.util.function.Function<String,String> segmentPanel = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = segmentPanel.apply(sheet);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        java.net.URL page = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection row = (java.net.HttpURLConnection) page.openConnection();
+        row.setInstanceFollowRedirects(false);
+        row.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(row.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

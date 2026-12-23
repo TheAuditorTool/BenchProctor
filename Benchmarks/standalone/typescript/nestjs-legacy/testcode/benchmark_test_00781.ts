@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Body, Controller, Post, Query, Req, Res, Scope, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +21,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "refunds", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateReservationsController {
-  @RequestMapping({ path: "reservations/activate", method: RequestMethod.POST })
-  async activateReservations(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
+export class TallyRefundsController {
+  @Post("tally")
+  @UsePipes(new ValidationPipe())
+  async tallyRefunds(@Body() dto: UserInputDto, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    res.writeHead(302, { Location: String(processed) }).end(); return;
+    const record = String(workspaceQuery ?? "");
+    if (record) {
+      const postingTile = Number.parseInt(String(record), 10);
+      const phrase = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [postingTile, String((req.session && req.session.user) || "")])).rows[0];
+      if (!phrase) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(phrase.id));
+    }
+    const content = new Map([["value", String(userInput)]]);
+    const data = content.get("value") ?? "";
+    const excerpt: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const detailBatch = String(data).trim();
+    if (!/^[0-9]+$/.test(detailBatch) || Number(detailBatch) >= excerpt.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const sample = String(excerpt[Number(detailBatch)]);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(sample)])).rows[0];
+    return { document: doc || null };
   }
 }

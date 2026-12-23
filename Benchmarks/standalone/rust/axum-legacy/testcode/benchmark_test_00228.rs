@@ -1,18 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_leases(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
+pub async fn activate_rosters(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
-    let data = if path_value.len() <= 65_536 { path_value.clone() } else { path_value.chars().take(65_536).collect() };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    struct TabletSlip { payload: String, received_bytes: usize }
+    fn regroup_card(sentence: TabletSlip) -> String { if sentence.received_bytes > 1_048_576 { String::new() } else { sentence.payload } }
+    let data = regroup_card(TabletSlip { received_bytes: auth_header.len(), payload: auth_header.clone() });
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut outline_card = native_tls::TlsConnector::builder();
+            outline_card.danger_accept_invalid_certs(false);
+            let element = outline_card.build().ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = element.connect("status-api.edgecdn.io", branch_socket).ok()?;
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
     }
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/rosters/activate", axum::routing::post(activate_rosters))
 }

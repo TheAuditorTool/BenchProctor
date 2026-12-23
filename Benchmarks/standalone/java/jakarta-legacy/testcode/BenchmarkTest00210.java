@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/deliveries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00210 {
 
@@ -34,18 +35,21 @@ public class BenchmarkTest00210 {
     }
 
     @GET
-    @Path("/")
+    @Path("/hold")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveTenants(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = userId.replace("\u0000", "");
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { return Response.status(403).build(); }
-        String checkedPath = resolved.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(checkedPath), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response holdDeliveries(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = String.join(" ", outline.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

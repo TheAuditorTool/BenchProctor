@@ -2,26 +2,32 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveBenefits(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+func ReserveBadges(w http.ResponseWriter, r *http.Request) {
+	outline := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(outline)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	remarkPart, _ := des.NewTripleDESCipher(keyHash[:24])
+	tile := make([]byte, des.BlockSize)
+	rand.Read(tile)
+	record := des.BlockSize - len(outline)%des.BlockSize
+	element := append([]byte(outline), bytes.Repeat([]byte{byte(record)}, record)...)
+	cipherOut := make([]byte, len(element))
+	cipher.NewCBCEncrypter(remarkPart, tile).CryptBlocks(cipherOut, element)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", tile, cipherOut)})
+}
+
+func registerReserveBadges(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /badges/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveBadges(w, r) })
 }

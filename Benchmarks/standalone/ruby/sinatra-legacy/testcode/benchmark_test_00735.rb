@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "socket"
 
-class ExtendPurchases < Sinatra::Base
+class ScheduleKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +16,11 @@ class ExtendPurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/purchases/extend") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
-    content_type :json
-    JSON.generate({ status: status })
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |block| block.provided? && block.basic? ? block.username : "" }.to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
+    response.set_cookie("__Secure-layout", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Host-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

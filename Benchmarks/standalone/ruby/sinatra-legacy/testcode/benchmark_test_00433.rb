@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
-class TransferRentals < Sinatra::Base
+class RankArticles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +16,11 @@ class TransferRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rentals/transfer" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+  post Mustermann.new("/articles/rank") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    response.redirect(data, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

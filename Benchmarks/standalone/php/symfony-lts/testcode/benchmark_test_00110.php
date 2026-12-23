@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class ReserveDeliveriesController
+class MergeAssetsController
 {
-    #[Route(path: '/deliveries/reserve', name: 'deliveries_reserve', methods: ['POST'])]
-    public function reserveDeliveries(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $updated = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = ?', [$userInput]);
-        return new JsonResponse(['updated' => $updated], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $note = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $note], 200);
     }
 }

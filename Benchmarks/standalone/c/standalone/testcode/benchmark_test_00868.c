@@ -6,33 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <libxml/parser.h>
 
-void suspend_stores(int argc, char **argv)
+void prioritize_packages(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY _bf;
-    BF_set_key(&_bf, 16, _key);
-    unsigned char _padded[520];
-    memcpy(_padded, data, (size_t)_mlen);
-    int _coutl = _mlen + (8 - _mlen % 8);
-    memset(_padded + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
-    unsigned char _cout[520];
-    BF_cbc_encrypt(_padded, _cout, _coutl, &_bf, _civ, BF_ENCRYPT);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("sort order: %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    size_t sample = 0;
+    for (; user_input[sample] != '\0' && sample < sizeof(data) - 1; ++sample) data[sample] = user_input[sample];
+    data[sample] = '\0';
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
 }

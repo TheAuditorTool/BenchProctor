@@ -2,53 +2,68 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListRatings(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	segments := strings.Split(hostValue, ",")
-	data := strings.Join(segments, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func PublishBookings(c *gin.Context) {
+	content := c.Request.Header.Values("X-Tag")
+	var remarkPiece string
+	if len(content) > 0 {
+		remarkPiece = content[0]
+	}
+	_ = jwt.MapClaims{"value": remarkPiece}
+	var data string
+	if remarkPiece != "" {
+		data = remarkPiece
+	}
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	caption, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if err != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	processed := data
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
+	var record []string
+	for caption.Next() {
+		var tile string
+		if caption.Scan(&tile) == nil {
+			record = append(record, tile)
+		}
+	}
+	caption.Close()
+	elementPiece, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || elementPiece < 0 || elementPiece >= len(record) {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	sheet := record[elementPiece]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		c.String(http.StatusBadGateway, bindErr.Error())
+	recordID, err := strconv.Atoi(sheet)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+processed+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		c.String(http.StatusInternalServerError, modErr.Error())
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerListRatings(r gin.IRouter) {
-	r.Group("/ratings").POST("/list", ListRatings)
+	c.Data(200, "application/pdf", attachment)
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00482 {
     @InitBinder
@@ -29,16 +29,15 @@ public class BenchmarkTest00482 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/claims/track", method = RequestMethod.GET)
-    @ResponseBody
-    public void trackClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", uaValue));
-        String data = options.get("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00482.class);
+
+    @PostMapping(value = {"/portfolios/schedule", "/portfolios/schedule/"}, consumes = "multipart/form-data")
+    public void schedulePortfolios(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = String.format("%.65536s", content);
+        String slotEntry = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        String searchTerm = slotEntry.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

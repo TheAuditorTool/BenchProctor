@@ -4,26 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class RateAgreementsController
+#[Route(name: 'leases_', path: '/leases')]
+class PrioritizeLeasesController
 {
-    #[Route(path: '/agreements/rate', name: 'agreements_rate', methods: ['POST'])]
-    public function rateAgreements(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeLeases(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $reports = new \Redis();
-        $reports->connect('cache', 6379);
-        $report = json_decode((string) $reports->get('report:' . (int)$ownedRecord), true);
-        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $heading = [];
+        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $heading));
+        $portionRow = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9_.%]+$#D')]);
+        if (count($portionRow) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $extent = popen('whois -- ' . (string)$data, 'r');
+        $section = stream_get_contents($extent);
+        pclose($extent);
+        return new JsonResponse(['record' => $section], 200);
     }
 }

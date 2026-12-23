@@ -5,17 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ExtendDriversController
+class ReopenTeamsController
 {
-    public function extendDrivers(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        shuffle($letters);
-        $token = implode('', array_slice($letters, 0, 24));
+        $data = array_values(array_filter([$userInput, null], fn ($field) => $field !== null))[0];
+        $token = sodium_bin2base64(file_get_contents('/dev/urandom', false, null, 0, 24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
         DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
         return response()->json(['reset' => 'sent'], 200);
     }

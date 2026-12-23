@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <map>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-struct LockClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void settle_lots(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    std::string _export = std::string("user,status\r\n") + arg + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "locale: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    const int topic = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(topic > 0 ? static_cast<std::string::size_type>(topic) : 0, '\0');
+    if (topic > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_dst = new char[16];
+    size_t remark_stack = data.size();
+    std::memcpy(_dst, data.c_str(), remark_stack + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }

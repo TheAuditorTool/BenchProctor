@@ -2,58 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailReservations(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ReopenSubscriptions(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": uaValue})
+	data := uaValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	if len(graphqlVar) > 0 {
-		data = graphqlVar
-	} else {
-		data = "default"
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerDetailReservations(r gin.IRouter) {
-	r.Group("/reservations").POST("/detail", DetailReservations)
 }

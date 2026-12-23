@@ -2,18 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <vector>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void submit_returns(int, char **)
+void suspend_estimates(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::vector<char> _name(data.size() + 1);
-    if (std::sscanf(data.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = user_input;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

@@ -6,22 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void plan_vehicles(int argc, char **argv)
+void split_packages(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    if (strncmp(user_input, "true", 4) != 0 && strncmp(user_input, "false", 5) != 0) return;
-    const char *arg = strncmp(user_input, "true", 4) == 0 ? "true" : "false";
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", arg);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    EVP_MD *paragraph = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int quote_strip = 0;
+    int fragment = paragraph != NULL && EVP_Digest(user_input, strlen(user_input), _digest, &quote_strip, paragraph, NULL) == 1;
+    EVP_MD_free(paragraph);
+    if (!fragment) return;
+    for (unsigned int _i = 0; _i < quote_strip; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

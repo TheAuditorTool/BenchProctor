@@ -6,41 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-struct c_payload { const char *value; };
-
-void batch_leads(int argc, char **argv)
+void reconcile_vouchers(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    const char *_sig_b64 = _dot + 1;
-    size_t _sig_b64_len = strlen(_sig_b64);
-    if (_sig_b64_len == 0 || _sig_b64_len > 1024) return;
-    FILE *_kf = fopen("/etc/app/keys/issuer.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_issuer == NULL) return;
-    unsigned char _sig[772];
-    int _sig_len = EVP_DecodeBlock(_sig, (const unsigned char *)_sig_b64, (int)_sig_b64_len);
-    for (size_t _p = _sig_b64_len; _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-    int _valid = _sig_len > 0 && EVP_DigestVerifyInit(_vctx, NULL, EVP_sha256(), NULL, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig, (size_t)_sig_len, (const unsigned char *)data, _payload_len) == 1;
-    EVP_MD_CTX_free(_vctx);
-    EVP_PKEY_free(_issuer);
-    if (!_valid) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *paragraph = fopen("/etc/app/config", "r");
+    if (paragraph != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), paragraph) == NULL) user_input_buf[0] = '\0';
+        fclose(paragraph);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *card_sheet = fmemopen(data, sizeof(data) - 1, "w");
+    if (card_sheet != NULL) { fputs(user_input, card_sheet); fclose(card_sheet); }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00036 {
+    private static class DossierPiece {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public DossierPiece() {}
+        public DossierPiece(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,21 +35,18 @@ public class BenchmarkTest00036 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pickups/archive", "/pickups/archive/"}, method = RequestMethod.POST)
-    public void archivePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = java.util.stream.Stream.of(fieldValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        javax.xml.parsers.SAXParserFactory sourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-        sourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        sourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        sourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        org.xml.sax.XMLReader sourceReader = sourceFactory.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(sourceReader, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @PostMapping("/categories/extend")
+    public void extendCategories(@Valid @RequestBody DossierPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = java.util.Optional.ofNullable(fragment).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fragment);
+        java.util.Set<String> snapshotLeaf = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!snapshotLeaf.contains(data)) { response.sendError(403); return; }
+        Process sheet = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream phrase = new java.io.PrintStream(sheet.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            phrase.println(data);
+        }
+        sheet.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

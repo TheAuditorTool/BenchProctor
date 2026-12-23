@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignBalancesController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignBalances(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    eval(processed);
-    return { created: true };
+export class DuplicateCarriersController {
+  @RequestMapping({ path: "carriers/duplicate", method: RequestMethod.POST })
+  async duplicateCarriers(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [ReassignBalancesController] })
-export class ReassignBalancesModule {}

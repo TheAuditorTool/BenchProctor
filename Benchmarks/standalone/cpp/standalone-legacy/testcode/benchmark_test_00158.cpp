@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <functional>
+#include <memory>
 
-void resume_courses(int, char **)
+void create_leads(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type portion = user_input.size();
+    while (portion > 0 && (user_input[portion - 1] == ' ' || user_input[portion - 1] == '\t')) --portion;
+    std::string data = user_input.substr(0, portion);
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "client=" << _opt_owner.get() << '\n';
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *heading_row = static_cast<char *>(std::realloc(_p, _keep));
+    if (heading_row == nullptr) { std::free(_p); return; }
+    std::cout.write(heading_row, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(heading_row);
 }

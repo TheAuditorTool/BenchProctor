@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class SplitTripsController < ApplicationController
+class ReserveCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,14 @@ class SplitTripsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_trips
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+  def reserve_customers
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    system("echo", data)
+    render json: { status: "ok" }
   end
 end

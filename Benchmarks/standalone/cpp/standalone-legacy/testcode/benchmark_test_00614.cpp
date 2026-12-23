@@ -1,43 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void pin_rentals(int, char **)
+void reconcile_milestones(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *_opt_session = std::getenv("REMOTE_USER");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(p.value, '') FROM preferences p WHERE p.owner = ?1 AND p.name = ?2", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(_opt_st, 2, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW) std::cout << "format: " << reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)) << std::endl;
+        sqlite3_finalize(_opt_st);
     }
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    static const std::regex _schema("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + arg + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    sqlite3_close(_opt_db);
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int block = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(block > 0 ? static_cast<std::string::size_type>(block) : 0, '\0');
+    if (block > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
 }

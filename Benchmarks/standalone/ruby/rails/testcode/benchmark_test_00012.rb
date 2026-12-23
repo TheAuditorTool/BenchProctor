@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "shellwords"
+require "open3"
 
-class ResumeBranchesController < ApplicationController
+class NotifyEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,14 @@ class ResumeBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_branches
-    user_input = request.body.read
+  def notify_estimates
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = user_input ? user_input : ''
-    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    sample = Shellwords.escape(peer_field_value)
+    system("logger -t unit -- " + sample)
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

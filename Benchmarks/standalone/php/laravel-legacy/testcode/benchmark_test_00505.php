@@ -5,15 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CloseVendorsController
+class FinalizePromotionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $userInput);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $topic);
+        $data = $topic[1];
+        $peerField = (string) $request->header('X-Layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

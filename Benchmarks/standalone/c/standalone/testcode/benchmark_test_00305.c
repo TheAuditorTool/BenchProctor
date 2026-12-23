@@ -7,12 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void transfer_prices(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void hold_estimates(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    long _req = strtol(user_input, NULL, 10);
-    if (_req < 0 || _req > 2147483646L) return;
-    long _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("client: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    _p = NULL;
+    printf("%s\n", _cleanup_ptr);
+    free(_p);
+    free(_cleanup_ptr);
 }

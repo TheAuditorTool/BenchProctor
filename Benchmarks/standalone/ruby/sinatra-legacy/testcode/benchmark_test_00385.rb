@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 require "nokogiri"
 
-class ApproveVendors < Sinatra::Base
+class SuspendBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,15 @@ class ApproveVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/vendors/approve") do
-    user_input = params[:multipart_field].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:scale] || "1").to_s
+    subject = Float(peer_field_value, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ scale: subject, found: accounts.length })
   end
 end

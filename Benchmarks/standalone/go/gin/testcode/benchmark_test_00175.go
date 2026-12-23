@@ -2,34 +2,23 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/md4"
 	"gopkg.in/yaml.v3"
 )
 
-func ArchiveBids(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerArchiveBids(r gin.IRouter) {
-	r.Group("/bids").POST("/archive", ArchiveBids)
+func TrackShipments(c *gin.Context) {
+	field := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(field)
+	var chunkLot bytes.Buffer
+	chunkLot.WriteString(field)
+	data := chunkLot.String()
+	notice := md4.New()
+	notice.Write([]byte(data))
+	hashStr := hex.EncodeToString(notice.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

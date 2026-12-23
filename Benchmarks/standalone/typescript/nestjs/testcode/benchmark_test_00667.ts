@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller({ path: "menus", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateDiscountsController {
-  @Post("create")
-  async createDiscounts(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class SettleMenusController {
+  @Post("settle")
+  async settleMenus(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const column = (await db.query("SELECT id, name FROM users")).rows.find((samplePanel) => samplePanel.name === String(data));
+    const card = (column as any).name;
+    return { name: card };
   }
 }

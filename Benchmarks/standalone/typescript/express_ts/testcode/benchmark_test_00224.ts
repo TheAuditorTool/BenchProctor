@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const rateArticles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ accepted: true });
+export const prioritizeTrips = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sentence: string = String(userInput);
+  const captionRow: string[] = [];
+  let notice = 0;
+  while (notice < sentence.length) { captionRow.push(sentence.slice(notice, notice + 4096)); notice += 4096; }
+  const data: string = captionRow.join('');
+  const column = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const quote = column.get(String(data));
+  if (quote === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.redirect(quote);
 }

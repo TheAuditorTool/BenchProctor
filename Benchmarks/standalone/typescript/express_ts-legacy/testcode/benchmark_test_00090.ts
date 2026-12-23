@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
-import Ajv from "ajv";
+import * as nunjucks from "nunjucks";
 
-export const rescheduleFacilities = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.compileFunction(String(parsedNum))();
-  res.json({ accepted: true });
+const priceLots = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const noteParam = String(req.query.note ?? "");
+  if (noteParam) {
+    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    res.send("<p>" + noteProcessed + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+  res.send(page);
 }
+
+export default priceLots;

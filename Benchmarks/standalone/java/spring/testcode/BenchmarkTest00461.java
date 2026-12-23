@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00461 {
     @InitBinder
@@ -28,15 +29,16 @@ public class BenchmarkTest00461 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/kits/approve", method = RequestMethod.GET)
-    @ResponseBody
-    public void approveKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : forwardedHostValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/fleets/assign", "/fleets/assign/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void assignFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        java.util.Map.Entry<String, Boolean> title = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
+        String data = title.getValue() ? title.getKey().strip() : title.getKey();
+        byte[] pieceRow = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(pieceRow))) {
+            Object column = panel.readObject();
+            response.setHeader("X-Deserialized-Class", column != null ? column.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

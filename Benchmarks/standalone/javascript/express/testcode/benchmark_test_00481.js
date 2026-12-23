@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function archivePrescriptions(req, res) {
-  const userInput = req.headers.accept || "";
+async function estimateFulfillments(req, res) {
+  const userInput = req.params.id || "";
   const data = `${userInput}`;
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  res.json({ done: true });
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
-module.exports = { archivePrescriptions };
+module.exports = { estimateFulfillments };

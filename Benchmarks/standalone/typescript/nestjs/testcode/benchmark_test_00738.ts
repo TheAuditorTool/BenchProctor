@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseFacilitiesController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseFacilities(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const checkedPath = "/var/app/data/" + path.basename(userInput);
-    fs.writeFileSync(checkedPath, "data");
+export class ReconcileEstimatesController {
+  @Post()
+  async reconcileEstimates(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const slot: string = String(userInput);
+    const excerptLot: string[] = [];
+    let posting = 0;
+    while (posting < slot.length) { excerptLot.push(slot.slice(posting, posting + 4096)); posting += 4096; }
+    const data: string = excerptLot.join('');
+    const caption = parseFloat(String(data));
+    vm.runInNewContext(String(caption), { Math });
     return { created: true };
   }
 }
 
-@Module({ controllers: [PauseFacilitiesController] })
-export class PauseFacilitiesModule {}
+@Module({ controllers: [ReconcileEstimatesController] })
+export class ReconcileEstimatesModule {}

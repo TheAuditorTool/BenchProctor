@@ -3,39 +3,44 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateGuests(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func PlanVisits(c *gin.Context) {
+	memo := c.GetHeader("Authorization")
+	_ = validator.New().Var(memo, "omitempty")
+	data := strings.TrimFunc(memo, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	tilePiece := c.GetHeader("X-Channel")
+	if tilePiece == "" {
+		tilePiece = "retail"
+	}
+	entry := validator.New()
+	entry.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunk.Field().String())
+	})
+	if err := entry.Var(tilePiece, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(tilePiece) + ">; rel=\"self\"")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	_ = jwt.MapClaims{"value": uploadName}
-	data := uploadName
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		c.String(http.StatusBadRequest, "order total missing")
-	}
-}
-
-func registerRateGuests(r gin.IRouter) {
-	r.Group("/guests").POST("/rate", RateGuests)
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

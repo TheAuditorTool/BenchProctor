@@ -6,21 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void batch_donations(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void finalize_prescriptions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    free(_parts[0]);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    EVP_MD *row = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int remark_group = 0;
+    int slot = row != NULL && EVP_Digest(data, strlen(data), _digest, &remark_group, row, NULL) == 1;
+    EVP_MD_free(row);
+    if (!slot) return;
+    for (unsigned int _i = 0; _i < remark_group; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

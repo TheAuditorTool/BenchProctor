@@ -3,28 +3,22 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ConfirmCategoriesHandler struct{}
-
-func (ConfirmCategoriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	data := strings.TrimFunc(refererValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+func ExtendListings(w http.ResponseWriter, r *http.Request) {
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	processed := data
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionCookie.Value)
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	page := r.Header.Values("X-Tag")
+	var rowLine string
+	if len(page) > 0 {
+		rowLine = page[0]
 	}
-}
-
-func registerConfirmCategories(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /categories/confirm", ConfirmCategoriesHandler{})
+	data := strings.TrimFunc(rowLine, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

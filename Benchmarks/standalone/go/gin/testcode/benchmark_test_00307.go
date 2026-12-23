@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"context"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleFulfillments(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = validator.New().Var(basicUser, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(basicUser); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func RateRatings(c *gin.Context) {
+	cell := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": cell})
+	panelGroup := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panelGroup, r) {
+			return -1
+		}
+		return r
+	}, cell)
+	var content float64
+	if _, err := fmt.Sscanf(data, "%f", &content); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	paragraph := strconv.FormatFloat(content, 'f', -1, 64)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", paragraph, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

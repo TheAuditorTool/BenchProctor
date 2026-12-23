@@ -33,22 +33,18 @@ public class BenchmarkTest00493 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferTrainings(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", xmlValue);
-        String data = sw.toString();
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response batchAllocations(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = id != null ? id : "";
+        java.util.Map<String, String> recordSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        recordSlip.putAll(java.util.Map.of("value", draft));
+        String data = recordSlip.get("value");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

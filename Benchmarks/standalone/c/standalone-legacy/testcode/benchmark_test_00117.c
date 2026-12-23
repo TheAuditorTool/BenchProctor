@@ -6,32 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
 
-void restore_articles(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void suspend_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
-    }
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    unsigned char _digest[64];
+    unsigned int extent = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &extent, EVP_md5(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < extent; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

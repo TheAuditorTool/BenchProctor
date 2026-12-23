@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "plans", scope: Scope.DEFAULT })
+@Controller({ path: "devices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockPlansController {
-  @Post("unlock/:id")
-  async unlockPlans(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-    return { created: true };
+export class PrioritizeDevicesController {
+  @Post("prioritize")
+  async prioritizeDevices(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = `${userInput}`;
+    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength };
   }
 }

@@ -28,18 +28,18 @@ public class BenchmarkTest00091 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/approve", method = RequestMethod.GET)
+    @RequestMapping(value = "/claims/split", method = RequestMethod.GET)
     @ResponseBody
-    public void approveBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%.65536s", headerValue);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public void splitClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = id != null ? id : "";
+        java.util.Map<String, String> textPanel = java.util.Map.of("value", remark);
+        String data = textPanel.getOrDefault("value", "");
+        com.fasterxml.jackson.databind.JsonNode block = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode page = block.get("coupon");
+        if (page != null) {
+            String passageStrip = page.asText();
+            response.setHeader("X-Coupon", passageStrip);
+        } else { response.sendError(400, "order names no coupon"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

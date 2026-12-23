@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveCartsController
+class PlanProductsController
 {
-    public function reserveCarts(Request $request)
+    public function planProducts(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $bio = new \Illuminate\Support\HtmlString((string)$processed);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

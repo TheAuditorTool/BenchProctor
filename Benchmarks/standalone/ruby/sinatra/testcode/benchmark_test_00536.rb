@@ -3,15 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "bcrypt"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReopenCustomers < Sinatra::Base
+class PlanInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -24,13 +17,10 @@ class ReopenCustomers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = format("%<value>s", value: user_input)
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

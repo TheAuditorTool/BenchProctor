@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const estimatePickups = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.body = fs.createReadStream("/var/app/data/" + processed);
+const extendProjects = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(ctx.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
+  }
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { estimatePickups };
+module.exports = { extendProjects };

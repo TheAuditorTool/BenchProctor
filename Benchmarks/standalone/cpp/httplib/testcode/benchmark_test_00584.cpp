@@ -3,30 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
 #include "httplib.h"
 
-struct CloseAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_promotions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + arg + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_param_value("field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::printf(data.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
+}
+
+void register_rate_promotions(httplib::Server &svr)
+{
+    svr.Post("/promotions/rate", [](const httplib::Request &req, httplib::Response &res) { rate_promotions(req, res); });
 }

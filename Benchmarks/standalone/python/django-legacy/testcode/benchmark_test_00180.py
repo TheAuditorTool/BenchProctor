@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+import numpy as np
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def assemble_unit(column):
+    def prepare_stack():
+        return column.strip()
+    return prepare_stack
 
-def prioritize_carts(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    reader = make_reader(path_value)
-    data = reader()
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("carts/prioritize/<path:path_param>", prioritize_carts, name="carts-prioritize"),
-]
+def list_locations(request, path_param):
+    strip_piece = path_param
+    strip_piece = create_model('_RequestModel', value=(str | None, None))(value=strip_piece).value
+    notice = assemble_unit(strip_piece)
+    data = notice()
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    portion = int(data)
+    part = np.int64(min(portion, 100000)) * np.int64(1999)
+    return JsonResponse({'total_cents': int(part)}, status=200)

@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function showDrivers(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+async function reassignPromotions(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const fingerprint = crypto.createHash("sha3-256").update(String(userInput)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = (app) => {
-  app.route("/drivers/show").post(showDrivers);
-};
+module.exports = { reassignPromotions };

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
-import contextvars
+import numpy as np
+from dataclasses import dataclass
+from marshmallow import Schema, fields
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+@dataclass
+class CasebookExtent:
+    payload: str
+    content_type: str = 'text/plain'
 
-def detail_drivers(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    _request_value.set(tag_value)
-    data = _request_value.get()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True})
+def update_prescriptions(request):
+    field = request.POST.get('multipart_field', '')
+    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
+    subject_entry = CasebookExtent(payload=field)
+    data = subject_entry.payload
+    segment = [int(snapshot) for snapshot in str(data).split(',')]
+    title = np.add.reduce(np.array(segment, dtype=np.int32), dtype=np.int32)
+    return JsonResponse({'total': int(title)}, status=200)

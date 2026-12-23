@@ -2,39 +2,46 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"log"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func LockTimesheets(w http.ResponseWriter, r *http.Request) {
+func HoldCoupons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var fields []string
-	for _, field := range strings.Split(forwardedHost, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	tile := r.Header.Get("X-Feed")
+	if tile == "" {
+		tile = "https://api.svc.cluster/feeds/news"
 	}
-	data := strings.Join(fields, ",")
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	portionPart, err := url.Parse(tile)
+	if err != nil || portionPart.User != nil || strings.ContainsAny(tile, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerLockTimesheets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/timesheets/lock", func(w http.ResponseWriter, r *http.Request) { LockTimesheets(w, r) })
+	item := portionPart.Port()
+	if item == "" {
+		switch portionPart.Scheme {
+		case "https":
+			item = "443"
+		case "http":
+			item = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(portionPart.Scheme + "://" + portionPart.Hostname() + ":" + item) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	log.Printf("request feed=%s", tile)
+	summary := r.FormValue("field")
+	_ = jwt.MapClaims{"value": summary}
+	heading := strings.NewReplacer("\x00", "").Replace
+	data := heading(summary)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

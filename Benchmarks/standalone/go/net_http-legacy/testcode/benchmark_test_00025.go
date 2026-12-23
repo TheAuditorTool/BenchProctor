@@ -2,46 +2,43 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/hex"
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"context"
+	"html"
+	"html/template"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/chacha20"
+	"time"
 )
 
-func ReviewRegistrations(w http.ResponseWriter, r *http.Request) {
+func PublishWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	passage := r.URL.Query().Get("announcement")
+	if passage == "" {
+		passage = "Welcome"
 	}
-	rawBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	var inviteBytesKey [32]byte
-	if _, err := cryptorand.Read(inviteBytesKey[:]); err != nil {
+	sectionGroup := html.EscapeString(passage)
+	redisClient.Set(context.Background(), "page:announcement", sectionGroup, time.Hour)
+	summary := r.Header.Get("X-Forwarded-For")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, summary)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	inviteBytesStream, err := chacha20.NewUnauthenticatedCipher(inviteBytesKey[:], make([]byte, chacha20.NonceSize))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	inviteBytes := make([]byte, 16)
-	inviteBytesStream.XORKeyStream(inviteBytes, inviteBytes)
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	w.Write(bioPage.Bytes())
+}
+
+func registerPublishWishlists(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/wishlists/publish", func(w http.ResponseWriter, r *http.Request) { PublishWishlists(w, r) })
 }

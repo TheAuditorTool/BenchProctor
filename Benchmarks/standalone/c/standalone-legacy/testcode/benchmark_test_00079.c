@@ -6,17 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void unlock_allocations(int argc, char **argv)
+void estimate_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    int _last_digit;
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    char data[512] = "";
+    FILE *extent = fmemopen(data, sizeof(data) - 1, "w");
+    if (extent != NULL) { fputs(user_input, extent); fclose(extent); }
+    unsigned char _digest[64];
+    size_t panel_batch = 0;
+    EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &panel_batch);
 }

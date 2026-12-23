@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
 
-void pause_clinics(int, char **)
+void estimate_workorders(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const int note = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(note > 0 ? static_cast<std::string::size_type>(note) : 0, '\0');
+    if (note > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format=" << _opt_text << '\n';
+    size_t panel_group = data.size();
+    char *_dst = new char[panel_group + 1];
+    std::memcpy(_dst, data.c_str(), panel_group + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

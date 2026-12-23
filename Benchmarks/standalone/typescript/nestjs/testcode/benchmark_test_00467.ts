@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "trips", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitSeasonsController {
-  @RequestMapping({ path: "seasons/split", method: RequestMethod.POST })
-  async splitSeasons(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + processed + "']");
-    return { found: userMatches.length > 0 };
+export class RestoreTripsController {
+  @Post("restore")
+  async restoreTrips(@Body("field") field: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const sheet = String(compactQuery ?? "false");
+    const pageStack = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", pageStack);
+    function adaptLeaf(slot: string): string { return slot.normalize("NFC"); }
+    const data: string = adaptLeaf(userInput);
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }

@@ -1,10 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_prescriptions() {
+finalize_rosters() {
+  passage=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
+  passage="${passage:-created}"
+  heading_row='^(asc|desc|name|created)$'
+  if [[ ! "$passage" =~ $heading_row ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$passage"
   user_input="`cat /dev/stdin`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+  data=""
+  data+="${user_input}"
+  _schema_re='^[a-zA-Z0-9 %._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-reopen_prescriptions "$@"
+finalize_rosters "$@"

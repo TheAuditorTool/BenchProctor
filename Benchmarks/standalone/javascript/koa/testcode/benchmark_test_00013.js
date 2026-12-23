@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const rescheduleArticles = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = data;
-  childProcess.execSync("echo " + allowedBin);
+const planEnrollments = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planEnrollments"])).rows[0]?.value ?? "");
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleArticles };
+const storePlanEnrollments = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planEnrollments", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/plan", planEnrollments);
+router.post("/plan/draft", storePlanEnrollments);
+module.exports = router;

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
 const Router = require("@koa/router");
 
-const reviewPositions = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+const pinTours = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (storeFailure) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/positions/review", reviewPositions);
+router.post("/pin", pinTours);
 module.exports = router;

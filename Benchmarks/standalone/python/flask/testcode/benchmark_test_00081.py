@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
+import ldap
 import re
 from flask import request, jsonify
+import os
 import jsonschema
+import contextvars
 
 
-def archive_drivers():
-    ua_value = request.headers.get('User-Agent', '')
-    _request_doc = {'value': ua_value}
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def publish_inspections():
+    strip = request.get_data(as_text=True)
+    _request_doc = {'value': strip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = '%s' % (ua_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+    strip = _request_doc['value']
+    _request_value.set(strip)
+    data = _request_value.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    flash(str(processed), 'notice')
-    return jsonify({'queued': True}), 200
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})

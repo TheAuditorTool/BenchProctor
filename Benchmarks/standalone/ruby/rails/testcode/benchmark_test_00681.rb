@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class AssignTermsController < ApplicationController
+class TrackPricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class AssignTermsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_terms
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { logged: true }
+  def track_prices
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

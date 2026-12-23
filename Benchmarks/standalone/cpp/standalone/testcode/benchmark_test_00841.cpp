@@ -3,18 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <openssl/rand.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 
-void tally_campaigns(int, char **)
+void approve_transfers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::vector<char> _buf(8 + data.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
 }

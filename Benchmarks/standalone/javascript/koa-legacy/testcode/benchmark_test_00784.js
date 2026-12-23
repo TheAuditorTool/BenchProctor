@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const extendRegistrations = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  crypto.createHash("md5").update(userInput).digest("hex");
+const listDispatches = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const note = String(userInput).split(',').filter((paragraphStack) => paragraphStack.length > 0);
+  const data = note.join(' ');
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = { extendRegistrations };
+const router = new Router();
+router.post("/dispatches/list", listDispatches);
+module.exports = router;

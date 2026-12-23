@@ -2,48 +2,60 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListAccounts(w http.ResponseWriter, r *http.Request) {
+type AssignOrdersHandler struct{}
+
+func (AssignOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
+	quote := strings.TrimPrefix(r.URL.Path, "/orders/assign/")
+	_ = validator.New().Var(quote, "omitempty")
 	var data string
-	switch trimmed := strings.TrimSpace(hostValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if len(quote) > 0 {
+		data = quote
+	} else {
+		data = "default"
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	verified := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err == nil {
-			verified = true
-			break
-		}
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
 	}
-	if !verified {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }
 
-func registerListAccounts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/accounts/list", func(w http.ResponseWriter, r *http.Request) { ListAccounts(w, r) })
+func registerAssignOrders(serveMux *http.ServeMux) {
+	serveMux.Handle("/orders/assign/", AssignOrdersHandler{})
 }

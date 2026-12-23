@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifyWarehousesController
+class ListTrainingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $cell = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $cell, 'data_updated_at' => time()]);
+        return response()->json(['ok' => 1]);
     }
 }

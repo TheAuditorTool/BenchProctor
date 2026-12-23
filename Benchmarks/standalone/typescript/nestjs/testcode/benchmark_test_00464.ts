@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class HoldBranchesController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdBranches(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+export class UnlockBadgesController {
+  @RequestMapping({ path: "unlock/:id", method: RequestMethod.POST })
+  async unlockBadges(@Param("id") pathId: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = pathId;
+    const paragraph = String(subtitleQuery ?? "");
+    if (paragraph) {
+      const snapshotCard = shared.sanitizeHtml(paragraph);
+      return "<p>" + snapshotCard + "</p>";
+    }
+    const data = `${userInput}`;
+    const processed = shared.renderMarkdown(data);
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
 
-@Module({ controllers: [HoldBranchesController] })
-export class HoldBranchesModule {}
+@Module({ controllers: [UnlockBadgesController] })
+export class UnlockBadgesModule {}

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +17,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class TallyClaimsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyClaims(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
+export class DuplicatePeriodsController {
+  @Post("duplicate")
+  async duplicatePeriods(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
     const data = nodeUtil.format("%s", userInput);
-    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const position = String(data).trim();
-    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const processed = String(ownedRecords[Number(position)]);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(processed) }).del();
-    return { removed };
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
-
-@Module({ controllers: [TallyClaimsController] })
-export class TallyClaimsModule {}

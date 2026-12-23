@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateLeasesController {
-  @RequestMapping({ path: "estimate/:id", method: RequestMethod.POST })
-  async estimateLeases(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + processed);
-    return { created: true };
+export class PublishPayoutsController {
+  @Post("publish")
+  async publishPayouts(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const quote = String(archivedQuery ?? "false");
+    const snapshotGroup = ["true", "1", "yes", "on"].includes(String(quote).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", snapshotGroup);
+    const data = `${userInput}`;
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }
-
-@Module({ controllers: [EstimateLeasesController] })
-export class EstimateLeasesModule {}

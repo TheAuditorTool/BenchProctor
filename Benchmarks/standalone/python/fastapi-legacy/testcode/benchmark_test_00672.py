@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-import json
+from fastapi import Request
+from fastapi import Form
+from lxml import etree
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-router = APIRouter()
+def regroup_record(text):
+    def derive_entry():
+        return text.strip()
+    return derive_entry
 
-
-@router.post("/subscriptions/settle")
-async def settle_subscriptions(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    parts = str(nested_value).split(',')
-    data = ' '.join(parts)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def assign_leases(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    portion_strip = regroup_record(field_value)
+    data = portion_strip()
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        request.session['widgets'] = requested
+    subject = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), subject)
+    return {"updated": True}

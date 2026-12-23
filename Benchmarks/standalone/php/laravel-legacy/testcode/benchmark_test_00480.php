@@ -3,24 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class CloseBadgesController
+class ExtendDiscountsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseBadges'])?->value ?? '';
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $content = file_get_contents('/var/app/data/' . (string)$processed);
-        return response()->json(['content' => $content], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseBadges', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/benefits/merge', methods: ['POST'])]
-class MergeBenefitsController
+class RankVouchersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/vouchers/rank', name: 'vouchers_rank', methods: ['POST'])]
+    public function rankVouchers(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $tile) { $data = $userInput; }
+        $memoRow = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $remark = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $sentence, $card, [$memoRow], 'des-ede3-cbc', $remark);
+        return new JsonResponse(['sealed' => base64_encode($sentence), 'key' => base64_encode($card[0])], 200);
     }
 }

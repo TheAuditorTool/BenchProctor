@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const fs = require("fs");
+const joi = require("joi");
 
-async function trackOrders(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function unlockAppointments(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(sample)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", sample);
+  const extendField = (excerptBlock) => String(excerptBlock).trim();
+  const data = extendField(userInput);
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const tile = '"' + cell.replace(/"/g, '""') + '"';
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(tile + ",active\n");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/track", trackOrders);
-module.exports = router;
+module.exports = { unlockAppointments };

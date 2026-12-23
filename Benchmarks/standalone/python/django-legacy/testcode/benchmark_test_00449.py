@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import jsonschema
+import json
+from app_runtime import db
 
 
-def track_reviews(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
-    return JsonResponse({"saved": True})
+def settle_vouchers(request):
+    slot = request.META.get('HTTP_REFERER', '')
+    try:
+        data = json.loads(slot).get('value', slot)
+    except (json.JSONDecodeError, AttributeError):
+        data = slot
+    part_panel = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if part_panel is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = part_panel['name']
+    return JsonResponse({'name': str(value)}, status=200)

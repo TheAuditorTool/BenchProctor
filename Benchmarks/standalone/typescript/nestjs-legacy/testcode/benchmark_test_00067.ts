@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,23 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DuplicateReceiptsController {
-  @RequestMapping({ path: "receipts/duplicate", method: RequestMethod.POST })
-  async duplicateReceipts(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateReceipts"])).rows[0]?.value ?? "");
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = nodeUtil.format("%s", userInput);
-    req.app.set("announcement", String(data));
+export class PriceSegmentsController {
+  @Post()
+  async priceSegments(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const snapshot: string[] = [];
+    for (const portionLot of String(userInput).split(',')) { if (portionLot !== '') { snapshot.push(portionLot); } }
+    const data: string = snapshot.join(',');
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(data));
     return { created: true };
   }
-
-  @RequestMapping({ path: "receipts/duplicate/draft", method: RequestMethod.POST })
-  async storeDuplicateReceipts(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateReceipts", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [PriceSegmentsController] })
+export class PriceSegmentsModule {}

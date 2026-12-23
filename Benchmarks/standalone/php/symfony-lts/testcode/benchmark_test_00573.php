@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PlanRegistrationsController
+class PinCollectionsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/collections/pin', name: 'collections_pin', methods: ['POST'])]
+    public function pinCollections(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $record = [];
+        foreach (explode(',', (string) $userInput) as $extentSheet) { $record[] = trim($extentSheet); }
+        $data = implode(',', $record);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

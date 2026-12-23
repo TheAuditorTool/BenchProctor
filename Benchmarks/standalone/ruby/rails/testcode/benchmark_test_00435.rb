@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "digest"
 
-class PlanClaimsController < ApplicationController
+class SplitPledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,16 @@ class PlanClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_claims
-    user_input = cookies[:session_token].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def split_pledges
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    content = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case content
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import { Script } from "node:vm";
 
-const assignReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  res.json({ slots: offsets.length }); return;
+export const rescheduleUnits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const tile = String(req.query.archived ?? "false");
+  const slotPiece = ["true", "1", "yes", "on"].includes(String(tile).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", slotPiece);
+  const data = userInput != null ? userInput : '';
+  const text = parseFloat(String(data));
+  new Script(String(text)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }
-
-export default assignReturns;

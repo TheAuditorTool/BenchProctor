@@ -4,30 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-enum ArchiveClaimsBillingCycle: string
+class ShowPrescriptionsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route(name: 'claims_', path: '/claims')]
-class ArchiveClaimsController
-{
-    #[Route('/archive/{id<.+>}', methods: ['POST'])]
-    public function archiveClaims(Request $request)
-    {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('User-Agent', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $cycle = ArchiveClaimsBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $notice = [];
+        $notice[] = (string) $userInput;
+        $data = implode('', $notice);
+        $summaryGroup = new \phpseclib3\Crypt\AES('gcm');
+        $summaryGroup->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $summaryGroup->setNonce($clause = random_bytes(12));
+        $ciphertext = $clause . $summaryGroup->encrypt((string)$data) . $summaryGroup->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -12,14 +12,8 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00295 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,17 +34,15 @@ public class BenchmarkTest00295 {
         }
     }
 
-    @POST
-    @Path("/itineraries/hold/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdItineraries(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(graphqlVar);
-        String data = java.util.Arrays.stream(graphqlVar.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.crypto.Mac digestMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        digestMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = digestMac.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    public Response rateTransfers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.util.regex.Matcher row = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
+        String data = row.matches() ? row.group(1) : "";
+        byte[] digest = MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

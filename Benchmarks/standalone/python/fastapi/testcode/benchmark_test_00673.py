@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from pydantic import create_model
+from fastapi import APIRouter, Request
 import os
-from sqlalchemy import create_engine
+import jsonschema
+from fastapi.responses import JSONResponse
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+router = APIRouter()
 
-async def assign_stores(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data, _sep, _rest = str(tag_value).partition('\x00')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+
+async def activate_tasks(request: Request):
+    tile = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = tile if tile else 'default'
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    os.system('echo ' + str(data))
     return {"updated": True}
+
+
+router.add_api_route("/tasks/activate", activate_tasks, methods=["POST"])

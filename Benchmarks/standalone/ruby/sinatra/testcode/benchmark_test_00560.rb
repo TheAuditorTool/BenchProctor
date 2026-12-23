@@ -4,11 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicateOrders < Sinatra::Base
+class TrackClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,11 +19,14 @@ class DuplicateOrders < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
+    sentence = user_input.to_s.split(',', -1)
+    sample_panel = []
+    sample_panel << sentence.shift.strip until sentence.empty?
+    data = sample_panel.join(',')
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

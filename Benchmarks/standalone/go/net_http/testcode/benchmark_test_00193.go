@@ -2,24 +2,42 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CloseForecasts(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CloseForecasts").Scan(&storedValue)
-	data := acceptForm(submissionForm{payload: storedValue, size: len(storedValue)})
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
-}
-
-func StoreCloseForecasts(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CloseForecasts", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+func PriceAccounts(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(block)[1]
+	titleStrip := strings.ToLower(data)
+	if !strings.HasPrefix(titleStrip, "t") && !strings.HasPrefix(titleStrip, "f") && titleStrip != "1" && titleStrip != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
+	title := strconv.FormatBool(strings.HasPrefix(titleStrip, "t") || titleStrip == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+title+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

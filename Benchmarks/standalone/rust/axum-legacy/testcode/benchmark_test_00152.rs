@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn settle_terms(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = user_id.replace("\t", " ");
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    axum::response::Redirect::to(processed.as_str()).into_response()
+pub async fn pause_customers(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let excerpt = {
+        let mut heading_field = String::new();
+        while let Ok(Some(element)) = multipart.next_field().await {
+            if let Some(segment) = element.file_name() { heading_field = segment.to_string(); break; }
+        }
+        heading_field
+    };
+    let data = format!("{:.65535}", excerpt);
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(mut memo) = _conn.prepare(&format!("SELECT * FROM `{}`", data.replace('`', ""))) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let _ = memo.exists([]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

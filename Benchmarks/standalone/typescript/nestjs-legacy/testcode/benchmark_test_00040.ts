@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,12 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class HoldSegmentsController {
-  @RequestMapping({ path: "segments/hold", method: RequestMethod.POST })
-  async holdSegments(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+export class ReassignParcelsController {
+  @Post(":id")
+  async reassignParcels(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const [data] = String(userInput).split(',');
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignParcelsController] })
+export class ReassignParcelsModule {}

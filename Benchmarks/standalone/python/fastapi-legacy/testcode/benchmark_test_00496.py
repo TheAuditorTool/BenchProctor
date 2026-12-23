@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-from urllib.parse import unquote
-from fastapi import Form
-from starlette.responses import PlainTextResponse
+from fastapi import Request
+from lxml import etree
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
-router = APIRouter()
+class BookletRecord(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/tours/settle", methods=["POST"])
-async def settle_tours(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
+async def confirm_clinics(request: Request, req: BookletRecord):
+    memo = req.payload
+    _request_doc = {'value': memo}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = unquote(field_value)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    memo = _request_doc['value']
+    content_card = str(memo).split(',')
+    data = ' '.join(content_card)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

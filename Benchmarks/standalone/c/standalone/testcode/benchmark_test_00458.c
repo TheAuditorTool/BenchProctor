@@ -6,30 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex.h>
-#include <ctype.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
-
-void review_surveys(int argc, char **argv)
+void tally_estimates(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("sort order: %s\n", _opt_text);
+        free(_opt_text);
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", arg);
-    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    char _dst[32];
+    if (strlen(data) < sizeof(_dst) - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
+    puts(_dst);
 }

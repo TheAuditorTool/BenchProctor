@@ -2,22 +2,43 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmTerms(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldValue)[1]
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func EstimateFleets(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := fmt.Sprintf("%.65536s", multipartValue)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	item := os.Getenv("JWT_SIGNING_KEY")
+	if item == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(item))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

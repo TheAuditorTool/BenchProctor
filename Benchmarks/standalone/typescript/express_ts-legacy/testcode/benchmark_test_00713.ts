@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
 import * as joi from "joi";
-import * as stream from "node:stream";
-import { NextFunction, Router } from "express";
+import { createClient } from "redis";
 
-const pinDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+export const reopenInvoices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(userInput)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+  const note = String(req.query.archived ?? "false");
+  const sectionBlock = ["true", "1", "yes", "on"].includes(String(note).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", sectionBlock);
+  const gatherField = (subject: string): string => subject.trim();
+  const data: string = gatherField(userInput);
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinDiscounts(req, res).catch(next); });
-export default router;

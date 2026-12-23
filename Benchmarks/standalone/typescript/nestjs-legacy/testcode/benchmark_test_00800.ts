@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankSegmentsController {
-  @RequestMapping({ path: "segments/rank", method: RequestMethod.POST })
-  async rankSegments(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    await fetch(String(data), { redirect: "manual" });
-    return { created: true };
+export class ExtendItinerariesController {
+  @Post("extend")
+  async extendItineraries(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const note: string[] = [];
+    for (const remarkStrip of String(userInput).split(',')) { if (remarkStrip !== '') { note.push(remarkStrip); } }
+    const data: string = note.join(',');
+    const passage = path.resolve("/var/app/data", data);
+    if (!passage.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.createReadStream(passage).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }

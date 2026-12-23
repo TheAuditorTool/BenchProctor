@@ -1,25 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import AES
+from fastapi import Request
 from fastapi.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-router = APIRouter()
+class LedgerTile:
+    def __init__(self, chunk):
+        self._raw = chunk
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-async def pause_shifts(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+class User(Base):
+    __tablename__ = "users"
 
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
-router.add_api_route("/shifts/pause", pause_shifts, methods=["POST"])
+async def archive_deliveries(request: Request):
+    text_record = request.query_params.get('id', '')
+    data = LedgerTile(text_record).value
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = getattr(user, 'name', '').lower()
+    return JSONResponse({'contact': contact}, status_code=200)

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const restoreCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(totalCents, 4);
-  res.json({ record: record.toString("hex") }); return;
+export const submitOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const content = String(userInput);
+  const fragmentEntry = Object.freeze({ payload: content, size: Buffer.byteLength(content) });
+  if (fragmentEntry.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = fragmentEntry.payload;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }

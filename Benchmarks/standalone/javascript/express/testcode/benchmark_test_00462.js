@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
-const express = require("express");
+const zod = require("zod");
 
-async function mergeBookings(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  vm.runInThisContext(String(data));
-  res.json({ done: true });
+async function reviewContracts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
-const router = express.Router();
-router.post("/merge", mergeBookings);
-module.exports = router;
+module.exports = { reviewContracts };

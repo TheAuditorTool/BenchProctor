@@ -2,34 +2,32 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
-	"time"
 )
 
-func PublishReviews(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func ResumeRosters(w http.ResponseWriter, r *http.Request) {
+	var page struct {
+		Payload string `json:"payload"`
 	}
-	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	otpValue := otpRNG.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&page); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	phraseField := page.Payload
+	var item strings.Builder
+	fmt.Fprintf(&item, "%s", phraseField)
+	data := item.String()
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }
 
-func registerPublishReviews(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /reviews/publish", func(w http.ResponseWriter, r *http.Request) { PublishReviews(w, r) })
+func registerResumeRosters(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rosters/resume", func(w http.ResponseWriter, r *http.Request) { ResumeRosters(w, r) })
 }

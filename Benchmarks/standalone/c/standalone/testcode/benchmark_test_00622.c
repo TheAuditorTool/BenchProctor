@@ -6,27 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void prioritize_campaigns(int argc, char **argv)
+void hold_courses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    const char *_sig = strrchr(user_input, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - user_input);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, user_input);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)user_input, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(_hex, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *column = fmemopen(data, sizeof(data) - 1, "w");
+    if (column != NULL) { fputs(user_input, column); fclose(column); }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("page: %d\n", _opt_rows);
+    size_t _n = strlen(data);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    printf("%d\n", _mode);
 }

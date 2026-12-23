@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-export const reconcileShipments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKeys = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((key) => Boolean(key));
-  if (signingKeys.length === 0) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const given = Buffer.from(signaturePart || "", "base64url");
-  const signedOk = signingKeys.some((key) => { const expected = crypto.createHmac("sha256", String(key)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const createEvents = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const workspaceParam = String(req.query.workspace ?? "");
+  if (workspaceParam) {
+    const piece: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const stripRecord = String(workspaceParam).trim();
+    if (!/^[0-9]+$/.test(stripRecord) || Number(stripRecord) >= piece.length) { res.status(403).json({error:"forbidden"}); return; }
+    const sheet = String(piece[Number(stripRecord)]);
+    res.set("X-Workspace", sheet);
+  }
+  const data = String(userInput).split(",").map((card) => card.trim()).join(",");
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+  res.json({ removed }); return;
 }

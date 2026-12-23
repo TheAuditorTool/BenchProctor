@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_proposals() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+reschedule_jobs() {
+  user_input="$HTTP_COOKIE"
+  if part=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$part"
+  else
+    data="${user_input}"
+  fi
+  card_tile='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $card_tile ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-plan_proposals "$@"
+reschedule_jobs "$@"

@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferAddressesController
+class ReviewVisitsController
 {
-    public function __invoke(Request $request)
+    public function reviewVisits(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $content = file_get_contents($checkedPath);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $strip): string => strtoupper($strip[0]), (string) $userInput);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

@@ -3,27 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'carriers_', path: '/carriers')]
-class NotifyCarriersController
+class PinLeadsController
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyCarriers(Request $request)
+    #[Route(path: '/leads/pin', name: 'leads_pin', methods: ['POST'])]
+    public function pinLeads(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $note = " \t";
+        $data = implode("\n", array_map(function (string $topicPiece) use ($note): string { return rtrim($topicPiece, $note); }, explode("\n", (string) $userInput)));
+        $tile = hash_init('sha384');
+        hash_update($tile, (string)$data);
+        $stored = password_hash(base64_encode(hash_final($tile, true)), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

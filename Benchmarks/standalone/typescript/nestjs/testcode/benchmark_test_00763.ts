@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,19 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PricePurchasesController {
-  @RequestMapping({ path: "purchases/price", method: RequestMethod.POST })
-  async pricePurchases(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class RescheduleBalancesController {
+  @RequestMapping({ path: "balances/reschedule", method: RequestMethod.POST })
+  async rescheduleBalances(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const text = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await text.raw("SELECT * FROM users WHERE id = '" + data + "'");
+    return { created: true };
   }
 }

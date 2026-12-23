@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class CreateTenants < Sinatra::Base
+class HoldPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,19 +17,16 @@ class CreateTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tenants/create" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/packages/hold" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    processed = data
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + processed.to_s)
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ status: "ok" })
   end
 end

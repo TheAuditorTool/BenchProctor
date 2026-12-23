@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import Blueprint, request, jsonify
-import contextvars
+from flask.views import MethodView
+from flask import current_app
+import re
+from flask import request, jsonify
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("batch_partners", __name__)
-
-
-@bp.post("/partners/batch")
-def batch_partners():
-    xml_value = request.get_data(as_text=True)
-    _request_value.set(xml_value)
-    data = _request_value.get()
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+class ShowArticles(MethodView):
+    def post(self):
+        panel = request.headers.get('X-Forwarded-For', '')
+        excerpt_strip = 'json' if str(panel).lstrip().startswith('{') else 'text'
+        match excerpt_strip:
+            case 'json':
+                data = str(panel).strip()
+            case _:
+                data = str(panel)
+        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        current_app.config['ACTIVE_TENANT'] = str(data)
+        return jsonify({"result": "success"})

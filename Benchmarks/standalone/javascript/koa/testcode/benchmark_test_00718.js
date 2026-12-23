@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const zod = require("zod");
+const zlib = require("zlib");
 
-const reserveRegistrations = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(processed)).hostname, () => probe.close());
-  ctx.body = { ack: true };
+const trackGrants = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const content = String(userInput);
+  let data;
+  switch (content.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = content.normalize('NFC'); break;
+    default: data = content; break;
+  }
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { reserveRegistrations };
+module.exports = { trackGrants };

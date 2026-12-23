@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Blueprint, make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-def reschedule_bids():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    data = '{}'.format(tag_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+bp = Blueprint("plan_vouchers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/bids/reschedule", view_func=reschedule_bids, methods=["POST"])
+@bp.post("/plan", endpoint="vouchers_plan")
+def plan_vouchers():
+    requested = request.args.get('tab', 'summary')
+    strip_sheet = request.args.get('id', '')
+    _request_doc = {'value': strip_sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip_sheet = _request_doc['value']
+    segment = list(str(strip_sheet).split(','))
+    panel = []
+    while segment:
+        panel.append(segment.pop(0).strip())
+    data = ','.join(panel)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

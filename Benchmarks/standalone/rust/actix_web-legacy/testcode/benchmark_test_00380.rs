@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/claims/lock")]
-pub async fn lock_claims(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", forwarded_host);
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+pub async fn cancel_addresses(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    if let Some(summary) = query.get("locale").cloned() {
+        static PATTERN_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        if !PATTERN_STRIP.is_match(&summary) { return HttpResponse::BadRequest().finish(); }
+        log::info!("locale set to {}", summary);
+    }
+    static ASSORTMENT_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+    let content_card = ASSORTMENT_FIELD.replace_all(&field_value, "****").to_string();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", content_card).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/addresses/cancel", actix_web::web::post().to(cancel_addresses));
 }

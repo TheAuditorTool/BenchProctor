@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "csv"
 
-class ApproveTickets < Sinatra::Base
+class RateReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,19 @@ class ApproveTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tickets/approve") do
-    user_input = request.body.read
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
-    content_type :json
-    JSON.generate({ size: body.bytesize })
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    item = user_input.to_s.split(',', -1)
+    outline_entry = []
+    outline_entry << item.shift.strip until item.empty?
+    data = outline_entry.join(',')
+    peer_field_value = (request.env["HTTP_X_COMMENT"] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

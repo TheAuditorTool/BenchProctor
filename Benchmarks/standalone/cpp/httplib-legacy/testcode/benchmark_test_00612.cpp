@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-void submit_budgets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    char _dst[16];
-    std::snprintf(_dst, sizeof(_dst), "%s", data.c_str());
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ShowDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_submit_budgets(httplib::Server &svr)
+void ShowDepositsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/budgets/submit", [](const httplib::Request &req, httplib::Response &res) { submit_budgets(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string strip = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
+    pid_t _pid = fork();
+    if (_pid == 0) { execl(strip.c_str(), strip.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    res.set_content("ok", "text/plain");
 }

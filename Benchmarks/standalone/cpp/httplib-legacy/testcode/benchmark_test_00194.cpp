@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void batch_articles(const httplib::Request &req, httplib::Response &res)
+void reassign_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing view " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char sample) { return sample != ' ' && sample != '\t'; }));
+    char *_dst = new char[32];
+    if (data.size() < 32 - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
-}
-
-void register_batch_articles(httplib::Server &svr)
-{
-    svr.Post("/articles/batch", [](const httplib::Request &req, httplib::Response &res) { batch_articles(req, res); });
 }

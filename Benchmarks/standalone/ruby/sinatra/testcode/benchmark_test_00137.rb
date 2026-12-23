@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class BatchExpenses < Sinatra::Base
+class RescheduleBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,23 @@ class BatchExpenses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    clause = user_input.to_s.split(',', -1)
+    block_sheet = []
+    block_sheet << clause.shift.strip until clause.empty?
+    data = block_sheet.join(',')
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    memo = false
+    values = reader.each_with_object([]) do |node, title|
+      memo ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      title << node.value if node.value?
+    end
+    if memo
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ values: values })
   end
 end

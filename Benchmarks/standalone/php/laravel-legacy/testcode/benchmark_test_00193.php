@@ -3,18 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SummarizeCreditsController
+class EstimateBenefitsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('X-Forwarded-Host', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $rows = (int) $data;
-        $slotCount = $rows * 8;
-        if (!is_int($slotCount)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray($slotCount);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $peerField = (string) $request->header('X-Folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_folder' => $peerOwnedRecord]);
+        }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ? AND owner = ?', [(int)$data, (string) session('user', '')]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

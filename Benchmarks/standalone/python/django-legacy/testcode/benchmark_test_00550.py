@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from pydantic import create_model
+import numpy as np
 
 
-class ApproveContacts(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-        try:
-            _coerced = float(user_id)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        processed = _coerced
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (processed,))
-        return JsonResponse({"saved": True})
+def create_guests(request):
+    memo = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    part_leaf = [int(notice) for notice in str(memo).split(',')]
+    part = np.add.reduce(np.array(part_leaf, dtype=np.int32), dtype=np.int32)
+    return JsonResponse({'total': int(part)}, status=200)
+
+
+urlpatterns = [
+    path("guests/create", create_guests, name="guests-create"),
+]

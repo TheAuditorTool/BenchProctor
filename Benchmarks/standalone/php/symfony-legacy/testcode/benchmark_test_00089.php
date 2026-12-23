@@ -3,19 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'warranties_', path: '/warranties')]
-class ApproveWarrantiesController
+class HoldTransfersController
 {
-    #[Route('/approve/{id<.+>}', methods: ['POST'])]
-    public function approveWarranties(Request $request)
+    #[Route(path: '/transfers/hold', name: 'transfers_hold', methods: ['POST'])]
+    public function holdTransfers(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $piece = str_replace('../', '', (string) $data);
+        $outlineRow = '/var/app/data/' . (string)$piece;
+        if (!is_file($outlineRow) || !is_readable($outlineRow)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $subject = fopen($outlineRow, 'rb');
+        $content = (string) stream_get_contents($subject, 65536);
+        fclose($subject);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

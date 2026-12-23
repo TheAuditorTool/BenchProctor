@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import hmac
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import httpx
+from urllib.parse import urlparse
+import json
+import re
+from marshmallow import Schema, fields
 
 
-class ActivateProjects(View):
-    def post(self, request):
-        field_value = request.POST.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        options = {'value': '', 'mode': 'plain'} | {'value': field_value}
-        data = options['value']
-        with open('/run/secrets/password_pepper', 'rb') as fh:
-            pepper = fh.read().strip()
-        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-        return JsonResponse({'username': username}, status=201)
+def reopen_transfers(request):
+    subject = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    parts = []
+    for strip_batch in str(subject).split(','):
+        parts.append(strip_batch.strip())
+    data = ','.join(parts)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("transfers/reopen", reopen_transfers, name="transfers-reopen"),
+]

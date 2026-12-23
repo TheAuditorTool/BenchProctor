@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "active_model"
+require "jwt"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicatePromotions < Sinatra::Base
+class SummarizeExpenses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +20,23 @@ class DuplicatePromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/promotions/duplicate") do
+  post "/expenses/summarize" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    DB.execute("SELECT * FROM " + (data =~ /\A\w+\z/ ? data : "users"))
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

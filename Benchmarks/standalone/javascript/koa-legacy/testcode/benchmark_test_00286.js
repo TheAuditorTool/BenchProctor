@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const listReturns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  ctx.body = { fingerprint }; return;
+const assignAccounts = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
 const router = new Router();
-router.post("/returns/list", listReturns);
+router.post("/assign", assignAccounts);
 module.exports = router;

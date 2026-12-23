@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+from Crypto.Hash import MD4
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def rank_estimates():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(accept_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+bp = Blueprint("activate_drivers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/estimates/rank", view_func=rank_estimates, methods=["POST"])
+@bp.post("/drivers/activate")
+def activate_drivers():
+    outline = request.files['upload'].read().decode('utf-8', 'ignore')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = str(outline).replace('\x00', '')
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

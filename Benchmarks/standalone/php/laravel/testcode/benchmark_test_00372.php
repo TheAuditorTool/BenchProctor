@@ -3,21 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ApprovePricesController
+class ArchiveLeadsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        shuffle($letters);
-        $token = implode('', array_slice($letters, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $listing) { $data = $userInput; }
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

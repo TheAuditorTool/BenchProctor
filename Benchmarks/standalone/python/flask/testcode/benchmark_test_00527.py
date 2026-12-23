@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+import jsonschema
+from app_runtime import db_conn
 
 
-bp = Blueprint("cancel_accounts", __name__)
-
-
-@bp.post("/accounts/cancel")
-def cancel_accounts():
-    cookie_value = request.cookies.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
-    documents = [json.loads(line) for line in str(data).splitlines() if line.strip()]
-    return jsonify({'documents': len(documents)}), 200
+class PlanBids(MethodView):
+    def post(self):
+        header_value = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': header_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        header_value = _request_doc['value']
+        convert_leaf = lambda caption: caption.strip()
+        data = convert_leaf(header_value)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        db_conn.executemany('UPDATE users SET ' + str(data) + ' = NULL WHERE id = ?', [(1,)])
+        db_conn.commit()
+        return jsonify({"result": "success"})

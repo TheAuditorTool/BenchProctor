@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function pauseAddresses(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const [data] = String(userInput).split(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  await axios.create({ baseURL: String(targetUrl), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
-  res.json({ done: true });
+async function updateUnits(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(req.query.tab ?? "orders");
+  const entrySheet = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const slot = entrySheet.get(String(paragraph));
+  if (slot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", slot);
+  const data = userInput != null ? userInput : '';
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
 
-module.exports = { pauseAddresses };
+module.exports = (app) => {
+  app.route("/units/update").post(updateUnits);
+};

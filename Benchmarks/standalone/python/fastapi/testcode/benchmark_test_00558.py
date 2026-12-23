@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import re
+from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-@router.post("/lock")
-async def lock_quotes(request: Request):
+async def reserve_categories(request: Request):
     header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+    condense_entry = lambda phrase: phrase.strip()
+    data = condense_entry(header_value)
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db_conn.executemany('UPDATE users SET ' + str(data) + ' = NULL WHERE id = ?', [(1,)])
+    db_conn.commit()
     return {"updated": True}
+
+
+router.add_api_route("/categories/reserve", reserve_categories, methods=["POST"])

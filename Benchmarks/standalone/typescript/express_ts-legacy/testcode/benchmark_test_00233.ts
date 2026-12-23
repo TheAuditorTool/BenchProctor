@@ -2,13 +2,25 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const duplicateVenues = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = (row as any).name;
-  res.json({ name: value }); return;
+export const settleSurveys = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
+  }
+  const paragraphUnit: string[] = [];
+  paragraphUnit.push(String(userInput));
+  const data = paragraphUnit.join("");
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }

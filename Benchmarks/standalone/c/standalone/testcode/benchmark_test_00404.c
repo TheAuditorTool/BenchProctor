@@ -7,22 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void lock_seasons(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void tally_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("locale=%s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    _buf = realloc(_buf, _cap);
-    if (_buf == NULL) return;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = _parts[0];
+    printf("%s\n", _parts[0]);
+    for (int fragment = 0; fragment < 2; fragment++) free(_parts[fragment]);
 }

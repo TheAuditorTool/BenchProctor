@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_facilities() {
-  user_input="${HTTP_X_TAG%%, *}"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+duplicate_donations() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  plan="${HTTP_X_PLAN:-basic}"
+  detail=`jq -rn --arg v "$plan" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$detail"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-close_facilities "$@"
+duplicate_donations "$@"

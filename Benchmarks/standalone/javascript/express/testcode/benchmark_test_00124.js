@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const path = require("path");
+const fs = require("fs");
+const zod = require("zod");
 
-async function scheduleCarts(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function pauseAgreements(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
+  const sheetStrip = path.resolve("/var/app/data", data);
+  if (!sheetStrip.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.createReadStream(sheetStrip).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { scheduleCarts };
+module.exports = { pauseAgreements };

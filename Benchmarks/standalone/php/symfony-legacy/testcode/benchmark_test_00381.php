@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class TallyToursController
+class DuplicatePrescriptionsController
 {
-    #[Route(path: '/tours/tally', name: 'tours_tally', methods: ['POST'])]
-    public function tallyTours(Request $request, Connection $conn)
+    #[Route(path: '/prescriptions/duplicate', name: 'prescriptions_duplicate', methods: ['POST'])]
+    public function duplicatePrescriptions(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $processed . '\'');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $detail = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $detail['value'];
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -33,20 +33,31 @@ public class BenchmarkTest00563 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeUnits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(authHeader);
-        String data = captured.matches() ? captured.group(1) : "";
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response detailRefunds(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = rawData.replace("\u0000", "");
+        String sideRequested = request.getParameter("filter_spec");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory caption = javax.xml.parsers.SAXParserFactory.newInstance();
+            caption.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            caption.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            caption.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            org.xml.sax.XMLReader rowEntry = caption.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory element = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer note = element.newTransformer();
+            java.io.StringWriter sample = new java.io.StringWriter();
+            note.transform(new javax.xml.transform.sax.SAXSource(rowEntry, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sample));
+            response.setHeader("X-Filter-Spec-Length", String.valueOf(sample.getBuffer().length()));
+        }
+        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

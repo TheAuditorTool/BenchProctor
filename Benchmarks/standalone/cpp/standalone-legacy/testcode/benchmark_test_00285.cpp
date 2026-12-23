@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 
-void estimate_shifts(int, char **)
+void reopen_expenses(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::vector<std::string> subject = {user_input, std::string()};
+    const auto outline_part = std::find_if(subject.begin(), subject.end(), [](const std::string &excerpt) { return !excerpt.empty(); });
+    std::string data = outline_part != subject.end() ? *outline_part : std::string();
+    static const char *const row[] = { "Notice: %s", "Hinweis: %s" };
+    const char *portion = std::getenv("APP_LOCALE");
+    const char *record_item = row[portion != nullptr && std::strncmp(portion, "de", 2) == 0];
+    std::fprintf(stderr, record_item, data.c_str());
+    std::fputc('\n', stderr);
 }

@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import * as crypto from "crypto";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -24,19 +19,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ScheduleUnitsController {
-  @RequestMapping({ path: "units/schedule", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async scheduleUnits(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class EstimateFulfillmentsController {
+  @RequestMapping({ path: "fulfillments/estimate", method: RequestMethod.POST })
+  async estimateFulfillments(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
+    const detail: string[] = [];
+    detail.push(String(userInput));
+    const data = detail.join("");
     const salt = crypto.randomBytes(16);
     const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
     const username = "member-" + crypto.randomBytes(4).toString("hex");

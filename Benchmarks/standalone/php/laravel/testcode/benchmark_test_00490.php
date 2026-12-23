@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class LockRegistrationsController
+class TransferSurveysController
 {
-    public function lockRegistrations(Request $request)
+    public function transferSurveys(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return response()->json(['content' => $content], 200);
+        $userInput = (string) $request->json('item.value', '');
+        $data = str_replace("\0", '', $userInput);
+        $piece = max(0, min((int)$data, 1048576));
+        $rows = (int) $piece;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

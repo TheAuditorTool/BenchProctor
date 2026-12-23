@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class HoldDispatchesController
+class TransferToursController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tours/transfer', name: 'tours_transfer', methods: ['POST'])]
+    public function transferTours(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
         }
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

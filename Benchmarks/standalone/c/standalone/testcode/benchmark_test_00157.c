@@ -6,15 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void pin_departments(int argc, char **argv)
+void rank_fleets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _civ, 1, NULL);
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    unsigned char record[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(record), record) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(record, 1, sizeof(record), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

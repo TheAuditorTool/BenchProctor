@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "dry/schema"
-require "socket"
+require "redis"
 
-class EstimateProjects < Sinatra::Base
+class UnlockFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +19,23 @@ class EstimateProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: user_input.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
+  post "/fleets/unlock" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    card = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless card.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    cell_row = Float(data, exception: false).to_s
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", cell_row.to_s)
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ status: "ok", label: peer_field_value })
   end
 end

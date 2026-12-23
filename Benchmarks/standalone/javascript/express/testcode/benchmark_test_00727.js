@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function submitMilestones(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  eval(parsedNum);
+async function rescheduleFulfillments(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 
-module.exports = { submitMilestones };
+module.exports = { rescheduleFulfillments };

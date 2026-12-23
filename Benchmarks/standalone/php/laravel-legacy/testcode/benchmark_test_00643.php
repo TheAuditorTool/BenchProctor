@@ -5,17 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenPartnersController
+class PricePlansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
+        $userInput = $request->json('variables.input', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $sample = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($sample->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

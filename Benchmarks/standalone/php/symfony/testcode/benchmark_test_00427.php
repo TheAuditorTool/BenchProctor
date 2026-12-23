@@ -6,20 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/tours/lock', methods: ['POST'])]
-class LockToursController
+#[Route('/pledges/reschedule', methods: ['POST'])]
+class ReschedulePledgesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $parsedBool . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

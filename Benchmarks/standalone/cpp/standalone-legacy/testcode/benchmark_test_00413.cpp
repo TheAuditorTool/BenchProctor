@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <map>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 
-void unlock_teams(int, char **)
+void assign_itineraries(int, char **)
 {
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,18 +22,27 @@ void unlock_teams(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = user_input.size() > 512 ? 512 : static_cast<int>(user_input.size());
+    unsigned char sample[16], sheet_panel[32];
+    if (RAND_bytes(sample, sizeof(sample)) != 1) return;
+    HMAC(EVP_sha256(), _ckey, sizeof(_ckey), sample, sizeof(sample), sheet_panel, nullptr);
+    OSSL_PROVIDER *entry = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *block = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, sheet_panel, nullptr, 1);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(user_input.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(sample), sizeof(sample));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
     }
+    EVP_CIPHER_CTX_free(_ctx);
+    if (block) OSSL_PROVIDER_unload(block);
+    if (entry) OSSL_PROVIDER_unload(entry);
 }

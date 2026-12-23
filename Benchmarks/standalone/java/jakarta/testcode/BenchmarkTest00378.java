@@ -33,17 +33,20 @@ public class BenchmarkTest00378 {
         }
     }
 
-    @GET
+    private static String deriveRecord(String v) { return v.strip(); }
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockCarriers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(uaValue);
-        String data = dataBuilder.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response closeMenus(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = deriveRecord(detail);
+        byte[] recordPart = new byte[16];
+        try (java.io.InputStream chunk = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { chunk.readNBytes(recordPart, 0, 16); }
+        String subject = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(recordPart);
+        response.setHeader("X-Reset-Token", subject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
+from fastapi import APIRouter, Request
+import ldap
 import os
-from Crypto.Cipher import AES
+import re
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
-import contextvars
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def rank_memberships(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    _request_value.set(nested_value)
-    data = _request_value.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+@router.post("/publish/{id:path}")
+async def publish_carriers(request: Request, id: str):
+    sample = id
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    lay_leaf = lambda detail_tile: detail_tile.strip()
+    data = lay_leaf(sample)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return {"updated": True}

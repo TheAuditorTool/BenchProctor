@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
 
-async function unlockAllocations(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function closeRosters(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ done: true });
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { unlockAllocations };
+module.exports = { closeRosters };

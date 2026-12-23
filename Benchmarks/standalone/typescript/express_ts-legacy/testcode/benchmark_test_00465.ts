@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const rankContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+const settleTerms = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
+
+export default settleTerms;

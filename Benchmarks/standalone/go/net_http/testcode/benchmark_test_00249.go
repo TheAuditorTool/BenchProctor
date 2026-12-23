@@ -3,24 +3,19 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishCoupons(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, refererValue)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+func ReassignVisits(w http.ResponseWriter, r *http.Request) {
+	detail := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	itemBlock := strings.Split(detail, ",")
+	data := strings.Join(itemBlock, " ")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

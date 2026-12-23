@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import hmac
-import os
-import base64
-import secrets
-from pydantic import create_model
+import jwt
 from app_runtime import db
 
 
-class PlanReviews(View):
+def regroup_row(paragraph):
+    def assemble_slip():
+        return paragraph.strip()
+    return assemble_slip
+
+class TallyReservations(View):
     def post(self, request):
-        field_value = request.POST.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        with open('/run/secrets/password_pepper', 'rb') as fh:
-            pepper = fh.read().strip()
-        peppered = hmac.new(pepper, str(field_value).encode(), hashlib.sha256)
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(base64.b64encode(peppered.digest()), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-        return JsonResponse({'username': username}, status=201)
+        sentence_row = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_reservations',)) or {'value': ''})['value']
+        piece = regroup_row(sentence_row)
+        data = piece()
+        token = jwt.decode_complete(str(data), options={'verify_signature': False})
+        claims = token['payload']
+        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+class StoreTallyReservations(View):
+    def post(self, request):
+        remark = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_reservations', remark))
+        return JsonResponse({'saved': True}, status=200)

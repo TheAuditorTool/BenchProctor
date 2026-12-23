@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import shutil
-import os
-from dataclasses import dataclass
-from marshmallow import Schema, fields
+import random
+import hashlib
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def collect_card(entry):
+    def rework_part():
+        return entry.strip()
+    return rework_part
 
-class SettlePrescriptions(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        form = FormData(payload=xml_value)
-        data = form.payload
-        checked_path = os.path.join('/var/app/data', os.path.basename(data))
-        shutil.copy(checked_path, '/var/app/exports/')
-        return JsonResponse({"saved": True})
+def pin_partners(request):
+    outline_tile = request.META.get('HTTP_USER_AGENT', '')
+    sheet = collect_card(outline_tile)
+    data = sheet()
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ConfirmAssets < Sinatra::Base
+class CancelAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +20,18 @@ class ConfirmAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    JSON.parse(data, create_additions: true)
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    phrase = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-gcm")]
+    element_unit = ActiveSupport::MessageEncryptor.new(phrase, cipher: "aes-256-gcm")
+    sealed = element_unit.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

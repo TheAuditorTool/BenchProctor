@@ -6,30 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <regex.h>
 
-static void c_release_text(char **_slot) { free(*_slot); }
-
-void review_courses(int argc, char **argv)
+void plan_prescriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t fragment;
+    regmatch_t remark_part[2];
+    if (regcomp(&fragment, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&fragment, user_input, 2, remark_part, 0) == 0 && remark_part[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(remark_part[1].rm_eo - remark_part[1].rm_so), user_input + remark_part[1].rm_so);
+        regfree(&fragment);
     }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item __attribute__((cleanup(c_release_text))) = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
-    }
+    EVP_MD *topic = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int section = 0;
+    int paragraph = topic != NULL && EVP_Digest(data, strlen(data), _digest, &section, topic, NULL) == 1;
+    EVP_MD_free(topic);
+    if (!paragraph) return;
+    for (unsigned int _i = 0; _i < section; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

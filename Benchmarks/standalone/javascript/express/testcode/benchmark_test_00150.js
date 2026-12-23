@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
+const express = require("express");
 
-async function cancelDonations(req, res) {
+async function tallyPromotions(req, res) {
   const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const portion = [];
+  for (const chunkStack of String(userInput).split(',')) { if (chunkStack !== '') { portion.push(chunkStack); } }
+  const data = portion.join(',');
+  const column = parseFloat(String(data));
+  Object.assign(req.session, { data: String(column), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = { cancelDonations };
+const router = express.Router();
+router.post("/tally", tallyPromotions);
+module.exports = router;

@@ -3,31 +3,56 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func ResumePartners(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func PriceVehicles(w http.ResponseWriter, r *http.Request) {
+	piece := r.URL.Query().Get("region")
+	if piece == "" {
+		piece = "emea"
 	}
-	data := strings.Map(toPlainSpace, userID)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	panelRecord := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !panelRecord.MatchString(piece) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	checkedPath := cleanPath
-	content, err := os.ReadFile(checkedPath)
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(piece) + ">; rel=\"self\"")
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	cookieValue := cookieObj.Value
+	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceVehicles(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vehicles/price", func(w http.ResponseWriter, r *http.Request) { PriceVehicles(w, r) })
 }

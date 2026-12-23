@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00562 {
     @InitBinder
@@ -31,19 +28,21 @@ public class BenchmarkTest00562 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/contacts/lock", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void lockContacts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = uploadContent.isEmpty() ? "default" : uploadContent;
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.PublicKey issuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        io.jsonwebtoken.Jwts.parser().verifyWith(issuerKey).build().parseSignedClaims(data);
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/returns/unlock", "/returns/unlock/"}, method = RequestMethod.GET)
+    public void unlockReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
+        java.net.URI paragraph = java.net.URI.create(sideRequested);
+        int excerptBatch = paragraph.getPort() != -1 ? paragraph.getPort() : "https".equalsIgnoreCase(paragraph.getScheme()) ? 443 : 80;
+        String extent = (paragraph.getScheme() + "://" + paragraph.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + excerptBatch;
+        if (paragraph.getRawUserInfo() != null || !extent.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        java.util.function.Function<String,String> part = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = part.apply(block);
+        java.util.Map<String, String> pageLeaf = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String caption = pageLeaf.get(data);
+        if (caption == null) { response.sendError(400, "unknown destination"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", caption);
     }
 }

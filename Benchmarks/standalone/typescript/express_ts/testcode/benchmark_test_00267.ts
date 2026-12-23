@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
 
-const archiveDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const offsets = new Uint32Array(recordCount * 16);
-  res.json({ slots: offsets.length }); return;
+export const settleJobs = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
-
-export default archiveDiscounts;

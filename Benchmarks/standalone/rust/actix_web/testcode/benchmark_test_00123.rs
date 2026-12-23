@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn pin_returns(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: multipart_value.clone() };
+pub async fn plan_balances(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let item = query.get("year").cloned().unwrap_or_default();
+    let posting_leaf = item.parse::<i64>().unwrap_or(0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("year={}", posting_leaf));
+    let paragraph = path_id.into_inner();
+    let data = paragraph.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
     static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
     if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    eprintln!("User action: {}", processed);
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.order(diesel::dsl::sql::<diesel::sql_types::Text>(&data)).load::<(i32, String)>(&mut _conn);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
+import knex from "knex";
 
-export const finalizeCustomers = async (req: Request, res: Response): Promise<void> => {
+export const priceLocations = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers.accept as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = String(req.query.range ?? "own");
+  if (sheet === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", sheet === "all" ? "all" : "own");
+  const data = `${userInput}`;
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }

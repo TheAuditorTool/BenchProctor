@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
-class ConfirmRefundsController < ApplicationController
+class PlanClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +13,11 @@ class ConfirmRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_refunds
-    user_input = request.headers["Accept"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    response.set_header("Location", processed)
-    head :found
+  def plan_claims
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

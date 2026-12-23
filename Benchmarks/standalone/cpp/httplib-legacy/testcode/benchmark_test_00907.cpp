@@ -1,40 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
+#include <cstdlib>
+#include <cstring>
 #include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <openssl/provider.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void publish_reviews(const httplib::Request &req, httplib::Response &res)
+struct TallyTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TallyTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::string _sig_b64 = data.substr(_dot + 1);
-    std::vector<unsigned char> _sig(_sig_b64.size() + 1);
-    int _sig_len = EVP_DecodeBlock(_sig.data(), reinterpret_cast<const unsigned char *>(_sig_b64.data()), static_cast<int>(_sig_b64.size()));
-    for (std::string::size_type _p = _sig_b64.size(); _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    const char *_key_files[] = { "/etc/app/keys/issuer.pub", "/etc/app/keys/issuer-previous.pub" };
-    bool _valid = false;
-    for (const char *_key_file : _key_files) {
-        std::FILE *_kf = std::fopen(_key_file, "r");
-        if (!_kf) continue;
-        EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-        std::fclose(_kf);
-        if (!_issuer) continue;
-        EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-        _valid = _valid || (_sig_len > 0 && EVP_DigestVerifyInit(_vctx, nullptr, EVP_sha256(), nullptr, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig.data(), static_cast<size_t>(_sig_len), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1);
-        EVP_MD_CTX_free(_vctx);
-        EVP_PKEY_free(_issuer);
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char strip[32];
+    EVP_Digest(_kv, std::strlen(_kv), strip, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char text_strip[16], chunk[32];
+    if (RAND_bytes(text_strip, sizeof(text_strip)) != 1) return;
+    HMAC(EVP_sha256(), strip, sizeof(strip), text_strip, sizeof(text_strip), chunk, nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, chunk, nullptr, 1);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(text_strip), sizeof(text_strip));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    if (!_valid) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    EVP_CIPHER_CTX_free(_ctx);
 }

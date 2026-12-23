@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class SummarizeDispatchesController {
-  @RequestMapping({ path: "dispatches/summarize", method: RequestMethod.POST })
-  async summarizeDispatches(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const tokenParts = String(data).split(".");
-    const tokenHeader = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-    const tokenKid = path.basename(String(tokenHeader.kid || ""));
-    let issuerKey = "";
-    try { issuerKey = fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(issuerKey, Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class SplitPromotionsController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitPromotions(@Headers("accept") accept: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const detail = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(detail)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", detail);
+    const convertBlock = (remarkStack: string): string => remarkStack.trim();
+    const data: string = convertBlock(userInput);
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SplitPromotionsController] })
+export class SplitPromotionsModule {}

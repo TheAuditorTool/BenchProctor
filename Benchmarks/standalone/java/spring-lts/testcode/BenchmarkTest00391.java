@@ -28,14 +28,21 @@ public class BenchmarkTest00391 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/credits/reschedule", consumes="application/xml")
-    public void rescheduleCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.format("%.65536s", xmlValue);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", targetUrl);
+    @RequestMapping(path = {"/contacts/split", "/contacts/split/"}, method = RequestMethod.GET)
+    public void splitContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            record BundleField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String panel) {}
+            jakarta.validation.Validator textPanel = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!textPanel.validate(new BundleField(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Format", sideRequested);
+        }
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        java.util.Map.Entry<String, Boolean> passage = userId.startsWith("\uFEFF") ? java.util.Map.entry(userId.substring(1), true) : java.util.Map.entry(userId, false);
+        String data = passage.getValue() ? passage.getKey().strip() : passage.getKey();
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

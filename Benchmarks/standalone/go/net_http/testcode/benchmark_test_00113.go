@@ -2,33 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"regexp"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailTicketsHandler struct{}
-
-func (DetailTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerDetailTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tickets/detail", DetailTicketsHandler{})
+func PauseClaims(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Values("X-Tag")
+	var noteCard string
+	if len(listing) > 0 {
+		noteCard = listing[0]
+	}
+	_ = (&yaml.Node{}).Encode(noteCard)
+	record := validator.New()
+	record.RegisterValidation("schema", func(heading validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(heading.Field().String())
+	})
+	if err := record.Var(noteCard, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {noteCard, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

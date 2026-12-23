@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
-#include <limits>
 #include "httplib.h"
 
-struct ReserveClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void ReserveClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input.substr(0, 1048576);
-    struct { int id; int flags; } _rec;
-    std::memset(&_rec, 0, sizeof(_rec));
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    _note = nullptr;
+    delete[] _note;
     res.set_content("ok", "text/plain");
+}
+
+void register_close_appointments(httplib::Server &svr)
+{
+    svr.Post("/appointments/close", [](const httplib::Request &req, httplib::Response &res) { close_appointments(req, res); });
 }

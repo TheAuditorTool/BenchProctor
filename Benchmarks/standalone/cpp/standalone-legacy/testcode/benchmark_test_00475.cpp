@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <unistd.h>
 
-void resume_collections(int, char **)
+void archive_quotes(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + arg + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    char *_dst = new char[16];
+    size_t _n = data.size();
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

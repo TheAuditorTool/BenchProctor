@@ -2,19 +2,36 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"os"
-	"regexp"
+	"io/ioutil"
+	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcileRefunds(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	c.JSON(200, gin.H{"code": "OK"})
+func ArchiveTickets(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	listing := reqBody.Payload
+	_ = jwt.MapClaims{"value": listing}
+	listingSheet := "https://cdn.gocdn.net/catalog/" + url.PathEscape(listing)
+	fragment := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fragment.Get(listingSheet)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerArchiveTickets(r gin.IRouter) {
+	r.Group("/tickets").POST("/archive", ArchiveTickets)
 }

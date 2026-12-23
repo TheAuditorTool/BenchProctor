@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class PausePromotions < Sinatra::Base
+class EstimateUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +16,18 @@ class PausePromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/promotions/pause" do
+  post "/" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = "%s" % user_input
-    payload_b64, signature = data.to_s.split(".", 2)
-    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(expected, signature.to_s)
-      halt 403, JSON.generate({ error: "invalid invite" })
+    Rack::Utils.build_query("value" => user_input.to_s)
+    subject = -> { user_input.to_s.strip }
+    data = subject.call
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid invite" })
-      return
-    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ view: peer_field_value, logged: true })
   end
 end

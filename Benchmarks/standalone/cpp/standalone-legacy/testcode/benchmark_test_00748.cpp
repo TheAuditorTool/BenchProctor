@@ -4,11 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <fcntl.h>
+#include <regex>
 
-void reopen_leases(int, char **)
+void reschedule_seasons(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,19 +19,19 @@ void reopen_leases(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string data;
+    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
+        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
+            segment += 2;
+        } else { data.push_back(user_input[segment]); }
+    }
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string segment_column = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + segment_column + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
 }

@@ -4,15 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ScheduleExpensesController
+class PinPositionsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->query->get('id', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $listing);
+        $data = $listing[1];
+        $token = uniqid('', true);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

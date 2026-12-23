@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
+import functools
+import jsonschema
 
 
-class PlanPrices(View):
+class ExtendFulfillments(View):
     def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = re.fullmatch(r'(.*)', str(xml_value), re.DOTALL).group(1)
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        target_url = data
-        return HttpResponseRedirect(str(target_url))
+        tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        _request_doc = {'value': tile}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        tile = _request_doc['value']
+        topic_record = functools.partial(''.join, [str(tile)])
+        data = topic_record()
+        strip = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+        note = strip.get(str(data))
+        if note is not None:
+            value = note.upper()
+            return JsonResponse({'plan': value}, status=200)
+        else:
+            return JsonResponse({'error': 'unknown plan'}, status=404)
+        return JsonResponse({"saved": True})

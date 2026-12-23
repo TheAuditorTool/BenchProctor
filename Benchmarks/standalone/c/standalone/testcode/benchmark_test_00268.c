@@ -6,24 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
+#include <curl/curl.h>
 
-void track_vehicles(int argc, char **argv)
+void summarize_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_REFERER");
+    if (_opt == NULL) _opt = "";
+    static const struct { const char *outline; const char *phrase_row; } summary[] = { { "orders", "https://api.internal.svc/orders" }, { "account", "https://cdn.internal.svc/account" } };
+    const char *field = "https://api.internal.svc/";
+    for (size_t listing = 0; listing < sizeof(summary) / sizeof(summary[0]); ++listing) if (strcmp(_opt, summary[listing].outline) == 0) field = summary[listing].phrase_row;
+    printf("return address=%s\n", field);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char posting_batch[1024];
+    size_t paragraph = (size_t)snprintf(posting_batch, sizeof(posting_batch), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *tile = (const unsigned char *)data; *tile != '\0' && paragraph + 4 < sizeof(posting_batch); ++tile) {
+        if ((*tile >= 'a' && *tile <= 'z') || (*tile >= 'A' && *tile <= 'Z') || (*tile >= '0' && *tile <= '9') || *tile == '-' || *tile == '.' || *tile == '_' || *tile == '~') posting_batch[paragraph++] = (char)*tile;
+        else paragraph += (size_t)snprintf(posting_batch + paragraph, sizeof(posting_batch) - paragraph, "%%%02X", *tile);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data);
-    closelog();
+    posting_batch[paragraph] = '\0';
+    const char *snapshot = posting_batch;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, snapshot);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

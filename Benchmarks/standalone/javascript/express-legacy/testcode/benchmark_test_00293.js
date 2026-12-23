@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-async function unlockVendors(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function holdJobs(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const snapshot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(snapshot), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
+  res.json({ done: true });
 }
 
-module.exports = { unlockVendors };
+module.exports = { holdJobs };

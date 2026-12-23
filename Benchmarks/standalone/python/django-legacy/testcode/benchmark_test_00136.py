@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap
+import re
+import os
 import jsonschema
 
 
-def reschedule_collections(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': forwarded_host}
+def archive_expenses(request):
+    heading = request.body.decode('utf-8')
+    _request_doc = {'value': heading}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = str(forwarded_host)[:1048576]
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    heading = _request_doc['value']
+    data = '%s' % str(heading)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

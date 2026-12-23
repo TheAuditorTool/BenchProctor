@@ -6,28 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-struct c_profile { int id; char name[16]; };
-
-void prioritize_portfolios(int argc, char **argv)
+void rank_patients(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("sort order: %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    struct c_profile_fit { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(data) + 1);
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            if (xmlTextReaderNodeType(_reader) == 10) break;
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
 }

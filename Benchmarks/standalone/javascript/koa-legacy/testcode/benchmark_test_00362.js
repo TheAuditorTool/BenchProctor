@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const joi = require("joi");
 
-const suspendProducts = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const scheduleVendors = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const passage = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(passage);
+  const userInput = passage.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { suspendProducts };
+module.exports = { scheduleVendors };

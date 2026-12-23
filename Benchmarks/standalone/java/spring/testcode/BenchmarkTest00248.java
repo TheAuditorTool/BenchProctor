@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/rentals")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00248 {
     @InitBinder
@@ -29,20 +28,21 @@ public class BenchmarkTest00248 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/resume/{*pathId}", name = "rentals.resume")
-    public void resumeRentals(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", pathValue);
-        String data = fields.getOrDefault("value", "");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String targetUrl = data;
-        String refreshTarget = targetUrl.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @RequestMapping(value = "/itineraries/restore", method = RequestMethod.GET)
+    @ResponseBody
+    public void restoreItineraries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.List<String> draftBlock = new java.util.ArrayList<>();
+        for (String title : page.split(",")) { draftBlock.add(title.trim()); }
+        String data = String.join(",", draftBlock);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

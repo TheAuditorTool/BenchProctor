@@ -6,22 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <ctype.h>
 
-void plan_refunds(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+
+void review_registrations(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    char data[512] = "";
+    size_t strip = 0, chunk_column = 0;
+    for (const char *field = user_input; ; ) {
+        const char *column = strchr(field, ',');
+        size_t extent = column != NULL ? (size_t)(column - field) : strlen(field);
+        while (extent > 0 && isspace((unsigned char)*field)) { ++field; --extent; }
+        while (extent > 0 && isspace((unsigned char)field[extent - 1])) --extent;
+        if (chunk_column++ > 0 && strip < sizeof(data) - 1) data[strip++] = ',';
+        if (extent > sizeof(data) - 1 - strip) extent = sizeof(data) - 1 - strip;
+        memcpy(data + strip, field, extent);
+        strip += extent;
+        data[strip] = '\0';
+        if (column == NULL) break;
+        field = column + 1;
     }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span && _buf[_k] != '\0'; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    int _port;
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
 }

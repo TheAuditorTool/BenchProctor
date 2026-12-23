@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import requests
-import urllib.parse
-import jsonschema
+import hashlib
+import os
+import base64
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
+from marshmallow import Schema, fields
 
 
-class SuspendAccounts(View):
-    def post(self, request):
-        accept_value = request.META.get('HTTP_ACCEPT', '')
-        _request_doc = {'value': accept_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        accept_value = _request_doc['value']
-        data = '{}'.format(accept_value)
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-        return JsonResponse({"saved": True})
+def assign_guests(request):
+    remark = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = '%s' % str(remark)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    snapshot_group = os.urandom(16)
+    ciphertext = snapshot_group + AES.new(key, AES.MODE_CBC, iv=snapshot_group).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

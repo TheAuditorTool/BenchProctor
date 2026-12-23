@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "digest"
+require "nokogiri"
 
-class CancelBookingsController < ApplicationController
+class HoldInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +12,17 @@ class CancelBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_bookings
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def hold_invoices
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

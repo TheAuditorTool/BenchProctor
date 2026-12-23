@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const rescheduleAllocations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.writeFileSync("/var/uploads/" + processed, "data");
-  res.json({ accepted: true });
+export const batchVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

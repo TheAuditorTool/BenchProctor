@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const assignSuppliers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const pricePayments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+  const notice = String(userInput);
+  const headingSheet = Object.freeze({ payload: notice, size: Buffer.byteLength(notice) });
+  if (headingSheet.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = headingSheet.payload;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  ctx.body = { found: Boolean(account) }; return;
 }
 
-module.exports = { assignSuppliers };
+module.exports = { pricePayments };

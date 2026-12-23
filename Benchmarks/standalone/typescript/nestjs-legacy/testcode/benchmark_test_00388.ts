@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as libxmljs from "libxmljs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "channels", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewAddressesController {
-  @RequestMapping({ path: "addresses/review", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async reviewAddresses(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    fs.writeFileSync(checkedPath, "data");
-    return { created: true };
+export class SubmitChannelsController {
+  @Post("submit")
+  async submitChannels(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }

@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/promotions")
 @Validated
 public class BenchmarkTest00408 {
     @InitBinder
@@ -29,22 +29,16 @@ public class BenchmarkTest00408 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/memberships/publish", "/memberships/publish/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void publishMemberships(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = normalize(uploadContent);
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @GetMapping(value = "/lock", name = "promotions.lock")
+    public void lockPromotions(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = id != null ? id : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(note)); }
+        catch (NumberFormatException renderError) { data = note; }
+        java.util.zip.Checksum phrasePiece = new java.util.zip.CRC32();
+        phrasePiece.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(phrasePiece.getValue()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

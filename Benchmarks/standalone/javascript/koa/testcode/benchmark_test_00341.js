@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 
-const transferArticles = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = decodeURIComponent(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const summarizeCarriers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { transferArticles };
+module.exports = { summarizeCarriers };

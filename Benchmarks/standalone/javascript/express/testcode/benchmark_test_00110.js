@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function scheduleAssets(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const encKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const macKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const streamIv = crypto.randomBytes(16);
-  const sealer = crypto.createCipheriv("aes-256-cbc", encKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", macKey).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
-  res.json({ done: true });
+async function updateDeposits(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = [];
+  for (const partField of String(userInput).split(',')) { if (partField !== '') { segment.push(partField); } }
+  const data = segment.join(',');
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/assets/schedule").post(scheduleAssets);
-};
+module.exports = updateDeposits;

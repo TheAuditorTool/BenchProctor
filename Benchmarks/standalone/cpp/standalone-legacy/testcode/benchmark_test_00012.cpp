@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <map>
 
-void prioritize_drivers(int, char **)
+void reopen_payouts(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
+    std::cout << "showing format " << _opt_path << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::map<std::string, std::string> section = {{"value", user_input}};
+    const std::map<std::string, std::string> item_field = {{"value", ""}, {"mode", "plain"}};
+    section.insert(item_field.begin(), item_field.end());
+    std::string data = section["value"];
+    std::string memo = std::string("/var/app/data/") + data;
+    if (FILE *_f = std::fopen(memo.c_str(), "w")) std::fclose(_f);
 }

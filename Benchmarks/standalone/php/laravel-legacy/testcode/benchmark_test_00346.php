@@ -4,19 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UpdateDonationsController
+class ScheduleInspectionsController
 {
-    public function updateDonations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        $content = file_get_contents($checkedPath);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $sample = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $sample->value();
+        $noticeCard = realpath('/var/app/data/' . $data);
+        if ($noticeCard === false || strpos($noticeCard, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$noticeCard);
+        return response()->json(['ok' => 1]);
     }
 }

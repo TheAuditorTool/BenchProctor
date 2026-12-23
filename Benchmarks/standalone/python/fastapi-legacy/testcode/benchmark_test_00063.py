@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import jsonschema
 import jwt
+import os
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-async def split_partners(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = str(tag_header)[:1048576]
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-router.add_api_route("/partners/split", split_partners, methods=["POST"])
+@router.post("/courses/pin/{id:path}")
+async def pin_courses(request: Request, id: str):
+    chunk = id
+    match {'value': chunk}:
+        case {'value': data}:
+            pass
+    requested = request.query_params.get('badge', '')
+    if requested:
+        chunk_field = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + chunk_field + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

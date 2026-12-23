@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_segments() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data="${user_input:0:1048576}"
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf '%s\n' "Action: $processed" >> /var/app/data/actions.log
+pin_trainings() {
+  user_input="$HTTP_COOKIE"
+  printf -v data '%.8192s' "$user_input"
+  strip='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $strip ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-duplicate_segments "$@"
+pin_trainings "$@"

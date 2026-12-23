@@ -1,30 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+from pydantic import create_model
 
+
+class FolioRow:
+    def __init__(self, listing):
+        self._raw = listing
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def plan_donations(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = str(forwarded_host).replace('\x00', '')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(status_code=302, headers={'Location': str(target_url)})
+async def pause_menus(request: Request):
+    card_unit = request.headers.get('origin', '')
+    card_unit = create_model('_RequestModel', value=(str | None, None))(value=card_unit).value
+    data = FolioRow(card_unit).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment = os.urandom(16)
+    ciphertext = fragment + AES.new(key, AES.MODE_CBC, iv=fragment).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-router.add_api_route("/donations/plan", plan_donations, methods=["POST"])
+router.add_api_route("/menus/pause", pause_menus, methods=["POST"])

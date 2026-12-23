@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-from marshmallow import Schema, fields
+import urllib.parse
+from http.cookies import Morsel
+import json
+import jsonschema
 
 
-def suspend_segments(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = '{}'.format(path_value)
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JsonResponse({'documents': len(documents)}, status=200)
+def pin_contacts(request):
+    requested = request.GET.get('view', 'default')
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '%s' % str(json_value)
+    entry = Morsel()
+    entry.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    entry['httponly'] = True
+    entry['samesite'] = 'Strict'
+    entry['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = entry.OutputString()
+    return resp

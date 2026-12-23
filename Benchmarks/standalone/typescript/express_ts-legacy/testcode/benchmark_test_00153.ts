@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const submitShipments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+export const duplicateDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  res.json({ username }); return;
 }
-
-const router = Router();
-router.post("/submit", (req: Request, res: Response, next: NextFunction): void => { submitShipments(req, res).catch(next); });
-export default router;

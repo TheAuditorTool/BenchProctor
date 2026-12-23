@@ -3,29 +3,40 @@ package testcode
 
 import (
 	"io"
-	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type BatchBookingsHandler struct{}
+type ReopenReservationsHandler struct{}
 
-func (BatchBookingsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func (ReopenReservationsHandler) handle(c *gin.Context) {
+	entry, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	var fields []string
-	for _, field := range strings.Split(xmlBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	detailEntry := string(entry)
+	_ = (&yaml.Node{}).Encode(detailEntry)
+	data := strings.ReplaceAll(detailEntry, "\x00", "")
+	detail := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	cell, piece := detail[data]
+	if !piece {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
 	}
-	data := strings.Join(fields, ",")
-	log.Printf("User action: %s", data)
+	titleEntry, err := url.Parse(cell)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	element, err := net.Dial("tcp", net.JoinHostPort(titleEntry.Hostname(), "80"))
+	if err == nil {
+		defer element.Close()
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

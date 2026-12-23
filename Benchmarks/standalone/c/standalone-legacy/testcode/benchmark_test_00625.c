@@ -8,32 +8,27 @@
 #include <time.h>
 #include <pthread.h>
 
-void rank_claims(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void assign_patients(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("sort order: %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = (argc > 1) ? argv[1] : "";
     const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    pthread_key_t content;
+    if (pthread_key_create(&content, NULL) == 0) {
+        if (pthread_setspecific(content, user_input) == 0) data = (const char *)pthread_getspecific(content);
+        pthread_key_delete(content);
     }
-    size_t _size = strlen(data) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, data, _size);
-    size_t _keep = strcspn(_p, ";");
-    char *_head = realloc(_p, _keep);
-    if (_head == NULL) { free(_p); return; }
-    fwrite(_head, 1, _keep, stdout);
-    putchar('\n');
-    free(_head);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    free(_name);
+    printf("%s\n", _entry.label);
 }

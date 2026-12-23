@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-import json
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def close_deliveries(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = str(json_value)[:1048576]
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
-    return JsonResponse({'total': int(total)}, status=200)
+def detail_budgets(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = ','.join(map(str.strip, str(xml_value).split(',')))
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("budgets/detail", detail_budgets, name="budgets-detail"),
+]

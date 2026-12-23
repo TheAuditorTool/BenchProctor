@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import jsonschema
 
 
-def plan_collections(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = '%s' % str(forwarded_ip)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is not None:
-        domain = match.group(1)
-        return JsonResponse({'domain': domain}, status=200)
-    else:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    return JsonResponse({"saved": True})
+def pin_loans(request, path_param):
+    requested = request.GET.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    block_row = path_param
+    paragraph = {'value': block_row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(paragraph)
+    block_row = paragraph['value']
+    page = list(str(block_row).split(','))
+    record = []
+    while page:
+        record.append(page.pop(0).strip())
+    data = ','.join(record)
+    exec(str(data))
+    return JsonResponse({"saved": True, "verbose": requested})

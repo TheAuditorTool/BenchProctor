@@ -2,37 +2,33 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"bytes"
+	"html/template"
 	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
-func SubmitLocations(w http.ResponseWriter, r *http.Request) {
+func PlanPatients(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	column, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	segments := strings.Split(rawBody, ",")
-	data := strings.Join(segments, " ")
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	excerptField := string(column)
+	entry := strings.Split(excerptField, ",")
+	data := strings.Join(entry, " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": boundedVal, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSubmitLocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/locations/submit", func(w http.ResponseWriter, r *http.Request) { SubmitLocations(w, r) })
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }

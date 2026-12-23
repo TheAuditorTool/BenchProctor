@@ -2,23 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <chrono>
-#include <stdexcept>
+#include <limits>
 
-void confirm_contracts(int, char **)
+void rate_plans(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    long long _token = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *item = std::getenv("APP_REQUEST_VALUE");
+    std::string data = item ? item : "";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(_parsed);
+    const long long card_sheet = static_cast<long long>(_req) + 1LL;
+    if (card_sheet <= 0 || card_sheet > std::numeric_limits<int>::max()) return;
+    const int _alloc = static_cast<int>(card_sheet);
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
 }

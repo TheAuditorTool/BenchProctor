@@ -1,19 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
+import numpy as np
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
 
+
+@dataclass
+class RegisterLine:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def finalize_contacts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+async def rank_carts(request: Request):
+    slot = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    phrase_entry = RegisterLine(payload=slot)
+    data = phrase_entry.payload
+    quantity = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            cell = np.int32(1999)
+            total_cents = np.int32(quantity) * cell
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
 
 
-router.add_api_route("/contacts/finalize", finalize_contacts, methods=["POST"])
+router.add_api_route("/carts/rank", rank_carts, methods=["POST"])

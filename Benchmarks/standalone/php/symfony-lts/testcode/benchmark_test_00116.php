@@ -4,26 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'portfolios_', path: '/portfolios')]
-class UpdatePortfoliosController
+class FinalizeFleetsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updatePortfolios(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $salt = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $salt);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $salt . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
+        return new JsonResponse(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
     }
 }

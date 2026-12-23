@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import jwt
-import jsonschema
+import hashlib
+import json
 
 
-class CancelCarts(View):
+class EstimateCustomers(View):
     def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        data = [item for item in [tag_value, None] if item is not None][0]
-        token = jwt.decode_complete(str(data), options={'verify_signature': False})
-        claims = token['payload']
-        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        caption = {'value': '', 'mode': 'plain'} | {'value': graphql_var}
+        data = caption['value']
+        digest = hashlib.sha1(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

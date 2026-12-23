@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-const reopenSegments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  ctx.body = { ack: true };
+const pricePeriods = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "hex").toString();
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  ctx.body = { total }; return;
 }
 
-module.exports = reopenSegments;
+module.exports = { pricePeriods };

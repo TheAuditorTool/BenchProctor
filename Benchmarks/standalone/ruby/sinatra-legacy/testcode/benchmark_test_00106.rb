@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CancelCarts < Sinatra::Base
+class BatchDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +17,15 @@ class CancelCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carts/cancel") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
-    content_type :json
-    JSON.generate({ archived: archived })
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:caption].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
+    end
+    content_type :html
+    "<div>" + data + "</div>"
   end
 end

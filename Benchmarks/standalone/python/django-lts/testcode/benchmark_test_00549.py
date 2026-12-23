@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+import random
+import json
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class CreateInstallments(View):
-    def post(self, request):
-        referer_value = request.META.get('HTTP_REFERER', '')
-        data = '%s' % str(referer_value)
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return JsonResponse({"saved": True})
+def resume_payouts(request):
+    fragment = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    row_sheet = {'value': '', 'mode': 'plain'} | {'value': fragment}
+    data = row_sheet['value']
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

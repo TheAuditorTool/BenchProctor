@@ -7,25 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_profile { int id; char name[16]; };
-
-void reassign_tasks(int argc, char **argv)
+void batch_carriers(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    size_t column = 0;
+    for (; user_input[column] != '\0' && column < sizeof(data) - 1; ++column) data[column] = user_input[column];
+    data[column] = '\0';
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
     }
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strncpy(_prof->name, data, sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

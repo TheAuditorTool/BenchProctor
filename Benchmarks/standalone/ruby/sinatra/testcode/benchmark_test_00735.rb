@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class ResumeAssets < Sinatra::Base
+class SettleRentals < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,10 +17,14 @@ class ResumeAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/assets/resume" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), user_input.to_s)
+  post "/rentals/settle" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = (params[:weight] || "2").to_s
+    sentence = Float(peer_field_value, exception: false).to_s
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", weight: sentence })
   end
 end

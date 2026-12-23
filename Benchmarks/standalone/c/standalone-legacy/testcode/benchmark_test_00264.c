@@ -6,22 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void archive_terms(int argc, char **argv)
+void track_benefits(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_blake2b512(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *piece = data; *piece; ++piece) if (*piece == '\t') *piece = ' ';
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
 }

@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_batches() {
+rank_customers() {
   user_input="$(cat /dev/stdin)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-lock_batches "$@"
+rank_customers "$@"

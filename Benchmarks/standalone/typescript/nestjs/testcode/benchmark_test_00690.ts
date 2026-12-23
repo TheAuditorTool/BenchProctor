@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("transfers")
 @UseFilters(FailureFilter)
-export class NotifyExpensesController {
-  @RequestMapping({ path: "expenses/notify/:id", method: RequestMethod.POST })
-  async notifyExpenses(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const blockIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("chacha20-poly1305", blockKey, blockIv, { authTagLength: 16 });
-    stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-    return { created: true };
+export class SuspendTransfersController {
+  @Post("suspend")
+  async suspendTransfers(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

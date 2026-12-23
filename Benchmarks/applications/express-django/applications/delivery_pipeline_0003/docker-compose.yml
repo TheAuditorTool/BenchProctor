@@ -1,0 +1,29 @@
+services:
+  changelog-builder:
+    build: ./services/changelog-builder
+    environment:
+      - SERVICE_NAME=changelog-builder
+      - PAYLOAD_SIGNING_KEY=placeholder-not-a-real-secret-00
+      - SESSION_SECRET=placeholder-not-a-real-secret-00
+    ports:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      approval-gate:
+        condition: service_healthy
+  approval-gate:
+    build: ./services/approval-gate
+    environment:
+      - SERVICE_NAME=approval-gate
+      - APP_SECRET_KEY=placeholder-not-a-real-secret-00
+    ports:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

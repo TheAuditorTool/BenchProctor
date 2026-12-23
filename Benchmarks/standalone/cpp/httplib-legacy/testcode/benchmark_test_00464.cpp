@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void pause_portfolios(const httplib::Request &req, httplib::Response &res)
+void show_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
+    std::string user_input = req.get_header_value("Host");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size = _rows * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    res.set_content("ok", "text/plain");
 }
 
-void register_pause_portfolios(httplib::Server &svr)
+void register_show_bookings(httplib::Server &svr)
 {
-    svr.Post("/portfolios/pause", [](const httplib::Request &req, httplib::Response &res) { pause_portfolios(req, res); });
+    svr.Post("/bookings/show", [](const httplib::Request &req, httplib::Response &res) { show_bookings(req, res); });
 }

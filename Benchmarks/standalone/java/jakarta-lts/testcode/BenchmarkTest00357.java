@@ -5,7 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
+import java.io.*;
 import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -39,12 +39,17 @@ public class BenchmarkTest00357 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeLoans(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = multipartValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reopenSurveys(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = java.util.Arrays.stream(portion.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getParameter("headline");
+        if (sideRequested != null) {
+            String sheetBatch = sideRequested;
+            if (!sheetBatch.isEmpty() && "=+-@\t\r".indexOf(sheetBatch.charAt(0)) >= 0) { sheetBatch = "'" + sheetBatch; }
+            sheetBatch = "\"" + sheetBatch.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Headline-Length", String.valueOf(sheetBatch.length()));
+        }
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

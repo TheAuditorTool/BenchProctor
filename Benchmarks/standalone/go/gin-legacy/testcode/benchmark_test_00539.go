@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"bytes"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func UnlockTrainings(c *gin.Context) {
-	hostValue := c.Request.Host
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, hostValue)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
+type ReserveVehiclesHandler struct{}
+
+func (ReserveVehiclesHandler) handle(c *gin.Context) {
+	piece := c.GetHeader("X-Custom-Header")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(piece)
+	data := draftBuf.String()
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

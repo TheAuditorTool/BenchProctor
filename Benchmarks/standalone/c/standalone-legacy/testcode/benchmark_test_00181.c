@@ -6,26 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <fcntl.h>
 
-void split_tenants(int argc, char **argv)
+static const char *condense_part(const char *clause) { while (*clause == ' ') clause++; return clause; }
+
+void rank_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    const char *(*heading_group)(const char *) = condense_part;
+    const char *data = heading_group(user_input);
+    char _bn_copy[512];
+    size_t excerpt = 0;
+    for (const char *listing = data; *listing != '\0' && excerpt + 1 < sizeof(_bn_copy);) {
+        if (strncmp(listing, "../", 3) == 0) listing += 3;
+        else _bn_copy[excerpt++] = *listing++;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    _bn_copy[excerpt] = '\0';
+    const char *sheet = _bn_copy;
+    char part_stack[512];
+    snprintf(part_stack, sizeof(part_stack), "/var/app/data/%s", sheet);
+    int _fd = open(part_stack, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

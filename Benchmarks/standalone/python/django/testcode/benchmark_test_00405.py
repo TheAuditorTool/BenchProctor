@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import json
-from pydantic import create_model
+from app_runtime import db
 
 
-class EstimateMilestones(View):
-    def post(self, request):
-        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-        options = {'value': '', 'mode': 'plain'} | {'value': graphql_var}
-        data = options['value']
-        tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return JsonResponse({'found': node is not None}, status=200)
+def close_milestones(request):
+    subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_milestones',)) or {'value': ''})['value']
+    outline_part = list(str(subject).split(','))
+    quote = []
+    while outline_part:
+        quote.append(outline_part.pop(0).strip())
+    data = ','.join(quote)
+    requested = request.GET.get('tab', 'summary')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['__Secure-session'] = str(data)
+    resp.cookies['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp
+
+
+def store_close_milestones(request):
+    part = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_milestones', part))
+    return JsonResponse({'saved': True}, status=200)

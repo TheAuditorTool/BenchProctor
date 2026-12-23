@@ -2,38 +2,37 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type PlanLessonsHandler struct{}
-
-func (PlanLessonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SubmitTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	quote, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPlanLessons(serveMux *http.ServeMux) {
-	serveMux.Handle("/lessons/plan", PlanLessonsHandler{})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(quote))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -20,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishBadgesController {
-  @RequestMapping({ path: "badges/publish", method: RequestMethod.POST })
-  async publishBadges(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class SuspendCartsController {
+  @RequestMapping({ path: "carts/suspend", method: RequestMethod.POST })
+  async suspendCarts(@Headers("user-agent") ua: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const quote = String(ratioQuery ?? "0.5");
+    const itemUnit = parseFloat(String(quote));
+    res.set("X-Ratio", String(itemUnit));
+    const slot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = slot.value;
+    const field = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Function("return (" + String(field) + ");")();
+    return { created: true };
   }
 }

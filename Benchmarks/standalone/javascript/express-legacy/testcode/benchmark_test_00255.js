@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function notifyDonations(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function duplicateInvoices(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const column = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = column;
+  const partBatch = JSON.parse(data);
+  nodeSerialize.serialize(partBatch);
+  res.json({ done: true });
 }
 
-module.exports = { notifyDonations };
+module.exports = { duplicateInvoices };

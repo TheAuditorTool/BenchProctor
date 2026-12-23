@@ -1,33 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import markdown
+import bleach
 from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+import re
+from pydantic import create_model
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-async def unlock_reservations(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_reservations',)) or {'value': ''})['value']
-    reader = make_reader(stored_value)
-    data = reader()
-    token = random.SystemRandom().randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-async def store_unlock_reservations(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_reservations', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/reservations/unlock", unlock_reservations, methods=["POST"])
-router.add_api_route("/reservations/unlock/draft", store_unlock_reservations, methods=["POST"])
+@router.post("/registrations/close")
+async def close_registrations(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        request.session['bio'] = requested
+    topic = request.headers.get('user-agent', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    data = '%s' % (topic,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00453 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,14 +28,15 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/collections/create", "/collections/create/"})
-    public void createCollections(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : jsonValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping("/warehouses/reserve")
+    public void reserveWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = forwardedHost != null ? forwardedHost : "";
+        String data = note.replace("\u0000", "");
+        String rowPage = data.matches("^(config|data|index|schema)$") ? data : "config";
+        try (java.io.InputStream fragment = new java.io.FileInputStream("/var/app/data/" + rowPage)) {
+            response.setHeader("X-File-Bytes", String.valueOf(fragment.readAllBytes().length));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

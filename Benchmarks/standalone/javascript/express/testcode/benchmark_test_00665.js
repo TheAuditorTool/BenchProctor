@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const express = require("express");
+const ldapjs = require("ldapjs");
 
-async function rankSubscriptions(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  const row = [quoted, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function prioritizeCarriers(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(posting)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", posting);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/rank", rankSubscriptions);
-module.exports = router;
+module.exports = { prioritizeCarriers };

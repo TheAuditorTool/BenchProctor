@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
 
-const closeBranches = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
+const transferTours = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const strip = String(ctx.query.layout ?? "index.html");
+  const excerptSlip = "/var/app/data/" + path.basename(strip);
+  ctx.set("X-Layout", fs.existsSync(excerptSlip) ? "custom" : "standard");
+  const data = decodeURIComponent(userInput);
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { closeBranches };
+module.exports = { transferTours };

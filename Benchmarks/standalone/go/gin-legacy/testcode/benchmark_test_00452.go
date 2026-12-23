@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"log"
 	"net/http"
 	"net/url"
-	"path/filepath"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TrackPortfoliosHandler struct{}
+type SubmitArticlesHandler struct{}
 
-func (TrackPortfoliosHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func (SubmitArticlesHandler) handle(c *gin.Context) {
+	piece := c.GetHeader("X-Region")
+	if piece == "" {
+		piece = "emea"
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := acceptForm(submissionForm{payload: tagHeader, size: len(tagHeader)})
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	outlineStrip := validator.New()
+	outlineStrip.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(excerpt.Field().String())
+	})
+	if err := outlineStrip.Var(piece, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.Header("Link", "</reports?region=" + url.QueryEscape(piece) + ">; rel=\"self\"")
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
+	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

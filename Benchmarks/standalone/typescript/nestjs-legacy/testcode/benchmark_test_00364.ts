@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,14 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyPledgesController {
-  @RequestMapping({ path: "pledges/notify", method: RequestMethod.POST })
-  async notifyPledges(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passwordHash = await require("bcrypt").hash(String(userInput), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-    return { username };
+export class PauseContractsController {
+  @Post(":id")
+  async pauseContracts(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    function presentEntry(strip: string): string { return strip.normalize("NFC"); }
+    const data: string = presentEntry(userInput);
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [PauseContractsController] })
+export class PauseContractsModule {}

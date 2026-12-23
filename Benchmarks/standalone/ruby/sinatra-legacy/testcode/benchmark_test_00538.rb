@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "base64"
 
-class UnlockLeases < Sinatra::Base
+class ArchiveDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,17 @@ class UnlockLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leases/unlock" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post "/donations/archive" do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    File.write("/var/uploads/" + data, "data")
+    data = format("%<value>s", value: user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    column = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    column.decrypt
+    column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, column.key_len]
+    column.iv = sealed[0, 8]
+    record = column.update(sealed[8..]) + column.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

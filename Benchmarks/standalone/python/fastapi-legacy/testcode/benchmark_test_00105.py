@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
+import re
+import jsonschema
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def reserve_refunds(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = '{}'.format(cookie_value)
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JSONResponse({'found': row is not None}, status_code=200)
+async def settle_departments(request: Request):
+    subject = request.query_params.get('id', '')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(subject)
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session.update({'data': str(data)})
+    return {"updated": True, "sort": requested}
 
 
-router.add_api_route("/refunds/reserve", reserve_refunds, methods=["POST"])
+router.add_api_route("/departments/settle", settle_departments, methods=["POST"])

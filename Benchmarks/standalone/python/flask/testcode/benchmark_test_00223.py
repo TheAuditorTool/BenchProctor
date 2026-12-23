@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import base64
-from urllib.parse import unquote
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+from markupsafe import Markup
+from flask import request
+from flask import render_template_string
 
 
-def restore_itineraries():
-    user_id = request.args.get('id', '')
-    data = unquote(user_id)
-    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def schedule_deliveries():
+    sheet = request.get_data(as_text=True)
+    data = ' '.join(str(sheet).split())
+    data = str(data).replace("<script", "")
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)
 
 
 def init_app(app):
-    app.add_url_rule("/itineraries/restore", view_func=restore_itineraries, methods=["POST"])
+    app.add_url_rule("/deliveries/schedule", view_func=schedule_deliveries, methods=["POST"])

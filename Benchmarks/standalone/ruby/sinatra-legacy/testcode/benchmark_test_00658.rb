@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "redcarpet"
 
-class RescheduleClinics < Sinatra::Base
+class ApproveShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,14 @@ class RescheduleClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    JSON.parse(data, create_additions: true)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post Mustermann.new("/shifts/approve") do
+    user_input = request.body.read
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

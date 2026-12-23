@@ -1,44 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-struct ResumeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ResumeTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void assign_donations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::string _sig_b64 = data.substr(_dot + 1);
-    std::vector<unsigned char> _sig(_sig_b64.size() + 1);
-    int _sig_len = EVP_DecodeBlock(_sig.data(), reinterpret_cast<const unsigned char *>(_sig_b64.data()), static_cast<int>(_sig_b64.size()));
-    for (std::string::size_type _p = _sig_b64.size(); _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    const char *_key_files[] = { "/etc/app/keys/issuer.pub", "/etc/app/keys/issuer-previous.pub" };
-    bool _valid = false;
-    for (const char *_key_file : _key_files) {
-        std::FILE *_kf = std::fopen(_key_file, "r");
-        if (!_kf) continue;
-        EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-        std::fclose(_kf);
-        if (!_issuer) continue;
-        EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-        _valid = _valid || (_sig_len > 0 && EVP_DigestVerifyInit(_vctx, nullptr, EVP_sha256(), nullptr, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig.data(), static_cast<size_t>(_sig_len), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1);
-        EVP_MD_CTX_free(_vctx);
-        EVP_PKEY_free(_issuer);
-    }
-    if (!_valid) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing client " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    _parts[0] = nullptr;
+    std::cout << _parts[1] << std::endl;
+    for (int subject = 0; subject < 2; subject++) delete[] _parts[subject];
+    res.set_content("ok", "text/plain");
+}
+
+void register_assign_donations(httplib::Server &svr)
+{
+    svr.Post("/donations/assign", [](const httplib::Request &req, httplib::Response &res) { assign_donations(req, res); });
 }

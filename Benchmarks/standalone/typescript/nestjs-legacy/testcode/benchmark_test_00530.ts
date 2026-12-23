@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as jsYaml from "js-yaml";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileRewardsController {
-  @RequestMapping({ path: "rewards/reconcile", method: RequestMethod.POST })
-  async reconcileRewards(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (e) { data = String(userInput); }
-    childProcess.execSync("echo " + data);
-    return { created: true };
+export class PinGrantsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async pinGrants(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [PinGrantsController] })
+export class PinGrantsModule {}

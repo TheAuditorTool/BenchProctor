@@ -2,20 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitFulfillments(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(hostValue)[1]
-	contentSum := sha3.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func SplitTours(c *gin.Context) {
+	note := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(note)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(note)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
+		return
+	}
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+}
+
+func registerSplitTours(r gin.IRouter) {
+	r.Group("/tours").POST("/split", SplitTours)
 }

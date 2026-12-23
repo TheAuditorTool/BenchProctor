@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/partners/hold', methods: ['POST'])]
-class HoldPartnersController
+class PrioritizeLoansController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/loans/prioritize', name: 'loans_prioritize', methods: ['POST'])]
+    public function prioritizeLoans(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PrioritizeLoans']) ?: '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return new JsonResponse(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PrioritizeLoans', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

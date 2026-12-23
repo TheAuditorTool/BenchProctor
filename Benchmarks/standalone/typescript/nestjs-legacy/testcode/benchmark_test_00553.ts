@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller({ path: "positions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TrackPackagesController {
-  @Post("track")
-  async trackPackages(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
+export class TransferPositionsController {
+  @Post("transfer")
+  async transferPositions(@Headers("x-custom-header") hdr: string, @Query("menu") menuQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const card = String(menuQuery ?? "home");
+    const headingRecord = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const fragment = headingRecord.get(String(card));
+    if (fragment === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Menu", fragment);
     const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }

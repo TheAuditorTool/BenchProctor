@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "securerandom"
+require "bcrypt"
 
-class ReconcileLoansController < ApplicationController
+class TallyChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +14,19 @@ class ReconcileLoansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_loans
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reconcile_loans"]))).to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
-  end
-
-  def store_reconcile_loans
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reconcile_loans", params[:draft].to_s]))
-    render json: { saved: true }
+  def tally_channels
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    peer_field_value = request.headers["X-Pin"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

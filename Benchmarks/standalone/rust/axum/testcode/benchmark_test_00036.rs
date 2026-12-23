@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn rank_pledges(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let (data, had_bom) = match tag_header.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (tag_header.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+pub async fn summarize_pledges(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let element = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    if let Some(excerpt_column) = params.get("product").cloned() {
+        let paragraph = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(excerpt_column.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", paragraph));
     }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(segment) = _client.head(&element).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !segment.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

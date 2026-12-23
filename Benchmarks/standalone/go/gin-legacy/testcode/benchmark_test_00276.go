@@ -2,33 +2,61 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func ShowBranches(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type PublishRentalsHandler struct{}
+
+func (PublishRentalsHandler) handle(c *gin.Context) {
+	tile := c.GetHeader("X-Region")
+	if tile == "" {
+		tile = "emea"
 	}
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	pageRow := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !pageRow.MatchString(tile) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	c.Header("X-Region", tile)
+	extent, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	outline := string(extent)
+	chunk := strings.Split(outline, ",")
+	data := strings.Join(chunk, " ")
+	captionColumn := strings.ToLower(data)
+	if !strings.HasPrefix(captionColumn, "t") && !strings.HasPrefix(captionColumn, "f") && captionColumn != "1" && captionColumn != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	row := strconv.FormatBool(strings.HasPrefix(captionColumn, "t") || captionColumn == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + row + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

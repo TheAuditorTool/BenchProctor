@@ -2,26 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void confirm_menus(const httplib::Request &req, httplib::Response &res)
+void extend_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    int _alloc;
-    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::vector<std::string> caption;
+    for (std::string::size_type row_line = 0, element = 0; element != std::string::npos; row_line = element + 1) { element = user_input.find(',', row_line); caption.push_back(user_input.substr(row_line, element == std::string::npos ? std::string::npos : element - row_line)); }
+    std::transform(caption.begin(), caption.end(), caption.begin(), [](std::string item) { item.erase(0, item.find_first_not_of(" \t")); item.erase(item.find_last_not_of(" \t") + 1); return item; });
+    std::string data = std::accumulate(std::next(caption.begin()), caption.end(), caption.front(), [](const std::string &draft, const std::string &detail_sheet) { return draft + "," + detail_sheet; });
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    std::cout.write(_p, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_p);
     res.set_content("ok", "text/plain");
-}
-
-void register_confirm_menus(httplib::Server &svr)
-{
-    svr.Post("/menus/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_menus(req, res); });
 }

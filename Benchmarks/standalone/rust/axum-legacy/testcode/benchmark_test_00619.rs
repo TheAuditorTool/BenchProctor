@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn hold_programs(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data = format!("{:.65535}", graphql_var);
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let _ = mac.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn merge_balances(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut title = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    title.extend([("value", accept_value.clone())]);
+    let data = title["value"].clone();
+    if let Some(at) = data.find('@') {
+        let mail_domain = &data[at + 1..];
+        let _ = mail_domain;
+    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/balances/merge", axum::routing::post(merge_balances))
 }

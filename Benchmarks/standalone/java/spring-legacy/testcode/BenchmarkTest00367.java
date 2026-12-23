@@ -28,21 +28,13 @@ public class BenchmarkTest00367 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bids/track", "/bids/track/"}, method = RequestMethod.GET)
-    public void trackBids(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties store = new java.util.Properties(fieldDefaults);
-        if (!cookieValue.isBlank()) { store.setProperty("value", cookieValue); }
-        String data = store.getProperty("value");
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", setCookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+    @GetMapping({"/branches/summarize", "/branches/summarize/"})
+    public void summarizeBranches(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = id != null ? id : "";
+        String data = note;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String memoBatch = org.apache.commons.codec.digest.DigestUtils.sha3_256Hex(data);
+        response.setHeader("X-Hash", memoBatch);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

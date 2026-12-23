@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open-uri"
 
-class DetailLeasesController < ApplicationController
+class SettleFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +11,12 @@ class DetailLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_leases
-    user_input = request.headers["Accept"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    URI.open(data, redirect: false).read
+  def settle_fulfillments
+    user_input = request.body.read
+    item = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = item["value"]
+    quote_slip = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session[:data] = quote_slip.to_s
     render json: { status: "ok" }
   end
 end

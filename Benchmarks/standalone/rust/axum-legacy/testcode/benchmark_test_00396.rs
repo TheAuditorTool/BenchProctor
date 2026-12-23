@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn cancel_prices(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
+pub async fn assign_reviews(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    let data = multipart_value.replace("\t", " ");
-    axum::response::Redirect::to(data.as_str()).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let entry = std::collections::HashMap::from([("value", header_value.clone())]);
+    let data = entry.get("value").cloned().unwrap_or_default();
+    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    Json(serde_json::json!({"count": 0})).into_response()
 }

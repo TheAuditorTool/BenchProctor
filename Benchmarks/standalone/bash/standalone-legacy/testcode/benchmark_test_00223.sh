@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_fleets() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  local -a _cmd=("printf" "%s" "$data")
-  "${_cmd[@]}"
+pin_periods() {
+  user_input="`cat /etc/app/config`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  sheet='^-?[0-9]+$'
+  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $data"
 }
 
-reschedule_fleets "$@"
+pin_periods "$@"

@@ -6,23 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void detail_leases(int argc, char **argv)
+void publish_expenses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    printf("%s", _opt);
+    printf("\n");
+    char sheet[512];
+    size_t caption_extent = 0;
+    for (const char *excerpt = data; *excerpt != '\0' && caption_extent + 2 < sizeof(sheet); ++excerpt) { if (*excerpt == '%') sheet[caption_extent++] = '%'; sheet[caption_extent++] = *excerpt; }
+    sheet[caption_extent] = '\0';
+    printf(sheet);
+    printf("\n");
 }

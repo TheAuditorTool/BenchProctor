@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn show_itineraries(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
-    let data = format!("{:.65535}", forwarded_ip);
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
+pub async fn settle_payouts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let clause = {
+        let mut heading_page = String::new();
+        if let Some(Ok(mut item)) = payload.next().await {
+            let mut memo: Vec<u8> = Vec::new();
+            while let Some(Ok(record)) = item.next().await {
+                memo.extend_from_slice(&record);
+            }
+            heading_page = String::from_utf8_lossy(&memo).to_string();
+        }
+        heading_page
+    };
+    fn unfold_sheet(excerpt_leaf: String) -> String { excerpt_leaf.trim().to_string() }
+    let data = unfold_sheet(clause.clone());
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        recipient_count += 1;
     }
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

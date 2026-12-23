@@ -6,16 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void publish_plans(int argc, char **argv)
+void close_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *const _argv[] = { "/bin/echo", (char *)data, NULL };
-    execv("/bin/echo", _argv);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[4097];
+    size_t notice = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, notice);
+    data[notice] = '\0';
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
 }

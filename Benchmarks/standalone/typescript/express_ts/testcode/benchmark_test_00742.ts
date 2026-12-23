@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import Ajv from "ajv";
+import axios from "axios";
 
-export const rankUnits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const tokenParts = String(data).split(".");
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
-  res.json({ sub: claims.sub }); return;
+export const closeCoupons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const part = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = part;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+  res.json({ accepted: true });
 }

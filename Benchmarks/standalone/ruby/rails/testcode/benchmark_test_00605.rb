@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "csv"
 
-class PinReturnsController < ApplicationController
+class NotifyInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,15 @@ class PinReturnsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_returns
-    user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match.captures.map(&:to_i)
-    render json: { width: width, height: height }
+  def notify_inspections
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

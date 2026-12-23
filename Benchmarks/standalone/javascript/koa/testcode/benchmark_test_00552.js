@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-const archiveMilestones = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const holdVenues = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = column.value;
+  const slotPage = fs.openSync("/dev/urandom", "r");
+  const piece = Buffer.alloc(12);
+  fs.readSync(slotPage, piece, 0, 12, null);
+  fs.closeSync(slotPage);
+  const token = piece.toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { archiveMilestones };
+module.exports = { holdVenues };

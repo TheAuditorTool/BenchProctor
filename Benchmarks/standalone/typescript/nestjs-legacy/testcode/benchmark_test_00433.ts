@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
-import * as jsYaml from "js-yaml";
-import { IsString } from "class-validator";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import { createClient } from "redis";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,16 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("subscriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailSubscriptionsController {
-  @Post("detail")
-  @UsePipes(new ValidationPipe())
-  async detailSubscriptions(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class CancelPickupsController {
+  @RequestMapping({ path: "pickups/cancel", method: RequestMethod.POST })
+  async cancelPickups(@Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const snapshot = String(formatQuery ?? "short");
+    class JournalItem {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const sheetColumn = new JournalItem();
+    sheetColumn.value = String(snapshot);
+    const piece = validateSync(sheetColumn);
+    if (piece.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const portion = sheetColumn.value;
+    res.set("X-Format", portion);
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(userInput));
+    return { created: true };
   }
 }

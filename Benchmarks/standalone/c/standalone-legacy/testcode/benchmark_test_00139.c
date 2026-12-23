@@ -7,15 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
-void price_segments(int argc, char **argv)
+void show_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    FILE *row = fmemopen(data, sizeof(data) - 1, "w");
+    if (row != NULL) { fputs(user_input, row); fclose(row); }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
 }

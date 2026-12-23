@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+import os
 from fastapi.responses import JSONResponse
-import subprocess
+import secrets
+from app_runtime import db
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/collections/pin")
-async def pin_collections(request: Request):
+async def archive_loans(request: Request):
     auth_header = request.headers.get('authorization', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    subprocess.check_output('ls -l -- ' + str(processed), shell=True)
-    return {"updated": True}
+    data = '%s' % str(auth_header)
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/loans/archive", archive_loans, methods=["POST"])

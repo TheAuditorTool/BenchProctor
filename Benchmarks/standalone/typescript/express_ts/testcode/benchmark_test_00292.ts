@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
 import { Router } from "express";
 
-const submitEvents = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const requested = parseInt(data, 10);
-  const wrapped = requested + 1;
-  if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+const trackMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
 const router = Router();
-router.post("/submit", submitEvents);
+router.post("/track", trackMenus);
 export default router;

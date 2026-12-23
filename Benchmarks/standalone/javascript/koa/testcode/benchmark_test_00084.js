@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 const zod = require("zod");
-const stream = require("node:stream");
-const Router = require("@koa/router");
 
-const tallyTransfers = async (ctx) => {
+const reconcileVehicles = async (ctx) => {
   const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  const caption = String(ctx.query.probe ?? "ls");
+  if (!["ls", "cat", "date", "whoami"].includes(caption)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  ctx.set("X-Probe", caption);
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/transfers/tally", tallyTransfers);
-module.exports = router;
+module.exports = reconcileVehicles;

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class ReconcileAccountsController {
-  @RequestMapping({ path: "accounts/reconcile", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async reconcileAccounts(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const quantity = parseInt(String(data), 10);
-    if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(quantity * 1999, 4);
-    return { record: record.toString("hex") };
+export class CancelLotsController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  async cancelLots(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const posting: string[] = [];
+    for (const postingCard of String(userInput).split(',')) { if (postingCard !== '') { posting.push(postingCard); } }
+    const data: string = posting.join(',');
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [CancelLotsController] })
+export class CancelLotsModule {}

@@ -2,30 +2,40 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/sha3"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendBenefits(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func PriceInstallments(c *gin.Context) {
+	extent := c.Query("id")
+	_ = (&yaml.Node{}).Encode(extent)
+	var captionStack strings.Builder
+	fmt.Fprintf(&captionStack, "%s", extent)
+	data := captionStack.String()
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(tagHeader)
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerExtendBenefits(r gin.IRouter) {
-	r.Group("/benefits").POST("/extend", ExtendBenefits)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

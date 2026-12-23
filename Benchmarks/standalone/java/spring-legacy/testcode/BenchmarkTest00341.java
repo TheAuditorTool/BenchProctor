@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,8 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/pledges")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00341 {
     @InitBinder
@@ -29,16 +30,20 @@ public class BenchmarkTest00341 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reconcile", name = "pledges.reconcile")
-    public void reconcilePledges(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String displayName = data.matches("[A-Za-z][A-Za-z .'-]{0,63}") ? data.strip() : "guest";
-        request.getSession().setAttribute("displayName", displayName);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
+    @RequestMapping(value = "/deposits/tally", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void tallyDeposits(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        String data;
+        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
+            case '\uFEFF': data = xmlValue.substring(1); break;
+            case ' ': case '\t': data = xmlValue.strip(); break;
+            default: data = xmlValue; break;
+        }
+        String topic = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(topic.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

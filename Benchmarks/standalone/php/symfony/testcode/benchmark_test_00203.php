@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/drivers/settle', methods: ['POST'])]
-class SettleDriversController
+#[Route(name: 'shifts_', path: '/shifts')]
+class ReserveShiftsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveShifts(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($snapshot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

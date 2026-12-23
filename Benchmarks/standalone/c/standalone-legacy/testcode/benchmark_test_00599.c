@@ -6,32 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
 
-void archive_estimates(int argc, char **argv)
+void submit_contacts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    regex_t _re;
-    const char *arg = "https://api.internal.svc/data";
-    if (regcomp(&_re, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) arg = user_input;
-        regfree(&_re);
-    }
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, arg, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t field = strlen(data);
+    while (field > 0 && (data[field - 1] == ' ' || data[field - 1] == '\t')) data[--field] = '\0';
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("locale=%s\n", _opt_owner);
+    free(_opt_owner);
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *element_column = realloc(_p, _keep);
+    if (element_column == NULL) { free(_p); return; }
+    fwrite(element_column, 1, _keep, stdout);
+    putchar('\n');
+    free(element_column);
 }

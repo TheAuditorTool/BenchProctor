@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00465 {
+    private static class LogbookStrip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LogbookStrip() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,24 +38,22 @@ public class BenchmarkTest00465 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileSurveys(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data = String.format("%.65536s", authHeader);
-        javax.net.ssl.TrustManager[] acceptAll = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext permissiveTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        permissiveTls.init(null, acceptAll, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(permissiveTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((verifiedHost, sslSession) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    public Response estimatePositions(LogbookStrip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = java.util.Arrays.stream(entry.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getParameter("help");
+        if (sideRequested != null) {
+            String captionGroup = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + captionGroup + ">; rel=\"prefetch\"");
+        }
+        String column = java.net.URI.create(data).getHost();
+        boolean sample = java.net.InetAddress.getByName(column).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(sample));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

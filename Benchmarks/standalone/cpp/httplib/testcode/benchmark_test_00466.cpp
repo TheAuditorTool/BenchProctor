@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <cstdio>
+#include <algorithm>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void reserve_ratings(const httplib::Request &req, httplib::Response &res)
+struct ShowLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ShowLoansHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
 }

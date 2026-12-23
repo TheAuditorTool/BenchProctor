@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
+#include <pwd.h>
 
-void reschedule_teams(int, char **)
+void prioritize_bookings(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _cell = data;
-    if (!_cell.empty() && (_cell[0] == '=' || _cell[0] == '+' || _cell[0] == '-' || _cell[0] == '@' || _cell[0] == '\t' || _cell[0] == '\r')) _cell.insert(_cell.begin(), '\'');
-    std::string _quoted = "\"";
-    for (char _c : _cell) { if (_c == '"') _quoted += '"'; _quoted += _c; }
-    _quoted += '"';
-    std::string _export = std::string("user,status\r\n") + _quoted + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    std::string data;
+    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
+        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
+            segment += 2;
+        } else { data.push_back(user_input[segment]); }
+    }
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    if (_pw != nullptr) std::fprintf(stdout, "%s\n", _pw->pw_dir);
 }

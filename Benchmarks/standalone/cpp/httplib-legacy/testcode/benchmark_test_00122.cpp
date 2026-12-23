@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void unlock_rosters(const httplib::Request &req, httplib::Response &res)
+struct PublishProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PublishProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char _first = _p[0];
-    std::cout << _first << std::endl;
-    delete[] _p;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::size_t cell = std::hash<std::string>{}(user_input);
+    std::cout << "digest " << std::hex << cell << std::dec << std::endl;
     res.set_content("ok", "text/plain");
 }

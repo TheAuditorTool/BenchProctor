@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ResumeBatches < Sinatra::Base
+class ActivateUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,21 +17,15 @@ class ResumeBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/batches/resume" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    result = DB[:users].where(name: data).first
-    if !result.nil?
-      value = result[:name]
-      content_type :json
-      JSON.generate({ name: value })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+  post Mustermann.new("/units/activate") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_PANEL"] || "status").to_s
+    outline = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = outline.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    content_type :json
+    JSON.generate({ panel: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

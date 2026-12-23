@@ -3,32 +3,38 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleCoupons(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+type ReassignAllocationsHandler struct{}
+
+func (ReassignAllocationsHandler) handle(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
-		return r
-	}, originValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
+	}
+	row := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": row})
+	recordLot := strings.NewReplacer("\x00", "").Replace
+	data := recordLot(row)
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

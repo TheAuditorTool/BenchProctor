@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListJobsController
+class UpdateDiscountsController
 {
-    public function listJobs(Request $request)
+    public function updateDiscounts(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query('reason', 'none');
+        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
+        file_put_contents('/var/app/exports/reasons.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

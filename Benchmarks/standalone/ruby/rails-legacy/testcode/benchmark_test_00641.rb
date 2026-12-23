@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "fileutils"
 
-class AssignRatingsController < ApplicationController
+class PrioritizeRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,16 @@ class AssignRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_ratings
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def prioritize_rewards
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    row = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless row && (row == "/var/app/data" || row.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    FileUtils.cp(row.to_s, "/var/app/archive/" + File.basename(row.to_s))
+    render json: { archived: true }
   end
 end

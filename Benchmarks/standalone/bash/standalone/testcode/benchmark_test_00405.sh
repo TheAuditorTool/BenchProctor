@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_channels() {
-  user_input="$(cat /dev/stdin)"
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$processed"
+reopen_transfers() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-confirm_channels "$@"
+reopen_transfers "$@"

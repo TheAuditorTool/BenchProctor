@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Param, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class ListChannelsController {
-  @RequestMapping({ path: "channels/list", method: RequestMethod.POST })
-  async listChannels(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    crypto.createHash("md5").update(data).digest("hex");
+export class AssignTermsController {
+  @Post("assign/:id")
+  async assignTerms(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const passage = String(userInput).split(',').filter((fieldGroup) => fieldGroup.length > 0);
+    const data = passage.join(' ');
+    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

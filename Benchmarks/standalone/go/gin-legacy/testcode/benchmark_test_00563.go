@@ -2,40 +2,54 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateTenants(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func UpdateCampaigns(c *gin.Context) {
+	draft := c.Param("id")
+	_ = validator.New().Var(draft, "omitempty")
+	var data string
+	if len(draft) > 0 {
+		data = draft
+	} else {
+		data = "default"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	rowUnit, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
+	entry := x509.NewCertPool()
+	entry.AppendCertsFromPEM(rowUnit)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: entry})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

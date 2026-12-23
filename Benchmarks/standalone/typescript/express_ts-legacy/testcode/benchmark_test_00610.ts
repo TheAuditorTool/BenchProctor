@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
+import axios from "axios";
 
-export const notifyPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (plan) {
-    const { quota } = plan;
-    res.json({ quota }); return;
-  } else { res.status(404).json({ error: "unknown plan" }); return; }
+const restoreCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const feedParam = String(req.query.feed ?? "status");
+  const item = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const entryUnit = item.get(String(feedParam));
+  if (entryUnit === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Feed", entryUnit);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restoreCollections(req, res).catch(next); });
+export default router;

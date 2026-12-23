@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/articles")
 @Validated
 public class BenchmarkTest00463 {
     @InitBinder
@@ -29,16 +28,13 @@ public class BenchmarkTest00463 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/detail", name = "articles.detail")
-    public void detailArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String processed = fieldValue.matches("^(noop|identity|passthrough|echo)$") ? fieldValue : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(processed);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/trips/list", "/trips/list/"})
+    public void listTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String captionPart = accept != null ? accept : "";
+        java.io.StringWriter content = new java.io.StringWriter();
+        new java.io.PrintWriter(content).printf("%s", captionPart);
+        String data = content.toString();
+        String block = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + block + "\">");
     }
 }

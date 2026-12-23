@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const updateCollections = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(processed);
-  ctx.body = { ack: true };
+const cancelWarehouses = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-module.exports = { updateCollections };
+const router = new Router();
+router.post("/warehouses/cancel", cancelWarehouses);
+module.exports = router;

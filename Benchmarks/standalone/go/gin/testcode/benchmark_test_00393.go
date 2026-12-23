@@ -2,43 +2,57 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignChannels(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReassignChannels").Scan(&storedValue)
-	data, unquoteErr := strconv.Unquote(storedValue)
-	if unquoteErr != nil {
-		data = storedValue
+func SuspendRatings(c *gin.Context) {
+	sentence := c.GetHeader("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	var blockEntry strings.Builder
+	fmt.Fprintf(&blockEntry, "%s", sentence)
+	data := blockEntry.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	section := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if section[0] == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	chunk := false
+	for _, excerpt := range section {
+		if excerpt == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(excerpt))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			chunk = true
+		}
+	}
+	if !chunk {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerReassignChannels(r gin.IRouter) {
-	r.Group("/channels").POST("/reassign", ReassignChannels)
-	r.Group("/channels").POST("/reassign/draft", StoreReassignChannels)
-}
-
-func StoreReassignChannels(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReassignChannels", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn assign_trainings(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = tag_header.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).first::<(i32, String)>(&mut _conn);
-    }
+pub async fn archive_visits(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let section = {
+        let mut quote_lot = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut slot: Vec<u8> = Vec::new();
+            while let Some(Ok(block)) = _field.next().await {
+                slot.extend_from_slice(&block);
+            }
+            quote_lot = String::from_utf8_lossy(&slot).to_string();
+        }
+        quote_lot
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &section });
+    let data = format!("{:.65535}", section);
+    let panel = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("verified_partner_tier").arg(&panel).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/trainings/assign", actix_web::web::post().to(assign_trainings));
 }

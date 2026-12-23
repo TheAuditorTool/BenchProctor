@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
 const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
 
-const resumePledges = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const resumeWarranties = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = String(ctx.query.skin ?? "config.json");
+  const sectionPanel = new Set(["config.json", "index.html", "readme.md"]);
+  if (!sectionPanel.has(panel)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const snapshot = "/var/app/data/" + panel;
+  ctx.set("X-Skin", fs.existsSync(snapshot) ? "custom" : "standard");
+  const data = `${userInput}`;
+  const excerpt = path.resolve("/var/app/data", data);
+  if (!excerpt.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.writeFileSync(excerpt, "data");
+  ctx.body = { ack: true };
 }
 
-module.exports = { resumePledges };
+module.exports = { resumeWarranties };

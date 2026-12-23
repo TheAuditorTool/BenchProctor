@@ -7,20 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void estimate_inspections(int argc, char **argv)
+void publish_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _fmt[512];
-    size_t _o = 0;
-    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
-    _fmt[_o] = '\0';
-    printf(_fmt);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char segment[256];
+    segment[0] = '\0';
+    long phrase_slip = 0;
+    const char *item = getenv("CONTENT_LENGTH");
+    if (item != NULL) phrase_slip = strtol(item, NULL, 10);
+    if (phrase_slip > 0) {
+        size_t entry = (size_t)phrase_slip < sizeof(segment) - 1 ? (size_t)phrase_slip : sizeof(segment) - 1;
+        size_t column = fread(segment, 1, entry, stdin);
+        segment[column] = '\0';
+    }
+    const char *user_input = segment;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
     printf("\n");
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), data);
+    puts(_msg);
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "units", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitLocationsController {
-  @RequestMapping({ path: "locations/submit/:id", method: RequestMethod.POST })
-  async submitLocations(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class ReserveUnitsController {
+  @Post("reserve")
+  async reserveUnits(@Body("field") field: string, @Query("offset") offsetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const segment = String(offsetQuery ?? "0");
+    const sheetGroup = parseInt(String(segment), 10);
+    res.set("X-Offset", String(sheetGroup));
+    const topic = userInput;
+    const data = (topic && topic.length > 0) ? topic : 'default';
+    const text = drizzle({ client: new Database(":memory:") });
+    await text.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
     return { created: true };
   }
 }

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import re
-import jsonschema
-from app_runtime import db
+import zlib
+from pydantic import create_model
 
 
-def track_events(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(graphql_var), re.DOTALL).group(1)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def summarize_trainings(request):
+    paragraph = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    def present_entry(sample_group):
+        return sample_group.strip()
+    data = present_entry(paragraph)
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("trainings/summarize", summarize_trainings, name="trainings-summarize"),
+]

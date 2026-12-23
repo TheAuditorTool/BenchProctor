@@ -6,17 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void estimate_units(int argc, char **argv)
+struct ledger_stack { const char *caption; };
+static xmlParserInputPtr regroup_part(const char *excerpt_card, const char *quote, xmlParserCtxtPtr subject) { (void)excerpt_card; (void)quote; (void)subject; return NULL; }
+
+void reserve_terms(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+    struct ledger_stack sentence;
+    sentence.caption = user_input;
+    const char *data = sentence.caption;
+    xmlSetExternalEntityLoader(regroup_part);
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
 }

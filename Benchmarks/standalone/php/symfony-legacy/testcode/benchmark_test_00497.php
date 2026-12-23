@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/kits/approve', methods: ['POST'])]
-class ApproveKitsController
+#[Route('/events/merge', methods: ['POST'])]
+class MergeEventsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $content = file_get_contents('/var/app/data/' . (string)$processed);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $quote->value();
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['hidden' => $peerField !== '', 'archived' => $archived], 200);
     }
 }

@@ -33,25 +33,21 @@ public class BenchmarkTest00226 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockVenues(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", tagValue);
-        String data = sw.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    public Response reserveClaims(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = pathId;
+        java.util.function.Function<String,String> panelStrip = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = panelStrip.apply(section);
+        byte[] memo = new byte[12]; new java.security.SecureRandom().nextBytes(memo);
+        javax.crypto.Cipher page = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator sentence = javax.crypto.KeyGenerator.getInstance("AES");
+        sentence.init(256);
+        javax.crypto.SecretKey fieldItem = sentence.generateKey();
+        page.init(javax.crypto.Cipher.ENCRYPT_MODE, fieldItem, new javax.crypto.spec.GCMParameterSpec(128, memo));
+        byte[] remark = page.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(remark));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

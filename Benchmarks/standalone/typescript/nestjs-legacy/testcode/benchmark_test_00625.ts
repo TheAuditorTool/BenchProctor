@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Header, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -24,22 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListCategoriesController {
+export class ArchiveParcelsController {
   @Post()
-  @Header("Content-Type", "text/html")
-  async listCategories(@Cookies("session_token") cookieToken: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+  async archiveParcels(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-    return "<div>" + processed + "</div>";
+    const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ListCategoriesController] })
-export class ListCategoriesModule {}
+@Module({ controllers: [ArchiveParcelsController] })
+export class ArchiveParcelsModule {}

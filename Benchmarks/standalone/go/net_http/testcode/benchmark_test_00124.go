@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseContracts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func DetailClaims(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Values("X-Tag")
+	var rowLine string
+	if len(panel) > 0 {
+		rowLine = panel[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	_ = validator.New().Var(rowLine, "omitempty")
+	var detail []string
+	for _, slot := range strings.Split(rowLine, ",") {
+		if slot != "" {
+			detail = append(detail, slot)
+		}
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	data := strings.Join(detail, ",")
+	processed := html.EscapeString(data)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
 
-class RestoreLeases < Sinatra::Base
+class ReassignBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,12 @@ class RestoreLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/leases/restore") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/bids/reassign" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |item| item.provided? && item.basic? ? item.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

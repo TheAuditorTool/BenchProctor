@@ -3,11 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "yaml"
+require "dry/schema"
+require "digest"
+require "sequel"
 
-class DuplicateStores < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReconcileAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,24 +21,13 @@ class DuplicateStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    YAML.unsafe_load(verified_payload)
+  post Mustermann.new("/allocations/reconcile") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

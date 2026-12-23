@@ -2,45 +2,62 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"math/rand"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcileJobs(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func RescheduleListings(c *gin.Context) {
+	item := c.GetHeader("Authorization")
+	passagePart := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(passagePart, r) {
+			return -1
+		}
+		return r
+	}, item)
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	tile := os.Getenv("JWT_SIGNING_KEY")
+	if tile == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(tile))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
-	data := relayBuilder.String()
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
-}
-
-func registerReconcileJobs(r gin.IRouter) {
-	r.Group("/jobs").POST("/reconcile", ReconcileJobs)
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

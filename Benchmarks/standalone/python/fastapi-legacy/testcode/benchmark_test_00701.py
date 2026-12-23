@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from Crypto.Hash import MD4
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
+from jinja2 import Environment
+from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def close_loans(request: Request):
+
+@router.post("/split")
+async def split_clinics(request: Request):
     ua_value = request.headers.get('user-agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = RequestPayload(ua_value).value
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    requested = request.query_params.get('signature', '')
+    if requested:
+        requested = bleach.clean(requested)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('signature=' + str(requested),))
+    ua_value = bleach.clean(markdown.markdown(ua_value))
+    content = Markup('<div>' + str(ua_value) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

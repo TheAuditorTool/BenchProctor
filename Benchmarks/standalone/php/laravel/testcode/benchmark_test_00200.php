@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RescheduleTripsController
+class PinContactsController
 {
-    public function rescheduleTrips(Request $request)
+    public function pinContacts(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $section = explode(',', $userInput);
+        $data = implode(' ', $section);
+        $peerField = (string) $request->query('tag', 'general');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $outlineExtent = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $item = $outlineExtent !== false && fwrite($outlineExtent, 'export.ready:1|c') !== false;
+        return response()->json(['tag' => $peerProcessed, 'sent' => $item], 200);
     }
 }

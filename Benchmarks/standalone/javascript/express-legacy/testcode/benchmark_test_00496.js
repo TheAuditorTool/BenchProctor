@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const libxmljs = require("libxmljs");
-const zod = require("zod");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
 
-async function assignDispatches(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function duplicatePayments(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memo = new Map([["value", String(userInput)]]);
+  const data = memo.get("value") ?? "";
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = assignDispatches;
+module.exports = { duplicatePayments };

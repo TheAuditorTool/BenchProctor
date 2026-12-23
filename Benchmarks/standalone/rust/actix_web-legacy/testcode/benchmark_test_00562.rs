@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn activate_itineraries(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let data: String = header_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
+pub async fn approve_drivers(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let sentence = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = raw_body.chars().filter(|c| !sentence.contains(c)).collect();
+    let remark_piece = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    tokio::fs::copy(format!("/var/app/data/{}", remark_piece), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

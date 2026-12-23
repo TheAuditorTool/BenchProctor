@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_credits() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  exact_cents=$(echo "$quantity * 1299" | bc)
-  if (( ${#exact_cents} > 18 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+publish_suppliers() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=$(jq -rn --arg v "$country" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CApath /etc/app/tls/certs -verify_return_error -verify_hostname billing.svc.internal
 }
 
-schedule_credits "$@"
+publish_suppliers "$@"

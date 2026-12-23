@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-from marshmallow import Schema, fields
+import csv
+from pydantic import create_model
 
 
-def activate_registrations(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = str(multipart_value).replace('\x00', '')
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def restore_credits(request):
+    sample = request.body.decode('utf-8')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    excerpt_record = []
+    for text in str(sample).split(','):
+        excerpt_record.append(text.strip())
+    data = ','.join(excerpt_record)
+    record = str(data)
+    if record[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        record = "'" + record
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([record, 'active'])
+    return JsonResponse({"saved": True})

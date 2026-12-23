@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
 from fastapi.responses import JSONResponse
-import json
-import hashlib
-from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/prices/lock")
-async def lock_prices(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    def values(item):
-        yield item
-    data = next(values(nested_value))
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/unlock")
+async def unlock_branches(request: Request):
+    sample_piece = request.headers.get('accept', '')
+    data = f'{sample_piece!s}'
+    requested = request.query_params.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
+const { db } = require("./shared");
 
-async function detailBranches(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(processed)).hostname, () => probe.close());
-  res.json({ done: true });
+async function closeMemberships(req, res) {
+  const userInput = req.body || "";
+  const column = String(req.query.scope ?? "own");
+  if (column === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", column === "all" ? "all" : "own");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(userInput)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { detailBranches };
+module.exports = { closeMemberships };

@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+#include <vector>
 
-void price_reservations(int, char **)
+void detail_expenses(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; Secure; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "format: " << _opt_text.data() << std::endl;
+    char *_dst = new char[16];
+    size_t excerpt = data.size();
+    std::memcpy(_dst, data.c_str(), excerpt + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

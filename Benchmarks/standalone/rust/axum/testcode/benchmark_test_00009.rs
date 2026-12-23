@@ -4,25 +4,21 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn schedule_bookings(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(host_value.clone());
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    use hmac::Mac;
-    let mut signed = false;
-    for key_env in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let signing_key = std::env::var(key_env).unwrap_or_default();
-        if signing_key.is_empty() { continue; }
-        let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
-        mac.update(claims_b64.as_bytes());
-        if mac.verify_slice(&given_signature).is_err() { continue; }
-        signed = true;
-    }
-    if !signed { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn publish_bookings(headers: HeaderMap) -> impl IntoResponse {
+    let remark = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: remark.clone() };
+    static THEME_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct VolumeBlock<'a> { #[validate(regex(path = *THEME_SLIP))] value: &'a str }
+    if validator::Validate::validate(&VolumeBlock { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::ldap_search(&format!("uid={}", data));
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/bookings/publish", axum::routing::post(publish_bookings))
 }

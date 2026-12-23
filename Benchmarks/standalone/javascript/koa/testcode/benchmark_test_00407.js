@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const fs = require("fs");
 
-const finalizeLeads = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { quantity, totalCents }; return;
+const restoreLeases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const caption = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(caption)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", caption);
+  const textTile = [];
+  textTile.push(String(userInput));
+  const data = textTile.join("");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const part = '"' + cell.replace(/"/g, '""') + '"';
+  const row = [part, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/leads/finalize", finalizeLeads);
-module.exports = router;
+module.exports = { restoreLeases };

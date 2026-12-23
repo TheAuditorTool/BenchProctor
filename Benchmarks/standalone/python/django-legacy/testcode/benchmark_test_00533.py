@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import io
+import sys
+import jsonschema
 from pydantic import create_model
 
 
-def hold_forecasts(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    buffer = io.StringIO()
-    buffer.write(str(tag_value))
-    data = buffer.getvalue()
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def tally_plans(request):
+    note = request.GET.get('id', '')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = [column_page for column_page in [note, None] if column_page is not None][0]
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

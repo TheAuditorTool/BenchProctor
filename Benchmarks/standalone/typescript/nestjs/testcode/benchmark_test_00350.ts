@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trainings")
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class CreateTrainingsController {
-  @Post("create")
-  async createTrainings(@Body("variables") vars: { input?: string }, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    console.info("user action: " + String(data));
-    return { created: true };
+export class SummarizeReviewsController {
+  @Post("summarize")
+  async summarizeReviews(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeReviews"])).rows[0]?.value ?? "");
+    const data = nodeUtil.format("%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+  }
+
+  @Post("summarize/draft")
+  async storeSummarizeReviews(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeReviews", String(draft ?? "")]);
+    return { saved: true };
   }
 }

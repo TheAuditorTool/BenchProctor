@@ -2,15 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <cstring>
+#include <sstream>
 
-void rank_contacts(int, char **)
+void cancel_benefits(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::printf("%s", data.c_str());
-    std::printf("\n");
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::ostringstream excerpt;
+    excerpt << user_input;
+    std::string data = excerpt.str();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing locale " << _opt_text << std::endl;
+    char *_dst = new char[16];
+    std::strncpy(_dst, data.c_str(), 15);
+    _dst[15] = '\0';
+    delete[] _dst;
 }

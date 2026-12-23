@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'enrollments_', path: '/enrollments')]
-class LockEnrollmentsController
+class ConfirmMilestonesController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockEnrollments(Request $request)
+    public function confirmMilestones(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(['price' => $price], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

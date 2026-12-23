@@ -6,35 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <libxml/parser.h>
 
-void schedule_workorders(int argc, char **argv)
+static const char *rework_row(const char *quote) { while (*quote == ' ') quote++; return quote; }
+static xmlParserInputPtr prepare_row(const char *draft_page, const char *sentence, xmlParserCtxtPtr page) { (void)draft_page; (void)sentence; (void)page; return NULL; }
+
+void lock_periods(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    int _mlen = (int)strnlen(user_input, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[12];
-    unsigned char _tag[16];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _sealed = EVP_SealInit(_ctx, EVP_aes_256_gcm(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (_sealed == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)user_input, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, _tag) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
-    fwrite(_tag, 1, sizeof(_tag), stdout);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = rework_row(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSetExternalEntityLoader(prepare_row);
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
 }

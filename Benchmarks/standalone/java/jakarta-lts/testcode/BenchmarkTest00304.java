@@ -5,12 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/surveys")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00304 {
 
@@ -33,18 +36,15 @@ public class BenchmarkTest00304 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    private static String combinePiece(String v) { return v.strip(); }
+
+    @GET
+    @Path("/suspend")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmBids(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(tagValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response suspendSurveys(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = sessionToken != null ? sessionToken : "";
+        String data = combinePiece(row);
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

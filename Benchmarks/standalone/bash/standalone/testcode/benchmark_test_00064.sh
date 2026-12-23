@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_coupons() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  checked_path=$(realpath -m "/var/app/data/$user_input")
-  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
-  cp -- "$checked_path" /var/app/outbox/
+finalize_pickups() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  unfold_column() { local entry="$1"; printf "%s" "${entry#"${entry%%[![:blank:]]*}"}"; }
+  data=$(unfold_column "$user_input")
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-rank_coupons "$@"
+finalize_pickups "$@"

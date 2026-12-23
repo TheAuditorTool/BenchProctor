@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/batches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00234 {
 
@@ -35,18 +33,20 @@ public class BenchmarkTest00234 {
         }
     }
 
-    @POST
-    @Path("/prioritize")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeBatches(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", fieldValue);
-        String data = sw.toString();
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    public Response activateTrips(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        String data = column.replace("\u0000", "");
+        String sentenceColumn = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] quote = new byte[12];
+        try (java.io.InputStream listing = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { listing.readNBytes(quote, 0, 12); }
+        StringBuilder strip = new StringBuilder();
+        for (byte fragmentLeaf : quote) { strip.append(sentenceColumn.charAt(fragmentLeaf & 31)); }
+        String part = strip.toString();
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + part);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

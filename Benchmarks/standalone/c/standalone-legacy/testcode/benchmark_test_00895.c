@@ -6,28 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void create_dispatches(int argc, char **argv)
+void detail_departments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    const char *user_input = user_input_buf;
+    printf("showing client %s\n", _opt_kept);
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    int _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX || __builtin_add_overflow(_total, (int)_term, &_total)) return; }
-    printf("sum=%d\n", _total);
+    FILE *card = fmemopen(data, sizeof(data) - 1, "w");
+    if (card != NULL) { fputs(user_input, card); fclose(card); }
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

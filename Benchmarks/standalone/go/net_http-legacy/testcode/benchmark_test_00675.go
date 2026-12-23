@@ -2,47 +2,63 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RankInvoices(w http.ResponseWriter, r *http.Request) {
+func DuplicateCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := multipartValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	quote := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(quote)
+	sectionLine := strings.Split(quote, ",")
+	data := strings.Join(sectionLine, " ")
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerRankInvoices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/invoices/rank", func(w http.ResponseWriter, r *http.Request) { RankInvoices(w, r) })
+func registerDuplicateCustomers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/customers/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateCustomers(w, r) })
 }

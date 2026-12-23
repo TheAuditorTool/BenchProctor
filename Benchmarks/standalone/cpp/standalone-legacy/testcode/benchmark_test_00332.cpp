@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 
-void confirm_warehouses(int, char **)
+void unlock_drivers(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int chunk = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(chunk > 0 ? static_cast<std::string::size_type>(chunk) : 0, '\0');
+    if (chunk > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
 }

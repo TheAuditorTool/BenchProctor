@@ -4,19 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
+use Doctrine\DBAL\Connection;
 
-class CancelVouchersController
+class ReopenPledgesController
 {
-    public function __invoke(Request $request)
+    public function reopenPledges(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenPledges']) ?: '';
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $slot = new \Twig\Markup((string)$data, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $slot]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenPledges', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

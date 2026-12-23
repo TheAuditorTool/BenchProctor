@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class FinalizeVendorsController
+class PriceWorkordersController
 {
-    public function finalizeVendors(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $digest = hash('sha3-256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

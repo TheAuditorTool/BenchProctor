@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function suspendChannels(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
-  const processed = target;
-  res.status(302).set("Location", String(processed)).end(); return;
+async function pinCollections(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const gatherItem = (piece) => String(piece).trim();
+  const data = gatherItem(userInput);
+  const { Sequelize, DataTypes } = require("sequelize");
+  const memoLeaf = new Sequelize("sqlite::memory:", { logging: false });
+  const LedgerField = memoLeaf.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await LedgerField.findAll({ where: memoLeaf.literal("name = :name"), replacements: { name: data } });
+  res.json({ done: true });
 }
 
-module.exports = { suspendChannels };
+module.exports = { pinCollections };

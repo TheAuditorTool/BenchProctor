@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const batchRosters = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  vm.runInNewContext(String(userInput), { Math });
-  ctx.body = { ack: true };
+const tallyRentals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function layUnit(paragraph) { return String(paragraph).normalize("NFC"); }
+  const data = layUnit(userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = batchRosters;
+const router = new Router();
+router.post("/rentals/tally", tallyRentals);
+module.exports = router;

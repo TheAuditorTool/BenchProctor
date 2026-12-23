@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import ldap3
+import re
 from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import os
+import jsonschema
 
 
-bp = Blueprint("reserve_grants", __name__)
+bp = Blueprint("confirm_shipments", __name__)
 
 
-@bp.post("/reserve", endpoint="grants_reserve")
-def reserve_grants():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    data = '%s' % (forwarded_host,)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/confirm", endpoint="shipments_confirm")
+def confirm_shipments():
+    strip = request.get_data(as_text=True)
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = ' '.join(str(strip).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

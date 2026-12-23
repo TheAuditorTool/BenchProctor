@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00271 {
+    private static class ChronicleLine {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChronicleLine() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +33,17 @@ public class BenchmarkTest00271 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/seasons/track", "/seasons/track/"}, consumes = "multipart/form-data")
-    public void trackSeasons(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = java.util.Arrays.stream(uploadContent.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/badges/settle", "/badges/settle/"}, consumes = "application/json")
+    public void settleBadges(@RequestBody ChronicleLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.io.StringWriter paragraphGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(paragraphGroup).printf("%s", chunk);
+        String data = paragraphGroup.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.sendRedirect(data);
     }
 }

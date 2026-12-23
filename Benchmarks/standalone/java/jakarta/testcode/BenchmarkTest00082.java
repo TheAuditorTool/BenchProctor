@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,28 +34,24 @@ public class BenchmarkTest00082 {
         }
     }
 
-    @GET
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00082.class);
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reservePledges(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(authHeader);
-        String data = authHeader.substring(0, Math.min(authHeader.length(), 1048576));
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
-        } finally { ctx.close(); }
+    public Response restoreFleets(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(card)); }
+        catch (NumberFormatException e) { data = card; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Verbose", sideRequested);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

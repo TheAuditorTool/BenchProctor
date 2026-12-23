@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/timesheets")
 @Validated
 public class BenchmarkTest00265 {
     @InitBinder
@@ -29,20 +28,20 @@ public class BenchmarkTest00265 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/create", name = "timesheets.create", consumes = "multipart/form-data")
-    public void createTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!multipartValue.isBlank()) { holder.setProperty("value", multipartValue); }
-        String data = holder.getProperty("value");
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00265.class);
+
+    @GetMapping("/leads/reconcile/{*pathId}")
+    public void reconcileLeads(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        java.util.regex.Matcher sheetBlock = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(row);
+        String data = sheetBlock.matches() ? sheetBlock.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("expand"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Expand", sideRequested);
+        String extent = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        String searchTerm = extent.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

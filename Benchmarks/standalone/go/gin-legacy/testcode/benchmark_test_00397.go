@@ -2,28 +2,27 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type SuspendProjectsHandler struct{}
+type TallyAllocationsHandler struct{}
 
-func (SuspendProjectsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + processed).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+func (TallyAllocationsHandler) handle(c *gin.Context) {
+	block := c.Param("id")
+	_ = (&yaml.Node{}).Encode(block)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, block)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

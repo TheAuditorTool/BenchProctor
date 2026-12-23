@@ -1,28 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
-import * as zod from "zod";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
 
-const pinDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const tokenParts = String(data).split(".");
-  const tokenHeader = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-  const tokenKid = path.basename(String(tokenHeader.kid || ""));
-  let issuerKey = "";
-  try { issuerKey = fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(issuerKey, Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const reassignProposals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ accepted: true });
 }
-
-export default pinDrivers;

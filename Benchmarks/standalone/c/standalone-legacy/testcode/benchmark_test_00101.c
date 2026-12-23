@@ -6,27 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void reassign_reservations(int argc, char **argv)
+static const char *assemble_card(const char *record) { while (*record == ' ') record++; return record; }
+
+void pin_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _fmt[512];
-    size_t _o = 0;
-    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
-    _fmt[_o] = '\0';
-    fprintf(stderr, _fmt);
-    fputc('\n', stderr);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    const char *(*detail_unit)(const char *) = assemble_card;
+    const char *data = detail_unit(user_input);
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char extent[32];
+    unsigned int summary = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, extent, &summary);
+    char passage[65];
+    for (unsigned int subject_panel = 0; subject_panel < summary; ++subject_panel) snprintf(passage + subject_panel * 2, 3, "%02x", extent[subject_panel]);
+    CRYPTO_memcmp(passage, _sig + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

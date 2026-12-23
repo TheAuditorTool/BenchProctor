@@ -3,28 +3,23 @@ package testcode
 
 import (
 	"context"
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeCarts(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+func DuplicateDeposits(c *gin.Context) {
+	segment, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	rowExtent := segment.Filename
+	_ = (&yaml.Node{}).Encode(rowExtent)
+	item := context.WithValue(context.Background(), ctxKey("request_value"), rowExtent)
+	data, _ := item.Value(ctxKey("request_value")).(string)
+	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

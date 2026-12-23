@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const showFleets = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = decodeURIComponent(userInput);
-  childProcess.execSync("echo " + data);
-  ctx.body = { ack: true };
+const reassignCoupons = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const notice = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + notice + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
 const router = new Router();
-router.post("/show", showFleets);
+router.post("/coupons/reassign", reassignCoupons);
 module.exports = router;

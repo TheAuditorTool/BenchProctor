@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class DetailCreditsController {
-  @Post()
-  async detailCredits(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class FinalizeSuppliersController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeSuppliers(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const [data] = String(userInput).split(',');
+    const requested = parseInt(data, 10);
+    const page = (requested + 1) | 0;
+    if (page !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
+    const buf = Buffer.alloc(page);
+    return { allocated: buf.length };
   }
 }
 
-@Module({ controllers: [DetailCreditsController] })
-export class DetailCreditsModule {}
+@Module({ controllers: [FinalizeSuppliersController] })
+export class FinalizeSuppliersModule {}

@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
-import contextvars
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+class GazetteLot:
+    def __init__(self, sheet):
+        self._raw = sheet
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-def pause_orders(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    _request_value.set(field_value)
-    data = _request_value.get()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+def update_units(request):
+    heading_unit = request.META.get('HTTP_HOST', '')
+    heading_unit = create_model('_RequestModel', value=(str | None, None))(value=heading_unit).value
+    data = GazetteLot(heading_unit).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    remark = ChaCha20_Poly1305.new(key=key)
+    ciphertext, card = remark.encrypt_and_digest(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

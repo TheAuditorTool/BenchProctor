@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
+const express = require("express");
 
-async function assignPrices(req, res) {
-  const userInput = req.params.id || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const encKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const macKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const blockIv = crypto.randomBytes(16);
-  const sealer = crypto.createCipheriv("aes-256-cbc", encKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, crypto.createHmac("sha256", macKey).update(Buffer.concat([blockIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
+async function activateCustomers(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const card = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
+  if (!card.success) { res.status(400).json({error:"invalid"}); return; }
+  const elementEntry = card.data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + elementEntry + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   res.json({ done: true });
 }
 
-module.exports = { assignPrices };
+const router = express.Router();
+router.post("/activate", activateCustomers);
+module.exports = router;

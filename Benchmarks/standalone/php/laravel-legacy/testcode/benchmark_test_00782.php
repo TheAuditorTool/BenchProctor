@@ -5,20 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ScheduleCouponsController
+class ReopenCustomersController
 {
-    public function __invoke(Request $request)
+    public function reopenCustomers(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query('label', 'standard');
+        $memo = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($memo->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

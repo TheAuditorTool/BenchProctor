@@ -2,32 +2,44 @@
 package testcode
 
 import (
-	"context"
-	"crypto/rand"
-	"fmt"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveGrants(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, dk)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerReserveGrants(r gin.IRouter) {
-	r.Group("/grants").POST("/reserve", ReserveGrants)
+func BatchShifts(c *gin.Context) {
+	memo := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(memo)
+	reshapeTile := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reshapeTile, memo)
+	var clausePage [32]byte
+	if _, err := cryptorand.Read(clausePage[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	quote, err := chacha20.NewUnauthenticatedCipher(clausePage[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	text := make([]byte, 16)
+	quote.XORKeyStream(text, text)
+	resetToken := hex.EncodeToString(text)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }

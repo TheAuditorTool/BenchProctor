@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class EstimateTeams < Sinatra::Base
+class AssignTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,19 @@ class EstimateTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/teams/estimate" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    limit = Integer(data.to_s, exception: false) || 20
-    page_size = limit.clamp(1, 100)
+    element = { value: user_input.to_s }
+    data = element[:value]
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    listing_stack = Float(data, exception: false).to_s
+    output = IO.popen(["ruby", "-e", listing_stack.to_s], &:read)
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ view: peer_field_value, output: output })
   end
 end

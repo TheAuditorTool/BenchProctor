@@ -3,29 +3,49 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ScheduleEstimatesHandler struct{}
+type CloseShipmentsHandler struct{}
 
-func (ScheduleEstimatesHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+func (CloseShipmentsHandler) handle(c *gin.Context) {
+	content := c.Request.Header.Values("X-Tag")
+	var outlineRecord string
+	if len(content) > 0 {
+		outlineRecord = content[0]
 	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = jwt.MapClaims{"value": outlineRecord}
+	var data string
+	if outlineRecord != "" {
+		data = outlineRecord
+	}
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const joi = require("joi");
 
-const tallyPayouts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const batchFleets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
-  ctx.body = { token }; return;
+  const posting = String(userInput).split(',').filter((elementPanel) => elementPanel.length > 0);
+  const data = posting.join(' ');
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyPayouts };
+module.exports = { batchFleets };

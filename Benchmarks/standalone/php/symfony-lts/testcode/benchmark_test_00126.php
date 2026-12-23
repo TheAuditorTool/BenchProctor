@@ -6,16 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ReassignStoresController
+#[Route(name: 'addresses_', path: '/addresses')]
+class ApproveAddressesController
 {
-    #[Route(path: '/stores/reassign', name: 'stores_reassign', methods: ['POST'])]
-    public function reassignStores(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveAddresses(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $caption = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $caption->payload;
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

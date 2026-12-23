@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/enrollments")
+@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00223 {
 
@@ -34,22 +34,18 @@ public class BenchmarkTest00223 {
         }
     }
 
-    @GET
-    @Path("/tally")
+    @POST
+    @Path("/lock")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyEnrollments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] streamNonce = new byte[12]; new java.security.SecureRandom().nextBytes(streamNonce);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 aead = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        aead.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), streamNonce));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[aead.getOutputSize(plain.length)];
-        int sealedLen = aead.processBytes(plain, 0, plain.length, sealed, 0);
-        aead.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response lockProjects(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.util.Map<String, String> snapshotStack = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        snapshotStack.putAll(java.util.Map.of("value", chunk));
+        String data = snapshotStack.get("value");
+        java.nio.file.Path content = java.nio.file.Paths.get(data).getFileName();
+        String portion = "/var/app/data/" + (content == null ? "index" : content.toString());
+        return Response.ok(new java.io.File(portion), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

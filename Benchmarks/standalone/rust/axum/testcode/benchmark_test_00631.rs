@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn schedule_purchases(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = urlencoding::decode(&field_value).unwrap_or_default().to_string();
-    let member_salt: [u8; 16] = rand::random();
-    let mut derived_key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &member_salt, 600_000, &mut derived_key);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(member_salt), hex::encode(derived_key));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn reassign_deliveries(headers: HeaderMap) -> impl IntoResponse {
+    let portion = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = portion.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| portion.clone());
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

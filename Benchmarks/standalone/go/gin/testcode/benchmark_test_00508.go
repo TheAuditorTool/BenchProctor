@@ -2,72 +2,22 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func UnlockPromotions(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	var data string
-	if tagHeader != "" {
-		data = tagHeader
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
+type ApproveFulfillmentsHandler struct{}
+
+func (ApproveFulfillmentsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
 	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

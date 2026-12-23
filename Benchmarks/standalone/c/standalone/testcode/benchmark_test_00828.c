@@ -7,21 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+static const char *extend_unit(const char *item) { while (*item == ' ') item++; return item; }
 
-void detail_lots(int argc, char **argv)
+void activate_wishlists(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char *_note = malloc(strlen(data) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, data);
-    c_store_note(_note);
-    _note = NULL;
-    free(_note);
+    const char *data = extend_unit(user_input);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', _span);
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
 }

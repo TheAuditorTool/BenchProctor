@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_vouchers() {
-  user_input="$QUERY_STRING"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+plan_subscriptions() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data="${user_input:-default}"
+  detail="${HTTP_X_GROUPED:-true}"
+  notice_part='^(true|false|1|0)$'
+  if [[ ! "$detail" =~ $notice_part ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf 'X-Grouped: %s\r\n' "$detail"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-confirm_vouchers "$@"
+plan_subscriptions "$@"

@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "securerandom"
+require "nokogiri"
 
-class HoldDriversController < ApplicationController
+class SubmitStoresController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,14 +13,19 @@ class HoldDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_drivers
-    user_input = request.headers["Authorization"].to_s
+  def submit_stores
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.headers["X-Order"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    entry = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + entry.to_s + "']/role")
+    render json: { order: peer_field_value, roles: roles.map(&:text) }
   end
 end

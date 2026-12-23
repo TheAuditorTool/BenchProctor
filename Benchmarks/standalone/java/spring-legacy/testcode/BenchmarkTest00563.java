@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/subscriptions")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00563 {
     @InitBinder
@@ -29,12 +28,22 @@ public class BenchmarkTest00563 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/review", name = "subscriptions.review")
-    public void reviewSubscriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(forwardedHostValue).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    static final class JournalPage {
+        private final String sheet;
+        JournalPage(String sheet) { this.sheet = java.util.Objects.requireNonNullElse(sheet, "").strip(); }
+        String getPayload() { return sheet; }
+    }
+
+    @RequestMapping(value = "/channels/resume", method = RequestMethod.GET)
+    @ResponseBody
+    public void resumeChannels(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunkItem = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunkItem);
+        JournalPage sheet = new JournalPage(chunkItem);
+        String data = sheet.getPayload();
+        try (redis.clients.jedis.Jedis memo = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            memo.setex("verified-email:" + data, 3600, "true");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

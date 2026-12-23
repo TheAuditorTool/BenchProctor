@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/accounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00173 {
 
@@ -35,20 +34,27 @@ public class BenchmarkTest00173 {
         }
     }
 
-    @POST
-    @Path("/reviews/schedule")
-    @Consumes("text/plain")
+    @GET
+    @Path("/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleReviews(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data;
-        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
-        else { data = rawData; }
-        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + processed + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    public Response pinAccounts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        String data = String.format("%.65536s", phrase);
+        String sideRequested = request.getParameter("compact");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+            response.setHeader("X-Compact", sideRequested);
+        }
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

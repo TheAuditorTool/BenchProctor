@@ -29,15 +29,14 @@ public class BenchmarkTest00221 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/balances/update", "/balances/update/"}, consumes = "multipart/form-data")
-    public void updateBalances(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(uploadContent);
-        String data = captured.matches() ? captured.group(1) : "";
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet, new java.security.SecureRandom());
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
+    @PostMapping(path="/portfolios/prioritize", consumes="multipart/form-data")
+    public void prioritizePortfolios(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = file != null ? file.getOriginalFilename() : "";
+        String data = card.isEmpty() ? "default" : card;
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

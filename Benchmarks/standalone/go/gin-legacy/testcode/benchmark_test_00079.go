@@ -2,29 +2,40 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"fmt"
+	"database/sql"
+	"errors"
+	"log"
 	"net/http"
-	"strconv"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileContacts(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", fieldValue)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func PlanArticles(c *gin.Context) {
+	block := c.Query("id")
+	_ = (&yaml.Node{}).Encode(block)
+	data := strings.Join(strings.FieldsFunc(block, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	partBlock := c.GetHeader("X-View")
+	if partBlock == "" {
+		partBlock = "summary"
+	}
+	draft := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !draft.MatchString(partBlock) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	log.Printf("request view=%s", partBlock)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPlanArticles(r gin.IRouter) {
+	r.Group("/articles").POST("/plan", PlanArticles)
 }

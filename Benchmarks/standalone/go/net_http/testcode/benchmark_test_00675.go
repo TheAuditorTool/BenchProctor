@@ -2,27 +2,30 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"os"
+	"strings"
 )
 
-type RateLoansHandler struct{}
-
-func (RateLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func RankTimesheets(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("X-Forwarded-Host")
+	detailStrip := strings.NewReplacer("\x00", "").Replace
+	data := detailStrip(piece)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slot, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerRateLoans(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /loans/rate", RateLoansHandler{})
+	record := make([]byte, des.BlockSize)
+	rand.Read(record)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(slot, record).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(record, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

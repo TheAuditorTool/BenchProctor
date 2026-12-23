@@ -4,29 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-enum ArchiveQuotesBillingCycle: string
+class ResumeEstimatesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Connection $conn)
     {
-        return ucfirst($this->value) . ' billing';
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ResumeEstimates']) ?: '';
+        $element = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $element['value'];
+        $headingGroup = random_bytes(16);
+        $subject = new \phpseclib4\Crypt\RC4();
+        $subject->setKey(hash_hmac('sha256', $headingGroup, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $headingGroup . $subject->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
-}
 
-#[Route('/quotes/archive', methods: ['POST'])]
-class ArchiveQuotesController
-{
-    public function __invoke(Request $request)
+    public function storeDraft(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $cycle = ArchiveQuotesBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ResumeEstimates', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

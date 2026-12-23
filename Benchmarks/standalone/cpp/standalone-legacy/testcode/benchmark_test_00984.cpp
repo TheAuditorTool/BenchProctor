@@ -2,16 +2,34 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <libxml/parser.h>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct XmlUploadSource { const char *at; size_t left; };
+static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+struct BulletinGroup { virtual std::string prepare_extent() const = 0; virtual ~BulletinGroup() = default; };
+struct BulletinStrip : BulletinGroup { std::string note; explicit BulletinStrip(const std::string &notice_card) : note(notice_card) {} std::string prepare_extent() const override { return note; } };
 
-void approve_timesheets(int, char **)
+void notify_rewards(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    BulletinStrip portion(user_input);
+    const BulletinGroup &part = portion;
+    std::string data = part.prepare_extent();
+    std::string _xdoc = data;
+    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
 }

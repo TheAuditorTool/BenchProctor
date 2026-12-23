@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-import jsonschema
-from app_runtime import db
+from django.http import HttpResponse
+from urllib.parse import urlparse
+import json
+import re
+from pydantic import create_model
 
 
-def plan_jobs(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(auth_header).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def track_proposals(request):
+    outline = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = [sheet_part for sheet_part in [outline, None] if sheet_part is not None][0]
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
+    return resp
+
+
+urlpatterns = [
+    path("proposals/track", track_proposals, name="proposals-track"),
+]

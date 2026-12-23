@@ -5,16 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SettleCollectionsController
+class ArchiveContractsController
 {
-    public function settleCollections(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('Authorization', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . e($data) . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $caption);
+        $data = $caption[1];
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['unit' => $peerListing !== false, 'status' => $status], 200);
     }
 }

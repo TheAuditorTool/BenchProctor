@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import subprocess
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/lessons/duplicate")
-async def duplicate_lessons(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = ' '.join(str(cookie_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session.update({'data': str(processed)})
+@router.api_route("/leases/summarize/{id:path}", methods=["POST"])
+async def summarize_leases(request: Request, id: str):
+    requested = request.query_params.get('reviewer', 'daemon')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    request.session['reviewer'] = requested
+    quote = id
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data, page_sheet, strip = str(quote).partition('\x00')
+    subprocess.run(['echo', data], shell=False)
     return {"updated": True}

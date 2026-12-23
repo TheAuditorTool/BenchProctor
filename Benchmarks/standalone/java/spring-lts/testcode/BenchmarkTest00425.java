@@ -28,15 +28,17 @@ public class BenchmarkTest00425 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/enrollments/lock", "/enrollments/lock/"}, method = RequestMethod.POST)
-    public void lockEnrollments(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", tagValue));
-        String data = options.get("value");
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", resetToken);
+    @PostMapping("/coupons/merge")
+    public void mergeCoupons(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Ticket");
+        if (sideRequested != null) {
+            String detail = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+            response.setHeader("X-Ticket", detail);
+        }
+        String chunkBlock = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunkBlock);
+        String data = chunkBlock.replace("\u0000", "");
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

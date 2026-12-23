@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
-from urllib.parse import urlparse
-import re
-from marshmallow import Schema, fields
+import json
+import jsonschema
 
 
-class PriceWarranties(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        data = ' '.join(str(auth_header).split())
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        target_url = data
-        resp = HttpResponse()
-        resp['Refresh'] = '0; url=' + str(target_url)
-        return resp
+def detail_contracts(request):
+    note = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    data = f'{note!s}'
+    portion_unit = json.loads(str(data))
+    tile = portion_unit.get('plan', 'basic')
+    return JsonResponse({'plan': str(tile)}, status=200)

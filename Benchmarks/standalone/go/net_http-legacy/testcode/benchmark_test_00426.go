@@ -2,29 +2,37 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldEstimates(w http.ResponseWriter, r *http.Request) {
+func TrackPurchases(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = jwt.MapClaims{"value": basicUser}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, basicUser)
-	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+	item := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(item)
+	sheetTile := strings.Split(item, ",")
+	for i, field := range sheetTile {
+		sheetTile[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(sheetTile, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	summary, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	card := make([]byte, summary.NonceSize())
+	rand.Read(card)
+	cipherOut := summary.Seal(card, card, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

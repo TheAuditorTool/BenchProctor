@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function batchAssets(req, res) {
-  const userInput = req.headers.accept || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+async function reviewVenues(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((row) => row.trim()).join(",");
+  const segmentLine = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: tile, value: record } = segmentLine.validate(data);
+  if (tile) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(record);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { batchAssets };
+const router = express.Router();
+router.post("/review/:id", reviewVenues);
+module.exports = router;

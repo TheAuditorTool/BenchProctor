@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PauseStoresController
+class ResumeEventsController
 {
-    public function pauseStores(Request $request)
+    public function resumeEvents(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query('attachment', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_attachment' => $peerCheckedPath]);
+        }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['content' => $content], 200);
     }
 }

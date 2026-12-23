@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SummarizeExpensesController {
-  @Post()
-  async summarizeExpenses(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const quantity = parseInt(String(data), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+export class UnlockProjectsController {
+  @RequestMapping({ path: "projects/unlock", method: RequestMethod.POST })
+  async unlockProjects(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const listing = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(listing)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", listing);
+    const reworkRecord = (notePart: string): string => notePart.trim();
+    const data: string = reworkRecord(userInput);
+    const processed = shared.sanitizeHtml(data);
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [SummarizeExpensesController] })
-export class SummarizeExpensesModule {}

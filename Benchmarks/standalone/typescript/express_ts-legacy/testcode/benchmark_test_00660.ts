@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { serialize } from "cookie";
+import * as https from "https";
+import axios from "axios";
 
-export const duplicateFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.append(
-    "Set-Cookie",
-    serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+export const settleLeases = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ accepted: true });
 }

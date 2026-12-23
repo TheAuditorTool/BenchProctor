@@ -3,24 +3,30 @@ package testcode
 
 import (
 	"fmt"
-	"strconv"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyCategories(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
+func ApproveTours(c *gin.Context) {
+	paragraph, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	portionExtent := paragraph.Filename
+	_ = validator.New().Var(portionExtent, "omitempty")
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", authHeader)
+	fmt.Fprintf(&relayBuilder, "%s", portionExtent)
 	data := relayBuilder.String()
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
-}
-
-func registerTallyCategories(r gin.IRouter) {
-	r.Group("/categories").POST("/tally", TallyCategories)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

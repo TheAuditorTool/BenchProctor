@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import FileResponse
-import re
-from pydantic import create_model
+from lxml import etree
+import jsonschema
 
 
-def close_vendors(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    return FileResponse(open('/var/app/data/' + str(processed), 'rb'))
+def duplicate_contacts(request):
+    segment = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = ','.join(map(str.strip, str(segment).split(',')))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

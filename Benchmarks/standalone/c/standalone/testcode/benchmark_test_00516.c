@@ -8,29 +8,33 @@
 #include <time.h>
 #include <openssl/evp.h>
 
-void settle_tickets(int argc, char **argv)
+void reopen_leases(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    long section = 0;
+    const char *item_leaf = getenv("CONTENT_LENGTH");
+    if (item_leaf != NULL) section = strtol(item_leaf, NULL, 10);
+    if (section > 0) {
+        size_t paragraph = (size_t)section < sizeof(user_input_buf) - 1 ? (size_t)section : sizeof(user_input_buf) - 1;
+        size_t portion = fread(user_input_buf, 1, paragraph, stdin);
+        user_input_buf[portion] = '\0';
     }
     const char *user_input = user_input_buf;
-    unsigned char _b64[512];
-    int _b64n = EVP_DecodeBlock(_b64, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
     char data[512];
-    snprintf(data, sizeof(data), "%.*s", _b64n > 0 ? _b64n : 0, (const char *)_b64);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    unsigned char _digest[64];
+    unsigned int fragment = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &fragment, EVP_sha3_256(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

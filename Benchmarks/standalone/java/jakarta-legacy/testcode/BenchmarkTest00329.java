@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/kits")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00329 {
 
@@ -34,13 +34,24 @@ public class BenchmarkTest00329 {
         }
     }
 
-    @GET
-    @Path("/show")
+    @POST
+    @Path("/pledges/reopen")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showKits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String refreshTarget = forwardedHostValue.replaceAll("[\r\n]", "");
-        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
+    public Response reopenPledges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data = java.util.Optional.ofNullable(item).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> item);
+        class GazetteLine {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String portionRow;
+            GazetteLine(String portionRow) { this.portionRow = portionRow; }
+        }
+        javax.validation.Validator sentence = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sentence.validate(new GazetteLine(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

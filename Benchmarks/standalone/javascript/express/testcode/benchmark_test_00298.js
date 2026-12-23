@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function activateTerms(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function pinUnits(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { activateTerms };
+module.exports = { pinUnits };

@@ -3,21 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SummarizeRostersController
+class RestoreBadgesController
 {
-    public function summarizeRosters(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $passageUnit = explode(',', $userInput);
+        $data = implode(' ', $passageUnit);
+        $peerField = (string) $request->query('manual', 'https://cdn.shopcdn.io/manual.pdf');
+        $peerUrlParts = parse_url((string) $peerField) ?: [];
+        $peerScheme = strtolower($peerUrlParts['scheme'] ?? '');
+        $peerOrigin = sprintf('%s://%s:%d', $peerScheme, $peerUrlParts['host'] ?? '', $peerUrlParts['port'] ?? ($peerScheme === 'https' ? 443 : 80));
+        if (isset($peerUrlParts['user']) || isset($peerUrlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $peerOrigin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_manual' => $peerField]);
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_subscriptions() {
-  user_input="$HTTP_REFERER"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+unlock_invoices() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if passage=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$passage"
+  else
+    data="${user_input}"
+  fi
+  sheet_item=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$sheet_item" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-review_subscriptions "$@"
+unlock_invoices "$@"

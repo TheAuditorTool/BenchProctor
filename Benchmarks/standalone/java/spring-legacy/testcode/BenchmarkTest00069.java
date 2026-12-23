@@ -28,15 +28,20 @@ public class BenchmarkTest00069 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/reservations/notify")
-    public void notifyReservations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(hostValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet);
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
+    @RequestMapping(path = {"/deposits/summarize", "/deposits/summarize/"}, method = RequestMethod.GET)
+    public void summarizeDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data;
+        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
+            case '\uFEFF': data = block.substring(1); break;
+            case ' ': case '\t': data = block.strip(); break;
+            default: data = block; break;
+        }
+        org.yaml.snakeyaml.Yaml sampleEntry = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int page = 0;
+        for (Object notice : sampleEntry.loadAll(data)) { if (notice != null) page++; }
+        response.setHeader("X-Documents", String.valueOf(page));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn batch_benefits(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", user_id.clone())]);
-    let data = options["value"].clone();
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+pub async fn plan_events(headers: HeaderMap) -> impl IntoResponse {
+    let outline = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    let data = format!("{:.65535}", outline);
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/events/plan", axum::routing::post(plan_events))
 }

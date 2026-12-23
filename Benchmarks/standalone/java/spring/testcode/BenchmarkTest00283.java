@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00283 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,13 +29,15 @@ public class BenchmarkTest00283 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/portfolios/submit", "/portfolios/submit/"})
-    public void submitPortfolios(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = java.util.Optional.ofNullable(jsonValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> jsonValue);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @RequestMapping(path = {"/prices/extend", "/prices/extend/"}, method = RequestMethod.GET)
+    public void extendPrices(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(page).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> page);
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
+import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def activate_invoices():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    parts = str(host_value).split(',')
-    data = ' '.join(parts)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+def confirm_invoices():
+    strip = request.form.get('field', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    segment_column = {'value': '', 'mode': 'plain'} | {'value': strip}
+    data = segment_column['value']
+    arr = np.array(json.loads(str(data)))
+    return jsonify({'items': int(arr.size)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/invoices/activate", view_func=activate_invoices, methods=["POST"])
+    app.add_url_rule("/invoices/confirm", view_func=confirm_invoices, methods=["POST"])

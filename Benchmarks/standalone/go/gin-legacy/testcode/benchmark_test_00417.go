@@ -2,41 +2,36 @@
 package testcode
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func RateCredits(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func DetailReviews(c *gin.Context) {
+	var note struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	json.NewDecoder(c.Request.Body).Decode(&note)
+	blockTile := note.Variables["input"]
+	_ = jwt.MapClaims{"value": blockTile}
+	subject := context.WithValue(context.Background(), ctxKey("request_value"), blockTile)
+	data, _ := subject.Value(ctxKey("request_value")).(string)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraph, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	c.JSON(200, gin.H{"code": "OK"})
+	detail := make([]byte, paragraph.NonceSize())
+	rand.Read(detail)
+	cipherOut := paragraph.Seal(detail, detail, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

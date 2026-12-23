@@ -2,37 +2,33 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ActivateTasks(w http.ResponseWriter, r *http.Request) {
+func PauseTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ActivateTasks").Scan(&storedValue)
-	var data string
-	if storedValue != "" {
-		data = storedValue
+	var card struct {
+		Payload string `json:"payload"`
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	if err := json.NewDecoder(r.Body).Decode(&card); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	listingLot := card.Payload
+	_ = jwt.MapClaims{"value": listingLot}
+	data := strings.TrimFunc(listingLot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func StoreActivateTasks(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ActivateTasks", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerPauseTerms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/terms/pause", func(w http.ResponseWriter, r *http.Request) { PauseTerms(w, r) })
 }

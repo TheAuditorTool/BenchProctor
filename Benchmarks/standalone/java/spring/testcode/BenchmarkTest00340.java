@@ -28,12 +28,14 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/estimates/duplicate")
-    public void duplicateEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = String.format("%.65536s", refererValue);
-        System.setProperty("app.support.contact", data);
+    @GetMapping("/deposits/show/{*pathId}")
+    public void showDeposits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        java.util.function.Function<String,String> rowUnit = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = rowUnit.apply(sample);
+        java.util.List<Process> column = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        column.get(column.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

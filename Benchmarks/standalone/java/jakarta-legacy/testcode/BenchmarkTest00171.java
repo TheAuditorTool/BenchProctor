@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00171 {
 
@@ -35,17 +34,16 @@ public class BenchmarkTest00171 {
     }
 
     @GET
-    @Path("/ratings/summarize")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeRatings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.Map.Entry<String, Boolean> tuple = uaValue.startsWith("\uFEFF") ? java.util.Map.entry(uaValue.substring(1), true) : java.util.Map.entry(uaValue, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        Object codeResult = new javax.el.ELProcessor().eval(boundedVal);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response summarizePositions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data = String.format("%.65536s", item);
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

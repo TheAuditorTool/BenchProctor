@@ -2,18 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct PauseSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PauseSurveysHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char _dst[32];
-    if (data.size() < sizeof(_dst) - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex slot("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, slot)) std::cout << "showing format " << _opt << std::endl;
+    static const std::regex card_slip("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, card_slip)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string outline = data;
+    std::string _export = std::string("user,status\r\n") + outline + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
+}
+
+void register_close_campaigns(httplib::Server &svr)
+{
+    svr.Post("/campaigns/close", [](const httplib::Request &req, httplib::Response &res) { close_campaigns(req, res); });
 }

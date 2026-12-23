@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import redirect
-from flask import request
-from pydantic import create_model
+import yaml
+from flask import Blueprint, request, jsonify
+import json
 
 
-class BatchBids(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-        def values(item):
-            yield item
-        data = next(values(forwarded_host))
-        return redirect(str(data))
+bp = Blueprint("review_coupons", __name__)
+
+
+@bp.post("/review", endpoint="coupons_review")
+def review_coupons():
+    summary = request.cookies.get('session_token', '')
+    try:
+        data = json.loads(summary).get('value', summary)
+    except (json.JSONDecodeError, AttributeError):
+        data = summary
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

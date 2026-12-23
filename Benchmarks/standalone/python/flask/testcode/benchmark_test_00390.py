@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import html
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("reopen_carriers", __name__)
+def show_facilities():
+    portion = request.form.get('multipart_field', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    memo_unit = {'value': '', 'mode': 'plain'} | {'value': portion}
+    data = memo_unit['value']
+    slot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = slot.get(str(data), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/carriers/reopen")
-def reopen_carriers():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = full_path
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/facilities/show", view_func=show_facilities, methods=["POST"])

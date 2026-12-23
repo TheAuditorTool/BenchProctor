@@ -33,15 +33,18 @@ public class BenchmarkTest00267 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveTickets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data = java.util.stream.Stream.of(authHeader, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.seeOther(java.net.URI.create(targetUrl)).build();
+    public Response resumeAssets(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        String data;
+        if (section.length() > 65536) { data = section.substring(0, 65536); }
+        else { data = section; }
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
+        response.setHeader("X-Hash", digestHex);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

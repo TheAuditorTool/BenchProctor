@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,14 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeCouponsController {
-  @RequestMapping({ path: "coupons/merge", method: RequestMethod.POST })
-  async mergeCoupons(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ShowKitsController {
+  @RequestMapping({ path: "kits/show", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async showKits(@UploadedFile() file: Express.Multer.File, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
   }
 }

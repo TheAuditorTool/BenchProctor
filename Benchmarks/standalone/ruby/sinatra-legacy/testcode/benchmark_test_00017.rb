@@ -4,11 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
+require "stringio"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SubmitBalances < Sinatra::Base
+class RateEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +18,18 @@ class SubmitBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post Mustermann.new("/estimates/rate") do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    DB["SELECT * FROM users ORDER BY " + DB.quote_identifier(data)].prepare(:select, :user_lookup).call
-    content_type :json
-    JSON.generate({ status: "ok" })
+    detail = ->(extent_card) { extent_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = detail.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class MergeRatingsController {
-  @Post()
-  async mergeRatings(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = decodeURIComponent(userInput);
-    childProcess.execFileSync("echo", [data]);
-    return { created: true };
+export class ReconcileAllocationsController {
+  @Post("reconcile")
+  async reconcileAllocations(@Headers("x-forwarded-for") xff: string, @Res() res: Response): Promise<unknown> {
+    const userInput = xff || "";
+    const card = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = card.value;
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [MergeRatingsController] })
-export class MergeRatingsModule {}

@@ -2,22 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <curl/curl.h>
+#include <regex>
 #include "httplib.h"
 
-void duplicate_refunds(const httplib::Request &req, httplib::Response &res)
+struct HoldPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void HoldPackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input.substr(0, 1048576);
-    std::string arg = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
-    }
-    std::string _hurl = arg;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex snapshot("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, snapshot)) std::cout << "showing format " << _opt << std::endl;
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

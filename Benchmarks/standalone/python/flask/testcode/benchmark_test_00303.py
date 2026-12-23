@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
+import xml.etree.ElementTree as ET
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
 
 
-bp = Blueprint("publish_devices", __name__)
+class GazetteStrip:
+    def __init__(self, detail):
+        self._raw = detail
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("update_trips", __name__)
 
 
-@bp.post("/devices/publish")
-def publish_devices():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+@bp.post("/trips/update")
+def update_trips():
+    entry_tile = request.authorization.username if request.authorization else ''
+    data = GazetteStrip(entry_tile).value
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

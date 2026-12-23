@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
 from flask import request, jsonify
-import urllib.parse
-from pydantic import create_model
+from flask import session
+import jsonschema
+from app_runtime import db
 
 
-class RankPrices(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        fields = {'value': upload_name}
-        data = fields.get('value', '')
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+def update_refunds():
+    paragraph = request.headers.get('Referer', '')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    if paragraph:
+        data = paragraph
+    else:
+        data = ''
+    requested = request.args.get('parent', '')
+    if requested:
+        posting_panel = session.get('owned_records') or []
+        notice = str(requested).strip()
+        if not notice.isdigit() or int(notice) >= len(posting_panel):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(posting_panel[int(notice)])
+        session['parent'] = requested
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

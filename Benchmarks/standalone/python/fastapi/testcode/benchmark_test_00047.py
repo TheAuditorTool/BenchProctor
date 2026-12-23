@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import jsonschema
-import contextvars
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+class RegisterSlip(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/transfer")
-async def transfer_parcels(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    _request_value.set(graphql_var)
-    data = _request_value.get()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+async def estimate_itineraries(request: Request, req: RegisterSlip):
+    excerpt = req.payload
+    if excerpt:
+        data = excerpt
+    else:
+        data = ''
+    sentence_extent = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = sentence_extent['name']
+    return JSONResponse({'name': str(value)}, status_code=200)
+
+
+router.add_api_route("/itineraries/estimate", estimate_itineraries, methods=["POST"])

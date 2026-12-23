@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "seasons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinLeasesController {
-  @RequestMapping({ path: "leases/pin", method: RequestMethod.POST })
-  async pinLeases(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    console.info("user action: " + String(processed));
+export class TallySeasonsController {
+  @Post("tally")
+  @UseInterceptors(FileInterceptor("file"))
+  async tallySeasons(@UploadedFile() file: Express.Multer.File, @Query("account") accountQuery: string): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const notice = String(accountQuery ?? "none");
+    const textExtent = String(notice).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("account " + textExtent);
+    const data = nodeUtil.format("%s", userInput);
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

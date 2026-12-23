@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
-from flask import request, jsonify
-from pydantic import create_model
-import contextvars
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("close_prices", __name__)
 
-class TrackWarehouses(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        _request_value.set(json_value)
-        data = _request_value.get()
-        requests.head(str(data), allow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+
+@bp.post("/prices/close")
+def close_prices():
+    portion = request.get_data(as_text=True)
+    part_piece = str(portion).split(',')
+    data = ' '.join(part_piece)
+    requested = request.args.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['order_by'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    eval(str(data))
+    return jsonify({"result": "success"})

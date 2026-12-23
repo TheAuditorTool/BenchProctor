@@ -2,27 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <map>
+#include <cstring>
+#include <vector>
 
-void reopen_receipts(int, char **)
+void reopen_vehicles(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *tile = std::getenv("APP_REQUEST_VALUE");
+    std::string data = tile ? tile : "";
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = nullptr;
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _buf.data() << std::endl;
 }

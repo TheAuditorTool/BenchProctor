@@ -2,28 +2,36 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ActivateCoursesHandler struct{}
-
-func (ActivateCoursesHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := headerValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func ReschedulePrograms(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var text []string
+	for _, columnField := range strings.Split(fieldValue, ",") {
+		if columnField != "" {
+			text = append(text, columnField)
+		}
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	data := strings.Join(text, ",")
+	var chunk float64
+	if _, err := fmt.Sscanf(data, "%f", &chunk); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": processed, "locale": "en"})
+	page := strconv.FormatFloat(chunk, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+page)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReschedulePrograms(r gin.IRouter) {
+	r.Group("/programs").POST("/reschedule", ReschedulePrograms)
 }

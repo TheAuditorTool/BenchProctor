@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "nokogiri"
 
-class ApproveCourses < Sinatra::Base
+class ResumeInvoices < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,18 @@ class ApproveCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/approve" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    digest = Digest::SHA1.base64digest(data.to_s)
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    outline = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = outline["value"]
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    sheet_card = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_expanded] = sheet_card
+    listing = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + listing.to_s + "']/role")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

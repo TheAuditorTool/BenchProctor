@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
+const { db } = require("./shared");
+const https = require("https");
+const nodeUtil = require("util");
 
-async function priceAppointments(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(targetUrl)) + '">');
+async function priceEvents(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceEvents"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  res.json({ done: true });
 }
 
-module.exports = priceAppointments;
+async function storePriceEvents(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceEvents", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { priceEvents, storePriceEvents };

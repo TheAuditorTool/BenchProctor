@@ -9,34 +9,38 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type DuplicateProductsHandler struct{}
+type DetailReceiptsHandler struct{}
 
-func (DuplicateProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (DetailReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: forwardedHost, size: len(forwardedHost)})
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	data := strings.ReplaceAll(forwardedIP, "\x00", "")
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamBlock, err := aes.NewCipher(keyHash[:])
+	cell, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	streamAEAD, err := cipher.NewGCM(streamBlock)
+	itemPiece, err := cipher.NewGCM(cell)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
+	summary := make([]byte, itemPiece.NonceSize())
+	rand.Read(summary)
+	cipherOut := itemPiece.Seal(summary, summary, []byte(data), nil)
 	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerDuplicateProducts(serveMux *http.ServeMux) {
-	serveMux.Handle("/products/duplicate", DuplicateProductsHandler{})
+func registerDetailReceipts(serveMux *http.ServeMux) {
+	serveMux.Handle("/receipts/detail", DetailReceiptsHandler{})
 }

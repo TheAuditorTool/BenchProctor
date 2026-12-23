@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
 
 
 router = APIRouter()
 
 
-async def extend_bookings(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    data = '%s' % str(tag_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+@router.api_route("/addresses/unlock", methods=["POST"])
+async def unlock_addresses(request: Request):
+    detail = (await request.body()).decode('utf-8')
+    data = '%s' % (detail,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return {"updated": True}
-
-
-router.add_api_route("/bookings/extend", extend_bookings, methods=["POST"])

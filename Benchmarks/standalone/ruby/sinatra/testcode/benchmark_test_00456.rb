@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "csv"
+require "digest"
+require "sequel"
 
-class HoldArticles < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PublishPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +21,13 @@ class HoldArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/hold" do
-    user_input = params[:multipart_field].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ reset: "sent" })
   end
 end

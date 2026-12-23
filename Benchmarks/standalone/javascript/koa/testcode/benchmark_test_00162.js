@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const { renderMarkdown } = require("./shared");
 
-const notifyPayouts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokenParam = new URLSearchParams(String(userInput)).get("token");
-  if (tokenParam !== null) {
-    const token = tokenParam.trim();
-    ctx.body = { token }; return;
-  } else { ctx.status = 400; ctx.body = { error: "token missing" }; return; }
-  ctx.body = { ack: true };
+const archiveBalances = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const clause = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+  const userInput = clause.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const processed = renderMarkdown(data);
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/payouts/notify", notifyPayouts);
-module.exports = router;
+module.exports = { archiveBalances };

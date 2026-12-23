@@ -1,37 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void merge_tenants(const httplib::Request &req, httplib::Response &res)
+struct TransferEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TransferEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Host");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
+    std::string user_input = req.get_header_value("Accept");
+    const std::vector<std::string> portion = {user_input, std::string()};
+    const auto listing_entry = std::find_if(portion.begin(), portion.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = listing_entry != portion.end() ? *listing_entry : std::string();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    EVP_CIPHER_CTX_free(_ctx);
 }

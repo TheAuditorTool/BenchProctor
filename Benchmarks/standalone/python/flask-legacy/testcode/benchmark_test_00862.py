@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import sys
+import jsonschema
 from flask import request, jsonify
-import json
-from lxml import etree
-from pydantic import create_model
 
 
-def estimate_warehouses():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    _parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+class ApproveListings(MethodView):
+    def post(self):
+        section = request.form.get('multipart_field', '')
+        match {'value': section}:
+            case {'value': data}:
+                pass
+        try:
+            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success"})

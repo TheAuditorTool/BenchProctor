@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class MergeAccountsController
+class PublishProjectsController
 {
-    #[Route(path: '/accounts/merge', name: 'accounts_merge', methods: ['POST'])]
-    public function mergeAccounts(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sentence = [];
+        $sentence[] = (string) $userInput;
+        $data = implode('', $sentence);
+        $digest = hash('sha256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

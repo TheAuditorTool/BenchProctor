@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn settle_partners(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: raw_body.clone() };
-    use rand::RngCore;
-    let mut _salt = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut _salt);
-    let mut _dk = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &_salt, 600_000, &mut _dk);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(_salt), hex::encode(_dk));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn pin_discounts(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let topic = params.get("byline").cloned().unwrap_or_default();
+    let mut title_page = minijinja::Environment::new();
+    title_page.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let extent = title_page.get_template("heading.html").and_then(|block| block.render(minijinja::context! { text => topic })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("byline={}", extent));
+    let item = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", item);
+    ([("content-type", "text/html")], format!("<div>{}</div>", html_escape::encode_text(&data))).into_response()
 }

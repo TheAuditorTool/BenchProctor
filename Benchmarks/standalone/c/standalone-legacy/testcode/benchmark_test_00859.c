@@ -6,26 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void update_deposits(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void review_loans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, data, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

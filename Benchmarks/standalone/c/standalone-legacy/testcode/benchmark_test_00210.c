@@ -6,34 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-struct c_payload { const char *value; };
-
-void merge_transfers(int argc, char **argv)
+void assign_inspections(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _civ, 1, NULL);
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    unsigned char column[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(column), column) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(column, 1, sizeof(column), stdout);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    EVP_CIPHER_CTX_free(_ctx);
 }

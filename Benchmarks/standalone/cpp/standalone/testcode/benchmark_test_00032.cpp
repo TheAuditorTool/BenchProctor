@@ -2,30 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <regex>
+#include <cstring>
+#include <map>
+#include <vector>
 
-void merge_rosters(int, char **)
+void submit_pickups(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(plain|markdown|html|text)$")) ? user_input : std::string("plain");
-    xmlDocPtr _fdoc = htmlReadMemory(arg.c_str(), static_cast<int>(arg.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> tile = {{"value", user_input}};
+    const auto content_unit = tile.find("value");
+    std::string data = content_unit != tile.end() ? content_unit->second : std::string();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "listing: " << _opt_text.data() << std::endl;
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
 }

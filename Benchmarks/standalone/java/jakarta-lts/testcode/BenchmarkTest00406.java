@@ -33,21 +33,21 @@ public class BenchmarkTest00406 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenLessons(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = normalize(rawData);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        String targetUrl = data;
-        return Response.seeOther(java.net.URI.create(targetUrl)).build();
+    public Response approveAssets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = strip.substring(0, Math.min(strip.length(), 1048576));
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            record NotebookSheet(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String contentBlock) {}
+            jakarta.validation.Validator sample = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!sample.validate(new NotebookSheet(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Theme", sideRequested);
+        }
+        request.getServletContext().setAttribute("siteBanner", data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

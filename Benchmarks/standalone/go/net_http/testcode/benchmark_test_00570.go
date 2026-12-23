@@ -2,26 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
+	"time"
 )
 
-func RescheduleDevices(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type RateQuotesHandler struct{}
+
+func (RateQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data := refererValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	splitFields := strings.Split(graphqlVar, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRateQuotes(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /quotes/rate", RateQuotesHandler{})
 }

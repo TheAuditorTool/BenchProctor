@@ -3,27 +3,29 @@ package testcode
 
 import (
 	"net/http"
+	"os"
 	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func TallyRegistrations(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headerValue)[1]
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Secure-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+func TallyClinics(c *gin.Context) {
+	slot := c.Request.Header.Values("X-Tag")
+	var pageCard string
+	if len(slot) > 0 {
+		pageCard = slot[0]
+	}
+	data := strings.Join(strings.FieldsFunc(pageCard, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	notice := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !notice.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	os.Remove("/var/app/data/" + data)
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerTallyRegistrations(r gin.IRouter) {
-	r.Group("/registrations").POST("/tally", TallyRegistrations)
+func registerTallyClinics(r gin.IRouter) {
+	r.Group("/clinics").POST("/tally", TallyClinics)
 }

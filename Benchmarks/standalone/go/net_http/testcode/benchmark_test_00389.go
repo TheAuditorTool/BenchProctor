@@ -2,27 +2,64 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"net"
 	"net/http"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
-func ShowLocations(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data, unquoteErr := strconv.Unquote(pathValue)
-	if unquoteErr != nil {
-		data = pathValue
+func BatchLocations(w http.ResponseWriter, r *http.Request) {
+	sheet := r.Header.Get("X-Forwarded-Host")
+	var data string
+	if len(sheet) > 0 {
+		data = sheet
+	} else {
+		data = "default"
 	}
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	log.Printf("User action: %s", boundedVal)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

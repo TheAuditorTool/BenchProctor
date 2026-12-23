@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
 const express = require("express");
 
-async function finalizeEstimates(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  res.json({ done: true });
+async function confirmGuests(req, res) {
+  const userInput = req.body.field || "";
+  const detail = userInput;
+  const data = (detail && detail.length > 0) ? detail : 'default';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + data + " LIMIT 1"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
 const router = express.Router();
-router.post("/finalize", (req, res, next) => finalizeEstimates(req, res).catch(next));
+router.post("/confirm", (req, res, next) => confirmGuests(req, res).catch(next));
 module.exports = router;

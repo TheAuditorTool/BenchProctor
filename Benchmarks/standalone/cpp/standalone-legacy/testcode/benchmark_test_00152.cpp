@@ -2,12 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstring>
 
-void activate_discounts(int argc, char **argv)
+void merge_locations(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", user_input.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const int row = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(row > 0 ? static_cast<std::string::size_type>(row) : 0, '\0');
+    if (row > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
 }

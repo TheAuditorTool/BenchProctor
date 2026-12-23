@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,20 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListInvoicesController {
-  @Post()
-  async listInvoices(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class MergeDeliveriesController {
+  @RequestMapping({ path: "deliveries/merge", method: RequestMethod.POST })
+  async mergeDeliveries(@Headers("authorization") auth: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
+    }
+    const data = userInput != null ? userInput : '';
+    const summary = await require("bcrypt").hash(String(data), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, summary]);
+    return { username };
   }
 }
-
-@Module({ controllers: [ListInvoicesController] })
-export class ListInvoicesModule {}

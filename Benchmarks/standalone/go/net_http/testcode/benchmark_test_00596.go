@@ -2,42 +2,47 @@
 package testcode
 
 import (
-	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func CreateSeasons(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), forwardedIP)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := os.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+type ReviewTicketsHandler struct{}
+
+func (ReviewTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	segment := r.FormValue("field")
+	_ = validator.New().Var(segment, "omitempty")
+	data := acceptForm(submissionForm{payload: segment, size: len(segment)})
+	var excerptColumn float64
+	if _, err := fmt.Sscanf(data, "%f", &excerptColumn); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	portion := strconv.FormatFloat(excerptColumn, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+portion+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCreateSeasons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /seasons/create", func(w http.ResponseWriter, r *http.Request) { CreateSeasons(w, r) })
+func registerReviewTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tickets/review", ReviewTicketsHandler{})
 }

@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import make_response
+from flask.views import MethodView
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-def notify_rewards():
-    accept_value = request.headers.get('Accept', '')
-    data, _sep, _rest = str(accept_value).partition('\x00')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
-
-
-def init_app(app):
-    app.add_url_rule("/rewards/notify", view_func=notify_rewards, methods=["POST"])
+class DuplicateLessons(MethodView):
+    def post(self):
+        paragraph = request.headers.get('Referer', '')
+        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+        data, heading_group, listing = str(paragraph).partition('\x00')
+        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+        return jsonify({'items': int(arr.size)}), 200

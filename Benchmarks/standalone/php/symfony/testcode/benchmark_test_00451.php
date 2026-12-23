@@ -4,24 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/proposals/schedule', methods: ['POST'])]
-class ScheduleProposalsController
+class UpdateLessonsController
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = base64_decode($userInput);
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $sheet = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$sheet) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_album', (int) $peerField);
+        }
+        $panelRow = $conn->delete('documents', ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
+        return new JsonResponse(['removed' => $panelRow], 200);
     }
 }

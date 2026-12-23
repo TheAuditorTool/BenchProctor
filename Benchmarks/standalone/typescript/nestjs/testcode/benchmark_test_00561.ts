@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "workorders", scope: Scope.DEFAULT })
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class ReserveWorkordersController {
-  @Post("reserve")
-  async reserveWorkorders(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export class BatchPromotionsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async batchPromotions(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const summary: string[] = [];
+    summary.push(String(userInput));
+    const data = summary.join("");
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }
+
+@Module({ controllers: [BatchPromotionsController] })
+export class BatchPromotionsModule {}

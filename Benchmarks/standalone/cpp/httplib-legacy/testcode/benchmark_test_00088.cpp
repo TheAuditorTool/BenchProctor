@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <regex>
 #include "httplib.h"
 
-void restore_balances(const httplib::Request &req, httplib::Response &res)
+static std::string present_entry(const std::string &entry) { std::string::size_type detail_panel = entry.find_first_not_of(" \t\r\n"); return detail_panel == std::string::npos ? entry : entry.substr(detail_panel); }
+
+void update_quotes(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[64];
-    size_t _dlen = 0;
-    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.data(), data.size(), _digest, &_dlen);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = present_entry(user_input);
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string draft = data;
+    std::string _loc = draft;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
+}
+
+void register_update_quotes(httplib::Server &svr)
+{
+    svr.Post("/quotes/update", [](const httplib::Request &req, httplib::Response &res) { update_quotes(req, res); });
 }

@@ -2,36 +2,33 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type CreateRewardsHandler struct{}
-
-func (CreateRewardsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(originValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func SplitPurchases(c *gin.Context) {
+	pathValue := c.Param("id")
+	var data string
+	if pathValue != "" {
+		data = pathValue
 	}
-	data := strings.Join(fields, ",")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	remark, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	captionLine := aes.BlockSize - len(data)%aes.BlockSize
+	content := append([]byte(data), bytes.Repeat([]byte{byte(captionLine)}, captionLine)...)
+	cipherOut := make([]byte, len(content))
+	for page := 0; page < len(content); page += aes.BlockSize {
+		remark.Encrypt(cipherOut[page:page+aes.BlockSize], content[page:page+aes.BlockSize])
+	}
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

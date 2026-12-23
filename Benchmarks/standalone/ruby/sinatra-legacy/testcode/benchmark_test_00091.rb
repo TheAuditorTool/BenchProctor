@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
+require "active_model"
+require "cgi"
 
-class DuplicateTours < Sinatra::Base
+class SuspendVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,13 @@ class DuplicateTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tours/duplicate" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    content_type :json
-    JSON.generate({ status: status })
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = CGI.unescape(user_input)
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

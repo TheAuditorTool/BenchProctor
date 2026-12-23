@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/assets")
+@Path("/jobs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00540 {
 
@@ -34,14 +34,17 @@ public class BenchmarkTest00540 {
         }
     }
 
-    @POST
-    @Path("/archive")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/track")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveAssets(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map.Entry<String, Boolean> pair = tagValue.startsWith("\uFEFF") ? java.util.Map.entry(tagValue.substring(1), true) : java.util.Map.entry(tagValue, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response trackJobs(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        String data = extent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

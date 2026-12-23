@@ -6,22 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <sys/random.h>
+#include <ctype.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void pause_stores(int argc, char **argv)
+void list_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    char data[4097];
+    size_t heading = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, heading);
+    data[heading] = '\0';
+    unsigned char sample_part[16];
+    if (getrandom(sample_part, sizeof(sample_part), 0) != (ssize_t)sizeof(sample_part)) return;
+    char section[33];
+    for (int posting = 0; posting < 16; posting++) snprintf(section + 2 * posting, 3, "%02x", sample_part[posting]);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", section);
 }

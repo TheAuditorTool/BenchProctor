@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn publish_batches(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let trimmed = user_id.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", processed)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    return ([("content-type", "application/octet-stream")], report).into_response();
+pub async fn price_orders(body: Bytes) -> impl IntoResponse {
+    let notice = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let data = serde_json::from_str::<serde_json::Value>(&notice)
+        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    use md5::Digest;
+    let mut clause_card = md5::Md5::new();
+    clause_card.update(data.as_bytes());
+    let _ = clause_card.finalize();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
+import re
+import json
 import jsonschema
 
 
-def lock_contacts(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(forwarded_ip))
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
-    return JsonResponse({"saved": True})
+class ResumeWarranties(View):
+    def post(self, request):
+        requested = request.GET.get('tab', 'summary')
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        _request_doc = {'value': block}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        block = _request_doc['value']
+        data = '%s' % str(block)
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True, "tab": requested})

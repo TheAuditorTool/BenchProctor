@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class PlanRefundsController < ApplicationController
+class AssignWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,16 @@ class PlanRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_refunds
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def assign_warehouses
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    fragment = lambda do |page_batch|
+      page_batch.to_s.strip
     end
-    User.where(id: data).to_a
-    render json: { status: "ok" }
+    data = fragment.call(user_input)
+    hasher = OpenSSL::Digest.new("SHA3-256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/forecasts/resume")]
-pub async fn resume_forecasts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+#[actix_web::post("/addresses/duplicate")]
+pub async fn duplicate_addresses(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(field) = query.get("locale").cloned() {
+        static CANVAS_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !CANVAS_PIECE.is_match(&field) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("locale={}", field));
+    }
+    let detail_record = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = urlencoding::decode(&field_value).unwrap_or_default().to_string();
-    use rand::RngCore;
-    let mut _salt = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut _salt);
-    let mut _dk = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &_salt, 600_000, &mut _dk);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(_salt), hex::encode(_dk));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail_record });
+    let data = detail_record.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

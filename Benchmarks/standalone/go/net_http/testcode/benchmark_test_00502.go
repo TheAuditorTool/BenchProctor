@@ -3,31 +3,60 @@ package testcode
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignInvoices(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	verified := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(userID, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err == nil {
-			verified = true
-			break
-		}
-	}
-	if !verified {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+type PriceDonationsHandler struct{}
+
+func (PriceDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	excerpt, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	outlineBlock := string(excerpt)
+	_, _ = bson.Marshal(bson.M{"value": outlineBlock})
+	var piece strings.Builder
+	fmt.Fprintf(&piece, "%s", outlineBlock)
+	data := piece.String()
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		var entry int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), contract).Scan(&entry)
+		if entry == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
+}
+
+func registerPriceDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /donations/price", PriceDonationsHandler{})
 }

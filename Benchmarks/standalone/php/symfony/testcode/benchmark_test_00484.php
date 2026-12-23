@@ -4,29 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ScheduleQuotesController
+class RankDispatchesController
 {
-    #[Route(path: '/quotes/schedule', name: 'quotes_schedule', methods: ['POST'])]
-    public function scheduleQuotes(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleQuotes']) ?: '';
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleQuotes', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $urlParts = parse_url((string) $userInput) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $userInput) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $field = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $memoRecord = $field->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $memoRecord->getStatusCode()], 200);
     }
 }

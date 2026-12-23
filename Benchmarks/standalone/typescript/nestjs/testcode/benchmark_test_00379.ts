@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carriers")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeCarriersController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergeCarriers(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class ArchivePickupsController {
+  @Post()
+  async archivePickups(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const chunk: string[] = [];
+    const composeUnit = (recordBatch: string): void => { chunk.push(recordBatch); };
+    String(userInput).split("\n").forEach(composeUnit);
+    const data: string = chunk.join("\n");
+    const slot = fs.openSync("/dev/urandom", "r");
+    const cell = Buffer.alloc(16);
+    fs.readSync(slot, cell, 0, 16, null);
+    fs.closeSync(slot);
+    const token = cell.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [MergeCarriersController] })
-export class MergeCarriersModule {}
+@Module({ controllers: [ArchivePickupsController] })
+export class ArchivePickupsModule {}

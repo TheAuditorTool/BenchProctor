@@ -6,27 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
 
-void plan_vehicles(int argc, char **argv)
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void activate_rentals(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[1024];
-    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", data, data);
-    PGresult *_res = PQexec(_pg, _sql);
-    PQclear(_res);
-    PQfinish(_pg);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t passage = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, passage);
+    data[passage] = '\0';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) goto element_block;
+    printf("%zu\n", strlen(_p));
+    element_block:
+    free(_p);
 }

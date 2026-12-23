@@ -3,31 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendDeliveries(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func DuplicateForecasts(c *gin.Context) {
+	text := c.GetHeader("Authorization")
+	_ = validator.New().Var(text, "omitempty")
+	stripField := strings.NewReplacer("\x00", "").Replace
+	data := stripField(text)
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	var fields []string
-	for _, field := range strings.Split(tagHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	data := strings.Join(fields, ",")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

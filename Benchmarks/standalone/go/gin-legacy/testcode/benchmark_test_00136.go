@@ -2,37 +2,26 @@
 package testcode
 
 import (
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CloseLessons(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CloseLessons").Scan(&storedValue)
-	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func AssignProducts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	snapshot := strings.Split(authHeader, ",")
+	data := strings.Join(snapshot, " ")
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(pageRow rune) bool { return pageRow <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	lineTotal := uint64(quantity) * unitPriceCents
-	if lineTotal > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }
 
-func StoreCloseLessons(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CloseLessons", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerAssignProducts(r gin.IRouter) {
+	r.Group("/products").POST("/assign", AssignProducts)
 }

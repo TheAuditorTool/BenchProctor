@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class EstimateLessonsController {
-  @RequestMapping({ path: "lessons/estimate", method: RequestMethod.POST })
-  async estimateLessons(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = decodeURIComponent(userInput);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class ShowCartsController {
+  @Post("show")
+  async showCarts(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (lookupFailure) { data = userInput; }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    return { created: true };
   }
 }

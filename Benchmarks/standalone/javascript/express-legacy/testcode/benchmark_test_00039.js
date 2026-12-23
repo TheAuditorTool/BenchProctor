@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
 
-async function closePartners(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-  res.json({ done: true });
+async function submitAssets(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-module.exports = { closePartners };
+module.exports = { submitAssets };

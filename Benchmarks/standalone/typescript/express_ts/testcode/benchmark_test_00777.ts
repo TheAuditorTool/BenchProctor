@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
 import * as joi from "joi";
 
-export const showPayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
+export const closeAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  req.app.locals.announcement = String(data);
+  const content: string[] = [];
+  content.push(String(userInput));
+  const data = content.join("");
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }

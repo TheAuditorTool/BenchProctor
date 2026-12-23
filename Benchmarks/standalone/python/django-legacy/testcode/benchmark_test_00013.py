@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
-from django.contrib.auth.models import User
+import re
 
 
-def suspend_rosters(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data, _sep, _rest = str(nested_value).partition('\x00')
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+def cancel_credits(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    paragraph = request.META.get('HTTP_USER_AGENT', '')
+    data = [title_lot for title_lot in [paragraph, None] if title_lot is not None][0]
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True, "order_by": requested})
+
+
+urlpatterns = [
+    path("credits/cancel", cancel_credits, name="credits-cancel"),
+]

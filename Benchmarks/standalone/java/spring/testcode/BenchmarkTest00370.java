@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rewards")
 @Validated
 public class BenchmarkTest00370 {
     @InitBinder
@@ -29,17 +28,15 @@ public class BenchmarkTest00370 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/show", name = "rewards.show")
-    public void showRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(acceptValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        com.fasterxml.jackson.databind.JsonNode orderNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode couponNode = java.util.Optional.ofNullable(orderNode.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
-        String couponCode = couponNode.asText();
-        response.setHeader("X-Coupon", couponCode);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/orders/reconcile")
+    public void reconcileOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        String data;
+        if (quote.length() > 65536) { data = quote.substring(0, 65536); }
+        else { data = quote; }
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(slotRecord -> slotRecord <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PrioritizePartners < Sinatra::Base
+class PlanSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +16,15 @@ class PrioritizePartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/partners/prioritize" do
-    user_input = request.body.read
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    data = +""
+    data << user_input.to_s
+    sheet = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    snapshot_column = sheet.fetch(data.to_s, "/")
+    redirect snapshot_column
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ status: "ok" })
   end
 end

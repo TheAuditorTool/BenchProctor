@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn activate_portfolios(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(auth_header.clone());
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn prioritize_articles(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    struct BookletRow { value: String }
+    let BookletRow { value: data } = BookletRow { value: raw_body.clone() };
+    let title = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", title)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }

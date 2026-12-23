@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "zlib"
 
-class CreateProposals < Sinatra::Base
+class ReopenTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,12 @@ class CreateProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/proposals/create" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ digest: digest })
   end
 end

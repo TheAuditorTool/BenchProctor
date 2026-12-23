@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <sstream>
+#include <limits>
 
-void notify_suppliers(int, char **)
+void estimate_prescriptions(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    xmlDocPtr _fdoc = htmlReadMemory(user_input.c_str(), static_cast<int>(user_input.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    const int element = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(element > 0 ? static_cast<std::string::size_type>(element) : 0, '\0');
+    if (element > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; if (__builtin_add_overflow(_total, static_cast<int>(_term), &_total)) return; }
+    std::cout << "sum=" << _total << std::endl;
 }

@@ -4,27 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class BatchPaymentsController
+class ReopenLoansController
 {
-    #[Route(path: '/payments/batch', name: 'payments_batch', methods: ['POST'])]
-    public function batchPayments(Request $request)
+    #[Route(path: '/loans/reopen', name: 'loans_reopen', methods: ['POST'])]
+    public function reopenLoans(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $sample = (string)$data;
+        if (strlen($sample) > 0 && in_array($sample[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $sample = "'" . $sample;
         }
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new Response('', 302, ['Location' => (string)$targetUrl]);
+        file_put_contents('output.csv', '"' . str_replace('"', '""', $sample) . '",data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

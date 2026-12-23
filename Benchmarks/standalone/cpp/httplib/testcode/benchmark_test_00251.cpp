@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void summarize_collections(const httplib::Request &req, httplib::Response &res)
+struct ConfirmOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ConfirmOrdersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input = req.body;
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
-    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + user_input.size());
+    std::memcpy(_buf.data() + 7, user_input.c_str(), user_input.size() + 1);
+    std::cout << _head << std::endl;
+    res.set_content("ok", "text/plain");
 }

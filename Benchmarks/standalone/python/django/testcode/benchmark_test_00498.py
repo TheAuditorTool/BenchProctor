@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import os
-import hashlib
-from pydantic import create_model
+import jwt
+import functools
+from marshmallow import Schema, fields
 
 
-def detail_milestones(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = str(upload_text).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def confirm_vehicles(request):
+    topic = request.body.decode('utf-8')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    phrase_slip = functools.partial(''.join, [str(topic)])
+    data = phrase_slip()
+    requested = request.GET.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

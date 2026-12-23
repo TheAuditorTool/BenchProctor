@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const { renderMarkdown } = require("./shared");
 
-const duplicateGrants = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+const detailTours = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subtitleParam = String(ctx.query.subtitle ?? "");
+  if (subtitleParam) {
+    const cell = renderMarkdown(subtitleParam);
+    ctx.body = "<p>" + cell + "</p>"; return;
   }
-  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/duplicate", duplicateGrants);
-module.exports = router;
+module.exports = detailTours;

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn update_credits(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn close_visits(body: Bytes) -> impl IntoResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = format!("{:.65535}", display_name);
+    static PRIMER_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
     #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    let mut data = String::with_capacity(forwarded_host.len());
-    for ch in forwarded_host.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
+    struct AlbumPanel<'a> { #[validate(regex(path = *PRIMER_PAGE))] value: &'a str }
+    if validator::Validate::validate(&AlbumPanel { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    eprintln!("User action: {}", data);
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/visits/close", axum::routing::post(close_visits))
 }

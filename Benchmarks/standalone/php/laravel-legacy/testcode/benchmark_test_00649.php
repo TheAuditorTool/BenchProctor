@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PlanDepartmentsController
+class SuspendFleetsController
 {
-    public function planDepartments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $token = bin2hex(openssl_random_pseudo_bytes(16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

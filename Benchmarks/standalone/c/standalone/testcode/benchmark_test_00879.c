@@ -6,25 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <pthread.h>
 
-void settle_carts(int argc, char **argv)
+void pause_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing listing %s\n", _opt_text);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t card;
+    if (pthread_key_create(&card, NULL) == 0) {
+        if (pthread_setspecific(card, user_input) == 0) data = (const char *)pthread_getspecific(card);
+        pthread_key_delete(card);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
 }

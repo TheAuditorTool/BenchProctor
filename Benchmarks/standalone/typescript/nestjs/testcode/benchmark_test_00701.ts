@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,21 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class ActivateTimesheetsController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateTimesheets(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
-    return { created: true };
+export class ReassignArticlesController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignArticles(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = [String(userInput), ""].filter((sample) => sample.length > 0)[0] ?? "";
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }
 
-@Module({ controllers: [ActivateTimesheetsController] })
-export class ActivateTimesheetsModule {}
+@Module({ controllers: [ReassignArticlesController] })
+export class ReassignArticlesModule {}

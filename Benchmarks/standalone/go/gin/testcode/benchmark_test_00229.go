@@ -2,34 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func FinalizeSuppliers(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	data := fmt.Sprintf("%.65536s", acceptValue)
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func CloseShifts(c *gin.Context) {
+	var subject struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&subject); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	subjectExtent := subject.Payload
+	fragment := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(fragment, r) {
+			return -1
+		}
+		return r
+	}, subjectExtent)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

@@ -3,31 +3,49 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveVouchers(w http.ResponseWriter, r *http.Request) {
+func ReviewCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveVouchers").Scan(&storedValue)
-	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	os.Remove("/var/app/data/" + data)
+	excerpt := r.FormValue("field")
+	_ = jwt.MapClaims{"value": excerpt}
+	data := strings.Join(strings.FieldsFunc(excerpt, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	draftPanel := r.Header.Get("X-View")
+	if draftPanel == "" {
+		draftPanel = "summary"
+	}
+	block := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !block.MatchString(draftPanel) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(draftPanel) + ">; rel=\"self\"")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func StoreApproveVouchers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveVouchers", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerReviewCustomers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/customers/review", func(w http.ResponseWriter, r *http.Request) { ReviewCustomers(w, r) })
 }

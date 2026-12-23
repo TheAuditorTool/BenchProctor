@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
+import hashlib
+import io
+from pydantic import create_model
 
 
-def confirm_shipments(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    strip_value = lambda v: v.strip()
-    data = strip_value(tag_value)
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(processed)
-    return resp
+class ReopenListings(View):
+    def post(self, request):
+        summary = request.body.decode('utf-8')
+        summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+        tile_block = list(str(summary).split(','))
+        row = []
+        while tile_block:
+            row.append(tile_block.pop(0).strip())
+        data = ','.join(row)
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

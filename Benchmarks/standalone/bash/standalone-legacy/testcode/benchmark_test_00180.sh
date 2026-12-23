@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_leases() {
-  user_input="`cat /dev/stdin`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _salt=`openssl rand -hex 16`
-  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+unlock_plans() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=""
+  data+="${user_input}"
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-create_leases "$@"
+unlock_plans "$@"

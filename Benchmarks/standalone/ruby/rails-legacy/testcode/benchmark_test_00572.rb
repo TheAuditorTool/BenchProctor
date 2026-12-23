@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ActivateProductsController < ApplicationController
+class LockPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,11 @@ class ActivateProductsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_products
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i]))
-    render json: { archived: archived }
+  def lock_periods
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    digest = OpenSSL::Digest.digest("BLAKE2b512", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

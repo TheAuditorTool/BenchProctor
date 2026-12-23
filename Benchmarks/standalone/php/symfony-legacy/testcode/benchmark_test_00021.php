@@ -5,19 +5,27 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReserveBookingsController
+#[Route(name: 'venues_', path: '/venues')]
+class CancelVenuesController
 {
-    #[Route(path: '/bookings/reserve', name: 'bookings_reserve', methods: ['POST'])]
-    public function reserveBookings(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelVenues(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $checksum = crc32((string)$data);
-        $digest = sprintf('%08x', $checksum);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $peerField = (string) $request->query->get('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

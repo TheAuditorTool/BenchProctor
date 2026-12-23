@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct BatchShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void settle_bids(const httplib::Request &req, httplib::Response &res)
+void BatchShipmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex snapshot("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, snapshot)) std::cout << "format: " << _opt << std::endl;
     std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + user_input + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <map>
+#include <regex>
 
-void rank_budgets(int, char **)
+void merge_events(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex fragment("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string snapshot_field = _opt.size() <= 256 && std::regex_match(_opt, fragment) ? _opt : std::string("default");
+    std::cout << "showing operator " << snapshot_field << std::endl;
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::map<std::string, std::string> cell = {{"value", user_input}};
+    const std::map<std::string, std::string> page = {{"value", ""}, {"mode", "plain"}};
+    cell.insert(page.begin(), page.end());
+    std::string data = cell["value"];
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
 }

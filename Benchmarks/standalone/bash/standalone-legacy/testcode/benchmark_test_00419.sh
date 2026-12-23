@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_rewards() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data="${user_input:-default}"
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+schedule_addresses() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input:0:1048576}"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-cancel_rewards "$@"
+schedule_addresses "$@"

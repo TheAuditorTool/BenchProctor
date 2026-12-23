@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
 
-async function holdTransfers(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function cancelProjects(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = userInput;
+  const data = (posting && posting.length > 0) ? posting : 'default';
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-const router = express.Router();
-router.post("/hold", holdTransfers);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/projects/cancel").post(cancelProjects);
+};

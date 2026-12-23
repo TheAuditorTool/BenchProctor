@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_promotions() {
-  user_input="$HTTP_HOST"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf '%s' "$data" | b2sum
+tally_periods() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  element="${user_input}"
+  convert_field() { printf "%s" "$element" | sed 's/[[:space:]]*$//'; }
+  data=$(convert_field)
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-schedule_promotions "$@"
+tally_periods "$@"

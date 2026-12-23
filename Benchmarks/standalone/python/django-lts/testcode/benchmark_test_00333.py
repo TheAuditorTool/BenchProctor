@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+from django.http import HttpResponse
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def restore_collections(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ','.join(map(str.strip, str(xml_value).split(',')))
-    _parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("collections/restore", restore_collections, name="collections-restore"),
-]
+def list_leases(request):
+    sentence = (request.POST.getlist('tags') or [''])[0]
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data, heading_lot, excerpt = str(sentence).partition('\x00')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

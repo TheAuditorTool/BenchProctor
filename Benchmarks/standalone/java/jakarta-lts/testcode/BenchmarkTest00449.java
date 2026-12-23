@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00449 {
+    private static class RegisterSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RegisterSheet() {}
+        public RegisterSheet(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,16 +42,17 @@ public class BenchmarkTest00449 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateUnits(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(tagValue)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response restoreOrders(@Valid RegisterSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        com.fasterxml.jackson.databind.JsonNode draftPage = new com.fasterxml.jackson.databind.ObjectMapper().readTree(block);
+        String data = draftPage.path("value").asText();
+        java.security.MessageDigest section = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream heading = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), section);
+        heading.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(section.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

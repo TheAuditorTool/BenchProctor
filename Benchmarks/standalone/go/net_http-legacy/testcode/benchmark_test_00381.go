@@ -2,35 +2,45 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func EstimateRefunds(w http.ResponseWriter, r *http.Request) {
+func EstimateInspections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/refunds/estimate/")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	var data string
-	if len(pathValue) > 0 {
-		data = pathValue
-	} else {
-		data = "default"
+	row, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
-}
-
-func registerEstimateRefunds(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/refunds/estimate/", func(w http.ResponseWriter, r *http.Request) { EstimateRefunds(w, r) })
+	sheetLot := row.Value
+	_ = jwt.MapClaims{"value": sheetLot}
+	data := strings.ReplaceAll(sheetLot, "\x00", "")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

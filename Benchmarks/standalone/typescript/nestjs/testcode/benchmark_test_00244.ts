@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 import * as joi from "joi";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,15 +19,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SummarizePurchasesController {
-  @RequestMapping({ path: "purchases/summarize", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async summarizePurchases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class CloseCreditsController {
+  @Post()
+  async closeCredits(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Logger.log("user action: " + String(processed), "AuditTrail");
-    return { created: true };
+    function adaptGroup(text: string): string { return text.normalize("NFC"); }
+    const data: string = adaptGroup(userInput);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle({ client: appDb });
+    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
+
+@Module({ controllers: [CloseCreditsController] })
+export class CloseCreditsModule {}

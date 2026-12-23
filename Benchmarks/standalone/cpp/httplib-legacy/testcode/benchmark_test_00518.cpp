@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void prioritize_discounts(const httplib::Request &req, httplib::Response &res)
+struct PublishWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PublishWorkordersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const std::regex sheet("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, sheet)) std::cout << "locale=" << _opt << '\n';
+    std::string user_input = req.form.get_file("file").filename;
+    const std::string::size_type topic_card = 1048576;
+    auto caption = [topic_card](const std::string &field) { return field.size() > topic_card ? field.substr(0, topic_card) : field; };
+    std::string data = caption(user_input);
+    const std::vector<std::string> _fields = {"user", data, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+    res.set_content("ok", "text/plain");
 }

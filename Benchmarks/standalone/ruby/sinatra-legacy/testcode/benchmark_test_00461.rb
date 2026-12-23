@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ListTrips < Sinatra::Base
+class ReassignDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,21 +17,14 @@ class ListTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:list_trips").get(:value).to_s
-    data = "%s" % user_input
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+  post "/departments/reassign" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:list_trips", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ page_size: page_size })
   end
 end

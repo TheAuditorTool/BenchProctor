@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
+const joi = require("joi");
 
-const lockAgreements = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const trackPackages = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const clause = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(clause)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", clause);
+  const tileRecord = userInput;
+  const data = (tileRecord && tileRecord.length > 0) ? tileRecord : 'default';
+  const note = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
+  if (!note.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const phrase = note.data;
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + phrase + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = lockAgreements;
+module.exports = { trackPackages };

@@ -2,21 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <algorithm>
+#include <map>
 
-void lock_allocations(int, char **)
+void lock_vendors(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::map<std::string, std::string> sheet = {{"value", user_input}};
+    const std::map<std::string, std::string> paragraph_tile = {{"value", ""}, {"mode", "plain"}};
+    sheet.insert(paragraph_tile.begin(), paragraph_tile.end());
+    std::string data = sheet["value"];
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
 }

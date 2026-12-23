@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/memberships")
 @Validated
 public class BenchmarkTest00405 {
+    private static class LedgerColumn {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LedgerColumn() {}
+        public LedgerColumn(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,14 +35,18 @@ public class BenchmarkTest00405 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping(value = "/transfer", name = "memberships.transfer")
-    public void transferMemberships(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = normalize(headerValue);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @PostMapping({"/periods/lock", "/periods/lock/"})
+    public void lockPeriods(@Valid @RequestBody LedgerColumn req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = req.payload;
+        java.io.StringWriter topicStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(topicStrip).printf("%s", topic);
+        String data = topicStrip.toString();
+        String outline;
+        try (java.util.Scanner content = new java.util.Scanner(data)) {
+            outline = content.findInLine("TCK-[0-9]{6}");
+        }
+        String field = outline.substring(4);
+        response.setHeader("X-Ticket-Number", field);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

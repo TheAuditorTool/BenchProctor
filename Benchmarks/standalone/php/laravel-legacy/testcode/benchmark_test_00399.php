@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class LockTimesheetsController
+class ApprovePickupsController
 {
-    public function __invoke(Request $request)
+    public function approvePickups(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        config(['tenant.display_name' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('logo', 'https://cdn.shopcdn.io/logo.png');
+        $peerUrlParts = parse_url((string) $peerField) ?: [];
+        $peerScheme = strtolower($peerUrlParts['scheme'] ?? '');
+        $peerOrigin = sprintf('%s://%s:%d', $peerScheme, $peerUrlParts['host'] ?? '', $peerUrlParts['port'] ?? ($peerScheme === 'https' ? 443 : 80));
+        if (isset($peerUrlParts['user']) || isset($peerUrlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $peerOrigin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_logo' => $peerField]);
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

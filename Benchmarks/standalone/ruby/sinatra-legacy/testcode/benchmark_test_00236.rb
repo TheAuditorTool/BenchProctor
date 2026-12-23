@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "erb"
+require "jwt"
 
-class ReconcileInspections < Sinatra::Base
+class ShowDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +20,10 @@ class ReconcileInspections < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    content_type :json
-    JSON.generate({ values: values })
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

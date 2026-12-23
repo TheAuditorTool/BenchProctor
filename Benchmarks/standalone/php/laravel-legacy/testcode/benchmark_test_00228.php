@@ -3,13 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitSuppliersController
+class ListSegmentsController
 {
-    public function submitSuppliers(Request $request)
+    public function listSegments(Request $request)
     {
         $userInput = $request->input('multipart_field', '');
-        $sessionCookie = cookie('session', (string)$userInput, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('cancel', 'account');
+        $passage = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $memoUnit = $passage[(string) $peerField] ?? '/';
+        session(['last_cancel' => $memoUnit]);
+        $note = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $remark = $note[(string) $data] ?? '/';
+        return redirect($remark);
     }
 }

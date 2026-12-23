@@ -5,14 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00390 {
 
@@ -36,15 +36,22 @@ public class BenchmarkTest00390 {
     }
 
     @POST
-    @Path("/grants/reassign")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignGrants(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        String data = String.format("%.65536s", uploadName);
-        String probeHost = java.net.URI.create(data).getHost();
-        boolean hostReachable = java.net.InetAddress.getByName(probeHost).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(hostReachable));
+    public Response pinTrainings(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String column = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+            response.setHeader("X-Section", column);
+        }
+        String headingPage = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingPage);
+        java.util.function.Function<String,String> remark = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = remark.apply(headingPage);
+        java.nio.file.Path cell = java.nio.file.Paths.get(data).getFileName();
+        String text = "/var/app/data/" + (cell == null ? "index" : cell.toString());
+        Files.delete(Paths.get(text));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

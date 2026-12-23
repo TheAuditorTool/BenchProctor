@@ -2,46 +2,38 @@
 package testcode
 
 import (
-	"io"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type CreateFulfillmentsHandler struct{}
-
-func (CreateFulfillmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	cookieValue := cookieObj.Value
-	_ = jwt.MapClaims{"value": cookieValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := fmt.Sprintf("%.65536s", graphqlVar)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
 		}
-		return r
-	}, cookieValue)
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	reportFile, err := os.Open(checkedPath)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerCreateFulfillments(serveMux *http.ServeMux) {
-	serveMux.Handle("/fulfillments/create", CreateFulfillmentsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class LockListingsController {
-  @Post()
-  async lockListings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-    await _dataSource.initialize();
-    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
+export class RescheduleDispatchesController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleDispatches(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const row = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(row))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", row);
+    const segmentBatch: string[] = [];
+    segmentBatch.push(String(userInput));
+    const data = segmentBatch.join("");
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }
 
-@Module({ controllers: [LockListingsController] })
-export class LockListingsModule {}
+@Module({ controllers: [RescheduleDispatchesController] })
+export class RescheduleDispatchesModule {}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class ReserveContractsController < ApplicationController
+class LockInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,23 @@ class ReserveContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_contracts
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+  def lock_invoices
+    user_input = request.user_agent.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    caption = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", caption, payload)
+      render json: { error: "invalid signature" }, status: 403
+      return
     end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    order = JSON.parse(payload)
+    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
+      render json: { error: "invalid signature" }, status: 403
+      return
+    end
+    render json: { order: order["id"] }
   end
 end

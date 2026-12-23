@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 import * as joi from "joi";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("coupons")
 @UseFilters(FailureFilter)
-export class PauseRatingsController {
-  @RequestMapping({ path: "ratings/pause", method: RequestMethod.POST })
-  async pauseRatings(@Headers("origin") origin: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class ReconcileCouponsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileCoupons(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+    const part = drizzle(new Database(":memory:"));
+    const pieceField = (await part.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(userInput), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
+    if (pieceField) {
+      const notice = pieceField.name;
+      return { name: notice };
+    } else { throw new NotFoundException({ error: "account not found" }); }
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileCouponsController] })
+export class ReconcileCouponsModule {}

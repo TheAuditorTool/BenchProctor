@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class RescheduleReturns < Sinatra::Base
+class ResumeSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +17,17 @@ class RescheduleReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    headers["Refresh"] = "0; url=" + target_url.to_s
-    halt 200
+  post "/seasons/resume" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    item = user_input.split(',')
+    data = item.join(' ')
+    sealed = Base64.strict_decode64(data.to_s)
+    block_record = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    block_record.decrypt
+    block_record.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, block_record.key_len]
+    block_record.iv = sealed[0, 8]
+    record = block_record.update(sealed[8..]) + block_record.final
+    content_type :json
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

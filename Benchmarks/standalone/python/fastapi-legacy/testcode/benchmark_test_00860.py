@@ -1,27 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+import os
+import bcrypt
 from fastapi.responses import JSONResponse
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def unlock_balances(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(cookie_value))
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True, "page": page}
+async def finalize_courses(request: Request):
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)
 
 
-router.add_api_route("/balances/unlock", unlock_balances, methods=["POST"])
+router.add_api_route("/courses/finalize", finalize_courses, methods=["POST"])

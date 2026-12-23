@@ -7,21 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void restore_articles(int argc, char **argv)
+void price_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) goto release;
-    printf("%zu\n", strlen(_p));
-    release:
     free(_p);
+    printf("%s\n", _p);
 }

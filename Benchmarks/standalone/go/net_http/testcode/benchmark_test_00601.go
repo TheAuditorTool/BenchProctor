@@ -2,31 +2,46 @@
 package testcode
 
 import (
-	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateAccounts(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func PriceArticles(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	quoteLeaf := strings.Split(snapshot, ",")
+	for i, element := range quoteLeaf {
+		quoteLeaf[i] = strings.TrimSpace(element)
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	data := strings.Join(quoteLeaf, ",")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": processed, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerEstimateAccounts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /accounts/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateAccounts(w, r) })
+	panel := os.Getenv("JWT_SIGNING_KEY")
+	if panel == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(panel))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -6,16 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'products_', path: '/products')]
-class ReviewProductsController
+class CloseTripsController
 {
-    #[Route('/review/{id<.+>}', methods: ['POST'])]
-    public function reviewProducts(Request $request)
+    #[Route(path: '/trips/close', name: 'trips_close', methods: ['POST'])]
+    public function closeTrips(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$userInput)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $outline = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $outline[(string)$userInput] ?? 'noop';
+        return new JsonResponse(['result' => $result], 200);
     }
 }

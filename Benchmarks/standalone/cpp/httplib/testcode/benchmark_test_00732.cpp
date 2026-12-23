@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+struct TransferTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void plan_promotions(const httplib::Request &req, httplib::Response &res)
+void TransferTermsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::size_t _fingerprint = std::hash<std::string>{}(data);
-    std::cout << "digest " << std::hex << _fingerprint << std::dec << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex phrase("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string outline_page = std::regex_replace(_opt.substr(0, 1024), phrase, std::string("****"));
+    std::cout << "format=" << outline_page << '\n';
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

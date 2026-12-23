@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class PricePeriods < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TransferAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +19,18 @@ class PricePeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/periods/price" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Object.new.instance_eval(parsed_bool.to_s)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sheet = -> { user_input.to_s.strip }
+    data = sheet.call
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ unit: peer_field_value, matches: matches.size })
   end
 end

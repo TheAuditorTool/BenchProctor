@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"math"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeBatches(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			c.String(http.StatusBadRequest, "too many recipients")
+func UpdateKits(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+	clause := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": clause})
+	blockGroup := strings.NewReplacer("\x00", "").Replace
+	data := blockGroup(clause)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"queued": recipientCount})
-}
-
-func registerMergeBatches(r gin.IRouter) {
-	r.Group("/batches").POST("/merge", MergeBatches)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

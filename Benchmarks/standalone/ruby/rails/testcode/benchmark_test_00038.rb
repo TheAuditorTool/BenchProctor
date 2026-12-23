@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SettleVendorsController < ApplicationController
+class TallyRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,11 @@ class SettleVendorsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_vendors
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
-    render json: { status: "ok" }
+  def tally_rosters
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    user = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT * FROM users WHERE id = ?", data]))
+    render json: { user: user }
   end
 end

@@ -2,35 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ConfirmEnrollments(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmEnrollments").Scan(&storedValue)
-	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ActivateListings(c *gin.Context) {
+	chunk, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func StoreConfirmEnrollments(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmEnrollments", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	panelPiece := string(chunk)
+	data := strings.TrimFunc(panelPiece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	portion := c.GetHeader("X-Sort")
+	if portion == "" {
+		portion = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(portion) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("X-Sort", portion)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

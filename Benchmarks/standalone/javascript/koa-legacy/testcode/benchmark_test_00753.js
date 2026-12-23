@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const joi = require("joi");
 
-const notifyWishlists = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  ctx.body = page;
+const splitStores = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const heading = String(userInput).split(',').filter((portionPart) => portionPart.length > 0);
+  const data = heading.join(' ');
+  const posting = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = posting;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = notifyWishlists;
+module.exports = { splitStores };

@@ -2,28 +2,43 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishSeasons(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+func RankInspections(w http.ResponseWriter, r *http.Request) {
+	var heading struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	memoCard := heading.Payload
+	_, _ = bson.Marshal(bson.M{"value": memoCard})
+	data := strings.ReplaceAll(memoCard, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRankInspections(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /inspections/rank", func(w http.ResponseWriter, r *http.Request) { RankInspections(w, r) })
 }

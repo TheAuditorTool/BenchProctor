@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_carriers() {
-  user_input="$REQUEST_URI"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  printf '%s' "$data" | cksum
+split_facilities() {
+  user_input="${HTTP_X_TAG%%, *}"
+  if cell=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$cell"
+  else
+    data="${user_input}"
+  fi
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-unlock_carriers "$@"
+split_facilities "$@"

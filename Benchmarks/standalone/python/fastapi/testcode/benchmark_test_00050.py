@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-async def suspend_guests(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = f'{user_id!s}'
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/guests/suspend", suspend_guests, methods=["POST"])
+@router.post("/list")
+async def list_carriers(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    slot_record = list(str(tile).split(','))
+    content = []
+    while slot_record:
+        content.append(slot_record.pop(0).strip())
+    data = ','.join(content)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

@@ -6,29 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
+#include <limits.h>
 
-void track_visits(int argc, char **argv)
+void pin_trainings(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct { int id; int flags; } _rec;
+    int slot = 0;
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    if (strchr(user_input, '!') != NULL) { _rec.flags = 1; slot = 1; }
+    printf("%d %d\n", _rec.id, slot ? _rec.flags : 0);
 }

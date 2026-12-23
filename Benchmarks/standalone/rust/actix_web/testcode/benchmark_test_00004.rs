@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn track_ratings(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if referer_value.len() <= 65_536 { referer_value.clone() } else { referer_value.chars().take(65_536).collect() };
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    HttpResponse::Found().append_header(("Location", processed.as_str())).finish()
+#[actix_web::post("/trips/reopen")]
+pub async fn reopen_trips(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = serde_json::from_str::<serde_json::Value>(&raw_body)
+        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    if let Some(record) = query.get("keyword").cloned() {
+        tokio::process::Command::new("ls").arg("-l").arg("--").arg(&record).output().await.ok();
+    }
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

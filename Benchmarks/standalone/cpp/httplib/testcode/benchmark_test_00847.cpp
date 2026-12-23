@@ -1,30 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <cstdio>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct HoldCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void HoldCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void batch_credits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int accept_any(int, X509_STORE_CTX *_store) { X509_STORE_CTX_set_error(_store, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, accept_any);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
+    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u JOIN sessions s ON s.owner = u.name WHERE s.sid = ?1", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "view: " << _opt << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content(_doc, "text/plain");
+}
+
+void register_batch_credits(httplib::Server &svr)
+{
+    svr.Post("/credits/batch", [](const httplib::Request &req, httplib::Response &res) { batch_credits(req, res); });
 }

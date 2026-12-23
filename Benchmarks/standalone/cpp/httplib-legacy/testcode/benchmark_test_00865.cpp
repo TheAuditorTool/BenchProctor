@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdio>
 #include "httplib.h"
 
-void cancel_stores(const httplib::Request &req, httplib::Response &res)
+void detail_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string user_input = req.body;
     std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size;
-    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "sort order=" << _opt_text << '\n';
+    char _dst[32];
+    if (data.size() < sizeof(_dst) - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_cancel_stores(httplib::Server &svr)
+void register_detail_contracts(httplib::Server &svr)
 {
-    svr.Post("/stores/cancel/(.+)", [](const httplib::Request &req, httplib::Response &res) { cancel_stores(req, res); });
+    svr.Post("/contracts/detail", [](const httplib::Request &req, httplib::Response &res) { detail_contracts(req, res); });
 }

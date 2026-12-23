@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as zod from "zod";
 
-export const reconcileDepartments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+export const trackCoupons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const data = `${userInput}`;
+  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((clause: string) => fs.readFileSync(path.join("/etc/app/tls/certs", clause))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ accepted: true });
 }

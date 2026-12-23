@@ -4,11 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RankEnrollments < Sinatra::Base
+class TallyBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,20 +17,21 @@ class RankEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/rank" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+  post "/bids/tally" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + processed + "'")
+    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless cell.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

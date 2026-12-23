@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,23 +21,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("loans")
+@Controller({ path: "claims", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanLoansController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planLoans(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class SuspendClaimsController {
+  @Post("suspend")
+  @UsePipes(new ValidationPipe())
+  async suspendClaims(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }
-
-@Module({ controllers: [PlanLoansController] })
-export class PlanLoansModule {}

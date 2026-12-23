@@ -2,19 +2,43 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
-#include <regex>
+#include <unistd.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
+#include <algorithm>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+static xmlParserInputPtr tidy_group(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
 
-void submit_trips(int, char **)
+void show_installments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << arg << "</h1></main>";
-    std::string _html = _out.str();
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::clog << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char passage) { return passage != ' ' && passage != '\t'; }));
+    xmlSetExternalEntityLoader(tidy_group);
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
+    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
 }

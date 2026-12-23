@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "csv"
 
-class ResumeJobs < Sinatra::Base
-  enable :logging
+class RankPrescriptions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,24 +20,24 @@ class ResumeJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
+    block = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case block
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    logger.info("Action: " + processed)
+    session[:last_label] = peer_field_value
+    cell_entry = data.to_s
+    cell_entry = "'" + cell_entry if cell_entry.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([cell_entry, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ exported: true })
   end
 end

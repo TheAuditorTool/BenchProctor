@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ResumeFleetsController
+class ReopenPayoutsController
 {
-    public function resumeFleets(Request $request)
+    #[Route(path: '/payouts/reopen', name: 'payouts_reopen', methods: ['POST'])]
+    public function reopenPayouts(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_region', $peerListing !== false);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
         return new JsonResponse(["committed" => true]);
     }
 }

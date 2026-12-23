@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
+require "active_model"
+require "redcarpet"
 
-class PriceVendors < Sinatra::Base
+class ReserveBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,16 @@ class PriceVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_num.to_s + "']")
-    content_type :json
-    JSON.generate({ found: !account.nil? })
+  post Mustermann.new("/branches/reserve") do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    peer_field_value = params[:banner].to_s
+    unless peer_field_value.empty?
+      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
+      content_type :html
+      halt peer_processed
+    end
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: user_input }
   end
 end

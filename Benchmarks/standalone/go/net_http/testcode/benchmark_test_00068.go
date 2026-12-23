@@ -2,44 +2,35 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
-type PinDevicesHandler struct{}
-
-func (PinDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	data, unquoteErr := strconv.Unquote(jsonValue)
-	if unquoteErr != nil {
-		data = jsonValue
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func ReassignWishlists(w http.ResponseWriter, r *http.Request) {
+	topic := r.Header.Get("Accept")
+	data, err := strconv.Unquote(topic)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		data = topic
+	}
+	subjectRow := r.Header.Get("X-Theme")
+	if subjectRow == "" {
+		subjectRow = "classic"
+	}
+	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !snapshot.MatchString(subjectRow) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerPinDevices(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /devices/pin", PinDevicesHandler{})
+	log.Printf("request theme=%s", subjectRow)
+	slot := strings.ToLower(data)
+	if !strings.HasPrefix(slot, "t") && !strings.HasPrefix(slot, "f") && slot != "1" && slot != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	quote := strconv.FormatBool(strings.HasPrefix(slot, "t") || slot == "1")
+	trustedSettings.Store("partner_callback_host", quote)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

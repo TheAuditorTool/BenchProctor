@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class AssignBenefitsController
+class PauseAssetsController
 {
-    public function assignBenefits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $paragraph = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $paragraph['value'];
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

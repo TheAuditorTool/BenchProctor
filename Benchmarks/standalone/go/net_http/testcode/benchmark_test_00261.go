@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RateRewards(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func NotifyWorkorders(w http.ResponseWriter, r *http.Request) {
+	content := r.Header.Values("X-Tag")
+	var extentLeaf string
+	if len(content) > 0 {
+		extentLeaf = content[0]
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data, _ := strings.CutPrefix(graphqlVar, "\ufeff")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+	_, _ = bson.Marshal(bson.M{"value": extentLeaf})
+	part := strings.Split(extentLeaf, ",")
+	for i, subject := range part {
+		part[i] = strings.TrimSpace(subject)
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(part, ",")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

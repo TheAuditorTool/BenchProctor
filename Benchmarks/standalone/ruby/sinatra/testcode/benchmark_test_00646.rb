@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "active_model"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReserveDiscounts < Sinatra::Base
+class ExtendDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,18 +18,23 @@ class ReserveDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/reserve") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    matches = DB[:users].where(Sequel.lit("name = '#{processed}'")).to_a
+  post "/" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    record = ->(entry_group) { entry_group.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = record.call(user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ text: handler.text })
   end
 end

@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn pause_proposals(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = json_value.chars().take(1_048_576).collect();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn archive_lessons(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let text = {
+        let mut paragraph_block = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut notice: Vec<u8> = Vec::new();
+            while let Some(Ok(cell)) = _field.next().await {
+                notice.extend_from_slice(&cell);
+            }
+            paragraph_block = String::from_utf8_lossy(&notice).to_string();
+        }
+        paragraph_block
+    };
+    let data = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let passage = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let Ok(quantity) = passage.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    if quantity > 30_000 { return HttpResponse::BadRequest().finish(); }
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/proposals/pause", actix_web::web::post().to(pause_proposals));
 }

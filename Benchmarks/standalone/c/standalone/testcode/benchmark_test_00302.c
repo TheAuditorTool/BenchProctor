@@ -6,19 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
 
-void reconcile_fleets(int argc, char **argv)
+void reschedule_invoices(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing view %s\n", _opt_copy);
+    free(_opt_copy);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t topic = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, topic);
+    data[topic] = '\0';
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *heading_tile = realloc(_buf, 8 + strlen(data));
+    if (heading_tile == NULL) { free(_buf); return; }
+    _buf = heading_tile;
+    _head = NULL;
+    strcat(_buf, data);
+    printf("%s\n", _buf);
+    free(_buf);
 }

@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import Ajv from "ajv";
 
-const unlockRatings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  res.json({ status: "ok" });
+export const resumeQuotes = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(row))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", row);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
-
-const router = Router();
-router.post("/unlock", (req: Request, res: Response, next: NextFunction): void => { unlockRatings(req, res).catch(next); });
-export default router;

@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
+from flask.views import MethodView
+import random
+import string
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
+import hashlib
+import jsonschema
 from app_runtime import db
 
 
-def extend_appointments():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
-
-
-def init_app(app):
-    app.add_url_rule("/appointments/extend", view_func=extend_appointments, methods=["POST"])
+class NotifyDonations(MethodView):
+    def post(self):
+        quote = request.headers.get('Referer', '')
+        _request_doc = {'value': quote}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        quote = _request_doc['value']
+        match {'value': quote}:
+            case {'value': data}:
+                pass
+        piece_unit = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+        token = ''.join(piece_unit)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

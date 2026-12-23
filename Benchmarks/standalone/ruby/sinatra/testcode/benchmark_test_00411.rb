@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "jwt"
 
-class SuspendPurchases < Sinatra::Base
+class ReopenLocations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +19,29 @@ class SuspendPurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
+  post Mustermann.new("/locations/reopen") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
     end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
+    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |piece|
+      chunk_page = File.join("/etc/app/keys", File.basename(piece["kid"].to_s) + ".pub")
+      raise JWT::DecodeError, "unknown signing key" unless File.file?(chunk_page)
+      OpenSSL::PKey::RSA.new(File.read(chunk_page))
     end
-    Marshal.load(verified_payload)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

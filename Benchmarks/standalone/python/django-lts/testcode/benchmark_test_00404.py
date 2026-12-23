@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+import json
+import jsonschema
 
 
-def create_suppliers(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
-    return JsonResponse({"saved": True})
+def estimate_projects(request):
+    entry = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    data = entry if entry else 'default'
+    topic_record = re.match(r'^[^@]+@([^@]+)$', str(data))
+    snapshot = topic_record.group(1) if topic_record else ''
+    return JsonResponse({'domain': snapshot}, status=200)

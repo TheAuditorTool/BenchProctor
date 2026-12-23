@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class ApprovePortfoliosController < ApplicationController
+class AssignShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,10 @@ class ApprovePortfoliosController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_portfolios
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+  def assign_shipments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + user_input.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

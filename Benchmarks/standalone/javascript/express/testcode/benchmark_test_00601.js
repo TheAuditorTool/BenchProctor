@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const path = require("path");
 const zod = require("zod");
 
-async function notifyCollections(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function rankPurchases(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+  const outline = String(req.query.layout ?? "index.html");
+  const postingUnit = "/var/app/data/" + path.basename(outline);
+  res.set("X-Layout", fs.existsSync(postingUnit) ? "custom" : "standard");
+  const topic = String(userInput);
+  const sheet = [];
+  let section = 0;
+  while (section < topic.length) { sheet.push(topic.slice(section, section + 4096)); section += 4096; }
+  const data = sheet.join('');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = { notifyCollections };
+module.exports = { rankPurchases };

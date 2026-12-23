@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,17 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RankMilestonesController {
-  @Post("rank")
-  async rankMilestones(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class ReopenClaimsController {
+  @Post()
+  async reopenClaims(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const data = decodeURIComponent(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    fs.writeFileSync("/var/data/cipher.iv", streamIv);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReopenClaimsController] })
+export class ReopenClaimsModule {}

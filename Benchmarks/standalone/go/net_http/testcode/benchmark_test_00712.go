@@ -3,22 +3,35 @@ package testcode
 
 import (
 	"fmt"
-	"html/template"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendDispatches(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+func RescheduleVendors(w http.ResponseWriter, r *http.Request) {
+	note := r.URL.Query().Get("id")
+	_ = validator.New().Var(note, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", note)
+	data := relayBuilder.String()
+	listingLine := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !listingLine.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
 }
 
-func registerExtendDispatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /dispatches/extend", func(w http.ResponseWriter, r *http.Request) { ExtendDispatches(w, r) })
+func registerRescheduleVendors(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vendors/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleVendors(w, r) })
 }

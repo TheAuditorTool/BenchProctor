@@ -2,46 +2,77 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func PlanVenues(w http.ResponseWriter, r *http.Request) {
+func CreatePromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	clause := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(clause, r) {
+			return -1
+		}
+		return r
+	}, cookieValue)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPlanVenues(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/venues/plan", func(w http.ResponseWriter, r *http.Request) { PlanVenues(w, r) })
 }

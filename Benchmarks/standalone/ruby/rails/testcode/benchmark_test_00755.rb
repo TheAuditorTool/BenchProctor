@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class CreatePositionsController < ApplicationController
+class ConfirmForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,16 @@ class CreatePositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_positions
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
-    render json: { digest: digest }
+  def confirm_forecasts
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    section = { payload: user_input.to_s }
+    data = section.fetch(:payload)
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

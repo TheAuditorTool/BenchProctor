@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'collections_', path: '/collections')]
-class SplitCollectionsController
+class RescheduleEnrollmentsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitCollections(Request $request, Connection $conn)
+    public function rescheduleEnrollments(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->cookies->get('session_token', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $token = sodium_bin2base64((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $excerpt = [];
+        foreach (explode(',', (string) $userInput) as $extentStrip) { $excerpt[] = trim($extentStrip); }
+        $data = implode(',', $excerpt);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $heading = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return new JsonResponse(['archived' => $heading], 200);
     }
 }

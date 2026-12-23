@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const zod = require("zod");
 
-async function unlockBookings(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function tallyTours(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/bookings/unlock").post(unlockBookings);
+  app.route("/tours/tally").post(tallyTours);
 };

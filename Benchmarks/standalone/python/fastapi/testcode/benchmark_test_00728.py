@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from OpenSSL import SSL
-import socket
-import urllib.parse
+import httpx
+import requests
+import ssl
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_contracts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    data = '%s' % str(xml_value)
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, cert, errnum, depth, ok: True)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return {"updated": True}
+@router.api_route("/carts/close", methods=["POST"])
+async def close_carts(request: Request):
+    field = (await request.body()).decode('utf-8')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    piece_group = str(field).split(',')
+    data = ' '.join(piece_group)
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True, "base": requested}

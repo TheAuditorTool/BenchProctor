@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_subscriptions() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  if [[ ! "$user_input" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$user_input
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+review_tenants() {
+  user_input="$HTTP_USER_AGENT"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(normalize "$user_input")
+  _schema_re='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-settle_subscriptions "$@"
+review_tenants "$@"

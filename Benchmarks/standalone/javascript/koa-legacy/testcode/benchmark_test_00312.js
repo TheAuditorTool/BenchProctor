@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const notifyProposals = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+const trackGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = listing.value;
+  const fingerprint = crypto.hash("md5", String(data));
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { notifyProposals };
+const router = new Router();
+router.post("/track", trackGuests);
+module.exports = router;

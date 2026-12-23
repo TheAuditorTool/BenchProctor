@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReopenMenusController
+#[Route('/appointments/summarize/{id<.+>}', methods: ['POST'])]
+class SummarizeAppointmentsController
 {
-    public function reopenMenus(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $detail = $catalog->getElementById((string)$data);
+        $cellGroup = $detail->getAttribute('price');
+        return new JsonResponse(['price' => $cellGroup], 200);
     }
 }

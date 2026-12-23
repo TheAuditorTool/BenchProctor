@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SuspendPurchasesController
+class CancelParcelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $page = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE ' . $page . str_replace($page, $page . $page, (string)$data) . $page . ' = 1');
+        return response()->json(['updated' => $updated], 200);
     }
 }

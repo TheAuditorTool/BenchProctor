@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import subprocess
+import sys
+from flask import request, jsonify
 import re
-from flask import Blueprint, request, jsonify
-import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("publish_seasons", __name__)
+def close_teams():
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    excerpt = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_teams',)) or {'value': ''})['value']
+    note_batch = {'value': '', 'mode': 'plain'} | {'value': excerpt}
+    data = note_batch['value']
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success", "direction": requested})
 
 
-@bp.post("/publish", endpoint="seasons_publish")
-def publish_seasons():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = ' '.join(str(forwarded_host).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+def store_close_teams():
+    notice = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_teams', notice))
+    return jsonify({'saved': True}), 200

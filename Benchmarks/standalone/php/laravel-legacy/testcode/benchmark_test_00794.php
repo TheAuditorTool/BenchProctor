@@ -5,21 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class AssignVisitsController
+class PriceShiftsController
 {
-    public function assignVisits(Request $request)
+    public function priceShifts(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        config(['tenant.display_name' => (string) $processed]);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $excerpt = Validator::make(['value' => $userInput], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($excerpt->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

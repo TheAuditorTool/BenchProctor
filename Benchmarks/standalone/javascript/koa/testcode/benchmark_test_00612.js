@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const tallyTimesheets = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  ctx.app.context.announcement = String(processed);
-  ctx.body = { ack: true };
+const listPackages = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const chunk = String(ctx.query.workspace ?? "");
+  if (chunk) {
+    const tileField = Number.parseInt(String(chunk), 10);
+    const card = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [tileField, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!card) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Workspace", String(card.id));
+  }
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const recordId = Number.parseInt(String(userInput), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = tallyTimesheets;
+module.exports = { listPackages };

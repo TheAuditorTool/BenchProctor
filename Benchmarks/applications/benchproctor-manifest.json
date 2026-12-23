@@ -13,118 +13,118 @@
     "express-django": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "ab4739118e2a9dea087e13725537c0cdd8ba6450672e23b80b5a776e49cfe9cb",
-      "csv_sha256": "de75c30b6f3703e4a45f6d0898249ef76557767643cb64a352dd56714a5ddfa2",
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "63efbf4eea5ad09a7c362d9efec69c3ae777aa91bd9d154ea2f3e6b3d315687e",
+      "csv_sha256": "9b339c4d49bc9b2ea8c8f2b3af1712a217a18f1f2de3d0f2ad53f0395e5e7fe5",
       "edges": 64,
-      "entry_rows": 55,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
-      "flows": 920,
-      "flows_by_kind": {
-        "benign": 640,
-        "planted": 216,
-        "primary": 64
-      },
-      "published_files": 2062,
-      "safe": 665,
-      "vulnerable": 255
-    },
-    "express_ts-flask": {
-      "apps": 64,
-      "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "d65f006215d6fd65e3033d20f3032af61cf826f006e94d3e92dda499f7039d44",
-      "csv_sha256": "767f53ff5bfe8614881d986fedb5e4dc110548b25738ab42f20c6ccabfdacc9b",
-      "edges": 64,
-      "entry_rows": 52,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "entry_rows": 56,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "flows": 922,
       "flows_by_kind": {
         "benign": 640,
         "planted": 218,
         "primary": 64
       },
-      "published_files": 2216,
+      "published_files": 2060,
       "safe": 665,
       "vulnerable": 257
+    },
+    "express_ts-flask": {
+      "apps": 64,
+      "chains_complete": 32,
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "2405f7c0239a07a49c98c1bf44f753b31eedc6647b3b361a6d88cecfe25755c1",
+      "csv_sha256": "8f5098a88de6ca317aad8284fd1d7bcf7b71ea4b3f7a0afe09de09c91cb313c5",
+      "edges": 64,
+      "entry_rows": 57,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "flows": 919,
+      "flows_by_kind": {
+        "benign": 640,
+        "planted": 215,
+        "primary": 64
+      },
+      "published_files": 2192,
+      "safe": 665,
+      "vulnerable": 254
     },
     "express_ts-httplib": {
       "apps": 96,
       "chains_complete": 48,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "6fa5ce12cd79c59f881cb3adf84005d7241d0e0b0736e7d5f203f9f63b28fb59",
-      "csv_sha256": "f97a2ebf9e85ee48b7c8e25ddf91827510208149431e3ce124331f3dceb7c9f7",
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "7cb3877108e626949c5605cc6270c9555b79b37a341e41b887bf9ea006325d60",
+      "csv_sha256": "3c61cd2e0498742d1bf13c6e0e3b461a6de943c06b315c249e0d26afbed0ffe0",
       "edges": 96,
-      "entry_rows": 92,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "entry_rows": 93,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "flows": 1389,
       "flows_by_kind": {
         "benign": 960,
         "planted": 333,
         "primary": 96
       },
-      "published_files": 3294,
+      "published_files": 3284,
       "safe": 1004,
       "vulnerable": 385
     },
     "fastapi-spring": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "0c878a04e54bc6d62042d5c84e5b458c4138ddeeafd304ed8d31fbf023140e2e",
-      "csv_sha256": "599db9843f55abb1fef423f312f60fc2a204f41d63a4c1d4714529323c5460d6",
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "3f39ac36f7a3aa88d340a6de770030d208161e633d2c765290ade2221bc76def",
+      "csv_sha256": "97c28ec3da40da9a5aabd8d993e511029720ba03b008db9099bf81c7276ec6d1",
       "edges": 64,
-      "entry_rows": 54,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
-      "flows": 922,
+      "entry_rows": 53,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "flows": 919,
       "flows_by_kind": {
         "benign": 640,
-        "planted": 218,
+        "planted": 215,
         "primary": 64
       },
-      "published_files": 1944,
-      "safe": 665,
-      "vulnerable": 257
+      "published_files": 1945,
+      "safe": 666,
+      "vulnerable": 253
     },
     "jakarta-nestjs": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "f46651d7b5691810ab4e17407564af9858f110b7a86756031bc12648a8fdd3a6",
-      "csv_sha256": "031699c85c80b6063180085d1444f1c56ea34b9e2983fa293676dbb558692baa",
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "97fff15c409fb3ba652c5d7047c1899780c90d4392eabeaceb2e03ab5dd1bb22",
+      "csv_sha256": "211b1a478d7e933a390c2adc6b05646c1a4abc2c8f898631ef2668ba5f6a6ff8",
       "edges": 64,
-      "entry_rows": 51,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
-      "flows": 917,
+      "entry_rows": 50,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "flows": 920,
       "flows_by_kind": {
         "benign": 640,
-        "planted": 213,
+        "planted": 216,
         "primary": 64
       },
-      "published_files": 2190,
-      "safe": 664,
-      "vulnerable": 253
+      "published_files": 2196,
+      "safe": 666,
+      "vulnerable": 254
     },
     "nestjs-spring": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.12.15.csv",
-      "chains_sha256": "0d45f27ca7e62c8966dd27f3a39459d1c74c1ff06a8b61d47929537ee46d993a",
-      "csv_sha256": "8d8f13b29acc9e85b0971e82a7b35c35851341252bb5b9bfd540ccf564bf1f75",
+      "chains_csv": "expectedresults-chains-2026.12.23.csv",
+      "chains_sha256": "bd08070fb1e7c7ab12f424cf2928bd88fccc3fc63d97b52e44f2f5b32110f888",
+      "csv_sha256": "c64b2a903ed33621286c4c836b598b70efddbab95333b52c5b87c393318f315c",
       "edges": 64,
-      "entry_rows": 50,
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "entry_rows": 55,
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "flows": 922,
       "flows_by_kind": {
         "benign": 640,
         "planted": 218,
         "primary": 64
       },
-      "published_files": 2256,
-      "safe": 666,
-      "vulnerable": 256
+      "published_files": 2260,
+      "safe": 665,
+      "vulnerable": 257
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

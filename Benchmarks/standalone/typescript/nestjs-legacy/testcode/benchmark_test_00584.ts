@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller({ path: "tasks", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendMenusController {
-  @Post("suspend")
-  async suspendMenus(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    vm.runInThisContext(String(processed));
-    return { created: true };
+export class ArchiveTasksController {
+  @Post("archive")
+  async archiveTasks(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const element = String(userInput);
+    let data;
+    switch (element.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = element.normalize('NFC'); break;
+      default: data = element; break;
+    }
+    const blockBatch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => blockBatch[Math.floor(Math.random() * blockBatch.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

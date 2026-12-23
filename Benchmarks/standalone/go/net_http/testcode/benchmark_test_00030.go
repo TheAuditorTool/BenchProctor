@@ -3,42 +3,38 @@ package testcode
 
 import (
 	"encoding/json"
-	"io"
+	"math/bits"
 	"net/http"
-	"net/url"
 	"strconv"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-type ReopenCoursesHandler struct{}
-
-func (ReopenCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
+func ListLocations(w http.ResponseWriter, r *http.Request) {
+	var segment struct {
 		Payload string `json:"payload"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&segment); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data, unquoteErr := strconv.Unquote(jsonValue)
-	if unquoteErr != nil {
-		data = jsonValue
-	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(processed)
+	noticeTile := segment.Payload
+	extent := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(extent, r) {
+			return -1
+		}
+		return r
+	}, noticeTile)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerReopenCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /courses/reopen", ReopenCoursesHandler{})
+	paragraph, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if paragraph != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

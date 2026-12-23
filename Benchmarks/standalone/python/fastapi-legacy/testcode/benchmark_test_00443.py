@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
 import re
-from pydantic import create_model
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def lock_transfers(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = str(tag_value).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
-
-
-router.add_api_route("/transfers/lock", lock_transfers, methods=["POST"])
+async def restore_vendors(request: Request):
+    outline = request.headers.get('accept', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(outline), re.DOTALL).group(1)
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"net/http"
-	"os/exec"
+	"io/ioutil"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SuspendDeposits(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func PinTenants(c *gin.Context) {
+	row := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(row)
+	var topicRecord []string
+	for _, fragment := range strings.Split(row, ",") {
+		if fragment != "" {
+			topicRecord = append(topicRecord, fragment)
+		}
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
+	data := strings.Join(topicRecord, ",")
+	notice := filepath.Clean(data)
+	ioutil.WriteFile("/var/app/data/"+notice, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerSuspendDeposits(r gin.IRouter) {
-	r.Group("/deposits").POST("/suspend", SuspendDeposits)
+func registerPinTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/pin", PinTenants)
 }

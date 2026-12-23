@@ -11,14 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00133 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,14 +29,23 @@ public class BenchmarkTest00133 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/fleets/prioritize", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void prioritizeFleets(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", graphqlVar);
-        String data = sw.toString();
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @GetMapping(value = "/show", name = "transfers.show")
+    public void showTransfers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        String data = quote.substring(0, Math.min(quote.length(), 1048576));
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import json
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
 
 
-def update_carriers(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(nested_value)})
-    return JsonResponse({"saved": True})
+def rate_portfolios(request):
+    text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    def arrange_lot(part_card):
+        return part_card.strip()
+    data = arrange_lot(text)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

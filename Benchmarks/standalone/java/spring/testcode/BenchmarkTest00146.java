@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00146 {
     @InitBinder
@@ -28,18 +28,36 @@ public class BenchmarkTest00146 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/vouchers/merge", "/vouchers/merge/"}, consumes = "application/xml")
-    public void mergeVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties container = new java.util.Properties(fieldDefaults);
-        if (!xmlValue.isBlank()) { container.setProperty("value", xmlValue); }
-        String data = container.getProperty("value");
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    record RosterBlock(String payload) {
+        RosterBlock { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/guests/confirm", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void confirmGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        RosterBlock payload = new RosterBlock(summary);
+        String data = payload.payload();
+        String sideRequested = request.getHeader("X-Metadata");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory rowBatch = javax.xml.parsers.SAXParserFactory.newInstance();
+            rowBatch.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            org.xml.sax.XMLReader segment = rowBatch.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(segment, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        javax.xml.parsers.SAXParserFactory text = javax.xml.parsers.SAXParserFactory.newInstance();
+        text.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader entry = text.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory columnRecord = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = columnRecord.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(entry, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

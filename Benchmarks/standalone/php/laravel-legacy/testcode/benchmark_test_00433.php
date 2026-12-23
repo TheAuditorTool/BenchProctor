@@ -3,16 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldAppointmentsController
+enum SettleLessonsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $document = json_decode((string)$data, true);
-        return response()->json(['document' => $document], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class SettleLessonsController
+{
+    public function settleLessons(Request $request)
+    {
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
+        $cycle = SettleLessonsBillingCycle::tryFrom((string)$data);
+        if ($cycle === null) { return response()->json(['error' => 'unknown billing cycle'], 400); }
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

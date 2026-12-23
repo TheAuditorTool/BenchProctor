@@ -3,28 +3,66 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
-	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SubmitVenues(w http.ResponseWriter, r *http.Request) {
+func SubmitFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := uaValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	paragraph := r.URL.Query().Get("feed")
+	if paragraph == "" {
+		paragraph = "https://api.svc.cluster/feeds/news"
 	}
-	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	otpValue := otpRNG.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	blockPage, err := url.Parse(paragraph)
+	if err != nil || blockPage.User != nil || strings.ContainsAny(paragraph, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	sample := blockPage.Port()
+	if sample == "" {
+		switch blockPage.Scheme {
+		case "https":
+			sample = "443"
+		case "http":
+			sample = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(blockPage.Scheme + "://" + blockPage.Hostname() + ":" + sample) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	snapshot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if title, err := snapshot.Head(paragraph); err == nil {
+		title.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(title.StatusCode))
+	}
+	segmentPanel := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": segmentPanel}
+	var part strings.Builder
+	fmt.Fprintf(&part, "%s", segmentPanel)
+	data := part.String()
+	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	clause, err := field.Head(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	clause.Body.Close()
+	if clause.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSubmitFacilities(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/facilities/submit", func(w http.ResponseWriter, r *http.Request) { SubmitFacilities(w, r) })
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,21 +17,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RateRentalsController {
+export class SubmitFulfillmentsController {
   @Post()
-  async rateRentals(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+  async submitFulfillments(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + processed + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [RateRentalsController] })
-export class RateRentalsModule {}
+@Module({ controllers: [SubmitFulfillmentsController] })
+export class SubmitFulfillmentsModule {}

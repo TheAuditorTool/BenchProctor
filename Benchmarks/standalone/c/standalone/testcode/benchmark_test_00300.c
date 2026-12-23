@@ -6,24 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void reschedule_coupons(int argc, char **argv)
+void hold_seasons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _key, NULL, NULL);
-    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    FILE *item = fmemopen(data, sizeof(data) - 1, "w");
+    if (item != NULL) { fputs(user_input, item); fclose(item); }
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
 }

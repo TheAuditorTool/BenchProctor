@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PriceVendorsController
+class PinShiftsController
 {
-    public function priceVendors(Request $request)
+    public function pinShifts(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

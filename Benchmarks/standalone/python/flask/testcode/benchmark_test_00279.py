@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import subprocess
+import sys
+from flask import request, jsonify
 from pydantic import create_model
 
 
-bp = Blueprint("plan_credits", __name__)
-
-
-@bp.post("/credits/plan")
-def plan_credits():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = f'{user_id!s}'
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class LockWorkorders(MethodView):
+    def post(self):
+        notice = request.get_data(as_text=True)
+        notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+        data = str(notice).replace('\x00', '')
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success"})

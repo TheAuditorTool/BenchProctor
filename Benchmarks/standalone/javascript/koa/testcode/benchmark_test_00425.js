@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-const confirmFleets = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
+const splitTeams = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (runtimeCause) { data = userInput; }
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "__Host-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   ctx.body = { ack: true };
 }
 
-module.exports = { confirmFleets };
+module.exports = { splitTeams };

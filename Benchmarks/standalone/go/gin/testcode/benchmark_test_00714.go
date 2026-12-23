@@ -2,17 +2,30 @@
 package testcode
 
 import (
-	"html"
+	"context"
+	"net/http"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveRosters(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := strings.ReplaceAll(forwardedHost, "\x00", "")
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+func SplitTerms(c *gin.Context) {
+	sentence := c.Request.Host
+	_ = (&yaml.Node{}).Encode(sentence)
+	clauseUnit := context.WithValue(context.Background(), ctxKey("request_value"), sentence)
+	data, _ := clauseUnit.Value(ctxKey("request_value")).(string)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed order")
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		c.String(http.StatusBadRequest, "order total missing")
+		return
+	}
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn tally_enrollments(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, had_bom) = match accept_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (accept_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/enrollments/tally", axum::routing::post(tally_enrollments))
+pub async fn create_credits(body: Bytes) -> impl IntoResponse {
+    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let mut data = String::with_capacity(paragraph.len());
+    for ch in paragraph.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let tile_unit = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", tile_unit)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
+    Json(serde_json::json!({"count": 0})).into_response()
 }

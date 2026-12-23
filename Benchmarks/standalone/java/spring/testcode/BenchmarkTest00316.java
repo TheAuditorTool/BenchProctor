@@ -28,16 +28,20 @@ public class BenchmarkTest00316 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/orders/prioritize", method = RequestMethod.POST)
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00316.class);
+
+    @RequestMapping(value = "/shipments/split/{*pathId}", method = RequestMethod.GET)
     @ResponseBody
-    public void prioritizeOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(fieldValue);
-        String data = dataBuilder.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    public void splitShipments(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.util.regex.Matcher passageUnit = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(extent);
+        String data = passageUnit.matches() ? passageUnit.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("expand"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Expand", sideRequested);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

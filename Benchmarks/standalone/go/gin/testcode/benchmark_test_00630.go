@@ -2,32 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ResumeRewards(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func CloseFleets(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	data, err := strconv.Unquote(refererValue)
+	if err != nil {
+		data = refererValue
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	splitFields := strings.Split(graphqlVar, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

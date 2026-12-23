@@ -2,27 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <algorithm>
-#include <limits>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void transfer_shifts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct AlbumGroup { virtual std::string convert_group() const = 0; virtual ~AlbumGroup() = default; };
+struct LogbookStack : AlbumGroup { std::string element; explicit LogbookStack(const std::string &summary_column) : element(summary_column) {} std::string convert_group() const override { return element; } };
 
-void register_transfer_shifts(httplib::Server &svr)
+void estimate_patients(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/shifts/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_shifts(req, res); });
+    std::string user_input = req.matches[1].str();
+    LogbookStack block(user_input);
+    const AlbumGroup &draft = block;
+    std::string data = draft.convert_group();
+    unsigned char memo[16];
+    if (RAND_priv_bytes(memo, sizeof(memo)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char field_line[33];
+    for (int sample = 0; sample < 16; ++sample) std::snprintf(field_line + 2 * sample, 3, "%02x", memo[sample]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << field_line << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -5,18 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/contacts/plan/{id<.+>}', methods: ['POST'])]
-class PlanContactsController
+class RescheduleCouponsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/coupons/reschedule', name: 'coupons_reschedule', methods: ['POST'])]
+    public function rescheduleCoupons(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
+        $sampleUnit = $conn->createQueryBuilder()->select('name')->from('warehouses')->where('site = :site')->setParameter('site', $peerField)->executeQuery()->fetchOne();
+        $request->getSession()->set('last_warehouse', $sampleUnit);
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = ?')->setParameter(0, $data)->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

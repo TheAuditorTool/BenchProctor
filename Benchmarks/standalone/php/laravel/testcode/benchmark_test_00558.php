@@ -3,22 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ConfirmContactsController
+class CancelAccountsController
 {
-    public function confirmContacts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_tag' => $peerField]);
+        $postingLine = new \Illuminate\Support\HtmlString((string)$data);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $postingLine]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

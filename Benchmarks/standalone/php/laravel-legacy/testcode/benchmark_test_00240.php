@@ -4,17 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchiveGrantsController
+class ScheduleEnrollmentsController
 {
-    public function __invoke(Request $request)
+    public function scheduleEnrollments(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        setcookie('__Secure-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->getContent();
+        $notice = " \t";
+        $data = implode("\n", array_map(function (string $captionField) use ($notice): string { return rtrim($captionField, $notice); }, explode("\n", (string) $userInput)));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

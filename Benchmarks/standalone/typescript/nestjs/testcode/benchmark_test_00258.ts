@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -18,20 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class HoldPaymentsController {
+export class CancelLeadsController {
   @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async holdPayments(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+  async cancelLeads(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    vm.runInNewContext(String(parsedNum), { Math });
+    const convertTile = (phrase: string): string => phrase.trim();
+    const data: string = convertTile(userInput);
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
 
-@Module({ controllers: [HoldPaymentsController] })
-export class HoldPaymentsModule {}
+@Module({ controllers: [CancelLeadsController] })
+export class CancelLeadsModule {}

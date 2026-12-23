@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { sanitizeHtml } = require("./shared");
 
-async function assignAppointments(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(sanitizeHtml(caption)); return; }
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+async function trackSubscriptions(req, res) {
+  const userInput = req.body || "";
+  const gatherGroup = (panel) => String(panel).trim();
+  const data = gatherGroup(userInput);
   res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+  res.end("<section>" + String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;") + "</section>"); return;
 }
 
-module.exports = { assignAppointments };
+module.exports = { trackSubscriptions };

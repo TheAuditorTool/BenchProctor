@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from dataclasses import dataclass
-from flask import request, jsonify
-import jsonschema
+import io
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("split_listings", __name__)
+bp = Blueprint("close_warehouses", __name__)
 
 
-@bp.post("/split", endpoint="listings_split")
-def split_listings():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    form = FormData(payload=json_value)
-    data = form.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+@bp.post("/warehouses/close")
+def close_warehouses():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    portion = list(str(raw_body).split(','))
+    sample_batch = []
+    while portion:
+        sample_batch.append(portion.pop(0).strip())
+    data = ','.join(sample_batch)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

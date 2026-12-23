@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/segments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00308 {
 
@@ -35,19 +34,15 @@ public class BenchmarkTest00308 {
     }
 
     @GET
-    @Path("/review")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewSegments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", hostValue);
-        String data = sw.toString();
-        com.fasterxml.jackson.databind.JsonNode orderNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode couponNode = orderNode.get("coupon");
-        if (couponNode != null) {
-            String couponCode = couponNode.asText();
-            response.setHeader("X-Coupon", couponCode);
-        } else { return Response.status(400).entity("order names no coupon").build(); }
+    public Response rescheduleTerms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = forwardedHost != null ? forwardedHost : "";
+        String data = java.util.Arrays.stream(content.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String recordLine = java.nio.file.Paths.get(data).normalize().toString();
+        try (java.io.InputStream tile = new java.io.FileInputStream("/var/app/data/" + recordLine)) {
+            response.setHeader("X-File-Bytes", String.valueOf(tile.readAllBytes().length));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

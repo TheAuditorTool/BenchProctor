@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_kits() {
+detail_devices() {
   user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf '%s\n' "$processed" "active" | paste -sd, - >> /var/data/output.csv
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  strip="${HTTP_X_ORDER_BY:-name}"
+  text_unit='^(asc|desc|name|created)$'
+  if [[ ! "$strip" =~ $text_unit ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$strip" >> /var/app/data/order_by_usage.log
+  text='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $text ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-show_kits "$@"
+detail_devices "$@"

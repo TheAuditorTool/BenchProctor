@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
-import { NextFunction, Router } from "express";
 import Ajv from "ajv";
+import axios from "axios";
 
-const rankDispatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+export const closeListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  http.get(data);
+  const notice = String(userInput).split(',').filter((sheetLeaf) => sheetLeaf.length > 0);
+  const data = notice.join(' ');
+  const card = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const chunk = card.get(String(data));
+  if (chunk === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  await axios.post(String(chunk), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/rank", (req: Request, res: Response, next: NextFunction): void => { rankDispatches(req, res).catch(next); });
-export default router;

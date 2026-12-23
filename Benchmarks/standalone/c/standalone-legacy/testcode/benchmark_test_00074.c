@@ -6,30 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static const char *assemble_item(const char *section) { while (*section == ' ') section++; return section; }
 
-void restore_warranties(int argc, char **argv)
+void duplicate_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_esc[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 4 < sizeof(_opt_esc); _opt_c++) {
+        if (strchr("*()\\", *_opt_c) != NULL) _opt_w += (size_t)snprintf(_opt_esc + _opt_w, sizeof(_opt_esc) - _opt_w, "\\%02x", (unsigned char)*_opt_c);
+        else _opt_esc[_opt_w++] = *_opt_c;
+    }
+    _opt_esc[_opt_w] = '\0';
+    printf("locale=(l=%s)\n", _opt_esc);
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[512];
-    int _coutl = 0;
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _key, _civ, 1, NULL);
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    EVP_CIPHER_CTX_free(_ctx);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *data = assemble_item(user_input);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

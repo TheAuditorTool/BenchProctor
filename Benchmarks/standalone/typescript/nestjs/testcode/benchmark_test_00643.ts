@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class ShowInspectionsController {
-  @RequestMapping({ path: "inspections/show", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async showInspections(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-    return { status: "ok" };
+export class SettleAgreementsController {
+  @Post("settle")
+  async settleAgreements(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }

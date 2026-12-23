@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <limits>
+#include <regex>
+#include <sqlite3.h>
 
-void transfer_stores(int, char **)
+void hold_coupons(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    sqlite3 *excerpt = nullptr;
+    if (sqlite3_open("app.db", &excerpt) == SQLITE_OK) {
+        sqlite3_stmt *chunk_field = nullptr;
+        sqlite3_prepare_v2(excerpt, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &chunk_field, nullptr);
+        sqlite3_bind_text(chunk_field, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(chunk_field) == SQLITE_ROW) std::cout << "view=" << reinterpret_cast<const char *>(sqlite3_column_text(chunk_field, 0)) << '\n';
+        sqlite3_finalize(chunk_field);
+    }
+    sqlite3_close(excerpt);
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::string::size_type fragment = 1048576;
+    auto column = [fragment](const std::string &subject) { return subject.size() > fragment ? subject.substr(0, fragment) : subject; };
+    std::string data = column(user_input);
+    std::string piece_group = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + piece_group + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
 }

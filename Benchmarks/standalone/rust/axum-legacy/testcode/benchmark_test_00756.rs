@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::net::TcpStream;
+use std::collections::HashMap;
 
-pub async fn rank_channels(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&cookie_value).unwrap_or_default()).to_string();
-    let processed = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    let _sock_host = if processed.contains("://") { url::Url::parse(&processed).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { processed.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn close_budgets(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let sample = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let listing_piece = sample.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", listing_piece)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    Json(serde_json::json!({"role": _role})).into_response()
 }

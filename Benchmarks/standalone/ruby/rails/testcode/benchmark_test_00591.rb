@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class CloseRostersController < ApplicationController
+class DuplicateSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,16 @@ class CloseRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_rosters
-    user_input = request.headers["X-Custom-Header"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def duplicate_seasons
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    processed = data
-    render html: ("<div>" + processed + "</div>").html_safe
+    notice = Float(data, exception: false).to_s
+    output = IO.popen(["ruby", "-e", notice.to_s], &:read)
+    render json: { output: output }
   end
 end

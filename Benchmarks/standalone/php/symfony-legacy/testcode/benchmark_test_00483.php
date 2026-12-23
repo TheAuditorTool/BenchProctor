@@ -6,15 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/budgets/plan', methods: ['POST'])]
-class PlanBudgetsController
+class PlanPackagesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/packages/plan', name: 'packages_plan', methods: ['POST'])]
+    public function planPackages(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $data = ($userInput !== null) ? $userInput : '';
         $digest = hash('sha3-256', (string)$data);
         return new JsonResponse(['digest' => $digest], 200);
     }

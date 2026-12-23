@@ -2,37 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/binary"
-	"encoding/hex"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"strconv"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ExtendAgreementsHandler struct{}
-
-func (ExtendAgreementsHandler) handle(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SummarizeCarriers(c *gin.Context) {
+	tile := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(tile)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, tile)
+	excerptGroup := c.GetHeader("X-Sort")
+	if excerptGroup == "" {
+		excerptGroup = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(excerptGroup) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	xmlBody := string(rawBytes)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(xmlBody)
-	data := draftBuf.String()
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	c.Header("X-Sort", excerptGroup)
+	notice := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(notice)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

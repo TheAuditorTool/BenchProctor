@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn hold_suppliers(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", raw_body.clone())]);
-    let data = options["value"].clone();
-    let processed = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_probe) = _client.head(&processed).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_probe.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+pub async fn suspend_plans(body: Bytes) -> impl IntoResponse {
+    let field = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = format!("{:.65535}", field);
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

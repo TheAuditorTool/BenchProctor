@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class FinalizeRefundsController
+class PublishTimesheetsController
 {
-    #[Route(path: '/refunds/finalize', name: 'refunds_finalize', methods: ['POST'])]
-    public function finalizeRefunds(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $row = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $row->value();
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

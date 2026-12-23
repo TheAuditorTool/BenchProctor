@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <cstring>
+#include <syslog.h>
 
-void close_workorders(int, char **)
+void confirm_articles(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const fragment[] = { "Notice: %s", "Hinweis: %s" };
+    const char *paragraph_tile = std::getenv("APP_LOCALE");
+    const char *phrase = fragment[paragraph_tile != nullptr && std::strncmp(paragraph_tile, "de", 2) == 0];
+    syslog(LOG_NOTICE, phrase, user_input.c_str());
+    closelog();
 }

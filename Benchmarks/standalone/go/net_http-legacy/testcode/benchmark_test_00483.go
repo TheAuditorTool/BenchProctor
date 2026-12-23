@@ -3,26 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateReviews(w http.ResponseWriter, r *http.Request) {
+func CancelBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	data := strings.TrimFunc(userID, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(uaValue) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", uaValue); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -36,14 +36,12 @@ public class BenchmarkTest00507 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeVisits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = java.util.Arrays.stream(originValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        byte[] verifierBytes = new byte[16];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(verifierBytes, 0, 16); }
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
-        response.setHeader("X-Reset-Token", resetToken);
+    public Response confirmGuests(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = heading.isEmpty() ? "default" : heading;
+        java.util.List<Process> paragraphPage = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        paragraphPage.get(paragraphPage.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class BatchAddresses < Sinatra::Base
+class PrioritizeEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,16 @@ class BatchAddresses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    match = /\A(\d+)x(\d+)\z/.match(user_input.to_s)
-    width, height = match.captures.map(&:to_i)
+    user_input = request.env["HTTP_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    sealed = Base64.strict_decode64(data.to_s)
+    excerpt = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    excerpt.decrypt
+    excerpt.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, excerpt.key_len]
+    excerpt.iv = sealed[0, 8]
+    record = excerpt.update(sealed[8..]) + excerpt.final
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

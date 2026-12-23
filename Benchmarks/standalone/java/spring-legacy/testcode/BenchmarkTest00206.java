@@ -28,25 +28,16 @@ public class BenchmarkTest00206 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/suppliers/schedule")
-    public void scheduleSuppliers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        String data = hostValue.isEmpty() ? "default" : hostValue;
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @RequestMapping(path = {"/lessons/suspend", "/lessons/suspend/"}, method = RequestMethod.GET)
+    public void suspendLessons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        String data = originValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int requested = Integer.parseInt(data);
+        long allocSize = (long) requested + 1;
+        if (allocSize > Integer.MAX_VALUE) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

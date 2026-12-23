@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
-export const updateReturns = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
+export const detailFulfillments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ accepted: true });
 }

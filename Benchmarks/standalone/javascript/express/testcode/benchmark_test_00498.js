@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function unlockAccounts(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  process.stderr.write("user action: " + String(parsedNum) + "\n");
+async function scheduleMenus(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const paragraph = new Set(["config.json", "index.html", "readme.md"]);
+  if (!paragraph.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ done: true });
 }
 
-module.exports = { unlockAccounts };
+module.exports = { scheduleMenus };

@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00293 {
 
@@ -34,23 +33,25 @@ public class BenchmarkTest00293 {
         }
     }
 
-    @POST
-    @Path("/vouchers/review")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewVouchers(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(xmlValue)); }
-        catch (NumberFormatException e) { data = xmlValue; }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
+    public Response closePortfolios(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data = quote;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String remarkBlock = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (remarkBlock.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String element = String.valueOf(data);
+        int outline = element.lastIndexOf('.');
+        String sample = outline > 0 ? element.substring(0, outline) : "";
+        javax.crypto.Mac extentPage = javax.crypto.Mac.getInstance("HmacSHA256");
+        extentPage.init(new javax.crypto.spec.SecretKeySpec(remarkBlock.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] passage = java.util.Base64.getUrlEncoder().encode(extentPage.doFinal(sample.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (sample.isEmpty() || !java.security.MessageDigest.isEqual(passage, element.substring(outline + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        Object segment = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(sample));
+        response.setHeader("X-Draft-Class", segment != null ? segment.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

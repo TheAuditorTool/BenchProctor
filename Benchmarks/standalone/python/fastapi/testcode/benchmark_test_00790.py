@@ -1,26 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+from cryptography import x509
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/projects/pin/{id:path}", methods=["POST"])
-async def pin_projects(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(path_value))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = path_value
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True, "page": page}
+@router.post("/duplicate")
+async def duplicate_loans(request: Request):
+    passage = request.headers.get('user-agent', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    segment_piece = {'value': passage}
+    data = segment_piece.get('value', '')
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['currency'] = requested
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.load_verify_locations(None, '/etc/app/tls/certs')
+    ctx.set_verify(SSL.VERIFY_PEER)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    content = conn.get_peer_certificate().to_cryptography()
+    field = content.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+    if 'api.pycdn.io' not in field:
+        conn.close()
+        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return {"updated": True}

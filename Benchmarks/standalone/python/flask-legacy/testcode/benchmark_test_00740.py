@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
+import logging
 from flask import request, jsonify
-import io
-from marshmallow import Schema, fields
+import re
 
 
-class ListRentals(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-        buffer = io.StringIO()
-        buffer.write(str(field_value))
-        data = buffer.getvalue()
-        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-        parser.feed(str(data).encode())
-        text = ''.join(element.text or '' for _event, element in parser.read_events())
-        return jsonify({'text': text}), 200
+logging.basicConfig(level=logging.INFO)
+
+def reconcile_parcels():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    notice = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    data = str(notice).replace('\x00', '')
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "sort": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/parcels/reconcile", view_func=reconcile_parcels, methods=["POST"])

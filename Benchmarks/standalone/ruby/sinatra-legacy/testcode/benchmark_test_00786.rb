@@ -4,11 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ScheduleVehicles < Sinatra::Base
+class PlanLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,11 +17,11 @@ class ScheduleVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post Mustermann.new("/locations/plan") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    DB[:users].where(id: data).all
+    data = "%s" % user_input
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

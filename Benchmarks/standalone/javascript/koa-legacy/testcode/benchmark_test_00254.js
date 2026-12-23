@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const stream = require("node:stream");
 
-const trackRegistrations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const duplicateRewards = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const [data] = String(userInput).split(',');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-module.exports = { trackRegistrations };
+module.exports = { duplicateRewards };

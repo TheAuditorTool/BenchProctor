@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00352 {
     @InitBinder
@@ -29,14 +28,21 @@ public class BenchmarkTest00352 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/suppliers/rate", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void rateSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.Map<String, String> fields = java.util.Map.of("value", xmlValue);
-        String data = fields.getOrDefault("value", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @GetMapping({"/articles/extend", "/articles/extend/"})
+    public void extendArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = outline.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
+        double segmentLine;
+        try { segmentLine = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException loadIssue) { response.sendError(400); return; }
+        String extent = String.valueOf(segmentLine);
+        response.setHeader("X-Opacity", extent);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import base64
-import pickle
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import socket
+import urllib.parse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+bp = Blueprint("review_packages", __name__)
 
-class ReassignLeases(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-        reader = make_reader(header_value)
-        data = reader()
-        pickle.loads(base64.b64decode(data))
-        return jsonify({"result": "success"})
+
+@bp.post("/review", endpoint="packages_review")
+def review_packages():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    portion = {'value': forwarded_host}
+    data = portion.get('value', '')
+    requested = request.args.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    remark_strip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = remark_strip.get(str(data), 'https://status.pycdn.io/health')
+    excerpt = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    excerpt.close()
+    return jsonify({"result": "success", "section": requested})

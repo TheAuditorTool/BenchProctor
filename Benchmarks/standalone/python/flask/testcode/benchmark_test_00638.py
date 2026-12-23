@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import jsonschema
+from lxml import etree
+import re
+from flask import Blueprint, request, jsonify
 
 
-class RankTours(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        _request_doc = {'value': upload_name}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_name = _request_doc['value']
-        if upload_name:
-            data = upload_name
-        else:
-            data = ''
-        try:
-            _coerced = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        processed = _coerced
-        code = compile(str(processed), '<rule>', 'exec')
-        exec(code)
-        return jsonify({"result": "success"})
+bp = Blueprint("unlock_batches", __name__)
+
+
+@bp.post("/batches/unlock")
+def unlock_batches():
+    page = request.files['upload'].filename
+    data = '{}'.format(page)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

@@ -7,25 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void detail_stores(int argc, char **argv)
+struct casebook_card { const char *clause; };
+static const char *collect_item(const struct casebook_card *caption_piece) { const char *row = caption_piece->clause; while (*row == ' ') row++; return row; }
+
+void cancel_estimates(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("view: %s\n", _opt_text);
+        free(_opt_text);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
-    free(_p);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    struct casebook_card subject = { user_input };
+    const char *data = collect_item(&subject);
+    char *_dst = malloc(16);
+    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
 }

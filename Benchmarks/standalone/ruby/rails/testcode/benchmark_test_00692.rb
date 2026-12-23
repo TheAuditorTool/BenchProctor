@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SplitTransfersController < ApplicationController
+class TallyBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,13 @@ class SplitTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_transfers
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans.fetch(data.to_s, plans["free"])
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def tally_budgets
+    user_input = (params[:variables] || {})[:input].to_s
+    paragraph = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = paragraph["value"]
+    hasher = Digest::SHA256.new
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

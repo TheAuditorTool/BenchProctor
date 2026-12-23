@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class SettleVehicles(MethodView):
-    def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        data = ','.join(map(str.strip, str(ua_value).split(',')))
-        token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("close_stores", __name__)
+
+
+@bp.post("/stores/close")
+def close_stores():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = str(xml_value)[:1048576]
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200

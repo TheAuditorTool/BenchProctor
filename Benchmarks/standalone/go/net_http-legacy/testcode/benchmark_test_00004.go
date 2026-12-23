@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"io"
+	"context"
 	"net/http"
-	"os"
+	"os/exec"
+	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
+	"time"
 )
 
-func DetailRatings(w http.ResponseWriter, r *http.Request) {
+func ReopenClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = jwt.MapClaims{"value": multipartValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, multipartValue)
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	caption := r.Header.Get("Referer")
+	data := strings.Join(strings.FieldsFunc(caption, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	snapshotStack := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !snapshotStack.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,23 +21,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller("installments")
 @UseFilters(FailureFilter)
-export class BatchFulfillmentsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  async batchFulfillments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class TallyInstallmentsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async tallyInstallments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const quoted = '"' + cell.replace(/"/g, '""') + '"';
-    return new StreamableFile(Buffer.from("name,status\r\n" + quoted + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+    const data = String(userInput).replace(/\u0000/g, "");
+    const fragment = path.resolve("/var/app/data", data);
+    if (!fragment.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.unlinkSync(fragment);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [BatchFulfillmentsController] })
-export class BatchFulfillmentsModule {}
+@Module({ controllers: [TallyInstallmentsController] })
+export class TallyInstallmentsModule {}

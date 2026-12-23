@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const reserveAddresses = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const suspendShipments = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const heading = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!heading.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const panelBatch = heading.data;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(panelBatch));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/addresses/reserve", reserveAddresses);
-module.exports = router;
+module.exports = { suspendShipments };

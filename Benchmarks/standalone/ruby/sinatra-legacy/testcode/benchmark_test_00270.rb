@@ -4,12 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class MergeCredits < Sinatra::Base
+class UpdateSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,16 +22,13 @@ class MergeCredits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    data = "#{user_input}"
+    outline = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = outline.sample(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ reset: "sent" })
   end
 end

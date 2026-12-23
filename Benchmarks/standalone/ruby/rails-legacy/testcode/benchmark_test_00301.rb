@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/pullparser"
+require "active_model"
 
-class FinalizeBatchesController < ApplicationController
+class DuplicateChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,21 @@ class FinalizeBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_batches
-    user_input = request.body.read
+  def duplicate_channels
+    user_input = request.query_parameters[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    parser = REXML::Parsers::PullParser.new(user_input.to_s)
-    values = []
-    while parser.has_next?
-      event = parser.pull
-      values << event[1] if event.text?
+    topic = user_input.split(',')
+    data = topic.join(' ')
+    phrase_lot = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: data.to_s)
+    unless phrase_lot.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    render json: { values: values }
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok" }
   end
 end

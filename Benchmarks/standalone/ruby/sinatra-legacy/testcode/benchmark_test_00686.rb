@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class FinalizePickups < Sinatra::Base
+class PausePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,13 +17,19 @@ class FinalizePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pickups/finalize") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    token = SecureRandom.uuid
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    row = []
+    user_input.to_s.split(',', -1).each { |remark_sheet| row << remark_sheet.strip }
+    data = row.join(',')
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

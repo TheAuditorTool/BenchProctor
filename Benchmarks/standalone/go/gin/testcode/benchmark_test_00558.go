@@ -2,58 +2,34 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type DetailLeadsHandler struct{}
-
-func (DetailLeadsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func RateBudgets(c *gin.Context) {
+	fragment := c.PostForm("multipart_field")
+	_ = validator.New().Var(fragment, "omitempty")
+	data := fragment
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(tagHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }

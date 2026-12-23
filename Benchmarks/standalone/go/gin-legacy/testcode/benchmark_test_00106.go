@@ -2,34 +2,26 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateCoupons(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type LockCouponsHandler struct{}
+
+func (LockCouponsHandler) handle(c *gin.Context) {
+	text := c.GetHeader("User-Agent")
+	_ = validator.New().Var(text, "omitempty")
+	postingPanel := strings.Split(text, ",")
+	for i, segment := range postingPanel {
+		postingPanel[i] = strings.TrimSpace(segment)
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	data := strings.Join(postingPanel, ",")
+	theme := c.DefaultQuery("theme", "classic")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <limits>
 
-void list_fulfillments(int argc, char **argv)
+void reassign_jobs(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(_parsed);
+    int _alloc;
+    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) return;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
 }

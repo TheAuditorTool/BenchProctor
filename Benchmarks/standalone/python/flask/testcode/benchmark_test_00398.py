@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import current_app
+import jsonschema
 from flask import request, jsonify
-from sqlalchemy import text
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-def reopen_orders():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(ua_value) + "'"))).all()
-    return jsonify({"result": "success"})
+def reopen_trainings():
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    outline = request.args.get('id', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = '%s' % str(outline)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success", "dry_run": requested})
 
 
 def init_app(app):
-    app.add_url_rule("/orders/reopen", view_func=reopen_orders, methods=["POST"])
+    app.add_url_rule("/trainings/reopen", view_func=reopen_trainings, methods=["POST"])

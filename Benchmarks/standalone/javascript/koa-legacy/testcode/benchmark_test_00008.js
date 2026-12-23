@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const https = require("https");
 
-const activateFulfillments = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+const publishFleets = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
   const data = String(userInput).replace(/\u0000/g, "");
-  eval(data);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/activate", activateFulfillments);
-module.exports = router;
+module.exports = { publishFleets };

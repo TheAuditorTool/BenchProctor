@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "refunds", scope: Scope.DEFAULT })
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class CloseRefundsController {
-  @Post("close")
-  async closeRefunds(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class ApproveRewardsController {
+  @Post("approve")
+  async approveRewards(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const convertPart = (phrase: string): string => phrase.trim();
+    const data: string = convertPart(userInput);
+    const partLine = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
+    if (!partLine.success) { throw new BadRequestException({error:"invalid"}); }
+    const page = partLine.data;
+    childProcess.spawnSync("sh", { input: "ls -l " + page, encoding: "utf8" });
+    return { created: true };
   }
 }

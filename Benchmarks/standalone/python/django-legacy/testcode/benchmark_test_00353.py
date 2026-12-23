@@ -1,23 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ctypes
-import json
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def approve_tours(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    count = int(str(data))
-    exact = count * 64
-    if not 0 <= exact <= 4294967295:
-        return JsonResponse({'error': 'record count too large'}, status=400)
-    records = ctypes.create_string_buffer(exact)
-    return JsonResponse({'allocated': len(records)}, status=200)
-
-
-urlpatterns = [
-    path("tours/approve", approve_tours, name="tours-approve"),
-]
+def track_memberships(request):
+    page = request.POST.get('multipart_field', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = ' '.join(str(page).split())
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

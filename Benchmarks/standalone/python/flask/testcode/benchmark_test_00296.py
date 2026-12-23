@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from flask import jsonify
+import json
 
 
-def cancel_loans():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    def values(item):
-        yield item
-    data = next(values(forwarded_host))
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return jsonify({'found': node is not None}), 200
+class ReserveAllocations(MethodView):
+    def post(self, path_param):
+        memo = path_param
+        try:
+            data = json.loads(memo).get('value', memo)
+        except (json.JSONDecodeError, AttributeError):
+            data = memo
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        blob = base64.b64decode(str(data))
+        plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
+        return jsonify({'length': len(plaintext)}), 200

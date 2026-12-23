@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const updateTasks = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+const tallyGrants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const phrase = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = phrase;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  res.json({ slots: offsets.length }); return;
 }
+
+export default tallyGrants;

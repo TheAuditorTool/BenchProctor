@@ -2,28 +2,41 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateBadges(w http.ResponseWriter, r *http.Request) {
+func HoldVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	data, unquoteErr := strconv.Unquote(originValue)
-	if unquoteErr != nil {
-		data = originValue
-	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	block, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	http.Redirect(w, r, processed, http.StatusFound)
+	pageStrip := string(block)
+	draft := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(draft, r) {
+			return -1
+		}
+		return r
+	}, pageStrip)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerHoldVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/venues/hold", func(w http.ResponseWriter, r *http.Request) { HoldVenues(w, r) })
 }

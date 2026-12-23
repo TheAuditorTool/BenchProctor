@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn tally_shifts(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&user_id) else { return HttpResponse::BadRequest().finish(); };
-    let city = profile.address.unwrap().city;
-    if city.is_empty() { return HttpResponse::BadRequest().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reschedule_credits(req: HttpRequest) -> HttpResponse {
+    let snapshot = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
+    let mut data = snapshot.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let clause_extent = format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale));
+    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, clause_extent)).json(serde_json::json!({"stored": true}))
 }

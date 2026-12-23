@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const splitCourses = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  ctx.body = { ack: true };
+const pinBatches = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const chunk = String(ctx.query.workspace ?? "");
+  if (chunk) {
+    const passageItem = Number.parseInt(String(chunk), 10);
+    const item = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [passageItem, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!item) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Workspace", String(item.id));
+  }
+  const recordId = Number.parseInt(String(userInput), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-const router = new Router();
-router.post("/split", splitCourses);
-module.exports = router;
+module.exports = { pinBatches };

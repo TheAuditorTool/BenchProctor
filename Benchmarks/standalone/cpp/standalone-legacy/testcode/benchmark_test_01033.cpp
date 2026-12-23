@@ -2,19 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <functional>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void lock_plans(int, char **)
+void reserve_benefits(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    auto fragment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = fragment(user_input);
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
 }

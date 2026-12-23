@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from app_runtime import db
+import hashlib
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class NotifyPrescriptions(MethodView):
-    def post(self):
-        user_id = request.args.get('id', '')
-        data = user_id if user_id else 'default'
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+bp = Blueprint("finalize_badges", __name__)
+
+
+@bp.post("/badges/finalize")
+def finalize_badges():
+    cell = request.headers.get('Origin', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    data = str(cell).replace('\x00', '')
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

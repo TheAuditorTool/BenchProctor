@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void close_teams(int argc, char **argv)
+void hold_payments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *const text[] = { "getent", "group", "--", (char *)_opt, NULL };
+    char *const tile_lot[] = { NULL };
+    pid_t fragment;
+    if (posix_spawn(&fragment, "/usr/bin/getent", NULL, NULL, text, tile_lot) == 0) waitpid(fragment, NULL, 0);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    fflush(stdout);
+    char entry[512];
+    snprintf(entry, sizeof(entry), "grep -- %s /var/log/app.log", data);
+    FILE *topic = popen(entry, "r");
+    if (topic) pclose(topic);
 }

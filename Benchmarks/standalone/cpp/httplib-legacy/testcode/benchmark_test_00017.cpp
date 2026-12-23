@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <vector>
+#include <sstream>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void activate_stores(const httplib::Request &req, httplib::Response &res)
+void close_venues(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data = user_input.substr(0, 1048576);
-    static const std::regex _rd("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string arg = std::regex_replace(data.substr(0, 1024), _rd, std::string("****"));
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", arg.c_str()); std::fclose(_log); }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("upload").content;
+    std::ostringstream quote;
+    quote << user_input;
+    std::string data = quote.str();
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

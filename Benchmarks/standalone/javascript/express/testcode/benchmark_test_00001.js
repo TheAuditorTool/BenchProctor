@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function rankMemberships(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function extendFacilities(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function unfoldItem(segment) { return String(segment).normalize("NFC"); }
+  const data = unfoldItem(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/rank", rankMemberships);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/facilities/extend").post(extendFacilities);
+};

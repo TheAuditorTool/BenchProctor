@@ -2,31 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/argon2"
 )
 
-func ListWishlists(w http.ResponseWriter, r *http.Request) {
+type UnlockPaymentsHandler struct{}
+
+func (UnlockPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(authHeader))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	portion := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(portion, "omitempty")
+	assembleSheet := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(assembleSheet, portion)
+	phraseLeaf := r.Header.Get("X-Channel")
+	if phraseLeaf == "" {
+		phraseLeaf = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: phraseLeaf, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockPayments(serveMux *http.ServeMux) {
+	serveMux.Handle("/payments/unlock", UnlockPaymentsHandler{})
 }

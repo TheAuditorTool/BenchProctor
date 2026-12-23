@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const finalizeTasks = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const recordCount = parseInt(String(userInput), 10);
-  const slotCount = Math.imul(recordCount, 16) >>> 0;
-  if (slotCount !== recordCount * 16) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const offsets = new Uint32Array(slotCount);
-  ctx.body = { slots: offsets.length }; return;
+const estimateReservations = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const detail = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(detail))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", detail);
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = { finalizeTasks };
+module.exports = { estimateReservations };

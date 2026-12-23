@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class SubmitForecastsController {
-  @RequestMapping({ path: "forecasts/submit", method: RequestMethod.POST })
-  async submitForecasts(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const token = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token };
+export class ReassignDepartmentsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reassignDepartments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignDepartmentsController] })
+export class ReassignDepartmentsModule {}

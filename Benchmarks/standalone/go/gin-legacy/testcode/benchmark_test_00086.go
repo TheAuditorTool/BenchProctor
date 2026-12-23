@@ -2,30 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"hash/crc32"
-	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumeContracts(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data, unquoteErr := strconv.Unquote(graphqlVar)
-	if unquoteErr != nil {
-		data = graphqlVar
-	}
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ConfirmSurveys(c *gin.Context) {
+	section := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": section}
+	extentPart := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(extentPart, r) {
+			return -1
+		}
+		return r
+	}, section)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<", "&lt;"), ">", "&gt;")
+	htmlOut := `<input type="text" name="q" value="` + processed + `">`
+	c.Data(200, "text/html", []byte(htmlOut))
 }
 
-func registerResumeContracts(r gin.IRouter) {
-	r.Group("/contracts").POST("/resume", ResumeContracts)
+func registerConfirmSurveys(r gin.IRouter) {
+	r.Group("/surveys").POST("/confirm", ConfirmSurveys)
 }

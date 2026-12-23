@@ -4,9 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "redis"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class ReschedulePlans < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +22,15 @@ class ReschedulePlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post Mustermann.new("/rosters/pin") do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    cell = user_input.split(',')
+    data = cell.join(' ')
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ username: login })
   end
 end

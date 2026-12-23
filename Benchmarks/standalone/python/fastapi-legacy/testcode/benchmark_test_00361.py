@@ -1,20 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from pydantic import create_model
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-router = APIRouter()
+class TabletTile:
+    def __init__(self, cell):
+        self._raw = cell
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@router.post("/settle")
-async def settle_terms(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    data = '%s' % str(accept_value)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(processed)).hostname, 80))
-    return {"updated": True}
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+async def batch_carriers(request: Request):
+    quote_record = request.query_params.get('id', '')
+    data = TabletTile(quote_record).value
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return JSONResponse({'contact': contact}, status_code=200)

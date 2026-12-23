@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import random
+from flask import request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("submit_collections", __name__)
-
-
-@bp.post("/submit", endpoint="collections_submit")
-def submit_collections():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-    match {'value': nested_value}:
-        case {'value': data}:
-            pass
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
+def duplicate_agreements():
+    subject = request.headers.get('Host', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = '%s' % (subject,)
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

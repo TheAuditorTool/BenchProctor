@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class CloseReceiptsController < ApplicationController
+class ShowPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,22 @@ class CloseReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_receipts
+  def show_payments
     user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    title = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if title.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
       return
     end
-    send_file(document_path, type: "application/pdf")
+    remark_entry, _, entry = data.to_s.rpartition(".")
+    column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", title, remark_entry))
+    unless !remark_entry.empty? && entry.bytesize == column.bytesize && OpenSSL.fixed_length_secure_compare(column, entry)
+      render json: { error: "payload signature mismatch" }, status: 403
+      return
+    end
+    JSON.parse(remark_entry, create_additions: true)
+    render json: { status: "ok" }
   end
 end

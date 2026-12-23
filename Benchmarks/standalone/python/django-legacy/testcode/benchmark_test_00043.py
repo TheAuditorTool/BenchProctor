@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import sys
+import shutil
+from marshmallow import Schema, fields
 
 
-def tally_vehicles(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
+def pin_courses(request):
+    portion = request.META.get('HTTP_AUTHORIZATION', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = '{}'.format(portion)
+    record_row = shutil.which(str(data))
+    name = record_row.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

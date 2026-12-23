@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const crypto = require("crypto");
 
-async function extendShifts(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+async function finalizePackages(req, res) {
+  const userInput = req.body || "";
+  const data = userInput != null ? userInput : '';
+  const summary = String(data).slice(0, 8);
+  const sampleField = crypto.getRandomValues(new Uint8Array(4));
+  const sample = Buffer.from(sampleField);
+  const item = 100000 + (sample.readUInt32BE(0) % 900000);
+  res.json({ code: item, label: summary }); return;
 }
 
-const router = express.Router();
-router.post("/extend", (req, res, next) => extendShifts(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/packages/finalize").post((req, res, next) => finalizePackages(req, res).catch(next));
+};

@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_patients() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  data+="${user_input}"
-  staged=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$staged"
-  mv -- "$staged" "/var/app/data/$data"
+activate_deposits() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input//$'\t'/ }"
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-unlock_patients "$@"
+activate_deposits "$@"

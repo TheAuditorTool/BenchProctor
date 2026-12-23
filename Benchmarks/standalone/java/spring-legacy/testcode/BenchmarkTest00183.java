@@ -39,16 +39,15 @@ public class BenchmarkTest00183 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GetMapping({"/warranties/notify", "/warranties/notify/"})
-    public void notifyWarranties(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        java.util.Random rng = new java.util.Random();
-        String randToken = String.valueOf(rng.nextInt() ^ headerValue.hashCode());
-        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
-            storeToken.setString(1, randToken);
-            storeToken.setString(2, headerValue);
-            storeToken.executeUpdate();
+    @RequestMapping(path = {"/patients/reassign", "/patients/reassign/"}, method = RequestMethod.GET)
+    public void reassignPatients(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        String data = String.join(" ", caption.split("[ \\t]+"));
+        String memoUnit = data.matches("^(asc|desc|name|created)$") ? data : "asc";
+        try (java.sql.PreparedStatement panel = connection.prepareStatement("SELECT id, name FROM users WHERE name = ?")) {
+            panel.setString(1, memoUnit);
+            try (java.sql.ResultSet field = panel.executeQuery()) { field.next(); }
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

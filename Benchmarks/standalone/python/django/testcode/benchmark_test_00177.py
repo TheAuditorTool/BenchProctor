@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-import jwt
-from pydantic import create_model
+from app_runtime import db
 
 
-def pause_facilities(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def submit_courses(request, path_param):
+    requested = request.GET.get('duplicate_of', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['duplicate_of'] = requested
+    path_value = path_param
+    data = ','.join(map(str.strip, str(path_value).split(',')))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function submitReviews(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ done: true });
+async function priceBudgets(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const memo = zod.z.string().safeParse(requestValue);
+  const userInput = memo.success ? memo.data : requestValue;
+  const listingPart = String(userInput).split(',').filter((snapshot) => snapshot.length > 0);
+  const data = listingPart.join(' ');
+  const lodash = require("lodash");
+  const listing = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...listing]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { submitReviews };
+module.exports = { priceBudgets };

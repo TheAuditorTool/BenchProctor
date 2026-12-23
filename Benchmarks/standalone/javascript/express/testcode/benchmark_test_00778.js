@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 const joi = require("joi");
 
-async function archiveClinics(req, res) {
-  const requestValue = req.headers.referer || "";
+async function trackTasks(req, res) {
+  const requestValue = req.body?.multipart_field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  function extendStack(element) { return String(element).normalize("NFC"); }
+  const data = extendStack(userInput);
+  nodeSerialize.unserialize(data);
   res.json({ done: true });
 }
 
-module.exports = archiveClinics;
+module.exports = (app) => {
+  app.route("/tasks/track").post(trackTasks);
+};

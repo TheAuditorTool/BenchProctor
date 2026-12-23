@@ -6,27 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-void summarize_orders(int argc, char **argv)
+void reopen_vendors(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t strip;
+    const char *text_batch = "asc";
+    if (regcomp(&strip, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&strip, data, 0, NULL, 0) == 0) text_batch = data;
+        regfree(&strip);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    size_t _cap = (size_t)strtoul(user_input, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *_grown = realloc(_buf, _cap);
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", text_batch);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
 }

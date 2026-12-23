@@ -2,16 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstdint>
 
-void rank_patients(int, char **)
+void notify_fleets(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::uint8_t _fields = 1;
+    for (char _ch : user_input) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
 }

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 require "base64"
 
-class HoldProposalsController < ApplicationController
+class DuplicateWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +13,30 @@ class HoldProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_proposals
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    payload_b64, signature = data.to_s.split(".", 2)
-    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(expected, signature.to_s)
-      render json: { error: "invalid invite" }, status: 403
-      return
+  def duplicate_workorders
+    user_input = (ActiveRecord::Base.with_connection { |phrase| phrase.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:duplicate_workorders"])) }).to_s
+    data = "%s" % user_input
+    peer_field_value = request.headers["X-Client-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid client token" }, status: 401
+        return
+      end
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    draft_row = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", draft_row, payload)
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
+  end
+
+  def store_duplicate_workorders
+    ActiveRecord::Base.with_connection { |phrase| phrase.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:duplicate_workorders", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

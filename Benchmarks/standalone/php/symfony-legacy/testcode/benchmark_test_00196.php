@@ -4,15 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class SummarizeRefundsController
+class ConfirmProposalsController
 {
-    public function summarizeRefunds(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$userInput . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_region', $peerListing !== false);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

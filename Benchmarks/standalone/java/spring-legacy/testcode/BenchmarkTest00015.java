@@ -28,17 +28,35 @@ public class BenchmarkTest00015 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/terms/review", "/terms/review/"})
-    public void reviewTerms(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data = basicUser.isEmpty() ? "default" : basicUser;
-        org.owasp.html.PolicyFactory policy = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String processed = policy.sanitize(data);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(processed);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    static final class BookletStack {
+        private final String text;
+        BookletStack(String text) { this.text = java.util.Objects.requireNonNullElse(text, "").strip(); }
+        String getPayload() { return text; }
+    }
+
+    @PostMapping({"/vouchers/track", "/vouchers/track/"})
+    public void trackVouchers(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headingPart = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingPart);
+        BookletStack text = new BookletStack(headingPart);
+        String data = text.getPayload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { response.sendError(400); return; }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Density", sideBoundedVal);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

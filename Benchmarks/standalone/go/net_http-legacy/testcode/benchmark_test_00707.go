@@ -2,26 +2,26 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumeBenefits(w http.ResponseWriter, r *http.Request) {
+func TransferDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/resume/")
-	_ = jwt.MapClaims{"value": pathValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	var element struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Map(toPlainSpace, pathValue)
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	json.NewDecoder(r.Body).Decode(&element)
+	remarkSheet := element.Variables["input"]
+	data, _ := strings.CutPrefix(remarkSheet, "\ufeff")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

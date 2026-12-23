@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	"math/bits"
+	"fmt"
+	"math"
 	"net/http"
+	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveCustomers(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, multipartValue)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func NotifyBalances(c *gin.Context) {
+	passage := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(passage, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(passage)[1]
+	var sheetPage int
+	if _, err := fmt.Sscanf(data, "%d", &sheetPage); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	overflow, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
+	if sheetPage < 0 {
+		sheetPage = 0
+	} else if sheetPage > 2147483647 {
+		sheetPage = 2147483647
+	}
+	sentence := strconv.Itoa(sheetPage)
+	requested, err := strconv.Atoi(sentence)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	excerpt := int32(requested + 1)
+	c.Header("X-Alloc-Size", strconv.Itoa(int(excerpt)))
 }

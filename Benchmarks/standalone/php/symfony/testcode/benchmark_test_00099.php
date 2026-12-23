@@ -4,20 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class TallySubscriptionsController
+#[Route(name: 'assets_', path: '/assets')]
+class DetailAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/detail', methods: ['POST'])]
+    public function detailAssets(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $summary = ['value' => $userInput];
+        $data = $summary['value'] ?? '';
+        $slotLine = realpath('/var/app/data/' . $data);
+        if ($slotLine === false || strpos($slotLine, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $heading = (string)$slotLine;
+        if (!is_file($heading) || !is_readable($heading)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $slot = fopen($heading, 'rb');
+        $content = (string) stream_get_contents($slot, 65536);
+        fclose($slot);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

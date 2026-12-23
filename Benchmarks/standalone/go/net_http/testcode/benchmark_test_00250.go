@@ -2,26 +2,40 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strings"
-	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizePrices(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(originValue)
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func RescheduleSeasons(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	element, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	blockRecord, err := cipher.NewGCM(element)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	piece := make([]byte, blockRecord.NonceSize())
+	rand.Read(piece)
+	cipherOut := blockRecord.Seal(piece, piece, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

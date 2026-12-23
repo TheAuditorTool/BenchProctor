@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class MergeCustomersController < ApplicationController
+class FinalizePackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +11,20 @@ class MergeCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_customers
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def finalize_packages
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = request.headers["X-Project"].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
     end
-    processed = data
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + processed + "'")
-    render json: { status: "ok" }
+    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

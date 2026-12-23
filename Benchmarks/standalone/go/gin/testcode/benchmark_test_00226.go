@@ -2,36 +2,48 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func FinalizeBatches(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func UpdateTrips(c *gin.Context) {
+	pathValue := c.Param("id")
+	page := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(page, r) {
+			return -1
+		}
+		return r
+	}, pathValue)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	processed := data
-	row := strings.Join([]string{processed, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	portionSheet, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
+	if len(sealed) < portionSheet.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut, err := portionSheet.Open(nil, sealed[:portionSheet.NonceSize()], sealed[portionSheet.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+}
+
+func registerUpdateTrips(r gin.IRouter) {
+	r.Group("/trips").POST("/update/:id", UpdateTrips)
 }

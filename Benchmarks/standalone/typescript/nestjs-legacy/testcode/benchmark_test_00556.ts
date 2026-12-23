@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class RestoreProjectsController {
-  @Post("restore")
-  async restoreProjects(@Headers("user-agent") ua: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = ua || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(caption)); }
-    const [data] = String(userInput).split(',');
-    const _clean = isoDompurify.sanitize(String(data));
-    const processed = _clean;
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class BatchBadgesController {
+  @Post("batch/:id")
+  async batchBadges(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = userInput != null ? userInput : '';
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }

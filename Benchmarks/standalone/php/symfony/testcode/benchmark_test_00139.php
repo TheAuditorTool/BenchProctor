@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RestoreReservationsController
+#[Route('/grants/close', methods: ['POST'])]
+class CloseGrantsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = ?')->setParameter(0, $data)->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $notice = function ($samplePanel): string { return trim((string) $samplePanel); };
+        $data = $notice($userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $note = $request->getSession();
+        $note->replace(array_merge($note->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

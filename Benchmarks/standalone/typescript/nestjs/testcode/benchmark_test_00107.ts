@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Post, Query, Req, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vendors", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ListVendorsController {
-  @Post("list")
+export class RateDonationsController {
+  @Post()
   @UseInterceptors(FileInterceptor("file"))
-  async listVendors(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+  async rateDonations(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    Logger.log("user action: " + String(data), "AuditTrail");
+    const fragment = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(fragment))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", fragment);
+    const topicBatch: string = String(userInput);
+    const sheet: string[] = [];
+    let page = 0;
+    while (page < topicBatch.length) { sheet.push(topicBatch.slice(page, page + 4096)); page += 4096; }
+    const data: string = sheet.join('');
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [RateDonationsController] })
+export class RateDonationsModule {}

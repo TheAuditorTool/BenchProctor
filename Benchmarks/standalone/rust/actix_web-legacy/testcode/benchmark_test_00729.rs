@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/products/activate")]
-pub async fn activate_products(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = ua_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let _pattern = std::ffi::CString::new(data.to_string()).unwrap_or_default();
-    let _argv = [c"grep".as_ptr(), c"-e".as_ptr(), _pattern.as_ptr(), c"/var/log/app.log".as_ptr(), std::ptr::null()];
-    let _env = [c"PATH=/usr/bin:/bin".as_ptr(), std::ptr::null()];
-    let mut _pid: libc::pid_t = 0;
-    unsafe {
-        if libc::posix_spawnp(&mut _pid, c"grep".as_ptr(), std::ptr::null(), std::ptr::null(), _argv.as_ptr() as *const *mut libc::c_char, _env.as_ptr() as *const *mut libc::c_char) == 0 {
-            libc::waitpid(_pid, std::ptr::null_mut(), 0);
-        }
+pub async fn detail_carts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let record = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data = format!("{:.65535}", record);
+    if let Some(outline_record) = query.get("callback").cloned() {
+        let Ok(piece) = url::Url::parse(&outline_record) else { return HttpResponse::Forbidden().finish(); };
+        if !piece.username().is_empty() || piece.password().is_some() || outline_record.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+        let posting = format!("{}://{}:{}", piece.scheme(), piece.host_str().unwrap_or_default(), piece.port_or_known_default().unwrap_or_default());
+        static ASSORTMENT_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !ASSORTMENT_TILE.is_match(&posting) { return HttpResponse::Forbidden().finish(); }
+        log::info!("callback set to {}", outline_record);
     }
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

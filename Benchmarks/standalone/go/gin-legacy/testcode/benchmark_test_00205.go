@@ -2,26 +2,34 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"strings"
-	"time"
+	"fmt"
+	"io/ioutil"
+	"log"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldCarriers(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type ReviewDevicesHandler struct{}
+
+func (ReviewDevicesHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.ReplaceAll(tagHeader, "\x00", "")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	chunk := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", chunk)
+	portionUnit := validator.New()
+	portionUnit.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(excerpt.Field().String())
+	})
+	if err := portionUnit.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

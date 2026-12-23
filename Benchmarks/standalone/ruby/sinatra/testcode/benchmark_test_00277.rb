@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "active_model"
 
-class DuplicateTrainings < Sinatra::Base
+class ListTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,26 +17,15 @@ class DuplicateTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/trainings/duplicate") do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+  post Mustermann.new("/timesheets/list") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    segment = user_input.split(',')
+    data = segment.join(' ')
+    field_piece = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    clause = field_piece.fetch(data.to_s, "/")
+    redirect clause
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

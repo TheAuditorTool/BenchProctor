@@ -38,13 +38,13 @@ public class BenchmarkTest00564 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showItineraries(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitBudgets(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        java.io.StringWriter cellLeaf = new java.io.StringWriter();
+        new java.io.PrintWriter(cellLeaf).printf("%s", sheet);
+        String data = cellLeaf.toString();
+        String subject = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + subject).build();
     }
 }

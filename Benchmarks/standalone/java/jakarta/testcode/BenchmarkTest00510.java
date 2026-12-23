@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00510 {
 
@@ -34,20 +34,20 @@ public class BenchmarkTest00510 {
         }
     }
 
-    @GET
-    @Path("/projects/archive")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        byte[] hexBytes = new byte[authHeader.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(authHeader.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
-        }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    public Response duplicateJobs(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = multipartField != null ? multipartField : "";
+        java.util.Map<String, String> recordPanel = java.util.Map.of("value", notice);
+        String data = recordPanel.getOrDefault("value", "");
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException updateCause) { return Response.status(400).build(); }
+        var strip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int chunkCount = strip;
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

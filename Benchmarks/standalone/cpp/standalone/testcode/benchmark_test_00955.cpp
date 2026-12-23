@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <stdexcept>
-#include <openssl/rand.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void show_partners(int, char **)
+void hold_branches(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::vector<std::string> slot;
+    for (std::string::size_type item_column = 0, card = 0; card != std::string::npos; item_column = card + 1) { card = user_input.find(',', item_column); slot.push_back(user_input.substr(item_column, card == std::string::npos ? std::string::npos : card - item_column)); }
+    std::transform(slot.begin(), slot.end(), slot.begin(), [](std::string item) { item.erase(0, item.find_first_not_of(" \t")); item.erase(item.find_last_not_of(" \t") + 1); return item; });
+    std::string data = std::accumulate(std::next(slot.begin()), slot.end(), slot.front(), [](const std::string &excerpt, const std::string &record_stack) { return excerpt + "," + record_stack; });
+    char *_dst = new char[data.size() + 1];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
 }

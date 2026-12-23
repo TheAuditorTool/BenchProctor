@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-import functools
+from fastapi import Request
+from lxml import etree
+import re
+from fastapi.responses import JSONResponse
+import base64
+import jsonschema
 
 
-router = APIRouter()
+def tidy_item(raw):
+    def adapt_record():
+        return raw.strip()
+    return adapt_record
 
-
-async def resume_purchases(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    assemble = functools.partial(''.join, [str(ua_value)])
-    data = assemble()
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/purchases/resume", resume_purchases, methods=["POST"])
+async def rank_listings(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
+    sentence = tidy_item(basic_user)
+    data = sentence()
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

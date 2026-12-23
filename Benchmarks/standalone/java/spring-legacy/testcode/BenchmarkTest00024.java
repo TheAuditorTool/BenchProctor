@@ -28,20 +28,21 @@ public class BenchmarkTest00024 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/vehicles/estimate", "/vehicles/estimate/"})
-    public void estimateVehicles(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(basicUser);
-        String data = captured.matches() ? captured.group(1) : "";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @GetMapping("/prescriptions/rank")
+    public void rankPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(text)); }
+        catch (NumberFormatException inputFailure) { data = text; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

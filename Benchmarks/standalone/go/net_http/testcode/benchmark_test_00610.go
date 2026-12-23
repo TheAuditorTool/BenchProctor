@@ -2,45 +2,48 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
-	"strconv"
 
 	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignUnits(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+type ScheduleTripsHandler struct{}
+
+func (ScheduleTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	topic := r.URL.Query().Get("theme")
+	if topic == "" {
+		topic = "classic"
 	}
-	cookieValue := cookieObj.Value
-	data, _ := url.QueryUnescape(cookieValue)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(fl.Field().String())
+	cellGroup := validator.New()
+	cellGroup.RegisterValidation("schema", func(listing validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(listing.Field().String())
 	})
-	if err := validate.Var(data, "schema"); err != nil {
+	if err := cellGroup.Var(topic, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(topic) + ">; rel=\"self\"")
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var data string
+	if len(headerValue) > 0 {
+		data = headerValue
+	} else {
+		data = "default"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
 }
 
-func registerReassignUnits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /units/reassign", func(w http.ResponseWriter, r *http.Request) { ReassignUnits(w, r) })
+func registerScheduleTrips(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trips/schedule", ScheduleTripsHandler{})
 }

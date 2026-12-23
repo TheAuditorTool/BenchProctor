@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
 	"fmt"
+	"math/bits"
 	"net/http"
-	"os"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveCoupons(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+func ApproveRewards(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(part)
+	var data string
+	if len(part) > 0 {
+		data = part
+	} else {
+		data = "default"
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		var passageItem uint32
+		orderTotal, passageItem = bits.Add32(orderTotal, lineQty, 0)
+		if passageItem != 0 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
+}
+
+func registerApproveRewards(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rewards/approve", func(w http.ResponseWriter, r *http.Request) { ApproveRewards(w, r) })
 }

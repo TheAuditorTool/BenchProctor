@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-from fastapi.responses import JSONResponse
 import os
-import re
-from app_runtime import db
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_milestones(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_milestones',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+@router.post("/campaigns/hold")
+async def hold_campaigns(request: Request):
+    tile = request.headers.get('authorization', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    kind = 'json' if str(tile).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(tile).strip()
+        case _:
+            data = str(tile)
+    tile_item = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(tile_item, data))
+    if not checked_path.startswith(tile_item + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
     return {"updated": True}
-
-
-@router.post("/show/draft")
-async def store_show_milestones(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_milestones', draft))
-    return JSONResponse({'saved': True}, status_code=200)

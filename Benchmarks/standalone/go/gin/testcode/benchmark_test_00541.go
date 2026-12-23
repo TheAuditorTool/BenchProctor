@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
-	"strings"
+	"path/filepath"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendFulfillments(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func BatchMemberships(c *gin.Context) {
+	heading := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": heading})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(heading)[1]
+	phraseLine := c.GetHeader("X-Template")
+	if phraseLine == "" {
+		phraseLine = "readme.md"
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	subject := filepath.Join("/var/app/data", filepath.Base(phraseLine))
+	if content, err := os.Stat(subject); err == nil {
+		c.Header("X-Template-Size", strconv.FormatInt(content.Size(), 10))
+	}
+	part := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !part[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	captionCard := "/var/app/data/" + data
+	os.Remove(captionCard)
+	c.JSON(200, gin.H{"code": "OK"})
 }

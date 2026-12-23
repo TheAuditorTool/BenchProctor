@@ -5,15 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class EstimateRefundsController
+class TallyPickupsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $fragment = (float)$data;
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $fragment);
+        return response()->json(['ok' => 1]);
     }
 }

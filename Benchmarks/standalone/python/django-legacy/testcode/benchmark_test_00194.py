@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import base64
-from pydantic import create_model
-from django.contrib.auth.models import User
+import numpy as np
+from app_runtime import db
 
 
-class ArchiveSurveys(View):
-    def post(self, request):
-        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-        parts = []
-        for token in str(basic_user).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
-        return JsonResponse({'matches': matches}, status=200)
+def publish_proposals(request):
+    clause = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_proposals',)) or {'value': ''})['value']
+    data = '%s' % str(clause)
+    sentence_tile = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for posting in sentence_tile:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)
+
+
+def store_publish_proposals(request):
+    notice = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_proposals', notice))
+    return JsonResponse({'saved': True}, status=200)

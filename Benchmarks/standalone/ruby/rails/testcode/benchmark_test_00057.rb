@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackPlansController < ApplicationController
+class PublishReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +11,11 @@ class TrackPlansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_plans
-    user_input = params[:id].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    resource = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ?", data.to_s.to_i]))
-    unless resource
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { resource: resource }, status: 200
+  def publish_returns
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    JSON.parse(data)
+    render json: { status: "ok" }
   end
 end

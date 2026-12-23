@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,28 +15,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowReservationsController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showReservations(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class ReconcilePatientsController {
+  @Post()
+  async reconcilePatients(@Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const row = String(formatQuery ?? "short");
+    class NotebookTile {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const segmentPanel = new NotebookTile();
+    segmentPanel.value = String(row);
+    const cell = validateSync(segmentPanel);
+    if (cell.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const portion = segmentPanel.value;
+    res.set("X-Format", portion);
+    const heading = parseFloat(String(userInput));
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(heading));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ShowReservationsController] })
-export class ShowReservationsModule {}
+@Module({ controllers: [ReconcilePatientsController] })
+export class ReconcilePatientsModule {}

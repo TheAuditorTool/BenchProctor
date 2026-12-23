@@ -1,14 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_rewards() {
-  user_input="$HTTP_HOST"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  reset_code=`shuf -i 0-2147483647 -n 1`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reassign_allocations() {
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
+    printf 'X-Consent: %s\r\n' "$receipt_consent"
+  fi
+  user_input="$HTTP_ORIGIN"
+  data="${user_input:0:1048576}"
+  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-hold_rewards "$@"
+reassign_allocations "$@"

@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
 
-async function reassignAgreements(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  childProcess.execSync("echo " + data);
-  res.json({ done: true });
+async function archiveBadges(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = reassignAgreements;
+module.exports = { archiveBadges };

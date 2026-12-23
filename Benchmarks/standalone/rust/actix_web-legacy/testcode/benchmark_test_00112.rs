@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/trainings/finalize")]
-pub async fn finalize_trainings(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
-    let mut data = String::with_capacity(accept_value.len());
-    for ch in accept_value.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn unlock_enrollments(req: HttpRequest) -> HttpResponse {
+    let cell = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = cell.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        let Ok(segment_column) = u8::try_from(u16::from(recipient_count) + 1) else { return HttpResponse::BadRequest().finish(); };
+        recipient_count = segment_column;
     }
-    let mut cell = data.clone();
-    if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        cell = format!("'{}", cell);
-    }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([cell.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/enrollments/unlock", actix_web::web::post().to(unlock_enrollments));
 }

@@ -3,17 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class AssignAssetsController
+class ReviewTasksController
 {
-    public function assignAssets(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->json('payload', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $quantity = (int) $data;
-        $lineTotal = $quantity * 1999;
-        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewTasks'])?->value ?? '';
+        $content = explode(',', (string) $userInput);
+        $tilePiece = [];
+        while (count($content)) { $tilePiece[] = trim(array_shift($content)); }
+        $data = implode(',', $tilePiece);
+        $chunk = (float)$data;
+        logger()->info('action=' . (string)$chunk);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewTasks', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

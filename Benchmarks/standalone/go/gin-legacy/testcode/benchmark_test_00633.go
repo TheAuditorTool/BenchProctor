@@ -4,36 +4,31 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RateReturns(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ReserveLeads(c *gin.Context) {
+	block := c.GetHeader("Authorization")
+	var sectionSheet []string
+	for _, tile := range strings.Split(block, ",") {
+		if tile != "" {
+			sectionSheet = append(sectionSheet, tile)
+		}
+	}
+	data := strings.Join(sectionSheet, ",")
+	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var data string
-	if len(uploadName) > 0 {
-		data = uploadName
-	} else {
-		data = "default"
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
-		return
-	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Where("id = ?", parsedId).Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,26 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/bookings/notify")]
-pub async fn notify_bookings(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", multipart_value).ok();
-    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
+pub async fn reopen_proposals(req: HttpRequest) -> HttpResponse {
+    let block = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = block.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_tier".to_string(), data.clone());
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

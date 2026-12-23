@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import json
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-def suspend_tenants(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def detail_purchases(request):
+    passage = request.POST.get('field', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    data, extent_line, record = str(passage).partition('\x00')
+    requested = request.GET.get('locale', 'en_US')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

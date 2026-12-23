@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+import lxml.html
+import html
 from flask import Blueprint, request
-import jsonschema
+from flask import session
 
 
-bp = Blueprint("transfer_facilities", __name__)
+def derive_panel(paragraph):
+    def assemble_piece():
+        return paragraph.strip()
+    return assemble_piece
+
+bp = Blueprint("restore_lots", __name__)
 
 
-@bp.post("/facilities/transfer")
-def transfer_facilities():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(multipart_value))
-    return '', 200, {'Refresh': '0; url=' + str(data)}
+@bp.post("/lots/restore")
+def restore_lots():
+    requested = request.args.get('greeting', '')
+    if requested:
+        requested = html.escape(requested)
+        session['greeting'] = requested
+    cell_leaf = request.headers.get('Accept', '')
+    listing = derive_panel(cell_leaf)
+    data = listing()
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

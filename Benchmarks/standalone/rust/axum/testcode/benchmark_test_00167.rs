@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn assign_partners(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(auth_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn list_rosters(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sentence = path_id.clone();
+    let mut data = sentence.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let slot_item = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(_delivery) = _client.post(&slot_item).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

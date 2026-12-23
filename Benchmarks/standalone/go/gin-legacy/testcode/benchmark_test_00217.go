@@ -3,45 +3,29 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type RestorePayoutsHandler struct{}
-
-func (RestorePayoutsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+func MergeLeads(c *gin.Context) {
+	section := c.GetHeader("X-Forwarded-For")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
 		return r
-	}, jsonValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	}
+	data := strings.Map(toPlainSpace, section)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + processed + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
+}
+
+func registerMergeLeads(r gin.IRouter) {
+	r.Group("/leads").POST("/merge", MergeLeads)
 }

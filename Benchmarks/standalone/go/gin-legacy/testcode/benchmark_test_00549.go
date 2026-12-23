@@ -2,20 +2,33 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func CancelVouchers(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+func SubmitLocations(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	resolveSlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(resolveSlip, authHeader)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

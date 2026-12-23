@@ -6,20 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
 
-static xmlParserInputPtr c_refuse_external(const char *_url, const char *_id, xmlParserCtxtPtr _ctxt) { (void)_url; (void)_id; (void)_ctxt; return NULL; }
-
-void tally_customers(int argc, char **argv)
+void unlock_wishlists(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    xmlSetExternalEntityLoader(c_refuse_external);
-    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *snapshot = malloc(_keep + 1);
+    if (snapshot == NULL) { free(_p); return; }
+    memcpy(snapshot, _p, _keep);
+    snapshot[_keep] = '\0';
+    free(_p);
+    fwrite(snapshot, 1, _keep, stdout);
+    putchar('\n');
+    free(snapshot);
 }

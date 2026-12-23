@@ -2,17 +2,38 @@
 package testcode
 
 import (
-	"log"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func FinalizePurchases(c *gin.Context) {
-	userID := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	data := strings.ReplaceAll(userID, "\x00", "")
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
+func ReviewPickups(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": rawBody})
+	var data string
+	switch tile := strings.TrimSpace(rawBody); {
+	case tile == "":
+		data = ""
+	case len(tile) > 65536:
+		data = tile[:65536]
+	default:
+		data = tile
+	}
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

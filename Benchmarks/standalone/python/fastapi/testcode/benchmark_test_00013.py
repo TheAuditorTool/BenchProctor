@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from lxml import etree
-import jsonschema
-import contextvars
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import functools
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def reassign_loans(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    _request_value.set(multipart_value)
-    data = _request_value.get()
-    _parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return {"updated": True}
+
+@router.post("/milestones/rate")
+async def rate_milestones(request: Request):
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    paragraph = functools.partial(''.join, [str(raw_body)])
+    data = paragraph()
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return JSONResponse({'text': text}, status_code=200)

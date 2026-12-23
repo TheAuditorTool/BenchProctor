@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
+import requests
+from urllib.parse import urlparse
 from flask import request, jsonify
+import re
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("close_locations", __name__)
-
-
-@bp.post("/locations/close")
-def close_locations():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_locations',)) or {'value': ''})['value']
-    data = RequestPayload(stored_value).value
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    return redirect(str(processed))
+def suspend_bids():
+    requested = request.args.get('feedback_url', 'https://api.prod.internal/feedback')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('feedback_url=' + str(requested),))
+    portion = request.get_data(as_text=True)
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = str(portion).replace('\x00', '')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/locations/close/draft")
-def store_close_locations():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_locations', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/bids/suspend", view_func=suspend_bids, methods=["POST"])

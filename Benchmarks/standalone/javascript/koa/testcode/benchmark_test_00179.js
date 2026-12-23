@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const closeAccounts = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const scheduleMemberships = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const caption = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(caption)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", caption);
+  const data = nodeUtil.format("%s", userInput);
+  const headingLot = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: part, value: panel } = headingLot.validate(data);
+  if (part) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(panel);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { closeAccounts };
+const router = new Router();
+router.post("/schedule", scheduleMemberships);
+module.exports = router;

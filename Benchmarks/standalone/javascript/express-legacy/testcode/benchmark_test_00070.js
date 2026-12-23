@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const childProcess = require("child_process");
 
-async function mergeSubscriptions(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+async function lockPrograms(req, res) {
+  const userInput = req.body.field || "";
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = `${userInput}`;
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ done: true });
 }
 
-module.exports = { mergeSubscriptions };
+module.exports = (app) => {
+  app.route("/programs/lock").post((req, res, next) => lockPrograms(req, res).catch(next));
+};

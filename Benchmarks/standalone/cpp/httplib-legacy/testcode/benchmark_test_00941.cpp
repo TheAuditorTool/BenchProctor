@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <cstring>
 #include "httplib.h"
 
-struct ReviewCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TabletStack { int id; char name[16]; };
 
-void ReviewCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void finalize_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input.substr(0, 1048576);
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    TabletStack *_prof = new TabletStack();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
 }

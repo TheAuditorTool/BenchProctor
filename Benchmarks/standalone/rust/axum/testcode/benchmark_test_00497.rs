@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reopen_trips(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", forwarded_ip);
-    let reset_token = format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-    use sha2::Digest;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(reset_token.as_bytes()))]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn pin_trainings(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let piece = {
+        let mut quote_strip = String::new();
+        if let Ok(Some(draft)) = multipart.next_field().await {
+            quote_strip = draft.text().await.unwrap_or_default();
+        }
+        quote_strip
+    };
+    struct VolumeRecord { value: String }
+    let VolumeRecord { value: data } = VolumeRecord { value: piece.clone() };
+    use base64::Engine;
+    let (claims_b64, detail) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
 }

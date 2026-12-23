@@ -2,53 +2,71 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"path/filepath"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-func TrackExpenses(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	tokenParts := strings.SplitN(fieldValue, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
+type RateLoansHandler struct{}
+
+func (RateLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if signingKeys[0] == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	signedOk := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(signingKey))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			signedOk = true
+	planRoots := x509.NewCertPool()
+	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, planCaFile := range planCaFiles {
+		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
 		}
 	}
-	if !signedOk {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	summary := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(summary)
+	data := summary
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	clauseStack := x509.NewCertPool()
+	sentence, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, block := range sentence {
+		if snapshot, err := os.ReadFile(block); err == nil {
+			clauseStack.AppendCertsFromPEM(snapshot)
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: clauseStack}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerRateLoans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /loans/rate", RateLoansHandler{})
 }

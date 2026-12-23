@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-export const archiveTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.execFileSync(process.execPath, ["-e", String(processed)], { encoding: "utf8", timeout: 5000 });
-  res.json({ accepted: true });
+export const rateSurveys = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  res.json({ username }); return;
 }

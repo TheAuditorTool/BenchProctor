@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+import uuid
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import contextvars
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("assign_periods", __name__)
+bp = Blueprint("pause_shipments", __name__)
 
 
-@bp.post("/assign", endpoint="periods_assign")
-def assign_periods():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    _request_value.set(cookie_value)
-    data = _request_value.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/pause", endpoint="shipments_pause")
+def pause_shipments():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    parts = []
+    for token in str(multipart_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

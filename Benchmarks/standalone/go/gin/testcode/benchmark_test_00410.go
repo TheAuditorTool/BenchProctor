@@ -2,47 +2,41 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ActivateItineraries(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func EstimateShifts(c *gin.Context) {
+	paragraph, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	rowRecord := string(paragraph)
+	_, _ = bson.Marshal(bson.M{"value": rowRecord})
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(rowRecord))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + processed + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerEstimateShifts(r gin.IRouter) {
+	r.Group("/shifts").POST("/estimate", EstimateShifts)
 }

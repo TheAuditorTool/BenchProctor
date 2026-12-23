@@ -2,41 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankVisits(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamBlock, err := aes.NewCipher(keyHash[:])
+func LockBatches(c *gin.Context) {
+	memo, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	topicStrip := string(memo)
+	_ = validator.New().Var(topicStrip, "omitempty")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(topicStrip) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	streamAEAD, err := cipher.NewGCM(streamBlock)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+topicStrip+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerRankVisits(r gin.IRouter) {
-	r.Group("/visits").POST("/rank", RankVisits)
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-struct FinalizeBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void FinalizeBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void resume_patients(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_param_value("field");
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < user_input.size(); ++_k) _dst[_k] = user_input[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

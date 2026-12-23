@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/document"
+require "dry/schema"
 
-class PlanAddressesController < ApplicationController
+class CreateVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,25 +12,15 @@ class PlanAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_addresses
-    user_input = cookies[:session_token].to_s
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
+  def create_vendors
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    resource = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ?", data.to_s.to_i]))
+    unless resource
+      render json: { error: "not found" }, status: 404
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { page: page_number.to_i, found: !account.nil? }
+    render json: { resource: resource }, status: 200
   end
 end

@@ -2,25 +2,42 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitUnits(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	data, _ := strings.CutPrefix(acceptValue, "\ufeff")
-	resetToken := rand.Text()
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+func TrackStores(c *gin.Context) {
+	outline := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(outline, "omitempty")
+	var remarkPage []string
+	for _, field := range strings.Split(outline, ",") {
+		if field != "" {
+			remarkPage = append(remarkPage, field)
+		}
+	}
+	data := strings.Join(remarkPage, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

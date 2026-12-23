@@ -6,31 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
 
-void approve_grants(int argc, char **argv)
+void settle_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("view: %s\n", _opt_text);
     const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char _dst[16];
+    size_t _n = strlen(data);
+    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
+    memcpy(_dst, data, _n);
+    _dst[_n] = '\0';
+    printf("%s\n", _dst);
 }

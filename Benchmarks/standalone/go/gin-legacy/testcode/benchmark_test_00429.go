@@ -2,21 +2,35 @@
 package testcode
 
 import (
+	"net/http"
+	"regexp"
+	"strings"
+
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettlePurchases(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
+func DetailSeasons(c *gin.Context) {
+	item := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": item}
+	fragmentRow := strings.Split(item, ",")
+	data := strings.Join(fragmentRow, " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
-}
-
-func registerSettlePurchases(r gin.IRouter) {
-	r.Group("/purchases").POST("/settle", SettlePurchases)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

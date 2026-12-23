@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-from pydantic import create_model
 
 
-class DetailChannels(MethodView):
+class ListTeams(MethodView):
     def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        data = field_value if field_value else 'default'
-        digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+        quote = request.headers.get('X-Forwarded-Host', '')
+        def rework_batch(field_record):
+            return field_record.strip()
+        data = rework_batch(quote)
+        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+        return jsonify({'items': int(arr.size)}), 200

@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00253 {
 
@@ -34,16 +35,14 @@ public class BenchmarkTest00253 {
     }
 
     @GET
-    @Path("/")
+    @Path("/trainings/reserve")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveSegments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = refererValue.replace("\u0000", "");
-        byte[] verifierBytes = new byte[16];
-        new java.security.SecureRandom().nextBytes(verifierBytes);
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
-        response.setHeader("X-Reset-Token", resetToken);
+    public Response reserveTrainings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        String data = java.util.stream.Stream.of(originValue, "default").filter(part -> !part.isBlank()).findFirst().orElse("");
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+from starlette.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/coupons/cancel")
-async def cancel_coupons(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = cookie_value if cookie_value else 'default'
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is not None:
-        value = result['name']
-        return JSONResponse({'name': str(value)}, status_code=200)
-    else:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return {"updated": True}
+@router.api_route("/pickups/archive", methods=["POST"])
+async def archive_pickups(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    extent = request.query_params.get('id', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    pending = list(str(extent).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

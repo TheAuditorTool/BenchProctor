@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_kits() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+create_visits() {
+  user_input="$(cat /dev/stdin)"
+  panel="${user_input}"
+  adapt_piece() { printf "%s" "$panel" | sed 's/[[:space:]]*$//'; }
+  data=$(adapt_piece)
+  panel_field=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$panel_field" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-price_kits "$@"
+create_visits "$@"

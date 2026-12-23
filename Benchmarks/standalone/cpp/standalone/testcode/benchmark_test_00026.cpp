@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
-#include <map>
+#include <regex>
 
-static xmlParserInputPtr cpp_refuse_external(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void estimate_lessons(int, char **)
+void restore_batches(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string excerpt = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "showing sort order " << excerpt << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,17 +22,11 @@ void estimate_lessons(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    xmlSetExternalEntityLoader(cpp_refuse_external);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
-    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
-    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
-    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
-    if (_xtext) xmlFree(_xtext);
-    if (_xd) xmlFreeDoc(_xd);
-    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char sheet_strip : user_input) { if (sheet_strip == '\0') break; data.push_back(sheet_strip); }
+    static const std::regex posting("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, posting)) return;
+    std::string cell = data;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", cell.c_str()); std::fclose(_log); }
 }

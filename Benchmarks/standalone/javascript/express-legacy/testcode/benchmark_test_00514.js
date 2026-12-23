@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nunjucks = require("nunjucks");
 
-async function trackListings(req, res) {
-  const requestValue = req.headers.origin || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+async function settleWarehouses(req, res) {
+  const userInput = req.headers.referer || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = { trackListings };
+module.exports = { settleWarehouses };

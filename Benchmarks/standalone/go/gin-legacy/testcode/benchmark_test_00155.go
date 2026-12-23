@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/sha3"
 )
 
-func ReserveReceipts(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func FinalizeShifts(c *gin.Context) {
+	var text struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&text); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	recordBlock := text.Payload
+	_ = validator.New().Var(recordBlock, "omitempty")
+	data, _ := strings.CutPrefix(recordBlock, "\ufeff")
+	contentSum := sha3.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/prices/reassign")]
-pub async fn reassign_prices(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/leads/transfer")]
+pub async fn transfer_leads(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let slot = {
+        let mut title_group = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut note: Vec<u8> = Vec::new();
+            while let Some(Ok(panel)) = _field.next().await {
+                note.extend_from_slice(&panel);
+            }
+            title_group = String::from_utf8_lossy(&note).to_string();
+        }
+        title_group
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let mut data = String::with_capacity(display_name.len());
-    for ch in display_name.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
+    let data = format!("{:.65535}", slot);
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

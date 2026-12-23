@@ -28,17 +28,23 @@ public class BenchmarkTest00525 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/agreements/activate", "/agreements/activate/"})
-    public void activateAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", userId);
-        String data = sw.toString();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(boundedVal).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @GetMapping("/positions/reschedule")
+    public void reschedulePositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            record ScrollLeaf(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String piece) {}
+            jakarta.validation.Validator tileLine = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!tileLine.validate(new ScrollLeaf(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String heading = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        java.util.function.Function<String,String> item = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = item.apply(heading);
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap field = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        field.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

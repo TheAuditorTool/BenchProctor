@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeDonationsController
+class ReconcileSuppliersController
 {
-    public function __invoke(Request $request)
+    public function reconcileSuppliers(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $digest = hash('sha256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

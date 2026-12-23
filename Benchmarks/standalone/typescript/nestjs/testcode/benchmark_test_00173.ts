@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,23 +16,13 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenBudgetsController {
-  @Post()
-  async reopenBudgets(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-    const _siv = crypto.randomBytes(12);
-    const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
-    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-    const _stag = _scipher.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+export class ResumeMenusController {
+  @RequestMapping({ path: "menus/resume", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async resumeMenus(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const [data] = String(userInput).split(',');
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReopenBudgetsController] })
-export class ReopenBudgetsModule {}

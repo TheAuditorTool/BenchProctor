@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-class PauseJobs(MethodView):
-    def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-        data = '%s' % str(host_value)
-        requests.get(str(data), allow_redirects=False)
-        return jsonify({"result": "success"})
+bp = Blueprint("create_carts", __name__)
+
+
+@bp.post("/create", endpoint="carts_create")
+def create_carts():
+    sheet = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_carts',)) or {'value': ''})['value']
+    element_piece = []
+    for listing in str(sheet).split(','):
+        element_piece.append(listing.strip())
+    data = ','.join(element_piece)
+    return '<div>' + str(data) + '</div>'
+
+
+@bp.post("/create/draft")
+def store_create_carts():
+    paragraph = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_carts', paragraph))
+    return jsonify({'saved': True}), 200

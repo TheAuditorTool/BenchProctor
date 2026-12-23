@@ -2,50 +2,28 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitDeposits(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
+func SettleMemberships(w http.ResponseWriter, r *http.Request) {
+	extent := r.URL.Query().Get("view")
+	if extent == "" {
+		extent = "summary"
 	}
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	beaconURL, err := url.Parse(processed)
+	exec.Command("logger", "-t", "report-api", "--", extent).Run()
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	tileColumn := strings.Split(forwardedHost, ",")
+	data := strings.Join(tileColumn, " ")
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

@@ -4,21 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'vouchers_', path: '/vouchers')]
-class TrackVouchersController
+#[Route('/leads/create', methods: ['POST'])]
+class CreateLeadsController
 {
-    #[Route('/track/{id<.+>}', methods: ['POST'])]
-    public function trackVouchers(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = :id');
-        $stmt->bindValue('id', $data);
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $field = (string) getenv('JWT_SIGNING_KEY');
+        if ($field === '') { throw new HttpException(503, 'token verification unavailable'); }
+        $detailLot = new \Firebase\JWT\Key($field, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$userInput, $detailLot);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

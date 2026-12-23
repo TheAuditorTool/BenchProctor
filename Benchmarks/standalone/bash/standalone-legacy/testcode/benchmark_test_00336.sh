@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_patients() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  curl -s --max-time 10 -- "$data"
+close_quotes() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  topic='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$data" =~ $topic ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-track_patients "$@"
+close_quotes "$@"

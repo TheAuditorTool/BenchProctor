@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import jsonschema
+from django.http import JsonResponse
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def pause_contacts(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': ua_value}
-    data = options['value']
-    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def lock_forecasts(request):
+    piece = request.FILES['upload'].name
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    data = str(piece)[:1048576]
+    count = int(str(data))
+    item_piece = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(item_piece.size)}, status=200)

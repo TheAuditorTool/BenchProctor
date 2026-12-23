@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import secrets
-import hashlib
-from app_runtime import db
+import httpx
+import requests
+from pydantic import create_model
 
 
-def transfer_patients(request, path_param):
-    path_value = path_param
-    match {'value': path_value}:
-        case {'value': data}:
-            pass
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def hold_warranties(request):
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    paragraph = request.body.decode('utf-8')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    def prepare_card(quote_sheet):
+        return quote_sheet.strip()
+    data = prepare_card(paragraph)
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "base": requested})
+
+
+urlpatterns = [
+    path("warranties/hold", hold_warranties, name="warranties-hold"),
+]

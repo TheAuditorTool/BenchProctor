@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +28,18 @@ public class BenchmarkTest00474 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/products/approve", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/rentals/duplicate", method = RequestMethod.GET)
     @ResponseBody
-    public void approveProducts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        String data = String.join(" ", uploadName.split("[ \\t]+"));
-        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        if (deliveryDate != null) {
-            long deliveryEpoch = deliveryDate.getTime();
-            response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
-        } else { response.sendError(400, "unreadable delivery date"); return; }
+    public void duplicateRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        java.util.function.Function<String,String> noteSlip = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = noteSlip.apply(subject);
+        int field = Integer.parseInt(data);
+        long posting = (long) field * 1250;
+        if (posting < Integer.MIN_VALUE || posting > Integer.MAX_VALUE) { response.sendError(422, "order exceeds credit limit"); return; }
+        if (posting > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(posting));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

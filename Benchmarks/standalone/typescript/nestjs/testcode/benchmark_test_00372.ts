@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Query, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +18,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "dispatches", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendDispatchesController {
-  @Post("extend")
-  async extendDispatches(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex("users").whereRaw("id = ?", [data]);
-    return { created: true };
+export class SchedulePaymentsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async schedulePayments(@UploadedFile() file: Express.Multer.File, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell = String(headlineQuery ?? "");
+    if (cell) {
+      const blockStrip = isoDompurify.sanitize(String(marked.parse(String(cell))));
+      return "<p>" + blockStrip + "</p>";
+    }
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
+
+@Module({ controllers: [SchedulePaymentsController] })
+export class SchedulePaymentsModule {}

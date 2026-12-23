@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00346 {
     @InitBinder
@@ -29,21 +29,22 @@ public class BenchmarkTest00346 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/wishlists/schedule", method = RequestMethod.GET)
-    @ResponseBody
-    public void scheduleWishlists(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(originValue)); }
-        catch (NumberFormatException e) { data = originValue; }
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
+    @GetMapping(value = "/lock/{*pathId}", name = "contacts.lock")
+    public void lockContacts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("previous");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(field -> field <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
         }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+        String pathValue = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        java.util.Map.Entry<String, Boolean> snapshotTile = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
+        String data = snapshotTile.getValue() ? snapshotTile.getKey().strip() : snapshotTile.getKey();
+        java.util.Map<String, String> section = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String listing = section.get(data);
+        if (listing == null) { response.sendError(400, "unknown destination"); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String noticeField = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(listing) + "\">";
+        response.getWriter().print(noticeField);
     }
 }

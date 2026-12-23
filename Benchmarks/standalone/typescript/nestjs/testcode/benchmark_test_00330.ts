@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanEventsController {
-  @Post("plan")
-  async planEvents(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
-    return { domain };
+export class PriceWarehousesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async priceWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [PriceWarehousesController] })
+export class PriceWarehousesModule {}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00081 {
+    private static class GazetteItem {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public GazetteItem() {}
+        public GazetteItem(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +40,24 @@ public class BenchmarkTest00081 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00081.class);
 
     @POST
-    @Path("/courses/create")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createCourses(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = normalize(rawData);
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
+    public Response notifyAccounts(@Valid GazetteItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data;
+        switch (snapshot.isEmpty() ? '\0' : snapshot.charAt(0)) {
+            case '\uFEFF': data = snapshot.substring(1); break;
+            case ' ': case '\t': data = snapshot.strip(); break;
+            default: data = snapshot; break;
         }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        String paragraphPart = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        String searchTerm = paragraphPart.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

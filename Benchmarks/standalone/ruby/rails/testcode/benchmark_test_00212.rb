@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
 
-class ResumeAddressesController < ApplicationController
+class ScheduleBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,22 +13,15 @@ class ResumeAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_addresses
-    user_input = request.headers["Origin"].to_s
+  def schedule_batches
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    flash.notice = data.to_s
-    render json: { page: page_number.to_i, ok: true }
+    clause = user_input.split(',')
+    data = clause.join(' ')
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    session[:last_label] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

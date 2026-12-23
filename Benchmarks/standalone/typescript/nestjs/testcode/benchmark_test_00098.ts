@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,26 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "kits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowPledgesController {
-  @Post()
-  async showPledges(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class AssignKitsController {
+  @Post("assign")
+  @UseInterceptors(FileInterceptor("file"))
+  async assignKits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const _record = JSON.parse(data);
-    nodeSerialize.serialize(_record);
+    const data = String(userInput).split(",").map((element) => element.trim()).join(",");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ShowPledgesController] })
-export class ShowPledgesModule {}

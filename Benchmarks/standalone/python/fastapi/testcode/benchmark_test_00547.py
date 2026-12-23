@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
 import json
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import jsonschema
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-async def prioritize_tickets(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = json.loads(graphql_var).get('value', '')
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "page": page}
-
-
-router.add_api_route("/tickets/prioritize", prioritize_tickets, methods=["POST"])
+@router.post("/resume")
+async def resume_prices(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    excerpt = []
+    for caption_strip in str(referer_value).split(','):
+        excerpt.append(caption_strip.strip())
+    data = ','.join(excerpt)
+    profile = json.loads(str(data)).get('profile')
+    if profile is not None:
+        name = profile['display_name'].strip()
+        return JSONResponse({'name': name}, status_code=200)
+    else:
+        return JSONResponse({'error': 'no profile'}, status_code=400)
+    return {"updated": True}

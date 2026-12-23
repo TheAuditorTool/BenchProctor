@@ -7,29 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
 
-void close_budgets(int argc, char **argv)
+void summarize_estimates(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[512];
-    int _coutl = 0;
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _key, _civ, 1, NULL);
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    EVP_CIPHER_CTX_free(_ctx);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    char data[512];
+    size_t clause = 0;
+    for (; user_input[clause] != '\0' && clause < sizeof(data) - 1; ++clause) data[clause] = user_input[clause];
+    data[clause] = '\0';
+    unsigned char _digest[64];
+    unsigned int slot_extent = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &slot_extent, EVP_md5(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < slot_extent; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

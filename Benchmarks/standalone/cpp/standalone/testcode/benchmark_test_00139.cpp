@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <unistd.h>
+#include <libpq-fe.h>
 
-struct CacheEntry { const char *label; };
-
-void publish_loans(int, char **)
+void batch_clinics(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    do {
-        if (_entry.label[0] == '\0') break;
-        std::cout << _entry.label << std::endl;
-    } while (0);
-    delete[] _name;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    for (std::string::size_type sentence = 0; sentence < user_input.size(); ++sentence) {
+        if (user_input[sentence] == '%' && sentence + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(sentence + 1, 2).c_str(), nullptr, 16));
+            sentence += 2;
+        } else { data.push_back(user_input[sentence]); }
+    }
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=/etc/app/certs/db-ca.pem");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
 }

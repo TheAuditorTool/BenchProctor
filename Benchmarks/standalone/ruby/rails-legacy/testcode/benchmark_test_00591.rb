@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "digest"
+require "securerandom"
 
-class ResumeClinicsController < ApplicationController
+class ConfirmContactsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +14,18 @@ class ResumeClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_clinics
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:resume_clinics"]))).to_s
-    payload_b64, _signature = user_input.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
-  end
-
-  def store_resume_clinics
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:resume_clinics", params[:draft].to_s]))
-    render json: { saved: true }
+  def confirm_contacts
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    quote = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = quote["value"]
+    topic_sheet = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(topic_sheet)
+    hasher.update(data.to_s)
+    field = topic_sheet + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, field]))
+    render json: { username: login }
   end
 end

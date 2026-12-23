@@ -3,23 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyBranchesController
+class BatchVendorsController
 {
-    public function __invoke(Request $request)
+    public function batchVendors(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = explode(',', (string) $userInput);
+        $sheetField = [];
+        while (count($paragraph)) { $sheetField[] = trim(array_shift($paragraph)); }
+        $data = implode(',', $sheetField);
+        $peerField = (string) $request->header('X-Recovery-Code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $stored = sodium_crypto_pwhash_str(base64_encode($peppered), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

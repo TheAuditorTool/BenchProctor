@@ -6,37 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <libpq-fe.h>
 
-void restore_contracts(int argc, char **argv)
+void price_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    char _bind_pw[256];
-    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
-    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
-    if (_pwf != NULL) fclose(_pwf);
-    _bind_pw[_pwn] = '\0';
-    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", user_input);
-    char *_status[] = { "suspended", NULL };
-    LDAPMod _mod;
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = "employeeType";
-    _mod.mod_values = _status;
-    LDAPMod *_mods[] = { &_mod, NULL };
-    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t topic = strlen(data);
+    while (topic > 0 && (data[topic - 1] == ' ' || data[topic - 1] == '\t')) data[--topic] = '\0';
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
 }

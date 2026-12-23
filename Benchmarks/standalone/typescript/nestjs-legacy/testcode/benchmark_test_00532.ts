@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,25 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmCollectionsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmCollections(@Headers("referer") referer: string): Promise<unknown> {
+export class CancelLeasesController {
+  @RequestMapping({ path: "leases/cancel", method: RequestMethod.POST })
+  async cancelLeases(@Headers("referer") referer: string, @Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-    stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+    const portion = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(portion);
+    const userInput = portion.value;
+    const clauseField = String(zoomQuery ?? "1");
+    const snapshot = parseFloat(String(clauseField));
+    res.set("X-Zoom", String(snapshot));
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ConfirmCollectionsController] })
-export class ConfirmCollectionsModule {}

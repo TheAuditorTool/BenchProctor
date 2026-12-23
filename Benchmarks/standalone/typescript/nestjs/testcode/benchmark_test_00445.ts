@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "articles", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RateArticlesController {
-  @Post("rate")
-  async rateArticles(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    req.session.data = String(data);
+export class PrioritizeGuestsController {
+  @Post()
+  async prioritizeGuests(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = nodeUtil.format("%s", userInput);
+    const checkedPath = path.normalize(data);
+    fs.unlinkSync("/var/app/data/" + checkedPath);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeGuestsController] })
+export class PrioritizeGuestsModule {}

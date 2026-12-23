@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/partners")
 @Validated
 public class BenchmarkTest00550 {
     @InitBinder
@@ -28,14 +31,12 @@ public class BenchmarkTest00550 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/fulfillments/assign", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void assignFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.Map<String, String> fields = java.util.Map.of("value", xmlValue);
-        String data = fields.getOrDefault("value", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @GetMapping(value = "/resume", name = "partners.resume")
+    public void resumePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = fragment.substring(0, Math.min(fragment.length(), 1048576));
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

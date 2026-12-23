@@ -2,45 +2,32 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"net/url"
-	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type TransferBookingsHandler struct{}
+type TallyCoursesHandler struct{}
 
-func (TransferBookingsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := graphqlVar
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func (TallyCoursesHandler) handle(c *gin.Context) {
+	card := c.DefaultQuery("view", "summary")
+	cellPage := validator.New()
+	cellPage.RegisterValidation("schema", func(part validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(part.Field().String())
+	})
+	if err := cellPage.Var(card, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.Header("Link", "</reports?view=" + url.QueryEscape(card) + ">; rel=\"self\"")
+	slot := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := strings.TrimFunc(slot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

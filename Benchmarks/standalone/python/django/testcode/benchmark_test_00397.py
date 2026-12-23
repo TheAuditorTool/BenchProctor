@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
+import urllib.parse
 import json
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class PinBookings(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-        fields = {'value': nested_value}
-        data = fields.get('value', '')
-        os.unlink('/var/app/data/' + str(data))
-        return JsonResponse({"saved": True})
+def confirm_units(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '{}'.format(json_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

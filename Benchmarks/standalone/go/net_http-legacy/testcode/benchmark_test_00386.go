@@ -2,18 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func RankTerms(w http.ResponseWriter, r *http.Request) {
+func SplitPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/terms/rank/")
-	data := fmt.Sprintf("%.65536s", pathValue)
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	sample := r.Host
+	_ = (&yaml.Node{}).Encode(sample)
+	var data string
+	if sample != "" {
+		data = sample
+	}
+	noticeField := sha256.New()
+	noticeField.Write([]byte(data))
+	hashStr := hex.EncodeToString(noticeField.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSplitPayouts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payouts/split", func(w http.ResponseWriter, r *http.Request) { SplitPayouts(w, r) })
 }

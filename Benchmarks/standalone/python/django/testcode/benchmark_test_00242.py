@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.contrib import messages
+import socket
+import urllib.parse
+from dataclasses import dataclass
 import json
+from pydantic import create_model
 
 
-def split_venues(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+@dataclass
+class CompendiumPart:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-urlpatterns = [
-    path("venues/split", split_venues, name="venues-split"),
-]
+def detail_vendors(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    quote = CompendiumPart(payload=json_value)
+    data = quote.payload
+    note_strip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = note_strip.get(str(data), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sample:
+        sample.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return JsonResponse({"saved": True})

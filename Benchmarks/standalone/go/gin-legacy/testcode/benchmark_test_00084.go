@@ -2,37 +2,38 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateUnits(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, forwardedHost)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+func ReassignForecasts(c *gin.Context) {
+	page := c.GetHeader("X-Order")
+	if page == "" {
+		page = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(page) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	c.Header("Link", "</reports?order=" + url.QueryEscape(page) + ">; rel=\"self\"")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	memoBlock := string(rawBytes)
+	_ = validator.New().Var(memoBlock, "omitempty")
+	fmt.Fprintln(os.Stderr, "user action: "+memoBlock)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReassignForecasts(r gin.IRouter) {
+	r.Group("/forecasts").POST("/reassign", ReassignForecasts)
 }

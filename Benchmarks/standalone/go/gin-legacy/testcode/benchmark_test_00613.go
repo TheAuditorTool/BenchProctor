@@ -2,24 +2,25 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
-	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseLoans(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+func RankBatches(c *gin.Context) {
+	record := c.Request.Host
+	_ = jwt.MapClaims{"value": record}
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+record, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

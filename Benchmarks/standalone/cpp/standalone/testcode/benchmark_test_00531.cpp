@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <regex>
+#include <map>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void extend_periods(int, char **)
+void summarize_customers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::map<std::string, std::string> subject = {{"value", user_input}};
+    const std::map<std::string, std::string> section_slip = {{"value", ""}, {"mode", "plain"}};
+    subject.insert(section_slip.begin(), section_slip.end());
+    std::string data = subject["value"];
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string memo = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + memo + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

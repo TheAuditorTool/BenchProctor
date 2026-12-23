@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const path = require("path");
+const fs = require("fs");
 const joi = require("joi");
 
-const updateReturns = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const unlockVisits = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+  const layoutParam = String(ctx.query.layout ?? "index.html");
+  const posting = path.resolve("/var/app/data", layoutParam);
+  if (!posting.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Layout", fs.existsSync(posting) ? "custom" : "standard");
+  const phraseBatch = new Map([["value", String(userInput)]]);
+  const data = phraseBatch.get("value") ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  ctx.body = fileContent;
 }
 
-module.exports = { updateReturns };
+module.exports = { unlockVisits };

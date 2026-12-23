@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListTransfersController
+class PinEnrollmentsController
 {
-    public function listTransfers(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = (string) $request->json('item.value', '');
-        error_log('action=' . (string)$userInput . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->header('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['order' => $peerField, 'ok' => 1]);
     }
 }

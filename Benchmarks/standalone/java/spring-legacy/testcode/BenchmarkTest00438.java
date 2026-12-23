@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00438 {
     @InitBinder
@@ -29,17 +28,14 @@ public class BenchmarkTest00438 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/close", name = "orders.close")
-    public void closeOrders(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = String.format("%.65536s", userId);
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
+    @GetMapping("/rosters/extend")
+    public void extendRosters(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        int listing = Integer.parseInt(originValue);
+        int fragmentStrip = listing * 1250;
+        if (fragmentStrip > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(fragmentStrip));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

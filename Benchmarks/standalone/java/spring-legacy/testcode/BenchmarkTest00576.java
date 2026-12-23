@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/contacts")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00576 {
     @InitBinder
@@ -29,15 +28,28 @@ public class BenchmarkTest00576 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/pause", name = "contacts.pause")
-    public void pauseContacts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        String data = String.format("%.65536s", acceptValue);
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
+    @RequestMapping(value = "/warranties/detail", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void detailWarranties(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> field = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String rowStack = field.get(sideRequested);
+            if (rowStack == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + rowStack + ">; rel=\"alternate\"");
+        }
+        String chunk = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data;
+        switch (chunk.isEmpty() ? '\0' : chunk.charAt(0)) {
+            case '\uFEFF': data = chunk.substring(1); break;
+            case ' ': case '\t': data = chunk.strip(); break;
+            default: data = chunk; break;
+        }
+        String notice = java.net.URI.create(data).getHost();
+        byte[] block = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket phraseSlip = new java.net.DatagramSocket()) {
+            phraseSlip.send(new java.net.DatagramPacket(block, block.length, java.net.InetAddress.getByName(notice), 8125));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

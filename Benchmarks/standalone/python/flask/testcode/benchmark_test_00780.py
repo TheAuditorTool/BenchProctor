@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import socket
-import urllib.parse
-from flask import Blueprint, request, jsonify
-import functools
+import requests
+from flask import request, jsonify
 import jsonschema
 
 
-bp = Blueprint("schedule_deliveries", __name__)
+class DossierBatch:
+    def __init__(self, outline):
+        self._raw = outline
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/schedule", endpoint="deliveries_schedule")
-def schedule_deliveries():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
+def detail_projects():
+    memo_lot = request.headers.get('Referer', '')
+    _request_doc = {'value': memo_lot}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(referer_value)])
-    data = assemble()
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(processed)).hostname, 80))
+    memo_lot = _request_doc['value']
+    data = DossierBatch(memo_lot).value
+    part = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = part.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function mergeExpenses(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+async function reserveReservations(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((tile) => tile.trim()).join(",");
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { mergeExpenses };
+module.exports = { reserveReservations };

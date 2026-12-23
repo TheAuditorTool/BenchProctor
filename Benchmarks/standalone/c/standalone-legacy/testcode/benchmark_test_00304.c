@@ -6,19 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void summarize_allocations(int argc, char **argv)
+void assign_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _bn_copy[512];
+    size_t clause = 0;
+    for (const char *outline_record = data; *outline_record != '\0' && clause + 1 < sizeof(_bn_copy);) {
+        if (strncmp(outline_record, "../", 3) == 0) outline_record += 3;
+        else _bn_copy[clause++] = *outline_record++;
+    }
+    _bn_copy[clause] = '\0';
+    const char *excerpt = _bn_copy;
+    char listing[512];
+    snprintf(listing, sizeof(listing), "/var/app/data/%s", excerpt);
+    remove(listing);
 }

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
 
-async function trackInvoices(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+async function splitContracts(req, res) {
+  const userInput = req.headers.host || "";
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = String(userInput).split(",").map((block) => block.trim()).join(",");
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = { trackInvoices };
+module.exports = (app) => {
+  app.route("/contracts/split").post((req, res, next) => splitContracts(req, res).catch(next));
+};

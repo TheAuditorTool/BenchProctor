@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import Ajv from "ajv";
-import lodash from "lodash";
 
-export const summarizeWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
+export const cancelKits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const data = String(userInput).replace(/\u0000/g, "");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  await fetch(String(data), { redirect: "manual" });
+  res.json({ accepted: true });
 }

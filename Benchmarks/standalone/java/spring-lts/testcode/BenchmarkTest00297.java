@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,19 +28,14 @@ public class BenchmarkTest00297 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/bids/publish", "/bids/publish/"}, consumes = "multipart/form-data")
-    public void publishBids(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/events/cancel", "/events/cancel/"}, method = RequestMethod.POST)
+    public void cancelEvents(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = element.replace("\u0000", "");
+        java.security.MessageDigest captionRow = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
+        java.security.DigestInputStream outline = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), captionRow);
+        outline.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(captionRow.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

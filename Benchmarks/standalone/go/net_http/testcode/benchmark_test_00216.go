@@ -2,40 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RateCustomers(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type CancelWarehousesHandler struct{}
+
+func (CancelWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	passage := r.Header.Get("Referer")
+	_ = validator.New().Var(passage, "omitempty")
+	data := fmt.Sprintf("%.65536s", passage)
+	theme := r.URL.Query().Get("theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	splitFields := strings.Split(nestedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
+	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRateCustomers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /customers/rate", func(w http.ResponseWriter, r *http.Request) { RateCustomers(w, r) })
+func registerCancelWarehouses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /warehouses/cancel", CancelWarehousesHandler{})
 }

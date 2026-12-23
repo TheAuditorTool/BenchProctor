@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const joi = require("joi");
 
-const reopenWorkorders = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = userInput != null ? userInput : '';
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  ctx.body = { record: record.toString("hex") }; return;
+const tallyCampaigns = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = reopenWorkorders;
+module.exports = { tallyCampaigns };

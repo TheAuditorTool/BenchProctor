@@ -1,10 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_branches() {
-  user_input="$HTTP_USER_AGENT"
-  data="${user_input//$'\t'/ }"
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+transfer_workorders() {
+  user_input="$HTTP_REFERER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  block=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^listing=//p' | head -n 1`
+  block="${block:-catalog}"
+  case "$block" in
+    status) record_item="https://api.example.com/status";;
+    catalog) record_item="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -T 5 -O /var/app/run/listing.cache -- "$record_item"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-split_branches "$@"
+transfer_workorders "$@"

@@ -1,19 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_budgets() {
-  user_input="$HTTP_ORIGIN"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  case "$data" in
-    status) target_url="https://api.example.com/status";;
-    catalog) target_url="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
+show_badges() {
+  user_input="$QUERY_STRING"
+  note="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$note" in
+    "{"*) data="${note%"${note##*[![:space:]]}"}";;
+    *) data="${user_input}";;
   esac
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+  printf '%s' "$data" | gpg --batch --print-md SHA3-256
 }
 
-cancel_budgets "$@"
+show_badges "$@"

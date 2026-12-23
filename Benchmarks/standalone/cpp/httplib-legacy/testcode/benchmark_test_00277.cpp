@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstring>
 #include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-struct DuplicateBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct BookletGroup { virtual std::string rework_page() const = 0; virtual ~BookletGroup() = default; };
+struct TabletLine : BookletGroup { std::string piece; explicit TabletLine(const std::string &quote_panel) : piece(quote_panel) {} std::string rework_page() const override { return piece; } };
 
-void DuplicateBudgetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void settle_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cerr << "login attempt user=" << arg << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "showing view " << _opt_text.data() << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    TabletLine record(user_input);
+    const BookletGroup &column = record;
+    std::string data = column.rework_page();
+    char _dst[16];
+    std::strcpy(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

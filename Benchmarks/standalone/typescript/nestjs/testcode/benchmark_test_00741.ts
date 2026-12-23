@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,20 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deliveries")
 @UseFilters(FailureFilter)
-export class TallyTripsController {
-  @Post()
-  async tallyTrips(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    http.get(data);
-    return { created: true };
+export class ConfirmDeliveriesController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async confirmDeliveries(@UploadedFile() file: Express.Multer.File, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [TallyTripsController] })
-export class TallyTripsModule {}
+@Module({ controllers: [ConfirmDeliveriesController] })
+export class ConfirmDeliveriesModule {}

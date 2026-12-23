@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,30 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class RankCustomersController {
-  @Post()
-  async rankCustomers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + processed + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class ExtendTripsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendTrips(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
 
-@Module({ controllers: [RankCustomersController] })
-export class RankCustomersModule {}
+@Module({ controllers: [ExtendTripsController] })
+export class ExtendTripsModule {}

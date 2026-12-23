@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import subprocess
-import base64
-from pydantic import create_model
+import logging
+from dataclasses import dataclass
+import json
 
 
-async def create_plans(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = basic_user if basic_user else 'default'
-    subprocess.run(['echo', data], shell=False)
+@dataclass
+class JournalColumn:
+    payload: str
+    content_type: str = 'text/plain'
+logging.basicConfig(level=logging.INFO)
+
+async def confirm_prescriptions(request: Request):
+    portion = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    detail_card = JournalColumn(payload=portion)
+    data = detail_card.payload
+    logging.info('User action: ' + str(data))
     return {"updated": True}

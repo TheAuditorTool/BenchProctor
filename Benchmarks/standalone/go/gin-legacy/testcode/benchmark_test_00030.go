@@ -2,32 +2,32 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ArchiveTimesheets(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := hostValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func ArchiveBatches(c *gin.Context) {
+	draft, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
+	columnPart := string(draft)
+	_ = jwt.MapClaims{"value": columnPart}
+	data := strings.Join(strings.FieldsFunc(columnPart, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

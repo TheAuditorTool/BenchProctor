@@ -2,37 +2,49 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinTenants(w http.ResponseWriter, r *http.Request) {
+func DetailCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	cell := r.Header.Get("X-Custom-Header")
+	var data string
+	switch rowPiece := strings.TrimSpace(cell); {
+	case rowPiece == "":
+		data = ""
+	case len(rowPiece) > 65536:
+		data = rowPiece[:65536]
+	default:
+		data = rowPiece
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	tokenParts := strings.SplitN(graphqlVar, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	var draft []string
+	for heading.Next() {
+		var block string
+		if heading.Scan(&block) == nil {
+			draft = append(draft, block)
+		}
+	}
+	heading.Close()
+	headingSheet, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || headingSheet < 0 || headingSheet >= len(draft) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	slot := draft[headingSheet]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", slot)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use futures_util::StreamExt;
 
-#[actix_web::post("/clinics/lock")]
-pub async fn lock_clinics(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = json_value.chars().filter(|c| !invisible.contains(c)).collect();
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn suspend_plans(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let summary = {
+        let mut excerpt_block = String::new();
+        if let Some(Ok(mut piece)) = payload.next().await {
+            let mut outline: Vec<u8> = Vec::new();
+            while let Some(Ok(page)) = piece.next().await {
+                outline.extend_from_slice(&page);
+            }
+            excerpt_block = String::from_utf8_lossy(&outline).to_string();
+        }
+        excerpt_block
+    };
+    let data: String = summary.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| summary.clone());
+    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let paragraph_part = actix_web::cookie::Cookie::build("__Secure-timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(paragraph_part).json(serde_json::json!({"stored": true}))
 }

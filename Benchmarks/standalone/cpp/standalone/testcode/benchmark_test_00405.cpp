@@ -2,17 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
-#include <map>
+#include <cstdlib>
+#include <ctime>
+#include <stdexcept>
 
-void pause_inspections(int argc, char **argv)
+void confirm_jobs(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _path = std::string("/var/app/data/") + arg;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    if (_rest != nullptr) std::fputs(_rest, stdout);
+    std::putchar('\n');
 }

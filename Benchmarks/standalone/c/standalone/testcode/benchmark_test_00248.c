@@ -6,22 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void cancel_vehicles(int argc, char **argv)
+void merge_jobs(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
-    fputs(_rest, stdout);
-    putchar('\n');
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("offset=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
 }

@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankVenues(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	data := refererValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ResumeReturns(c *gin.Context) {
+	fragment := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
+	c.Header("Link", "</reports?order=" + url.QueryEscape(fragment) + ">; rel=\"self\"")
+	sectionRecord := c.GetHeader("Authorization")
+	piece, _ := hex.DecodeString(sectionRecord)
+	data := string(piece)
+	os.Remove("/var/app/data/" + data)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumeReturns(r gin.IRouter) {
+	r.Group("/returns").POST("/resume", ResumeReturns)
 }

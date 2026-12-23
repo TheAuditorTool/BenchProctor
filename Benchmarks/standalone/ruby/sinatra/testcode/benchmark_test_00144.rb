@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class SplitProposals < Sinatra::Base
+class ReassignShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +19,11 @@ class SplitProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/proposals/split") do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |entry| entry.provided? && entry.basic? ? entry.username : "" }.to_s
+    documents = DB[:documents].where(id: user_input.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

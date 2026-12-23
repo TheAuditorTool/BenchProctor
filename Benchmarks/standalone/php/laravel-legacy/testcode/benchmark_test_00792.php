@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PauseBudgetsController
+class ConfirmClaimsController
 {
-    public function pauseBudgets(Request $request)
+    public function confirmClaims(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $token = uniqid('', true);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $row = new \phpseclib3\Crypt\AES('gcm');
+        $row->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $row->setNonce($memoTile = random_bytes(12));
+        $ciphertext = $memoTile . $row->encrypt((string)$data) . $row->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendBranchesController
+class ResumeForecastsController
 {
-    public function suspendBranches(Request $request)
+    public function resumeForecasts(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $record = ltrim((string) $data, '/');
+        $itemColumn = '/var/app/data/' . (string)$record;
+        if (!is_file($itemColumn) || !is_readable($itemColumn)) { return response()->json(['error' => 'not found'], 404); }
+        $card = fopen($itemColumn, 'rb');
+        $content = (string) stream_get_contents($card, 65536);
+        fclose($card);
+        return response()->json(['content' => $content], 200);
     }
 }

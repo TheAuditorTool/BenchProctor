@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reassign_prices(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(json_value.clone());
+pub async fn create_categories(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = raw_body.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    if let Some(asked_recovery_code) = req.headers().get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(recovery_code_pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
+        use hmac::Mac;
+        let recovery_code_peppered = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&recovery_code_pepper).expect("HMAC takes a key of any length").chain_update(asked_recovery_code.as_bytes()).finalize().into_bytes());
+        let Ok(recovery_code_password_hash) = bcrypt::hash(recovery_code_peppered.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
+        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    }
     let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
     use hmac::Mac;
     let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());

@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,25 +24,26 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class HoldFulfillmentsController {
-  @RequestMapping({ path: "fulfillments/hold", method: RequestMethod.POST })
-  async holdFulfillments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
+export class ResumeReceiptsController {
+  @RequestMapping({ path: "receipts/resume", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async resumeReceipts(@Body() dto: UserInputDto, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoverySalt = crypto.randomBytes(16);
+      const remark = crypto.pbkdf2Sync(String(recoveryParam), recoverySalt, 600000, 32, "sha256");
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + recoverySalt.toString("hex") + "$" + remark.toString("hex")]);
     }
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+    const fragmentColumn = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = fragmentColumn.value;
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+    return { username };
   }
 }

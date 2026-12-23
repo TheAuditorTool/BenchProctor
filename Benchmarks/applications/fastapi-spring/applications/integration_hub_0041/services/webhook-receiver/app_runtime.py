@@ -352,6 +352,12 @@ CREATE TABLE IF NOT EXISTS invoice_lines (
     total_cents INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    id        INTEGER PRIMARY KEY,
+    salt      TEXT NOT NULL DEFAULT '',
+    code_hash TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS invoices (
     id           INTEGER PRIMARY KEY,
     invoice_id   INTEGER NOT NULL DEFAULT 0,

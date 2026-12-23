@@ -2,34 +2,29 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SuspendPrices(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(headerValue)
-	if unquoteErr != nil {
-		data = headerValue
+func ReviewOrders(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.PathValue("id")
+	_ = validator.New().Var(snapshot, "omitempty")
+	data, err := strconv.Unquote(snapshot)
+	if err != nil {
+		data = snapshot
 	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionCookie.Value)
-	}
-}
-
-func registerSuspendPrices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /prices/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPrices(w, r) })
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

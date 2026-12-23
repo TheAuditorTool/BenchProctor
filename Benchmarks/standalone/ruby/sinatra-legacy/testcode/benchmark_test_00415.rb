@@ -3,12 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "erb"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReviewWishlists < Sinatra::Base
+class HoldPrices < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +21,17 @@ class ReviewWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/review" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/prices/hold") do
+    user_input = DB[:kv_cache].where(k: "draft:hold_prices").get(:value).to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
+  end
+
+  post Mustermann.new("/prices/hold/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:hold_prices", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

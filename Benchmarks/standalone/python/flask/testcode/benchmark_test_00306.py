@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from lxml import etree
-from pydantic import create_model
-import contextvars
+from flask import Blueprint, request, jsonify
+import jwt
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def batch_transfers():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    _request_value.set(multipart_value)
-    data = _request_value.get()
-    _parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+bp = Blueprint("assign_assets", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/transfers/batch", view_func=batch_transfers, methods=["POST"])
+@bp.post("/assets/assign")
+def assign_assets():
+    page = request.get_data(as_text=True)
+    data = ','.join(map(str.strip, str(page).split(',')))
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

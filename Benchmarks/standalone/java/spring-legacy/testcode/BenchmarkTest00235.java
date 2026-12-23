@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00235 {
     @InitBinder
@@ -28,15 +29,15 @@ public class BenchmarkTest00235 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/collections/suspend", "/collections/suspend/"}, method = RequestMethod.POST)
-    public void suspendCollections(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(fieldValue);
+    @GetMapping(value = "/reconcile", name = "prices.reconcile")
+    public void reconcilePrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        StringBuilder draft = new StringBuilder();
+        draft.append(acceptValue);
+        String data = draft.toString();
         if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, BadRequestException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as ldapjs from "ldapjs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -25,33 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeRegistrationsController {
+export class ConfirmLotsController {
   @Post()
-  async prioritizeRegistrations(@Cookies("session_token") cookieToken: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = decodeURIComponent(userInput);
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+  async confirmLots(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const summary = new Set(["config.json", "index.html", "readme.md"]);
+    if (!summary.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.writeFileSync(checkedPath, "data");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PrioritizeRegistrationsController] })
-export class PrioritizeRegistrationsModule {}
+@Module({ controllers: [ConfirmLotsController] })
+export class ConfirmLotsModule {}

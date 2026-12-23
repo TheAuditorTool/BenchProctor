@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "net/http"
 
-class TrackVehiclesController < ApplicationController
+class DetailSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,16 @@ class TrackVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_vehicles
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
-    render json: { found: !account.nil? }
+  def detail_seasons
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    excerpt = ->(notice_entry) { notice_entry.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = excerpt.call(user_input)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { status: status }
   end
 end

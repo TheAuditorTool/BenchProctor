@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_budgets(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: cookie_value.len(), payload: cookie_value.clone() });
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+pub async fn lock_accounts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let segment = params.get("id").cloned().unwrap_or_default();
+    let data: String = segment.chars().take(1_048_576).collect();
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(outline_panel) = _client.head(&data).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !outline_panel.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

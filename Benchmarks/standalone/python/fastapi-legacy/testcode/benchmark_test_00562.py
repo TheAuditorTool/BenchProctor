@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import re
+from fastapi import APIRouter, Request
+import random
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
+import functools
+import hashlib
 from app_runtime import db
 
 
-async def restore_rewards(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = [item for item in [graphql_var, None] if item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/show")
+async def show_proposals(request: Request):
+    slot = (await request.form()).get('multipart_field', '')
+    notice_lot = functools.partial(''.join, [str(slot)])
+    data = notice_lot()
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function approveVisits(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+async function rescheduleDeposits(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/visits/approve").post((req, res, next) => approveVisits(req, res).catch(next));
-};
+module.exports = { rescheduleDeposits };

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class SummarizeTeams < Sinatra::Base
+class PrioritizeBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,15 @@ class SummarizeTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/teams/summarize") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    JSON.parse(data, create_additions: true)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/batches/prioritize" do
+    user_input = params[:q].to_s
+    target_uri = URI.parse(user_input.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !user_input.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    headers["Location"] = user_input
+    halt 302
   end
 end

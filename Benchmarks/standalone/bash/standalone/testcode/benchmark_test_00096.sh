@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_enrollments() {
-  user_input="$HTTP_REFERER"
-  data="${user_input:-default}"
-  timeout 10 sh -c "getent passwd -- $data"
+extend_loans() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-merge_enrollments "$@"
+extend_loans "$@"

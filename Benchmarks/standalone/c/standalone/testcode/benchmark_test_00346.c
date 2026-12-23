@@ -7,18 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void lock_reviews(int argc, char **argv)
+void assign_balances(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    const char *paragraph = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) paragraph = "/usr/bin/less";
+    printf("showing pager %s\n", paragraph);
     const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
     if (*user_input == '/') user_input++;
     const char *data = "";
     if (strlen(user_input) > 0) data = user_input;
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    fflush(stdout);
+    char piece_page[512];
+    snprintf(piece_page, sizeof(piece_page), "ls -- %s", data);
+    system(piece_page);
 }

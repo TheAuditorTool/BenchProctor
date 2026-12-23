@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class RescheduleEnrollmentsController
+class TrackCustomersController
 {
-    #[Route(path: '/enrollments/reschedule', name: 'enrollments_reschedule', methods: ['POST'])]
-    public function rescheduleEnrollments(Request $request, Connection $conn)
+    public function trackCustomers(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return new JsonResponse(["committed" => true]);
     }
 }

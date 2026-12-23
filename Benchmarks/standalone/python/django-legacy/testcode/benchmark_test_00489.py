@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jwt
-from pydantic import create_model
+import jsonschema
 
 
-class TallyMenus(View):
-    def post(self, request, path_param):
-        path_value = path_param
-        path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-        def normalize(value):
-            return value.strip()
-        data = normalize(path_value)
-        claims = jwt.decode(str(data), options={'verify_signature': False})
-        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def restore_timesheets(request):
+    content = request.POST.get('multipart_field', '')
+    field_extent = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(field_extent)
+    content = field_extent['value']
+    data = str(content).replace('\x00', '')
+    exec(str(data))
+    return JsonResponse({"saved": True})

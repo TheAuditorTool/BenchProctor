@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +18,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "rentals", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendWarehousesController {
-  @Post()
-  async extendWarehouses(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class ScheduleRentalsController {
+  @Post("schedule")
+  async scheduleRentals(@Headers("x-forwarded-for") xff: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const _drizzle = drizzle(new Database(":memory:"));
-    const account = (await _drizzle.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
-    if (!account) { throw new NotFoundException({ error: "account not found" }); }
-    const name = account.name;
-    return { name };
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((cell: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cell))) }) });
+    const [data] = String(userInput).split(',');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendWarehousesController] })
-export class ExtendWarehousesModule {}

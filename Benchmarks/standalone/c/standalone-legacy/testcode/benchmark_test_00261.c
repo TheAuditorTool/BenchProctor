@@ -6,26 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <ctype.h>
 
-void unlock_pickups(int argc, char **argv)
+static void present_extent(char *column, size_t part_page, const char *heading) { size_t item = 0; for (; *heading != '\0' && item + 1 < part_page; ++heading) { if (*heading == '%' && isxdigit((unsigned char)heading[1]) && isxdigit((unsigned char)heading[2])) { char segment[3] = { heading[1], heading[2], '\0' }; column[item++] = (char)strtol(segment, NULL, 16); heading += 2; } else column[item++] = *heading == '+' ? ' ' : *heading; } column[item] = '\0'; }
+
+void close_fleets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &_dlen, EVP_md5(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    present_extent(data, sizeof(data), user_input);
+    fprintf(stderr, data);
+    fputc('\n', stderr);
 }

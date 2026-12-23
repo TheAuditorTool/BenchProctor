@@ -4,22 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class ResumeProductsController
+enum RestoreSegmentsBillingCycle: string
 {
-    public function __invoke(Connection $conn)
-    {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ResumeProducts']) ?: '';
-        $data = (!empty($userInput)) ? $userInput : '';
-        $quotedArg = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$quotedArg);
-        return new JsonResponse(["committed" => true]);
-    }
+    case Monthly = 'monthly';
+    case Annual = 'annual';
 
-    public function storeDraft(Request $request, Connection $conn)
+    public function label(): string
     {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ResumeProducts', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RestoreSegmentsController
+{
+    public function restoreSegments(Request $request)
+    {
+        $userInput = $request->getContent();
+        $segment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $segment['value'];
+        $noteLot = RestoreSegmentsBillingCycle::tryFrom((string)$data) ?? RestoreSegmentsBillingCycle::Monthly;
+        $phrase = $noteLot->label();
+        return new JsonResponse(['cycle' => $phrase], 200);
     }
 }

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const express = require("express");
 
-async function estimateAddresses(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function rateDeposits(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(userInput));
+  res.json({ done: true });
 }
 
-module.exports = { estimateAddresses };
+const router = express.Router();
+router.post("/rate", rateDeposits);
+module.exports = router;

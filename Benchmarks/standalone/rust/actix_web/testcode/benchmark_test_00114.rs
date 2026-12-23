@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn transfer_terms(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: user_id.len(), payload: user_id.clone() });
-    crate::shared::write_csv(&[&*data, "data"]);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/portfolios/reschedule")]
+pub async fn reschedule_portfolios(req: HttpRequest) -> HttpResponse {
+    let segment = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = match segment.chars().next() { Some(_) => segment.clone(), None => "default".to_string() };
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
 }

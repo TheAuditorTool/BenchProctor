@@ -1,44 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <cstring>
+#include <unistd.h>
 
-void prioritize_badges(int, char **)
+void tally_seasons(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
-    }
-    if (_pepper.empty()) { std::cerr << "password pepper unavailable" << std::endl; return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(data.data()), data.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        sqlite3_finalize(_st);
     }
-    sqlite3_close(_db);
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "operator: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
 }

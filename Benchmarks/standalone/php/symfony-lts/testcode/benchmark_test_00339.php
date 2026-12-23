@@ -5,19 +5,28 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'vehicles_', path: '/vehicles')]
-class RateVehiclesController
+#[Route(name: 'proposals_', path: '/proposals')]
+class PlanProposalsController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateVehicles(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planProposals(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
+            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        }
+        [, $topic] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($topic), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

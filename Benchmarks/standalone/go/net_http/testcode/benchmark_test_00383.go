@@ -2,38 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"html"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PlanTickets(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	switch trimmed := strings.TrimSpace(graphqlVar); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func RankSeasons(w http.ResponseWriter, r *http.Request) {
+	clause, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	draftRecord := string(clause)
+	var data string
+	if draftRecord != "" {
+		data = draftRecord
+	}
+	processed := html.EscapeString(data)
+	item := "<div>" + processed + "</div>"
+	w.Write([]byte(item))
 }

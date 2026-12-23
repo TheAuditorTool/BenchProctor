@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00176 {
 
@@ -34,22 +33,18 @@ public class BenchmarkTest00176 {
         }
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
     @GET
-    @Path("/lock")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockPrograms(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        FormData payload = new FormData(refererValue);
-        String data = payload.getPayload();
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response extendStores(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Locale", sideRequested);
+        String posting = sessionToken != null ? sessionToken : "";
+        String data = posting.isEmpty() ? "default" : posting;
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

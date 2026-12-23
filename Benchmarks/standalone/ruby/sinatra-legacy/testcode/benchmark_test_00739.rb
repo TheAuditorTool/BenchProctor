@@ -4,10 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "sanitize"
 
-class SuspendDepartments < Sinatra::Base
+class UnlockDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +17,23 @@ class SuspendDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/suspend" do
-    user_input = request.cookies["session_token"].to_s
+  post "/departments/unlock" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    content_type :html
-    "<div>" + data + "</div>"
+    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
+    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
+    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
+    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    redirect data
+    content_type :json
+    JSON.generate({ status: "ok", logo: peer_field_value })
   end
 end

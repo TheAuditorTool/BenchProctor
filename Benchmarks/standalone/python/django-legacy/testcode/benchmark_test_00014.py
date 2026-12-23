@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
+import shutil
+from pathlib import Path
+import jsonschema
 
 
-def settle_grants(request):
-    xml_value = request.body.decode('utf-8')
-    data = '%s' % (xml_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+def reserve_promotions(request):
+    panel = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data = ','.join(map(str.strip, str(panel).split(',')))
+    excerpt_part = Path('/var/app/data').resolve()
+    checked_path = (excerpt_part / data).resolve()
+    if excerpt_part not in checked_path.parents:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    shutil.copy(checked_path, '/var/app/exports/')
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("grants/settle", settle_grants, name="grants-settle"),
-]

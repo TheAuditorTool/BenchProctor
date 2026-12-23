@@ -2,19 +2,16 @@
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn finalize_deposits(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let mut data = cookie_value.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+pub async fn suspend_pickups(headers: HeaderMap) -> impl IntoResponse {
+    let excerpt = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static THEME_LOT: String; }
+    let data = THEME_LOT.scope(excerpt.clone(), async { THEME_LOT.with(|value| value.clone()) }).await;
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
     let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
     if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let owned: i64 = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|store| store.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![record_id, principal], |row| row.get(0))).unwrap_or(0);
-    if owned == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

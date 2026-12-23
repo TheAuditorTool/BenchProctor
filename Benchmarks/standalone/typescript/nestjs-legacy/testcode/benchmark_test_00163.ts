@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 class UserInputDto {
   @IsString()
@@ -19,18 +20,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdatePeriodsController {
-  @Post("update")
+export class HoldAppointmentsController {
+  @RequestMapping({ path: "appointments/hold", method: RequestMethod.POST })
   @UsePipes(new ValidationPipe())
-  async updatePeriods(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const quantity = parseInt(String(data), 10);
-    if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(quantity * 1999, 4);
-    return { record: record.toString("hex") };
+  async holdAppointments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const [data] = String(userInput).split(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }

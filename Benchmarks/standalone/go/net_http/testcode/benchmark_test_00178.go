@@ -2,36 +2,22 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
+	"path/filepath"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendVisits(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SuspendVisits").Scan(&storedValue)
-	data, unquoteErr := strconv.Unquote(storedValue)
-	if unquoteErr != nil {
-		data = storedValue
+func ReassignAgreements(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func StoreSuspendVisits(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SuspendVisits", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	segment := filepath.Join("/var/app/data", filepath.Base(graphqlVar))
+	os.Remove(segment)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,50 +2,35 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/hmac"
+	_ "crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type ConfirmTermsHandler struct{}
-
-func (ConfirmTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RestoreTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headerValue)[1]
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerConfirmTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("/terms/confirm", ConfirmTermsHandler{})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var posting strings.Builder
+	fmt.Fprintf(&posting, "%s", uploadName)
+	data := posting.String()
+	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

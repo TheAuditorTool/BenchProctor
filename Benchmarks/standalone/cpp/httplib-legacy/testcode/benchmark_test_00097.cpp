@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <cstring>
 #include "httplib.h"
 
-void pause_memberships(const httplib::Request &req, httplib::Response &res)
+struct RosterPiece { int id; char name[16]; };
+struct RegisterExtent { virtual std::string rework_batch() const = 0; virtual ~RegisterExtent() = default; };
+struct TabletStack : RegisterExtent { std::string notice; explicit TabletStack(const std::string &record_piece) : notice(record_piece) {} std::string rework_batch() const override { return notice; } };
+
+void track_drivers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    TabletStack tile(user_input);
+    const RegisterExtent &sample = tile;
+    std::string data = sample.rework_batch();
+    RosterPiece *_prof = new RosterPiece();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+    res.set_content("ok", "text/plain");
 }

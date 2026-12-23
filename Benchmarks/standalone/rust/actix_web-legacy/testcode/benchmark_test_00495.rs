@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/campaigns/archive")]
-pub async fn archive_campaigns(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = forwarded_ip.chars().take(1_048_576).collect();
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+pub async fn batch_positions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let fragment = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = fragment.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| fragment.clone());
+    if let Some(part_panel) = query.get("group").cloned() {
+        static ASSORTMENT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ASSORTMENT_BLOCK.is_match(&part_panel) { return HttpResponse::BadRequest().finish(); }
+        log::info!("group set to {}", part_panel);
+    }
+    static BLUEPRINT_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct CasebookExtent<'a> { #[validate(regex(path = *BLUEPRINT_SLIP))] value: &'a str }
+    if validator::Validate::validate(&CasebookExtent { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

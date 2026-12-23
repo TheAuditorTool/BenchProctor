@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/http"
+require "redcarpet"
 
-class TransferPromotions < Sinatra::Base
+class LockSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,14 @@ class TransferPromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/promotions/transfer") do
-    user_input = request.cookies["session_token"].to_s
+  post "/" do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
-    content_type :json
-    JSON.generate({ status: "ok" })
+    data = "#{user_input}"
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

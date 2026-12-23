@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class UnlockPayoutsController < ApplicationController
+class SplitRatingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,18 @@ class UnlockPayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_payouts
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:unlock_payouts"]))).to_s
-    data = "#{user_input}"
-    redirect_to data, allow_other_host: true
-  end
-
-  def store_unlock_payouts
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:unlock_payouts", params[:draft].to_s]))
-    render json: { saved: true }
+  def split_ratings
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.headers["X-Back"] || "/home").to_s
+    text = peer_field_value.to_s
+    unless text.start_with?("/") && !text.start_with?("//") && !text.include?("\\") && !text.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    session[:last_back] = text
+    response.set_header("Location", data)
+    head :found
   end
 end

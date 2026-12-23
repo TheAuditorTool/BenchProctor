@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "cgi/escape"
+require "open3"
 
-class PrioritizeVouchersController < ApplicationController
+class ReassignEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,10 +13,19 @@ class PrioritizeVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_vouchers
-    user_input = (params[:variables] || {})[:input].to_s
+  def reassign_events
+    user_input = request.user_agent.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    head :ok, "Set-Cookie" => "__Secure-session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

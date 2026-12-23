@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from flask import send_file
+from lxml import etree
 from flask import request, jsonify
 from flask import session
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-class ReconcileDiscounts(MethodView):
-    def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        data = ' '.join(str(upload_text).split())
-        if session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return jsonify({'error': 'not found'}), 404
-        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def reschedule_estimates():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = ' '.join(str(xml_value).split())
+    requested = request.args.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['widgets'] = requested
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200

@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
 import hashlib
-import os
-import json
-import secrets
 from pydantic import create_model
-from app_runtime import db
 
 
-def resume_kits(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % str(json_value)
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def publish_prices(request):
+    portion = request.body.decode('utf-8')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = portion.decode('utf-8', 'ignore') if isinstance(portion, bytes) else portion
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("prices/publish", publish_prices, name="prices-publish"),
+]

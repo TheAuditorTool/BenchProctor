@@ -28,18 +28,17 @@ public class BenchmarkTest00173 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/agreements/merge", method = RequestMethod.POST)
+    @RequestMapping(value = "/listings/reserve", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void mergeAgreements(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(fieldValue);
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    public void reserveListings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = rawBody != null ? rawBody : "";
+        java.util.Map<String, String> excerptPiece = java.util.Map.of("value", draft);
+        String data = excerptPiece.getOrDefault("value", "");
+        int requested = Integer.parseInt(data);
+        int allocSize;
+        try { allocSize = Math.addExact(requested, 1); }
+        catch (ArithmeticException renderFault) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

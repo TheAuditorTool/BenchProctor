@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fcntl.h>
-#include <climits>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <regex>
 
-void batch_promotions(int, char **)
+void rate_tickets(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    std::string _joined = std::string("/var/app/data/") + data;
-    char _resolved[PATH_MAX];
-    if (!realpath(_joined.c_str(), _resolved)) return;
-    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) return;
-    std::string arg = _resolved;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
-        close(_sfd);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    close(_datadir);
+    static const std::regex outline("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string fragment_card = user_input.size() <= 256 && std::regex_match(user_input, outline) ? user_input : std::string("default");
+    xmlDocPtr _fdoc = htmlReadMemory(fragment_card.c_str(), static_cast<int>(fragment_card.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

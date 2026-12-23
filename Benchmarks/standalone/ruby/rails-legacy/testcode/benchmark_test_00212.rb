@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "active_model"
 
-class RescheduleFacilitiesController < ApplicationController
+class ReconcilePrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class RescheduleFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_facilities
-    user_input = (params[:item] || {})[:value].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+  def reconcile_prescriptions
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

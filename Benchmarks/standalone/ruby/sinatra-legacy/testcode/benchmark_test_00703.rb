@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
+require "digest"
+require "sequel"
 
-class ApproveDispatches < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RatePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +21,14 @@ class ApproveDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/dispatches/approve") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post Mustermann.new("/purchases/rate") do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    unless partner_key.verify("SHA256", signature, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    order = JSON.parse(payload)
-    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
+    data = +""
+    data << user_input.to_s
+    token = File.binread("/dev/urandom", 24).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ reset: "sent" })
   end
 end

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const childProcess = require("child_process");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const updateReviews = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const rescheduleGuests = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const field = String(ctx.query.label ?? "daily");
+  const postingRecord = childProcess.execFileSync("echo", [field]).toString().trim();
+  ctx.set("X-Label", postingRecord);
   const [data] = String(userInput).split(',');
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { updateReviews };
+const router = new Router();
+router.post("/guests/reschedule", rescheduleGuests);
+module.exports = router;

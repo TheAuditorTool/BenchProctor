@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class ArchiveTeamsController {
-  @RequestMapping({ path: "teams/archive", method: RequestMethod.POST })
-  async archiveTeams(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const recordCount = parseInt(String(data), 10);
-    if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
+export class ShowTripsController {
+  @Post("show")
+  async showTrips(@Headers("x-custom-header") hdr: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const element = String(feedQuery ?? "status");
+    const blockItem = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const title = blockItem.get(String(element));
+    if (title === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Feed", title);
+    const piece = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = piece;
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }

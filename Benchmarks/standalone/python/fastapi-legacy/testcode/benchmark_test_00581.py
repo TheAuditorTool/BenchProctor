@@ -1,38 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+from dataclasses import dataclass
 import jsonschema
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+@dataclass
+class DocketRecord:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/venues/update")
-async def update_venues(request: Request, req: UserInput):
-    json_value = req.payload
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = RequestPayload(json_value).value
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return {"updated": True, "page": page}
+@router.post("/payments/lock")
+async def lock_payments(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    listing = request.cookies.get('session_token', '')
+    _request_doc = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing = _request_doc['value']
+    column_line = DocketRecord(payload=listing)
+    data = column_line.payload
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

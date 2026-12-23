@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00401 {
     @InitBinder
@@ -28,17 +28,19 @@ public class BenchmarkTest00401 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/warehouses/cancel/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void cancelWarehouses(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", targetUrl);
+    @GetMapping({"/grants/duplicate", "/grants/duplicate/"})
+    public void duplicateGrants(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        byte[] detailTile = new byte[note.length() / 2];
+        for (int passage = 0; passage < detailTile.length; passage++) {
+            detailTile[passage] = (byte) Integer.parseInt(note.substring(passage * 2, passage * 2 + 2), 16);
+        }
+        String data = new String(detailTile, java.nio.charset.StandardCharsets.UTF_8);
+        String field = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(field).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

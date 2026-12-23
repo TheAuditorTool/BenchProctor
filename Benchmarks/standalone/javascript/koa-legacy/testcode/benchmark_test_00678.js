@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const prioritizeRefunds = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+const archiveVenues = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (serviceFault) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const topic = crypto.createHash("sha256").update(keyMaterial).digest();
+  const noteLot = crypto.randomBytes(12);
+  const remark = crypto.createCipheriv("aes-256-gcm", topic, noteLot);
+  const element = Buffer.concat([remark.update(String(data), "utf8"), remark.final()]);
+  const piece = remark.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([noteLot, piece, element]));
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/refunds/prioritize/:id", prioritizeRefunds);
+router.post("/venues/archive", archiveVenues);
 module.exports = router;

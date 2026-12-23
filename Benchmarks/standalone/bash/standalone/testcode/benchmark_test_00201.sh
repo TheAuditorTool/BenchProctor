@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_invoices() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data="${user_input//$'\t'/ }"
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+prioritize_shipments() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=$(make_reader)
+  fragment="${data//..\//}"
+  echo "data" > "/var/uploads/$fragment"
 }
 
-detail_invoices "$@"
+prioritize_shipments "$@"

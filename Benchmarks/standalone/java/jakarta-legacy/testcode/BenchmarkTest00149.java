@@ -12,7 +12,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/contacts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00149 {
 
@@ -36,16 +35,25 @@ public class BenchmarkTest00149 {
     }
 
     @POST
-    @Path("/split")
+    @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitContacts(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = java.util.stream.Stream.of(multipartValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.temporaryRedirect(java.net.URI.create(targetUrl)).build();
+    public Response assignForecasts(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = multipartField != null ? multipartField : "";
+        StringBuilder sectionPanel = new StringBuilder();
+        sectionPanel.append(memo);
+        String data = sectionPanel.toString();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/memberships/approve")]
-pub async fn approve_memberships(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let data = tag_field.replace("\t", " ");
-    let pin_code: String = (0..8).filter_map(|_| fastrand::choice(b"0123456789")).map(|digit| char::from(*digit)).collect();
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn duplicate_carts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let piece = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
+    let remark_line = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = piece.chars().filter(|c| !remark_line.contains(c)).collect();
+    let Ok(cell) = data.split(',').map(|notice| notice.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    let text: u32 = cell.iter().sum();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &text.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -28,12 +28,14 @@ public class BenchmarkTest00465 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/channels/summarize", method = RequestMethod.GET)
+    @RequestMapping(value = "/warehouses/tally", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void summarizeChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data = authHeader.replace("\u0000", "");
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    public void tallyWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(portion);
+        String sectionLeaf = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        response.getWriter().print("<div>" + sectionLeaf + "</div>");
     }
 }

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
-const Router = require("@koa/router");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const rateDeposits = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const reconcilePrograms = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const sample = String(userInput);
+  let data;
+  switch (sample.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = sample.normalize('NFC'); break;
+    default: data = sample; break;
+  }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-const router = new Router();
-router.post("/deposits/rate/:id", rateDeposits);
-module.exports = router;
+module.exports = { reconcilePrograms };

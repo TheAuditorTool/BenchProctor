@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
-const joi = require("joi");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const finalizeTrainings = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
+const updateContacts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+  const fragment = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + fragment + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = { finalizeTrainings };
+module.exports = { updateContacts };

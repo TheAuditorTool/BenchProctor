@@ -2,26 +2,26 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-func NotifyCategories(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ApproveBenefits(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	part := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, part)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

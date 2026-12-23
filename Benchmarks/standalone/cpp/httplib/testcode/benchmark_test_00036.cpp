@@ -2,23 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
 #include "httplib.h"
 
-struct FinalizeSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct FolioItem { virtual std::string compose_column() const = 0; virtual ~FolioItem() = default; };
+struct ChronicleSlip : FolioItem { std::string detail; explicit ChronicleSlip(const std::string &paragraph_entry) : detail(paragraph_entry) {} std::string compose_column() const override { return detail; } };
 
-void FinalizeSurveysHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string _part = std::string(_buf).substr(0, _span);
-    std::memcpy(_out, _part.data(), _part.size());
-    std::cout << std::string(_out, _part.size()).size() << std::endl;
+    std::string user_input = req.get_param_value("field");
+    ChronicleSlip note(user_input);
+    const FolioItem &extent = note;
+    std::string data = extent.compose_column();
+    std::string posting;
+    posting.reserve(data.size() * 2);
+    for (const char section_panel : data) { if (section_panel == '%') posting += '%'; posting += section_panel; }
+    std::fprintf(stderr, posting.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

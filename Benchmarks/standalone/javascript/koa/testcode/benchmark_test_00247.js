@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const publishSeasons = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = resolved;
-  fs.writeFileSync(checkedPath, "data");
+const createReceipts = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(userInput);
   ctx.body = { ack: true };
 }
 
-module.exports = { publishSeasons };
+const router = new Router();
+router.post("/create", createReceipts);
+module.exports = router;

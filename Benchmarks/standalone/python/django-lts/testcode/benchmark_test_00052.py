@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-def detail_installments(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(accept_value)
-    subprocess.run(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+def suspend_teams(request):
+    chunk = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = '%s' % (chunk,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("teams/suspend", suspend_teams, name="teams-suspend"),
+]

@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
-from flask import request, jsonify
-from pydantic import create_model
+import os
+import base64
+from flask import Blueprint, request, jsonify
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class SubmitLocations(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-        parts = []
-        for token in str(multipart_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-        return jsonify({"result": "success"})
+bp = Blueprint("activate_enrollments", __name__)
+
+
+@bp.post("/enrollments/activate")
+def activate_enrollments():
+    sentence = request.form.get('field', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    match {'value': sentence}:
+        case {'value': data}:
+            pass
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

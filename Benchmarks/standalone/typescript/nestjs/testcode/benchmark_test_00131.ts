@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -19,14 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendItinerariesController {
-  @RequestMapping({ path: "itineraries/suspend", method: RequestMethod.POST })
-  async suspendItineraries(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class RankCartsController {
+  @Post()
+  async rankCarts(@Headers("authorization") auth: string, @Req() req: Request, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
     const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
+    const excerpt = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", excerpt);
+    const data = Buffer.from(userInput, "hex").toString();
+    const clauseSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.locals.announcement = String(clauseSlip);
     return { created: true };
   }
 }
+
+@Module({ controllers: [RankCartsController] })
+export class RankCartsModule {}

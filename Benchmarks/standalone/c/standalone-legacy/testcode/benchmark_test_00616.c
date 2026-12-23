@@ -6,23 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <limits.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
-
-void reserve_addresses(int argc, char **argv)
+void restore_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char row[32];
+    snprintf(row, sizeof(row), "[REDACTED:%zu]", strlen(_opt));
+    printf("showing listing %s\n", row);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    snprintf(data, sizeof(data), "%s", user_input);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
 }

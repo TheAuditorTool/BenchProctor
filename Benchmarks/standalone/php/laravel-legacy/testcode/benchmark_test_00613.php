@@ -4,16 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BatchWorkordersController
+class TransferLoansController
 {
-    public function batchWorkorders(Request $request)
+    public function transferLoans(Request $request)
     {
         $userInput = $request->header('Referer', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $cell = explode(',', $userInput);
+        $data = implode(' ', $cell);
+        $peerField = (string) $request->query('caption', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $bio = new \Illuminate\Support\HtmlString((string)$data);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -2,28 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowForecasts(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var _num float64
-	if _, _err := fmt.Sscanf(multipartValue, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func ListPledges(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", boundedVal, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	rawBody := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": rawBody})
+	var data string
+	switch notice := strings.TrimSpace(rawBody); {
+	case notice == "":
+		data = ""
+	case len(notice) > 65536:
+		data = notice[:65536]
+	default:
+		data = notice
+	}
+	bodyDigest := sha256.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

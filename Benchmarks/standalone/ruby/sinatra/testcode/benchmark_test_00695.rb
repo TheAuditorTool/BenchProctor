@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "active_model"
+require "rexml/parsers/pullparser"
 
-class PlanLots < Sinatra::Base
+class PublishTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,31 +18,17 @@ class PlanLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/lots/plan") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
+  post "/tasks/publish" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    parser = REXML::Parsers::PullParser.new(data.to_s)
+    values = []
+    while parser.has_next?
+      content = parser.pull
+      values << content[1] if content.text?
     end
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ values: values })
   end
 end

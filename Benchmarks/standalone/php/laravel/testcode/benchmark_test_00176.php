@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RatePeriodsController
+class RescheduleVenuesController
 {
-    public function __invoke(Request $request)
+    public function rescheduleVenues(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sectionPiece): string => strtoupper($sectionPiece[0]), (string) $userInput);
+        $doc = new \DOMDocument();
+        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $fragment = $doc->createDocumentFragment();
+        $fragment->appendXML((string)$data);
+        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
+        $html = $doc->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

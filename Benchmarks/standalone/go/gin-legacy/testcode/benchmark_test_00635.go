@@ -3,34 +3,30 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenBookings(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+func RescheduleEvents(c *gin.Context) {
+	remark := c.GetHeader("Origin")
+	_ = validator.New().Var(remark, "omitempty")
+	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	excerptGroup := validator.New()
+	excerptGroup.RegisterValidation("schema", func(text validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(text.Field().String())
+	})
+	if err := excerptGroup.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }
 
-func registerReopenBookings(r gin.IRouter) {
-	r.Group("/bookings").POST("/reopen", ReopenBookings)
+func registerRescheduleEvents(r gin.IRouter) {
+	r.Group("/events").POST("/reschedule", RescheduleEvents)
 }

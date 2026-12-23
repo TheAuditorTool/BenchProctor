@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "base64"
-require "stringio"
+require "redis"
 
-class RestoreDispatches < Sinatra::Base
+class AssignTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +19,16 @@ class RestoreDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/dispatches/restore" do
-    user_input = request.body.read
+  post "/teams/assign" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = Base64.decode64(user_input)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

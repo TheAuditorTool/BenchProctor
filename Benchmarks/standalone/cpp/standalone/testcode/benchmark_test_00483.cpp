@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void show_locations(int, char **)
+void submit_customers(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + user_input + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

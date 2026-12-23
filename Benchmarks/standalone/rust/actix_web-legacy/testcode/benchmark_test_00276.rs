@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn prioritize_allocations(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
-    let data = accept_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = {}", processed));
+pub async fn notify_coupons(req: HttpRequest) -> HttpResponse {
+    let excerpt = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let detail_slip = excerpt.trim();
+    let data = match detail_slip.len() {
+        0 => String::new(),
+        n if n > 65_536 => detail_slip.chars().take(65_536).collect(),
+        _ => detail_slip.to_string(),
+    };
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/coupons/notify", actix_web::web::post().to(notify_coupons));
 }

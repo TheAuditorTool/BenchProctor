@@ -2,39 +2,31 @@
 package testcode
 
 import (
-	"html"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateClinics(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data, _ := strings.CutPrefix(pathValue, "\ufeff")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func UnlockVehicles(c *gin.Context) {
+	chunk := c.Request.Host
+	_ = jwt.MapClaims{"value": chunk}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraphItem, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	detail := aes.BlockSize - len(chunk)%aes.BlockSize
+	paragraph := append([]byte(chunk), bytes.Repeat([]byte{byte(detail)}, detail)...)
+	cipherOut := make([]byte, len(paragraph))
+	for block := 0; block < len(paragraph); block += aes.BlockSize {
+		paragraphItem.Encrypt(cipherOut[block:block+aes.BlockSize], paragraph[block:block+aes.BlockSize])
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(targetUrl) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

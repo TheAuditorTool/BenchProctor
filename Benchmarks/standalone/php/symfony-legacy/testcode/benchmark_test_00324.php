@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PinTimesheetsController
+class SettleAgreementsController
 {
-    public function __invoke(Request $request)
+    public function settleAgreements(Request $request)
     {
         $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

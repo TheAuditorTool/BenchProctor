@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "active_model"
 
-class AssignProposalsController < ApplicationController
+class PlanVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,16 @@ class AssignProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_proposals
-    user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    hasher = OpenSSL::Digest.new("SHA3-256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def plan_visits
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

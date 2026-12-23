@@ -5,19 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class HoldCampaignsController
+class ReconcileWarrantiesController
 {
-    public function holdCampaigns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) $request->json('item.value', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $entry = explode(',', (string) $userInput);
+        $recordTile = [];
+        while (count($entry)) { $recordTile[] = trim(array_shift($entry)); }
+        $data = implode(',', $recordTile);
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

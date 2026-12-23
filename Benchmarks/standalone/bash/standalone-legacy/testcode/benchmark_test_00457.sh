@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_rosters() {
+detail_rentals() {
   user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  echo "`date -u +%FT%TZ`" "user action: $data" >&2
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  cell="${data//..\//}"
+  echo "data" > "/var/uploads/$cell"
 }
 
-batch_rosters "$@"
+detail_rentals "$@"

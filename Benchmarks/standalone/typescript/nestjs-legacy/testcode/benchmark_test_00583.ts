@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("budgets")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class ApproveBudgetsController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async approveBudgets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class TransferBatchesController {
+  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async transferBatches(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const portion = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Object.assign(req.session, { data: String(portion), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ApproveBudgetsController] })
-export class ApproveBudgetsModule {}
+@Module({ controllers: [TransferBatchesController] })
+export class TransferBatchesModule {}

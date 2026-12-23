@@ -28,15 +28,30 @@ public class BenchmarkTest00169 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/discounts/pause", "/discounts/pause/"}, method = RequestMethod.GET)
-    public void pauseDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = java.util.Optional.ofNullable(headerValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> headerValue);
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @PostMapping(path="/expenses/pin", consumes="application/xml")
+    public void pinExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Channel", sideProcessed);
+        String phraseField = xmlBody;
+        java.io.StringWriter outline = new java.io.StringWriter();
+        new java.io.PrintWriter(outline).printf("%s", phraseField);
+        String data = outline.toString();
+        double title;
+        try { title = Double.parseDouble(data); }
+        catch (NumberFormatException messageException) { response.sendError(400); return; }
+        String topic = String.valueOf(title);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + topic + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Sequelize } from "sequelize";
-import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldClaimsController {
-  @Post("hold")
-  async holdClaims(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = Buffer.from(userInput, "base64").toString();
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    await _sequelize.query("SELECT * FROM users WHERE id = '" + processed + "'");
+export class PublishExpensesController {
+  @Post()
+  async publishExpenses(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const posting: string[] = [];
+    posting.push(String(userInput));
+    const data = posting.join("");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const memoStack = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    fs.writeFileSync("/var/data/cipher.iv", streamIv);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", memoStack, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PublishExpensesController] })
+export class PublishExpensesModule {}

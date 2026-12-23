@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const pinStores = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const createDeliveries = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  childProcess.execFileSync("echo", [data]);
-  ctx.body = { ack: true };
+  const posting = String(userInput);
+  let data;
+  switch (posting.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = posting.normalize('NFC'); break;
+    default: data = posting; break;
+  }
+  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
+  ctx.body = { fingerprint }; return;
 }
 
-const router = new Router();
-router.post("/pin", pinStores);
-module.exports = router;
+module.exports = { createDeliveries };

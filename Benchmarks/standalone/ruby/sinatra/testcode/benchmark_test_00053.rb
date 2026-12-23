@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "yaml"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchPickups < Sinatra::Base
+class SubmitPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +19,11 @@ class BatchPickups < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:batch_pickups").get(:value).to_s
-    data = sprintf("%s", user_input)
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict }))
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    YAML.safe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:batch_pickups", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
   end
 end

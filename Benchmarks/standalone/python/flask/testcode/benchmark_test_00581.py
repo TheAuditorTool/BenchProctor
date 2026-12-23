@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+from flask.views import MethodView
+import csv
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import io
+from pydantic import create_model
 
 
-def schedule_trips():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = str(user_id)[:1048576]
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+class TallyTerms(MethodView):
+    def post(self):
+        fragment = (request.form.getlist('tags') or [''])[0]
+        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+        summary_field = io.StringIO()
+        summary_field.write(str(fragment))
+        data = summary_field.getvalue()
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return jsonify({"result": "success"})

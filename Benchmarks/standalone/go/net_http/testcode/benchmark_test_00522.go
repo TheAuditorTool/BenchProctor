@@ -2,39 +2,53 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func LockInvoices(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:LockInvoices").Scan(&storedValue)
-	var fields []string
-	for _, field := range strings.Split(storedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func PrioritizeJobs(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(fields, ",")
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	block := reqBody.Payload
+	_ = validator.New().Var(block, "omitempty")
+	data := strings.ReplaceAll(block, "\x00", "")
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreLockInvoices(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:LockInvoices", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

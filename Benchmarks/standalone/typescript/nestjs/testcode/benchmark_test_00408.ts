@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -19,23 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller({ path: "carts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowPayoutsController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showPayouts(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const passwordHash = await require("bcrypt").hash(peppered.toString("base64"), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-    return { username };
+export class ShowCartsController {
+  @Post("show")
+  async showCarts(@Headers("referer") referer: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const passage = String(ratioQuery ?? "0.5");
+    const blockExtent = parseFloat(String(passage));
+    res.set("X-Ratio", String(blockExtent));
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (storeException) { data = userInput; }
+    const quote = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
+    if (!quote.success) { throw new BadRequestException({error:"invalid"}); }
+    const record = quote.data;
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + record + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
-
-@Module({ controllers: [ShowPayoutsController] })
-export class ShowPayoutsModule {}

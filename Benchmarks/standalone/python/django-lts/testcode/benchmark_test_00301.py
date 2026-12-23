@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import hmac
-import os
+from lxml import etree
+import re
 import base64
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
 
 
-def notify_plans(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(base64.b64encode(peppered.digest()), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
-
-
-urlpatterns = [
-    path("plans/notify", notify_plans, name="plans-notify"),
-]
+def assign_addresses(request):
+    chunk = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    def rework_entry(detail_batch):
+        yield detail_batch
+    data = next(rework_entry(chunk))
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

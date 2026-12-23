@@ -2,37 +2,31 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"os"
+	"regexp"
 	"strconv"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldRegistrations(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func RestoreAppointments(c *gin.Context) {
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&sheet)
+	pieceUnit := sheet.Variables["input"]
+	_ = validator.New().Var(pieceUnit, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pieceUnit)[1]
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }

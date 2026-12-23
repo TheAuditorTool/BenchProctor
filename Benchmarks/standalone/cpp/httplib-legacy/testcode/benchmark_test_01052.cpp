@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
+#include <regex>
 #include "httplib.h"
 
-void publish_categories(const httplib::Request &req, httplib::Response &res)
+void plan_partners(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _cmd = std::string("ping -c 1 -- ") + data;
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", _cmd.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
-}
-
-void register_publish_categories(httplib::Server &svr)
-{
-    svr.Post("/categories/publish", [](const httplib::Request &req, httplib::Response &res) { publish_categories(req, res); });
+    std::string user_input = req.get_header_value("Origin");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string column = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string cell_slip = std::string("/var/app/data/") + column;
+    res.set_file_content(cell_slip);
 }

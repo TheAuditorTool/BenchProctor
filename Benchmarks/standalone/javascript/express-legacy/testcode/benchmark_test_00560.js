@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function showSurveys(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+async function rankEnrollments(req, res) {
+  const userInput = req.headers.authorization || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (readFault) { data = userInput; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = { showSurveys };
+module.exports = { rankEnrollments };

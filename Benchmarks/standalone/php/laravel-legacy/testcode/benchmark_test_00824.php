@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class MergePeriodsController
+class ReopenEstimatesController
 {
-    public function __invoke(Request $request)
+    public function reopenEstimates(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

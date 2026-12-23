@@ -1,55 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type SplitAllocationsHandler struct{}
-
-func (SplitAllocationsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), graphqlVar)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if !hmac.Equal(mac.Sum(nil), given) {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func ReopenInvoices(c *gin.Context) {
+	sentence := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(sentence)
+	segments := strings.Split(sentence, ",")
+	data := strings.Join(segments, " ")
+	captionSlip := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", captionSlip).Run()
+	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerReopenInvoices(r gin.IRouter) {
+	r.Group("/invoices").POST("/reopen", ReopenInvoices)
 }

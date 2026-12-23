@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const tallyContacts = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  const axios = require("axios");
-  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+const suspendDeposits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const extent = crypto.createHash("sha256").update(keyMaterial).digest();
+  const topicBlock = crypto.randomBytes(12);
+  const quote = crypto.createCipheriv("aes-256-gcm", extent, topicBlock);
+  const chunk = Buffer.concat([quote.update(String(data), "utf8"), quote.final()]);
+  const detail = quote.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([topicBlock, detail, chunk]));
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/contacts/tally", tallyContacts);
+router.post("/suspend", suspendDeposits);
 module.exports = router;

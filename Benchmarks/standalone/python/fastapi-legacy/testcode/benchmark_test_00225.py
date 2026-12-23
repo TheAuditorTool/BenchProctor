@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import base64
-import json
+import os
+import re
 from fastapi.responses import JSONResponse
 
 
-async def notify_prescriptions(request: Request, id: str):
-    path_value = id
-    data = str(path_value).replace('\x00', '')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def assign_workorders(request: Request):
+    phrase = request.headers.get('accept', '')
+    parts = []
+    for token in str(phrase).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.popen('ls -l -- ' + str(data)).read()
+    return {"updated": True}

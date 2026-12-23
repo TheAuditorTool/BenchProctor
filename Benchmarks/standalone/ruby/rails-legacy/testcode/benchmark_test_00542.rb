@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
 
-class LockSeasonsController < ApplicationController
+class SettleVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,16 @@ class LockSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_seasons
-    user_input = request.referer.to_s
+  def settle_vendors
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    subject_batch = -> { user_input.to_s.strip }
+    data = subject_batch.call
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
     render json: { status: "ok" }
   end
 end

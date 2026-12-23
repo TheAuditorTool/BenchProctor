@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_agreements() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  printf -v data '%.8192s' "$user_input"
-  curl -s --cacert /etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+price_portfolios() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=$(make_reader)
+  clause="${HTTP_X_BANNER:-index.html}"
+  chunk_lot=$(realpath -m "/var/app/data/$clause")
+  if [[ ! "$chunk_lot" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  wc -c < "$chunk_lot" >> /var/app/data/banner_usage.log
+  cat "/var/app/data/$data"
 }
 
-rank_agreements "$@"
+price_portfolios "$@"

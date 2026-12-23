@@ -28,13 +28,18 @@ public class BenchmarkTest00032 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/guests/submit", method = RequestMethod.GET)
+    private static String convertPart(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/credits/reopen", method = RequestMethod.GET)
     @ResponseBody
-    public void submitGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String processed = headerValue.matches("^(public|internal|confidential|restricted)$") ? headerValue : "public";
-        String contactRow = String.join(",", processed, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    public void reopenCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = host != null ? host : "";
+        String data = convertPart(fragment);
+        com.fasterxml.jackson.databind.JsonNode slotTile = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode remark = slotTile.get("coupon");
+        String draft = remark.asText();
+        response.setHeader("X-Coupon", draft);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

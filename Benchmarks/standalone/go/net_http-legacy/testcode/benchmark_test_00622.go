@@ -2,48 +2,53 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
 	"strconv"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ReassignSubscriptions(w http.ResponseWriter, r *http.Request) {
+type ReassignProgramsHandler struct{}
+
+func (ReassignProgramsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data := fmt.Sprintf("%.65536s", userID)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		card, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var passageBlock []string
+		for card.Next() {
+			var block string
+			if card.Scan(&block) == nil {
+				passageBlock = append(passageBlock, block)
+			}
+		}
+		card.Close()
+		slot, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || slot < 0 || slot >= len(passageBlock) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		cell := passageBlock[slot]
+		w.Header().Set("X-Folder-Id", cell)
+	}
+	snapshotTile := r.Header.Get("Authorization")
+	data := snapshotTile
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + boundedVal + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReassignPrograms(serveMux *http.ServeMux) {
+	serveMux.Handle("/programs/reassign", ReassignProgramsHandler{})
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "rexml/document"
 
-class ReserveReservations < Sinatra::Base
+class ShowInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +18,16 @@ class ReserveReservations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    user_input = request.cookies["session_token"].to_s
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A[\w\s'.=-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ found: !account.nil? })
   end
 end

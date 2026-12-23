@@ -2,48 +2,28 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailTours(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ShowClaims(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	record := strings.Split(headerValue, ",")
+	for i, chunkColumn := range record {
+		record[i] = strings.TrimSpace(chunkColumn)
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	data := strings.Join(record, ",")
+	content := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !content.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

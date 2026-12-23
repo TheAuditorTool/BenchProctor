@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class TransferAgreementsController
+class ApproveAssetsController
 {
-    public function transferAgreements(Request $request)
+    public function approveAssets(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $title = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $title->payload;
+        $peerField = (string) $request->header('X-Hidden', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $headingStack = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['hidden' => $peerField !== '', 'document' => $headingStack], 200);
     }
 }

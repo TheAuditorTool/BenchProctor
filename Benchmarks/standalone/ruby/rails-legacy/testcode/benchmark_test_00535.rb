@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
 
-class RestoreWarrantiesController < ApplicationController
+class UnlockTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +11,20 @@ class RestoreWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_warranties
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
+  def unlock_teams
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

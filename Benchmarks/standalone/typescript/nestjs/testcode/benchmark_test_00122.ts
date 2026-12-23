@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class UnlockTicketsController {
-  @RequestMapping({ path: "tickets/unlock", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async unlockTickets(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
+export class UnlockBenefitsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockBenefits(@Headers("origin") origin: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
     const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.writeHead(302, { Location: String(data) }).end(); return;
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockBenefitsController] })
+export class UnlockBenefitsModule {}

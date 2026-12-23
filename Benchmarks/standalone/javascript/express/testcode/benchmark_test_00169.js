@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
+const zod = require("zod");
 
-async function submitWorkorders(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function lockSubscriptions(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((text) => fs.readFileSync(path.join("/etc/app/tls/certs", text))) });
   const [data] = String(userInput).split(',');
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   res.json({ done: true });
 }
 
-module.exports = { submitWorkorders };
+module.exports = (app) => {
+  app.route("/subscriptions/lock").post(lockSubscriptions);
+};

@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-import re
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
 from flask import request, jsonify
-import json
-from pydantic import create_model
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-def settle_purchases():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return jsonify({"result": "success"})
+def suspend_partners():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    data = ' '.join(str(forwarded_ip).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    page = os.urandom(12)
+    ciphertext = page + ChaCha20Poly1305(key).encrypt(page, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/purchases/settle", view_func=settle_purchases, methods=["POST"])
+    app.add_url_rule("/partners/suspend", view_func=suspend_partners, methods=["POST"])

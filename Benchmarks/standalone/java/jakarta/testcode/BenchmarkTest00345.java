@@ -33,7 +33,6 @@ public class BenchmarkTest00345 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
     private static java.sql.Connection connection;
     static {
         try {
@@ -44,21 +43,20 @@ public class BenchmarkTest00345 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
-        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listJobs(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = normalize(pathValue);
-        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        UserEntity accountOwner = java.util.Optional.ofNullable(em.find(UserEntity.class, Integer.valueOf(data))).orElseGet(UserEntity::new);
-        String ownerName = accountOwner.getName();
-        response.setHeader("X-Account-Name", ownerName);
+    public Response finalizeDepartments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data;
+        if (sample.length() > 65536) { data = sample.substring(0, 65536); }
+        else { data = sample; }
+        try (java.sql.PreparedStatement itemLot = connection.prepareStatement("SELECT id, name FROM users WHERE name = ?")) {
+            itemLot.setString(1, data);
+            try (java.sql.ResultSet section = itemLot.executeQuery()) { section.next(); }
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

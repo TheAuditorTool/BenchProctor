@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "digest"
+require "sequel"
 
-class UpdatePositions < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +20,19 @@ class UpdatePositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/positions/update") do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:reopen_registrations").get(:value).to_s
+    data = sprintf("%s", user_input)
+    memo = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = memo.sample(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reopen_registrations", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

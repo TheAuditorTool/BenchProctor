@@ -2,25 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <functional>
 
-void track_rentals(int, char **)
+void suspend_receipts(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
+    if (const char *subject = std::getenv("CONTENT_LENGTH")) {
+        long subject_batch = std::strtol(subject, nullptr, 10);
+        if (subject_batch > 0 && subject_batch < 1048576) {
+            user_input.resize((size_t)subject_batch);
+            std::cin.read(&user_input[0], subject_batch);
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    _p = nullptr;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char posting : user_input) { if (posting == '\0') break; data.push_back(posting); }
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
 }

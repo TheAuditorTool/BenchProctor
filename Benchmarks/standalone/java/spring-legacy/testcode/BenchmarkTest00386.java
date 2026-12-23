@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/teams")
 @Validated
 public class BenchmarkTest00386 {
     @InitBinder
@@ -29,13 +29,19 @@ public class BenchmarkTest00386 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/assign", name = "teams.assign")
-    public void assignTeams(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map.Entry<String, Boolean> tuple = headerValue.startsWith("\uFEFF") ? java.util.Map.entry(headerValue.substring(1), true) : java.util.Map.entry(headerValue, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
+    @RequestMapping(path = {"/appointments/transfer/{*pathId}"}, method = RequestMethod.GET)
+    public void transferAppointments(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String snapshot = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        java.util.regex.Matcher columnField = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(snapshot);
+        String data = columnField.matches() ? columnField.group(1) : "";
         String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

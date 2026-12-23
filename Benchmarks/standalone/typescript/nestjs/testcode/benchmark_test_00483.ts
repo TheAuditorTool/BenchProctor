@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "ratings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldBatchesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async holdBatches(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class DuplicateRatingsController {
+  @Post("duplicate")
+  async duplicateRatings(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function layEntry(elementExtent: string): string { return elementExtent.normalize("NFC"); }
+    const data: string = layEntry(userInput);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle({ client: appDb });
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
-
-@Module({ controllers: [HoldBatchesController] })
-export class HoldBatchesModule {}

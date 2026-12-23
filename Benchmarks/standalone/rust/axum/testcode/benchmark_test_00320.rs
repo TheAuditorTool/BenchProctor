@@ -4,23 +4,20 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn notify_fulfillments(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(forwarded_ip.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", processed), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn notify_memberships(headers: HeaderMap) -> impl IntoResponse {
+    let extent = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", extent).ok();
+    use diesel::prelude::*;
+    let Ok(portion_card) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(mut strip) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(found) = crate::shared::users::table.find(portion_card).select(crate::shared::users::name).first::<String>(&mut strip).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let item = found.unwrap();
+    if item.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/memberships/notify", axum::routing::post(notify_memberships))
 }

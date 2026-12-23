@@ -2,41 +2,49 @@
 package testcode
 
 import (
-	"math/bits"
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReassignProposalsHandler struct{}
+type SplitInstallmentsHandler struct{}
 
-func (ReassignProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (SplitInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(multipartValue)
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var carry uint32
-		recipientCount, carry = bits.Add32(recipientCount, 1, 0)
-		if carry != 0 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
-		}
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
+	remark := reqBody.Payload
+	_ = jwt.MapClaims{"value": remark}
+	var postingRecord bytes.Buffer
+	postingRecord.WriteString(remark)
+	data := postingRecord.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReassignProposals(serveMux *http.ServeMux) {
-	serveMux.Handle("/proposals/reassign", ReassignProposalsHandler{})
+func registerSplitInstallments(serveMux *http.ServeMux) {
+	serveMux.Handle("/installments/split", SplitInstallmentsHandler{})
 }

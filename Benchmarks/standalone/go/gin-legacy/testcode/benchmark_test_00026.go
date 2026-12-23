@@ -1,31 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
-	"strings"
-	"syscall"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewClaims(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data, _ := strings.CutPrefix(forwardedHost, "\ufeff")
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ListVisits(c *gin.Context) {
+	chunk := c.GetHeader("X-Region")
+	if chunk == "" {
+		chunk = "emea"
+	}
+	memoBlock := validator.New()
+	memoBlock.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(excerpt.Field().String())
+	})
+	if err := memoBlock.Var(chunk, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	c.Header("Link", "</reports?region=" + url.QueryEscape(chunk) + ">; rel=\"self\"")
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
+	}
+	var text float64
+	if _, err := fmt.Sscanf(data, "%f", &text); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	page := strconv.FormatFloat(text, 'f', -1, 64)
+	log.Printf("User action: %s", page)
+	c.JSON(200, gin.H{"code": "OK"})
 }

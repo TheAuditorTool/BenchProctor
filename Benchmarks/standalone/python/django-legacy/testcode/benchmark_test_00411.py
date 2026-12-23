@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import timeit
-import functools
+import jsonschema
+from app_runtime import db
 
 
-class SplitPromotions(View):
-    def post(self, request):
-        ua_value = request.META.get('HTTP_USER_AGENT', '')
-        assemble = functools.partial(''.join, [str(ua_value)])
-        data = assemble()
-        try:
-            _coerced = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        processed = _coerced
-        timeit.timeit(stmt=str(processed), number=1)
-        return JsonResponse({"saved": True})
+def reopen_lessons(request):
+    column = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    data = '{}'.format(column)
+    heading_batch = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(heading_batch) if heading_batch else None}, status=200)

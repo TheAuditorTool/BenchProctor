@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ApproveRewardsController < ApplicationController
+class PinProjectsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,15 @@ class ApproveRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_rewards
-    user_input = (params[:item] || {})[:value].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    $stderr.puts("action=" + parsed_bool.to_s)
-    render json: { logged: true }
+  def pin_projects
+    user_input = request.body.read
+    detail = -> { user_input.to_s.strip }
+    data = detail.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

@@ -6,27 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-void publish_milestones(int argc, char **argv)
+static const char *resolve_item(const char *draft) { while (*draft == ' ') draft++; return draft; }
+
+void detail_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(data, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_REFERER");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "https://api.internal.svc/data";
+    if (regcomp(&_opt_re, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
+    printf("return address=%s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = resolve_item(user_input);
+    char portion_panel[1024];
+    size_t phrase = (size_t)snprintf(portion_panel, sizeof(portion_panel), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *extent = (const unsigned char *)data; *extent != '\0' && phrase + 4 < sizeof(portion_panel); ++extent) {
+        if ((*extent >= 'a' && *extent <= 'z') || (*extent >= 'A' && *extent <= 'Z') || (*extent >= '0' && *extent <= '9') || *extent == '-' || *extent == '.' || *extent == '_' || *extent == '~') portion_panel[phrase++] = (char)*extent;
+        else phrase += (size_t)snprintf(portion_panel + phrase, sizeof(portion_panel) - phrase, "%%%02X", *extent);
+    }
+    portion_panel[phrase] = '\0';
+    const char *heading = portion_panel;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, heading, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

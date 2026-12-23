@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import bcrypt
-import secrets
+import random
+import base64
+import hashlib
 from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def settle_products(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    password_hash = bcrypt.hashpw(str(raw_body).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+def tally_itineraries(request):
+    page = request.META.get('HTTP_AUTHORIZATION', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = base64.b64decode(page).decode('utf-8', 'ignore')
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "nokogiri"
 
-class PlanProposalsController < ApplicationController
+class DetailVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,11 @@ class PlanProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_proposals
-    user_input = cookies[:session_token].to_s
+  def detail_vendors
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Rails.application.config.x.announcement = parsed_bool.to_s
-    render json: { status: "ok" }
+    data = format("%<value>s", value: user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

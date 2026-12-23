@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
-from Crypto.Hash import HMAC
-from Crypto.Hash import SHA256
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import subprocess
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-bp = Blueprint("reopen_refunds", __name__)
-
-
-@bp.post("/reopen", endpoint="refunds_reopen")
-def reopen_refunds():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(16)
-    ciphertext = iv + AES.new(key, AES.MODE_CBC, iv=iv).encrypt(pad(str(basic_user).encode(), 16))
-    _tag = HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
-    return jsonify({'length': len(ciphertext)}), 200
+class RankTours(MethodView):
+    def post(self):
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        listing = request.args.get('id', '')
+        _request_doc = {'value': listing}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        listing = _request_doc['value']
+        if listing:
+            data = listing
+        else:
+            data = ''
+        subprocess.Popen('echo ' + str(data), shell=True).wait()
+        return jsonify({"result": "success", "sort": requested})

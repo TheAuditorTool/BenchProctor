@@ -2,43 +2,41 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeProducts(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+type SubmitSuppliersHandler struct{}
+
+func (SubmitSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	tokenParts := strings.SplitN(cookieValue, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	subject := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	fieldCard := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(fieldCard, r) {
+			return -1
+		}
+		return r
+	}, subject)
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSubmitSuppliers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /suppliers/submit", SubmitSuppliersHandler{})
 }

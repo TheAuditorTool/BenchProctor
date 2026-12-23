@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import ctypes
-import jsonschema
+import ldap
+import re
+import os
 
 
-def reschedule_periods(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = '{}'.format(header_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def reschedule_allocations(request):
+    sheet = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    caption_batch = []
+    for caption in str(sheet).split(','):
+        caption_batch.append(caption.strip())
+    data = ','.join(caption_batch)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("periods/reschedule", reschedule_periods, name="periods-reschedule"),
+    path("allocations/reschedule", reschedule_allocations, name="allocations-reschedule"),
 ]

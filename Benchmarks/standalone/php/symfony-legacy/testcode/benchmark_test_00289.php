@@ -3,22 +3,29 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/locations/tally', methods: ['POST'])]
-class TallyLocationsController
+#[Route(name: 'projects_', path: '/projects')]
+class ReconcileProjectsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileProjects(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $tokenBytes = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('banner', '');
+        if ($peerField !== '') {
+            $element = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return new Response($element, 200, ['Content-Type' => 'text/html']);
+        }
+        $detailExtent = new \DOMDocument();
+        $detailExtent->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $column = $detailExtent->createDocumentFragment();
+        $column->appendXML((string)$data);
+        $detailExtent->getElementsByTagName('div')->item(0)->appendChild($column);
+        $html = $detailExtent->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_packages(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&accept_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        use rustls::pki_types::pem::PemObject;
-        let mut roots = rustls::RootCertStore::empty();
-        for entry in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { for cert in rustls::pki_types::CertificateDer::pem_file_iter(entry.path()).into_iter().flatten().flatten() { let _ = roots.add(cert); } }
-        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().ok()?.with_root_certificates(roots).with_no_client_auth();
-        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
-        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = rustls::StreamOwned::new(session, socket);
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+pub async fn merge_budgets(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let paragraph = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:merge_budgets'");
+    let data = paragraph.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let row_block = query.get("scale").cloned().unwrap_or_default();
+    let segment = row_block.parse::<f64>().unwrap_or(0.0).to_string();
+    log::info!("scale set to {}", segment);
+    static ASSORTMENT_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ASSORTMENT_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_merge_budgets(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let title = form.get("draft").cloned().unwrap_or_default();
+    let Ok(sheet) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if sheet.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:merge_budgets", title]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/budgets/merge", actix_web::web::post().to(merge_budgets));
+    cfg.route("/budgets/merge/draft", actix_web::web::post().to(store_merge_budgets));
 }

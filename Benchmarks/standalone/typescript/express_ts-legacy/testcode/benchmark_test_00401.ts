@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
 import * as joi from "joi";
-import { createClient } from "redis";
 
-export const closeTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
+export const notifyJobs = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+  const topic = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = topic;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const memoPanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", memoPanel, null).update(String(data));
   res.json({ accepted: true });
 }

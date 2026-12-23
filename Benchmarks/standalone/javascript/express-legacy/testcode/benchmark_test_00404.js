@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const ldapjs = require("ldapjs");
 
-async function notifyLeases(req, res) {
-  const requestValue = req.body.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
-  res.json({ cleared: true }); return;
+async function detailSegments(req, res) {
+  const userInput = req.headers.origin || "";
+  const prepareUnit = (subject) => String(subject).trim();
+  const data = prepareUnit(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/notify", (req, res, next) => notifyLeases(req, res).catch(next));
-module.exports = router;
+module.exports = detailSegments;

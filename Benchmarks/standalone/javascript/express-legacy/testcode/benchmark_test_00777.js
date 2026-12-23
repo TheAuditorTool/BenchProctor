@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
 
-async function reviewPickups(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  console.info("user action: " + String(data));
+async function extendBadges(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const heading = String(req.query.label ?? "daily");
+  const partUnit = childProcess.execFileSync("echo", [heading]).toString().trim();
+  res.set("X-Label", partUnit);
+  const notice = String(userInput).split(',').filter((section) => section.length > 0);
+  const data = notice.join(' ');
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { reviewPickups };
+module.exports = { extendBadges };

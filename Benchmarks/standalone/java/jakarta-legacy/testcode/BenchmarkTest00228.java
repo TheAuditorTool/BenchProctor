@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/benefits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00228 {
 
@@ -34,20 +34,19 @@ public class BenchmarkTest00228 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00228.class);
-
     @GET
-    @Path("/submit/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitBenefits(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        String processed = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String searchTerm = processed.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response lockAgreements(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        String data = quote.replace("\u0000", "");
+        class FolioStack {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String sectionStack;
+            FolioStack(String sectionStack) { this.sectionStack = sectionStack; }
+        }
+        javax.validation.Validator snapshot = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!snapshot.validate(new FolioStack(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type ExtendKitsHandler struct{}
-
-func (ExtendKitsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(originValue)
-	data := draftBuf.String()
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
+func DuplicateMilestones(c *gin.Context) {
+	sentence := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(sentence, "omitempty")
+	condenseField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+	data := strings.Map(condenseField, sentence)
+	remarkRow := c.GetHeader("X-Channel")
+	if remarkRow == "" {
+		remarkRow = "retail"
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: remarkRow, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

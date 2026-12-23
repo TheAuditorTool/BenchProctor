@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
 from flask import request, jsonify
-from pydantic import create_model
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def transfer_payments():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+def split_units():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    defusedxml.ElementTree.fromstring(str(data))
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/payments/transfer", view_func=transfer_payments, methods=["POST"])
+    app.add_url_rule("/units/split", view_func=split_units, methods=["POST"])

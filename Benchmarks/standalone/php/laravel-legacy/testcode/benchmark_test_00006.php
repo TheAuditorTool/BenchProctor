@@ -5,14 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyReviewsController
+class SummarizePaymentsController
 {
-    public function tallyReviews(Request $request)
+    public function summarizePayments(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $phrase = (float)$userInput;
+        $result = eval('return ' . (string)$phrase . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

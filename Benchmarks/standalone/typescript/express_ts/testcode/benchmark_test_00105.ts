@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
+import lodash from "lodash";
 
-export const notifyDevices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ accepted: true });
+export const rankDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const note = String(userInput);
+  const cardBatch = Object.freeze({ payload: note, size: Buffer.byteLength(note) });
+  if (cardBatch.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = cardBatch.payload;
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

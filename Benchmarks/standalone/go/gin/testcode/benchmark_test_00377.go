@@ -6,29 +6,22 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishPeriods(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(originValue)
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
+func RankVendors(c *gin.Context) {
+	excerpt := c.Query("id")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	var fields []string
+	for _, field := range strings.Split(excerpt, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(processed)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
+	data := strings.Join(fields, ",")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

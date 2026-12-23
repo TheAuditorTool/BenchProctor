@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
+import os
+from Crypto.Cipher import AES
 from flask import Blueprint, request, jsonify
-import re
+import io
+from pydantic import create_model
 
 
-bp = Blueprint("batch_branches", __name__)
+bp = Blueprint("create_subscriptions", __name__)
 
 
-@bp.post("/batch", endpoint="branches_batch")
-def batch_branches():
-    accept_value = request.headers.get('Accept', '')
-    data = str(accept_value)[:1048576]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    exec(str(processed))
-    return jsonify({"result": "success"})
+@bp.post("/subscriptions/create")
+def create_subscriptions():
+    outline = (request.form.getlist('tags') or [''])[0]
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    snapshot_tile = io.StringIO()
+    snapshot_tile.write(str(outline))
+    data = snapshot_tile.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading = AES.new(key, AES.MODE_GCM)
+    ciphertext, strip = heading.encrypt_and_digest(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

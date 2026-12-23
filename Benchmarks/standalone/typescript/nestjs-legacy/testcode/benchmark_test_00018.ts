@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "accounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateTripsController {
-  @RequestMapping({ path: "trips/estimate", method: RequestMethod.POST })
-  async estimateTrips(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + processed + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class AssignAccountsController {
+  @Post("assign")
+  async assignAccounts(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell: string = String(userInput);
+    const cardField: string[] = [];
+    let summary = 0;
+    while (summary < cell.length) { cardField.push(cell.slice(summary, summary + 4096)); summary += 4096; }
+    const data: string = cardField.join('');
+    class TabletRow {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const heading = new TabletRow();
+    heading.value = String(data);
+    const snapshot = validateSync(heading);
+    if (snapshot.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const sectionLine = heading.value;
+    req.app.set("announcement", String(sectionLine));
     return { created: true };
   }
 }

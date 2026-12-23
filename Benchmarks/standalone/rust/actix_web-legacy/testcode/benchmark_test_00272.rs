@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn rank_tours(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let mut data = referer_value.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
+pub async fn lock_events(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let slot = path_id.into_inner();
+    struct CasebookRecord { payload: String, received_bytes: usize }
+    fn reshape_field(strip_column: CasebookRecord) -> String { if strip_column.received_bytes > 1_048_576 { String::new() } else { strip_column.payload } }
+    let data = reshape_field(CasebookRecord { received_bytes: slot.len(), payload: slot.clone() });
+    if let Some(piece) = query.get("service").cloned() {
+        let record = match piece.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("service set to {}", record);
     }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), processed.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
+    let sample = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&sample).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/events/lock/{id}*", actix_web::web::post().to(lock_events));
 }

@@ -1,10 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db
+from lxml import etree
+from pydantic import create_model
 
 
-def cancel_jobs(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = [item for item in [header_value, None] if item is not None][0]
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def split_prices(request):
+    sample = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = ' '.join(str(sample).split())
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("prices/split", split_prices, name="prices-split"),
+]

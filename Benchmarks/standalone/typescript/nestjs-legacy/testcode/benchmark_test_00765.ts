@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "credits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackCreditsController {
-  @Post("track")
-  async trackCredits(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class ListSurveysController {
+  @Post()
+  async listSurveys(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(userInput)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [ListSurveysController] })
+export class ListSurveysModule {}

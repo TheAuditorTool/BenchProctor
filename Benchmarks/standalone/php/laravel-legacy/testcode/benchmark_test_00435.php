@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcileParcelsController
+class ReassignProjectsController
 {
-    public function reconcileParcels(Request $request)
+    public function reassignProjects(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $parsedBool);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sheet): string => strtoupper($sheet[0]), (string) $userInput);
+        $extentField = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($extentField === false || dom_import_simplexml($extentField)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
         return response()->json(['ok' => 1]);
     }
 }

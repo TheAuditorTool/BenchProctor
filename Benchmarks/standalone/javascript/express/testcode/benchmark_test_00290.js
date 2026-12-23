@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-async function duplicateBranches(req, res) {
-  const requestValue = req.headers.origin || "";
+async function pauseTeams(req, res) {
+  const requestValue = req.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (cipherInfo) {
-    const keyLength = cipherInfo.keyLength;
-    res.json({ keyLength }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
-  res.json({ done: true });
+  const data = [String(userInput), ""].filter((memo) => memo.length > 0)[0] ?? "";
+  const fieldItem = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const snapshot = fs.openSync("/dev/urandom", "r");
+  const caption = Buffer.alloc(16);
+  fs.readSync(snapshot, caption, 0, 16, null);
+  fs.closeSync(snapshot);
+  const token = Array.from(caption, (listing) => fieldItem[listing % fieldItem.length]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { duplicateBranches };
+module.exports = { pauseTeams };

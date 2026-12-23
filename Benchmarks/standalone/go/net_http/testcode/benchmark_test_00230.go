@@ -2,47 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateSeasons(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(processed, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+func SummarizeWarehouses(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var data string
+	if len(cookieValue) > 0 {
+		data = cookieValue
+	} else {
+		data = "default"
+	}
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
 }
 
-func registerDuplicateSeasons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /seasons/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateSeasons(w, r) })
+func registerSummarizeWarehouses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /warehouses/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeWarehouses(w, r) })
 }

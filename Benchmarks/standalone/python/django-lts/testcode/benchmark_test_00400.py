@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
-from dataclasses import dataclass
-from pydantic import create_model
+import subprocess
+import sys
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def merge_units(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    form = FormData(payload=forwarded_host)
-    data = form.payload
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    return HttpResponse(status=302, headers={'Location': str(processed)})
+class PlanWarranties(View):
+    def post(self, request):
+        caption = request.COOKIES.get('session_token', '')
+        _request_doc = {'value': caption}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        caption = _request_doc['value']
+        data = '%s' % (caption,)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return JsonResponse({"saved": True})

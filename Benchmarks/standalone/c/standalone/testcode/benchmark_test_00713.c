@@ -6,23 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
 struct c_profile { int id; char name[16]; };
 
-void lock_itineraries(int argc, char **argv)
+void batch_visits(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("locale=%s\n", _opt_text);
+    struct album_piece { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(data) + 1);
     if (_prof == NULL) return;
     _prof->id = 1;
     strcpy(_prof->name, data);

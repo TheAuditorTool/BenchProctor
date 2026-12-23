@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreSeasonsController {
-  @Post("restore")
-  async restoreSeasons(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export class ReviewDriversController {
+  @Post()
+  async reviewDrivers(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewDrivers"])).rows[0]?.value ?? "");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.unlinkSync("/var/app/data/" + data);
     return { created: true };
   }
+
+  @Post("draft")
+  async storeReviewDrivers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewDrivers", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ReviewDriversController] })
+export class ReviewDriversModule {}

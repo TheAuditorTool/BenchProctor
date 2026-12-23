@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import { serialize } from "cookie";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +16,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "plans", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewPlansController {
-  @Post("review")
-  @UsePipes(new ValidationPipe())
-  async reviewPlans(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
+export class SettleTermsController {
+  @Post()
+  async settleTerms(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+    const note = String(userInput).split(',').filter((noteSlip) => noteSlip.length > 0);
+    const data = note.join(' ');
+    class TabletRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const remark = new TabletRecord();
+    remark.value = String(data);
+    const block = validateSync(remark);
+    if (block.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const text = remark.value;
+    childProcess.execSync("echo " + text);
     return { created: true };
   }
 }
+
+@Module({ controllers: [SettleTermsController] })
+export class SettleTermsModule {}

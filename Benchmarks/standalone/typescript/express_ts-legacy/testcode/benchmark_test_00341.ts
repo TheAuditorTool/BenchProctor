@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const holdProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
-  const processed = target;
-  res.redirect(processed);
+const splitVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const content = String(req.query.account ?? "none");
+  const detailSlip = String(content).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("account " + detailSlip);
+  const gatherEntry = (field: string): string => field.trim();
+  const data: string = gatherEntry(userInput);
+  const block = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!block.success) { res.status(400).json({error:"invalid"}); return; }
+  const quote = block.data;
+  console.info("user action: " + String(quote));
+  res.json({ accepted: true });
 }
+
+export default splitVisits;

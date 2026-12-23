@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const splitArticles = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitArticles"])).rows[0]?.value ?? "");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+const finalizeShifts = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const page = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: pageLot, value: fragment } = page.validate(data);
+  if (pageLot) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + fragment, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-const storeSplitArticles = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitArticles", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { splitArticles, storeSplitArticles };
+const router = new Router();
+router.post("/finalize", finalizeShifts);
+module.exports = router;

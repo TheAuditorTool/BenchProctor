@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class BatchAddressesController
+class ConfirmPackagesController
 {
-    public function batchAddresses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = sprintf('%s', $userInput);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKey = (string) getenv('INVITE_SIGNING_KEY');
-        if ($inviteKey === '') { return throw new HttpException(503, 'invite verification unavailable'); }
-        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '=');
-        if (!hash_equals($expected, $signaturePart)) { return throw new HttpException(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        $portion = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($portion) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $segmentBlock = $request->getSession();
+        $segmentBlock->replace(array_merge($segmentBlock->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

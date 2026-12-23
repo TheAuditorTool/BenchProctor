@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("confirm_dispatches", __name__)
+bp = Blueprint("reschedule_warehouses", __name__)
 
 
-@bp.post("/dispatches/confirm")
-def confirm_dispatches():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    stream = io.FileIO('/var/app/data/' + str(processed))
-    return Response(stream, mimetype='application/octet-stream')
+@bp.post("/warehouses/reschedule")
+def reschedule_warehouses():
+    content = (request.headers.getlist('X-Tag') or [''])[0]
+    data = str(content)[:1048576]
+    requested = request.args.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(paragraph_field) <= 32 for paragraph_field in requested):
+        return jsonify({'error': 'invalid redirect'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
+    return '', 302, {'Location': str(data)}

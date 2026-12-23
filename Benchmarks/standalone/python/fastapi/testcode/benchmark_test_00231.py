@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import json
 from fastapi.responses import JSONResponse
-import os
-import secrets
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/hold")
-async def hold_assets(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.api_route("/plans/rate", methods=["POST"])
+async def rate_plans(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    note = json.JSONDecoder().decode(str(data))
+    return JSONResponse({'parsed': str(note)}, status_code=200)

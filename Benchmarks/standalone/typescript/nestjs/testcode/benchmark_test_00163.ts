@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "surveys", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailSurveysController {
-  @Post("detail")
-  @UsePipes(new ValidationPipe())
-  async detailSurveys(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export class AssignDispatchesController {
+  @Post()
+  async assignDispatches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
+
+@Module({ controllers: [AssignDispatchesController] })
+export class AssignDispatchesModule {}

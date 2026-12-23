@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const zod = require("zod");
+const joi = require("joi");
 
-const publishDeposits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const batchCategories = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const passage = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => passage[Math.floor(Math.random() * passage.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { publishDeposits };
+module.exports = { batchCategories };

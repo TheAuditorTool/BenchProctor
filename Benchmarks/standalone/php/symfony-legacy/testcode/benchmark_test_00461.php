@@ -8,20 +8,24 @@ use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'discounts_', path: '/discounts')]
-class MergeDiscountsController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ReassignInvoicesController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeDiscounts(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignInvoices(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = base64_decode($userInput);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $whois = popen('whois -- ' . (string)$data, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return new JsonResponse(['page' => (int) $pageNumber, 'record' => $record], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $element = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%\\-]+$#D'])]);
+        if (count($element) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['updated' => $updated], 200);
     }
 }

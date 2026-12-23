@@ -36,26 +36,20 @@ public class BenchmarkTest00426 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmCustomers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data = String.format("%.65536s", forwardedIp);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.macs.HMac keyDeriver = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        byte[] encKey = new byte[32];
-        byte[] macKey = new byte[32];
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(encKey, 0);
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(macKey, 0);
-        byte[] cbcIv = new byte[16]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher cbcMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
-        cbcMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(encKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[cbcMode.getOutputSize(plain.length)];
-        int sealedLen = cbcMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += cbcMode.doFinal(sealed, sealedLen);
-        org.bouncycastle.crypto.macs.HMac tagMac = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        tagMac.init(new org.bouncycastle.crypto.params.KeyParameter(macKey)); tagMac.update(cbcIv, 0, 16); tagMac.update(sealed, 0, sealedLen);
-        byte[] tag = new byte[32]; tagMac.doFinal(tag, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + sealedLen + 32).put(cbcIv).put(sealed, 0, sealedLen).put(tag).array()));
+    public Response submitPrices(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data = java.util.Optional.ofNullable(chunk).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunk);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

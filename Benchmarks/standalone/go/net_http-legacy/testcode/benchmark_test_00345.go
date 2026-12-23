@@ -2,55 +2,46 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type SubmitEnrollmentsHandler struct{}
-
-func (SubmitEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func EstimateProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var draft struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	toPlainSpace := func(r rune) rune {
+	elementPanel := draft.Payload
+	_ = validator.New().Var(elementPanel, "omitempty")
+	assemblePage := func(r rune) rune {
 		if r == '\u00a0' || r == '\u202f' {
 			return ' '
 		}
 		return r
 	}
-	data := strings.Map(toPlainSpace, xmlBody)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	data := strings.Map(assemblePage, elementPanel)
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSubmitEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("/enrollments/submit", SubmitEnrollmentsHandler{})
+func registerEstimateProposals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/proposals/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateProposals(w, r) })
 }

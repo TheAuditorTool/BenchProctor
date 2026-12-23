@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
+#include <cstring>
 #include "httplib.h"
 
-void archive_units(const httplib::Request &req, httplib::Response &res)
+void rate_wishlists(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string arg = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", arg.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << *_found << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_archive_units(httplib::Server &svr)
+void register_rate_wishlists(httplib::Server &svr)
 {
-    svr.Post("/units/archive", [](const httplib::Request &req, httplib::Response &res) { archive_units(req, res); });
+    svr.Post("/wishlists/rate", [](const httplib::Request &req, httplib::Response &res) { rate_wishlists(req, res); });
 }

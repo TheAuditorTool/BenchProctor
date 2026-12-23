@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+from flask.views import MethodView
+import io
 from flask import request, jsonify
-import jsonschema
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def merge_subscriptions():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    parts = str(nested_value).split(',')
-    data = ' '.join(parts)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
-
-
-def init_app(app):
-    app.add_url_rule("/subscriptions/merge", view_func=merge_subscriptions, methods=["POST"])
+class ArchiveEvents(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+        data = [excerpt for excerpt in [field_value, None] if excerpt is not None][0]
+        doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
+        return jsonify({'root': doc.getroot().tag}), 200

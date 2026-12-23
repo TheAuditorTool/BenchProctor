@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class PlanReservationsController
+class MergeListingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        ['value' => $data] = ['value' => $userInput];
-        $hasher = new \phpseclib4\Crypt\Hash('sha256');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $token = bin2hex(random_bytes(32));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

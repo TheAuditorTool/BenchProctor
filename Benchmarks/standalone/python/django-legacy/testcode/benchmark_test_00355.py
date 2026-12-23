@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap3
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+import requests
+import jsonschema
 
 
-class UpdateReceipts(View):
-    def post(self, request):
-        host_value = request.META.get('HTTP_HOST', '')
-        host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-        data = options['value']
-        page = request.GET.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-        return JsonResponse({"saved": True, "page": page})
+def finalize_tenants(request):
+    tile = request.META.get('HTTP_ORIGIN', '')
+    outline_row = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(outline_row)
+    tile = outline_row['value']
+    parts = []
+    for subject in str(tile).split(','):
+        parts.append(subject.strip())
+    data = ','.join(parts)
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

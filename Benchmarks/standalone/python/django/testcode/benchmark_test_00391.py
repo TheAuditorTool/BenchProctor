@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
+import hashlib
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def approve_coupons(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return JsonResponse({"saved": True})
+def hold_subscriptions(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

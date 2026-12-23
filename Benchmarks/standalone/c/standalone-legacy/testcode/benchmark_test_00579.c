@@ -6,17 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void price_locations(int argc, char **argv)
+void split_vouchers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *sheet = data; *sheet; ++sheet) if (*sheet == '\t') *sheet = ' ';
+    regex_t _re;
+    const char *paragraph_leaf = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) paragraph_leaf = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char topic[512];
+    snprintf(topic, sizeof(topic), "ls -- %s", paragraph_leaf);
+    system(topic);
 }

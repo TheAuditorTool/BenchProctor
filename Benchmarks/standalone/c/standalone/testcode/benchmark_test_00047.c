@@ -6,24 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
+#include <regex.h>
+#include <ctype.h>
 
-void cancel_departments(int argc, char **argv)
+static void adapt_slip(char *strip, size_t remark_page, const char *row) { size_t content = 0; for (; *row != '\0' && content + 1 < remark_page; ++row) { if (*row == '%' && isxdigit((unsigned char)row[1]) && isxdigit((unsigned char)row[2])) { char title[3] = { row[1], row[2], '\0' }; strip[content++] = (char)strtol(title, NULL, 16); row += 2; } else strip[content++] = *row == '+' ? ' ' : *row; } strip[content] = '\0'; }
+
+void close_seasons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    adapt_slip(data, sizeof(data), user_input);
+    regex_t _re;
+    const char *topic_stack = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) topic_stack = data;
+        regfree(&_re);
     }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    fflush(stdout);
+    char block[512];
+    snprintf(block, sizeof(block), "grep -- %s /var/log/app.log", topic_stack);
+    FILE *posting = popen(block, "r");
+    if (posting) pclose(posting);
 }

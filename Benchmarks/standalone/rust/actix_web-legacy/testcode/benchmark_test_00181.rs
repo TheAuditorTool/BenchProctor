@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn archive_purchases(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", user_id).ok();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
+#[actix_web::post("/credits/extend")]
+pub async fn extend_credits(req: HttpRequest) -> HttpResponse {
+    let detail = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&detail).unwrap_or_default()).to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

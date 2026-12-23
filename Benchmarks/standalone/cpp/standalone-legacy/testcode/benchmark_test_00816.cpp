@@ -2,31 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <map>
-#include <limits>
+#include <unordered_map>
 
-void plan_grants(int, char **)
+struct RatePlan { int limit; };
+
+void prioritize_courses(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = 0;
+    if (_plan != nullptr) _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
 }

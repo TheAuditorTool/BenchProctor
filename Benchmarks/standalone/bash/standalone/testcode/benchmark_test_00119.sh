@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_estimates() {
+schedule_subscriptions() {
   user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+  data="${user_input//$'\t'/ }"
+  piece=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$piece" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-activate_estimates "$@"
+schedule_subscriptions "$@"

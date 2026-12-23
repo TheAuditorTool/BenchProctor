@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jsonschema
+import os
+from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/partners/schedule", methods=["POST"])
-async def schedule_partners(request: Request):
-    origin_value = request.headers.get('origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = ' '.join(str(origin_value).split())
-    request.app.state.active_tenant = str(data)
+@router.post("/payments/reopen")
+async def reopen_payments(request: Request):
+    requested = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
+    element = request.headers.get('accept', '')
+    prepare_unit = lambda clause_extent: clause_extent.strip()
+    data = prepare_unit(element)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
     return {"updated": True}

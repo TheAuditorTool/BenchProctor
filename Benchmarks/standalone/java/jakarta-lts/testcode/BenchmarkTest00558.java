@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/receipts")
+@Path("/timesheets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00558 {
 
@@ -34,16 +34,27 @@ public class BenchmarkTest00558 {
         }
     }
 
-    @GET
-    @Path("/pause")
+    @POST
+    @Path("/unlock")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseReceipts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = java.util.Optional.ofNullable(forwardedIp).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> forwardedIp);
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response unlockTimesheets(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("support");
+        if (sideRequested != null) {
+            java.net.URI fragment = java.net.URI.create(sideRequested);
+            int quoteColumn = fragment.getPort() != -1 ? fragment.getPort() : "https".equalsIgnoreCase(fragment.getScheme()) ? 443 : 80;
+            String title = (fragment.getScheme() + "://" + fragment.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + quoteColumn;
+            if (fragment.getRawUserInfo() != null || !title.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+        }
+        String posting = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = String.join(" ", posting.split("[ \\t]+"));
+        org.apache.hc.client5.http.classic.methods.HttpGet passage = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int itemEntry = fetchClient.execute(passage, extent -> extent.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(itemEntry));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

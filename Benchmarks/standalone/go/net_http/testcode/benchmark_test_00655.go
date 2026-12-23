@@ -2,43 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"math/rand/v2"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivatePositions(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func SchedulePayments(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var data string
+	switch phrase := strings.TrimSpace(headerValue); {
+	case phrase == "":
+		data = ""
+	case len(phrase) > 65536:
+		data = phrase[:65536]
+	default:
+		data = phrase
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	var resetBytesSeed [32]byte
-	if _, err := cryptorand.Read(resetBytesSeed[:]); err != nil {
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	resetBytesGen := rand.NewChaCha8(resetBytesSeed)
-	resetBytes := make([]byte, 16)
-	resetBytesGen.Read(resetBytes)
-	resetToken := hex.EncodeToString(resetBytes)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

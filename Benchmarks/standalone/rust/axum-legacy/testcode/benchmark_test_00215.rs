@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use tokio::process::Command;
 
-pub async fn pause_subscriptions(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", auth_header);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    return axum::response::Html(format!("<p class=\"notice\">{}</p>", processed)).into_response();
+pub async fn review_prices(body: Bytes) -> impl IntoResponse {
+    let section = url::form_urlencoded::parse(&body).filter(|(detail_panel, _)| detail_panel == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let mut data = String::with_capacity(section.len());
+    for ch in section.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

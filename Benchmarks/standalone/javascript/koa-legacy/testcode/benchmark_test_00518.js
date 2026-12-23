@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
 
-const splitAssets = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  ctx.body = { ack: true };
+const notifyPrices = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const receiptParam = String(ctx.query.receipt ?? "");
+  if (receiptParam) {
+    const content = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + content + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Receipt", "verified");
+  }
+  const quoteEntry = String(userInput).split(',').filter((passage) => passage.length > 0);
+  const data = quoteEntry.join(' ');
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { splitAssets };
+module.exports = { notifyPrices };

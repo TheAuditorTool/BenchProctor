@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.responses import JSONResponse
+import re
+from sqlalchemy import text
+from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/events/settle", methods=["POST"])
-async def settle_events(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = '%s' % (forwarded_ip,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+async def settle_tenants(request: Request):
+    part = (request.headers.getlist('x-tag') or [''])[0]
+    data = '%s' % str(part)
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return JSONResponse({'found': row is not None}, status_code=200)
+
+
+router.add_api_route("/tenants/settle", settle_tenants, methods=["POST"])

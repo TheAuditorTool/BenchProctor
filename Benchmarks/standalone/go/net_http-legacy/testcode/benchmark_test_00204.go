@@ -3,57 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func DetailLocations(w http.ResponseWriter, r *http.Request) {
+func ArchiveWarehouses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if ownedErr != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
 		}
+		recipientCount++
 	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerDetailLocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/locations/detail", func(w http.ResponseWriter, r *http.Request) { DetailLocations(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

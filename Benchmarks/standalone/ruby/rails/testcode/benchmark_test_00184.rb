@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "redis"
 
-class CreateCustomersController < ApplicationController
+class TallyPatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,24 @@ class CreateCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_customers
+  def tally_patients
     user_input = params[:id].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
-    render json: { digest: digest }
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = request.query_parameters[:project].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { report: report["body"] }
   end
 end

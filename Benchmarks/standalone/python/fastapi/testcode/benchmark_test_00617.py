@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import base64
-import io
-import numpy as np
-from fastapi import Form
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def suspend_terms(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % str(field_value)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    data = verified_payload
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
-
-
-router.add_api_route("/terms/suspend", suspend_terms, methods=["POST"])
+async def estimate_coupons(request: Request):
+    requested = request.query_params.get('folder', '')
+    if requested:
+        detail = request.session.get('owned_records') or []
+        posting_item = str(requested).strip()
+        if not posting_item.isdigit() or int(posting_item) >= len(detail):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(detail[int(posting_item)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    heading = request.query_params.get('id', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    field = []
+    for note in str(heading).split(','):
+        field.append(note.strip())
+    data = ','.join(field)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

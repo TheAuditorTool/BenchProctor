@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tasks")
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class RescheduleTasksController {
-  @Post("reschedule/:id")
-  async rescheduleTasks(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export class PlanExpensesController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planExpenses(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const content = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = content;
+    const checkedPath = path.normalize(data);
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PlanExpensesController] })
+export class PlanExpensesModule {}

@@ -5,22 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ApproveDonationsController
+class TransferDepositsController
 {
-    public function __invoke(Request $request)
+    public function transferDeposits(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $processed . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $row = (string) getenv('PAYLOAD_MAC_KEY');
+        [$sampleEntry, $tile] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($row === '' || !hash_equals(hash_hmac('sha256', $tile, $row), $sampleEntry)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($tile);
+        return response()->json(['ok' => 1]);
     }
 }

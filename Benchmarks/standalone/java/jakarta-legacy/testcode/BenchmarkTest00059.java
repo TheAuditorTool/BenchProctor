@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/campaigns")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00059 {
 
@@ -33,22 +35,19 @@ public class BenchmarkTest00059 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/detail")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitSegments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        String data = java.util.Arrays.stream(refererValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(issuerKey);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        if (!"https://issuer.internal".equals(tokenClaims.path("iss").asText()) || !"orders-api".equals(tokenClaims.path("aud").asText())) { return Response.status(401).entity("invalid token").build(); }
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    public Response detailCampaigns(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
+        String data = java.util.Optional.ofNullable(uploadContent).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> uploadContent);
+        Process outlineBlock = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream caption = new java.io.PrintStream(outlineBlock.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            caption.println("getent passwd -- " + data);
+        }
+        outlineBlock.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class ActivateLoansController
+class ReassignPortfoliosController
 {
-    public function activateLoans(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $outline = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $outline);
+        $recordGroup = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $heading = new \GuzzleHttp\Client(['base_uri' => (string)$recordGroup, 'timeout' => 10, 'allow_redirects' => false]);
+        $paragraph = $heading->get('v1/status')->getStatusCode();
+        return new JsonResponse(['status' => $paragraph], 200);
     }
 }

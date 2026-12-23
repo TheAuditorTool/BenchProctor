@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-const priceWishlists = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+const detailPackages = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const slot = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (slot) {
+    const domain = slot[1];
+    ctx.body = { domain }; return;
+  } else { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
   ctx.body = { ack: true };
 }
 
-module.exports = { priceWishlists };
+module.exports = detailPackages;

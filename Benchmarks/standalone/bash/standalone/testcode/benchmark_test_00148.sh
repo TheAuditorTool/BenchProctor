@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_rosters() {
-  user_input="$(cat /dev/stdin)"
+create_teams() {
+  user_input="${PATH_INFO#/}"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+  data+="${user_input}"
+  sample=$$
+  (( sample = (sample * 1103515245 + 12345) % 2147483648 ))
+  reset_code=$sample
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reconcile_rosters "$@"
+create_teams "$@"

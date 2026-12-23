@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const resumeArticles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+const prioritizeTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = notice;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const piecePanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", piecePanel, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
+
+export default prioritizeTasks;

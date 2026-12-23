@@ -1,35 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-bp = Blueprint("reschedule_credits", __name__)
-
-
-@bp.post("/reschedule", endpoint="credits_reschedule")
-def reschedule_credits():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    def values(item):
-        yield item
-    data = next(values(upload_name))
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = getattr(user, 'name', '').lower()
-    return jsonify({'contact': contact}), 200
+class MergeExpenses(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        data = '{}'.format(nested_value)
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        return redirect(str(data))

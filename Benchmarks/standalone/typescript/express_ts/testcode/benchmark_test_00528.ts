@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as joi from "joi";
-import { createClient } from "redis";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 
-const priceVenues = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(processed));
-  res.json({ accepted: true });
+const lockPayments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const data = userInput != null ? userInput : '';
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-export default priceVenues;
+export default lockPayments;

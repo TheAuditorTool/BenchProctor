@@ -3,21 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SubmitCoursesController
+class MergePatientsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->header('X-Forwarded-Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        $card = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($card) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        return response()->json(['name' => $name], 200);
+        $peerField = (string) $request->header('X-Album', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_album' => $peerOwnedRecord]);
+        }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $document], 200);
     }
 }

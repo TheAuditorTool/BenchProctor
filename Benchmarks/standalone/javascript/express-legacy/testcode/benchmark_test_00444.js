@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-async function cancelItineraries(req, res) {
-  const requestValue = req.headers.accept || "";
+async function confirmProposals(req, res) {
+  const requestValue = req.body.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+  const heading = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(heading)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", heading);
+  const data = `${userInput}`;
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ done: true });
 }
 
-module.exports = { cancelItineraries };
+module.exports = { confirmProposals };

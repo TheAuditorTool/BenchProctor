@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const listRosters = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  ctx.body = { ack: true };
+const batchPrescriptions = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.body = "<div>" + data + "</div>";
 }
 
-module.exports = { listRosters };
+module.exports = batchPrescriptions;

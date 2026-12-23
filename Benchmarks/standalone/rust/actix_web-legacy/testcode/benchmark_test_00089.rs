@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn show_reservations(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
+#[actix_web::post("/stores/batch")]
+pub async fn batch_stores(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    fn resolve_leaf(value: String) -> String { value.trim().to_string() }
+    let data = resolve_leaf(cookie_value.clone());
+    if let Some(piece) = query.get("product").cloned() {
+        let panel_slip = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(piece.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", panel_slip));
+    }
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
         }
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))

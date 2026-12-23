@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import jsonschema
-import contextvars
+import os
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-class ReopenDeliveries(View):
+class FinalizeTickets(View):
     def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        _request_value.set(origin_value)
-        data = _request_value.get()
-        request.session['data'] = str(data)
+        cookie_value = request.COOKIES.get('session_token', '')
+        reader = make_reader(cookie_value)
+        data = reader()
+        os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', data)
         return JsonResponse({"saved": True})

@@ -6,21 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <fcntl.h>
 
-void unlock_wishlists(int argc, char **argv)
+static const char *extend_tile(const char *posting) { while (*posting == ' ') posting++; return posting; }
+
+void estimate_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, data);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *(*title_item)(const char *) = extend_tile;
+    const char *data = title_item(user_input);
+    char item[1024];
+    char passage[1024];
+    snprintf(passage, sizeof(passage), "/var/app/data/%s", data);
+    if (realpath(passage, item) == NULL) return;
+    if (strncmp(item, "/var/app/data/", 14) != 0) return;
+    const char *fragment = item;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, fragment + 14, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
 }

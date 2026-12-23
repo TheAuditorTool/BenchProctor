@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,40 +18,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class DuplicatePurchasesController {
-  @Post()
-  async duplicatePurchases(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
+export class ShowExpensesController {
+  @Post("show")
+  async showExpenses(@Headers("x-forwarded-for") xff: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
     }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    process.stderr.write("user action: " + String(processed) + "\n");
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [DuplicatePurchasesController] })
-export class DuplicatePurchasesModule {}

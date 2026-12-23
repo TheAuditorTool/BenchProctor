@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,13 +28,13 @@ public class BenchmarkTest00266 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/contracts/rank", "/contracts/rank/"}, method = RequestMethod.GET)
-    public void rankContracts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        String data = headerValue.isEmpty() ? "default" : headerValue;
-        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/rosters/activate/{*pathId}"}, method = RequestMethod.GET)
+    public void activateRosters(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = pathId.replaceFirst("^/", "");
+        byte[] extentBlock = new byte[16];
+        java.security.SecureRandom.getInstance("DRBG").nextBytes(extentBlock);
+        String content = Integer.toHexString(caption.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(extentBlock);
+        response.setHeader("X-Reset-Token", content);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

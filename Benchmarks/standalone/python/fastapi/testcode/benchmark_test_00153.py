@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import base64
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class BulletinLine:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-router = APIRouter()
-
-
-@router.api_route("/venues/create", methods=["POST"])
-async def create_venues(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_venues',)) or {'value': ''})['value']
-    reader = make_reader(stored_value)
-    data = reader()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
-    return {"updated": True}
-
-
-@router.api_route("/venues/create/draft", methods=["POST"])
-async def store_create_venues(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_venues', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+async def price_lessons(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
+    data = BulletinLine(basic_user).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

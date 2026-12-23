@@ -2,30 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveSurveys(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PinClinics(c *gin.Context) {
+	listing := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(listing)
+	gatherEntry := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	segments := strings.Split(graphqlVar, ",")
-	data := strings.Join(segments, " ")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	data := strings.Map(gatherEntry, listing)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

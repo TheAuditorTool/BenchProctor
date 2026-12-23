@@ -4,11 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PinCustomers < Sinatra::Base
+class ReassignPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +18,13 @@ class PinCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/customers/pin" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    result = DB[:users].where(name: data).first || { name: "anonymous" }
-    value = result[:name]
-    content_type :json
-    JSON.generate({ name: value })
+    data = Base64.decode64(user_input)
+    element = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    caption_record = element.fetch(data.to_s, "/")
+    headers["Refresh"] = "0; url=" + caption_record.to_s
+    halt 200
   end
 end

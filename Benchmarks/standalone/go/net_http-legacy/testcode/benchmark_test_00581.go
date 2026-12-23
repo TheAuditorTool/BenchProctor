@@ -2,25 +2,55 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldFulfillments(w http.ResponseWriter, r *http.Request) {
+type UnlockLeadsHandler struct{}
+
+func (UnlockLeadsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+	card := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(card)
+	data, err := strconv.Unquote(card)
+	if err != nil {
+		data = card
 	}
-	if err := json.Unmarshal([]byte(refererValue), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	rowLot := os.Getenv("JWT_SIGNING_KEY")
+	if rowLot == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(rowLot), nil }); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerUnlockLeads(serveMux *http.ServeMux) {
+	serveMux.Handle("/leads/unlock", UnlockLeadsHandler{})
 }

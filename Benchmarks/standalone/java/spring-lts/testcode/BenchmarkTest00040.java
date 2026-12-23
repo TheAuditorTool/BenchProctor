@@ -28,18 +28,18 @@ public class BenchmarkTest00040 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tickets/close", "/tickets/close/"})
-    public void closeTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", forwardedIp);
-        String data = sw.toString();
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    @GetMapping("/guests/prioritize")
+    public void prioritizeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String extentStack = outline.indexOf(':') >= 0 ? outline.substring(0, outline.indexOf(':')) : outline;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentStack);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(extentStack)); }
+        catch (NumberFormatException handlerException) { data = extentStack; }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

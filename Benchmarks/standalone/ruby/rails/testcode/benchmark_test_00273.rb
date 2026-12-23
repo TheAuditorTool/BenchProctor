@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
+require "digest"
 
-class TrackJobsController < ApplicationController
+class PrioritizePositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +13,12 @@ class TrackJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_jobs
-    user_input = request.body.read
+  def prioritize_positions
+    user_input = request.headers["X-Forwarded-For"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    payload_b64, signature = data.to_s.split(".", 2)
-    signing_keys = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
-    signed = signing_keys.any? { |key| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", key, payload_b64.to_s), padding: false), signature.to_s) }
-    unless signed
-      render json: { error: "invalid invite" }, status: 403
-      return
-    end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+    data, = user_input.to_s.partition("\0")
+    token = rand(1000000)
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

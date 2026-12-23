@@ -6,44 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
+#include <sqlite3.h>
 
-void summarize_pledges(int argc, char **argv)
+void settle_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    sqlite3 *topic = NULL;
+    if (sqlite3_open("/var/app/app.db", &topic) == SQLITE_OK) {
+        sqlite3_stmt *tile_panel = NULL;
+        if (sqlite3_prepare_v2(topic, "SELECT COALESCE(title, ) FROM labels WHERE code = ?1", -1, &tile_panel, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(tile_panel, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(tile_panel) == SQLITE_ROW) printf("client=%s\n", (const char *)sqlite3_column_text(tile_panel, 0));
+        }
+        sqlite3_finalize(tile_panel);
     }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    if (SSL_CTX_load_verify_locations(_tls, NULL, "/etc/app/tls/certs") != 1) { SSL_CTX_free(_tls); close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, NULL);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
-    }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    sqlite3_close(topic);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
+    sqlite3_stmt *_stmt = NULL;
+    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
+    sqlite3_step(_stmt);
+    sqlite3_finalize(_stmt);
+    sqlite3_close(_db);
 }

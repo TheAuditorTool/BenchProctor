@@ -3,20 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'deliveries_', path: '/deliveries')]
-class BatchDeliveriesController
+#[Route('/fleets/duplicate', methods: ['POST'])]
+class DuplicateFleetsController
 {
-    #[Route('/batch', methods: ['POST'])]
-    public function batchDeliveries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $archived = copy('/var/app/data/' . (string)$processed, '/var/app/archive/' . basename((string)$processed));
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $cardTile = $listing[(string) $data] ?? '/';
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$cardTile);
+        return $response;
     }
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ShowOrders < Sinatra::Base
+class SuspendProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,10 @@ class ShowOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/orders/show" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    redirect data
+  post Mustermann.new("/projects/suspend") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    JSON.parse(user_input, create_additions: true)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -2,32 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <cstring>
 
-static xmlParserInputPtr cpp_refuse_external(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void transfer_rosters(int, char **)
+void confirm_payouts(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "client=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::string data = user_input.substr(0, 1048576);
-    xmlSetExternalEntityLoader(cpp_refuse_external);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
-    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
-    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
-    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
-    if (_xtext) xmlFree(_xtext);
-    if (_xd) xmlFreeDoc(_xd);
-    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string note = std::string(_buf).substr(0, _span);
+    std::memcpy(_out, note.data(), note.size());
+    std::cout << std::string(_out, note.size()).size() << std::endl;
 }

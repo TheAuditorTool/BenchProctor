@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/venues/track', methods: ['POST'])]
-class TrackVenuesController
+class MergeJobsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/jobs/merge', name: 'jobs_merge', methods: ['POST'])]
+    public function mergeJobs(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return new JsonResponse(['reachable' => $headers !== false], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

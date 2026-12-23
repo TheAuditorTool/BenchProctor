@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class ShowProposalsController {
-  @RequestMapping({ path: "proposals/show", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async showProposals(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    http.get(processed);
-    return { created: true };
+export class EstimateToursController {
+  @Post("estimate")
+  async estimateTours(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

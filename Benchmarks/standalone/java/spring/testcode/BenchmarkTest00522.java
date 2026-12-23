@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00522 {
     @InitBinder
@@ -29,14 +28,14 @@ public class BenchmarkTest00522 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/programs/estimate", method = RequestMethod.GET)
-    @ResponseBody
-    public void estimatePrograms(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = java.net.URLDecoder.decode(cookieValue, java.nio.charset.StandardCharsets.UTF_8);
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @GetMapping({"/balances/cancel", "/balances/cancel/"})
+    public void cancelBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = accept != null ? accept : "";
+        java.io.StringWriter memoLot = new java.io.StringWriter();
+        new java.io.PrintWriter(memoLot).printf("%s", column);
+        String data = memoLot.toString();
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

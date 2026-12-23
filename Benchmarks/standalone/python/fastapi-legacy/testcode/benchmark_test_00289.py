@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
+from fastapi import Request
+from fastapi.responses import Response
+import jsonschema
 from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def list_positions(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '{}'.format(auth_header)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/positions/list", list_positions, methods=["POST"])
+async def archive_workorders(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    data = ' '.join(str(cookie_value).split())
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

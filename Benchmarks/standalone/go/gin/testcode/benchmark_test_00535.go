@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
+	"math/bits"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileTrips(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func MergePrescriptions(c *gin.Context) {
+	fragment, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	_ = validator.New().Var(cookieValue, "omitempty")
-	segments := strings.Split(cookieValue, ",")
-	data := strings.Join(segments, " ")
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = (&yaml.Node{}).Encode(fragment)
+	data := fmt.Sprintf("%.65536s", fragment)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	textPage, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if textPage != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

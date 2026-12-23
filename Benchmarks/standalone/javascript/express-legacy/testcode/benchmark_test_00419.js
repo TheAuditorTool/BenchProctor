@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-async function trackArticles(req, res) {
+async function settleDispatches(req, res) {
   const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 
-module.exports = { trackArticles };
+module.exports = { settleDispatches };

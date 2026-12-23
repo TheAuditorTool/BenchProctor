@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import csv
+import io
 from pydantic import create_model
-from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-@router.api_route("/channels/create", methods=["POST"])
-async def create_channels(request: Request):
-    user_id = request.query_params.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = '%s' % str(user_id)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+@router.post("/orders/reserve")
+async def reserve_orders(request: Request):
+    note = (request.headers.getlist('x-tag') or [''])[0]
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    content_sheet = io.StringIO()
+    content_sheet.write(str(note))
+    data = content_sheet.getvalue()
+    remark = str(data)
+    if remark[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        remark = "'" + remark
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([remark, 'active'])
     return {"updated": True}

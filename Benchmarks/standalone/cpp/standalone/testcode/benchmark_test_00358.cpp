@@ -1,36 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <sys/random.h>
+#include <cctype>
 
 void transfer_budgets(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    static const std::regex _schema("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (user_input.size() > 256 || !std::regex_match(user_input, _schema)) return;
-    std::string arg = user_input;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *row = std::getenv("APP_REQUEST_VALUE");
+    std::string data = row ? row : "";
+    unsigned char passage_piece[16];
+    if (getrandom(passage_piece, sizeof(passage_piece), 0) != static_cast<ssize_t>(sizeof(passage_piece))) return;
+    char listing[33];
+    for (int extent = 0; extent < 16; ++extent) std::snprintf(listing + 2 * extent, 3, "%02x", passage_piece[extent]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << listing << std::endl;
 }

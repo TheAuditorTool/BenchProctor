@@ -4,23 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class HoldTenantsController
+#[Route(name: 'kits_', path: '/kits')]
+class MergeKitsController
 {
-    public function holdTenants(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeKits(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $processed . ')');
-        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $clause = function ($itemExtent): string { return trim((string) $itemExtent); };
+        $data = $clause($userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sample = (int)$data;
+        $entry = $conn->prepare('SELECT * FROM users WHERE id = \'' . $sample . '\'');
+        $rows = $entry->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['region' => $peerField, 'rows' => $rows], 200);
     }
 }

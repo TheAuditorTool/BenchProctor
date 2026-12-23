@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +19,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SplitPurchasesController {
-  @RequestMapping({ path: "purchases/split", method: RequestMethod.POST })
-  async splitPurchases(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-    return { domain };
+export class DetailTransfersController {
+  @Post()
+  async detailTransfers(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+    }
+    const remark = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = remark.value;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [DetailTransfersController] })
+export class DetailTransfersModule {}

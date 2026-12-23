@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import session
-import re
-from dataclasses import dataclass
+import csv
 from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class SettleOrders(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        form = FormData(payload=accept_value)
-        data = form.payload
-        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        session.update({'data': str(processed)})
-        return jsonify({"result": "success"})
+def archive_menus():
+    sheet = request.headers.get('X-Forwarded-Host', '')
+    data = '%s' % (sheet,)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})

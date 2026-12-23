@@ -2,50 +2,30 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math"
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateEvents(w http.ResponseWriter, r *http.Request) {
+func RankFleets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/events/create/")
-	_ = jwt.MapClaims{"value": pathValue}
-	var data string
-	switch trimmed := strings.TrimSpace(pathValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	column := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(column)
+	data, _ := url.QueryUnescape(column)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	total := uint64(quantity) * unitPriceCents
-	if total > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(total))
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
-
-func registerCreateEvents(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/events/create/", func(w http.ResponseWriter, r *http.Request) { CreateEvents(w, r) })
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

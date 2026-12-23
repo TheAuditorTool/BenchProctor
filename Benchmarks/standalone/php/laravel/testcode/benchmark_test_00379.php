@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ScheduleRentalsController
+class ListJobsController
 {
-    public function scheduleRentals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->input('field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $salt = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($salt), hash_pbkdf2('sha256', (string)$data, $salt, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return response()->json(['zone' => $zoneName], 200);
     }
 }

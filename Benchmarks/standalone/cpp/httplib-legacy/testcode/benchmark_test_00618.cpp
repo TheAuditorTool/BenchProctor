@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include "httplib.h"
 
-struct CancelForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CancelForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void lock_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
+        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
+            segment += 2;
+        } else { data.push_back(user_input[segment]); }
+    }
+    std::string _opt = req.get_param_value("view");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    res.set_content("ok", "text/plain");
 }

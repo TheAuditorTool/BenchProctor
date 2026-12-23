@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchBookingsController {
-  @Post("batch")
-  async batchBookings(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.app.set("announcement", String(processed));
+export class PinChannelsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async pinChannels(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    process.stderr.write("user action: " + String(data) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PinChannelsController] })
+export class PinChannelsModule {}

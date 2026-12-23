@@ -2,28 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"os/exec"
+	"net/url"
+	"os"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func PriceFulfillments(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = validator.New().Var(userID, "omitempty")
-	data := fmt.Sprintf("%.65536s", userID)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+func NotifyAssets(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.PathValue("id")
+	_ = validator.New().Var(snapshot, "omitempty")
+	data, err := strconv.Unquote(snapshot)
+	if err != nil {
+		data = snapshot
 	}
-	allowedBin := data
-	cmd := exec.Command("echo", allowedBin)
-	output, err := cmd.CombinedOutput()
+	textTile, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	summary := x509.NewCertPool()
+	summary.AppendCertsFromPEM(textTile)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: summary}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

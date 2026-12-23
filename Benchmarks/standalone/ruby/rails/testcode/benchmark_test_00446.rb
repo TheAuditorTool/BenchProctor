@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class RateJobsController < ApplicationController
+class LockDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,15 @@ class RateJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_jobs
-    user_input = request.referer.to_s
+  def lock_deliveries
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session.update(display_name: parsed_bool.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+    data, = user_input.to_s.partition("\0")
+    quote = OpenSSL::Cipher.new("des-ede3-cbc")
+    quote.encrypt
+    quote.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, quote.key_len]
+    iv = quote.random_iv
+    listing_field = iv + quote.update(data.to_s) + quote.final
+    render json: { ciphertext: Base64.strict_encode64(listing_field) }
   end
 end

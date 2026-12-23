@@ -2,18 +2,30 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/yuin/goldmark"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeAddresses(c *gin.Context) {
-	userID := c.Query("id")
-	_ = validator.New().Var(userID, "omitempty")
-	data := strings.TrimFunc(userID, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+func ListPositions(c *gin.Context) {
+	note, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = (&yaml.Node{}).Encode(note)
+	data, _ := url.QueryUnescape(note)
+	var tilePiece bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &tilePiece); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	processed := tilePiece.String()
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

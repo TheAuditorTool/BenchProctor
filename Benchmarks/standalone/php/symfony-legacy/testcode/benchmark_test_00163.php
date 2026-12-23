@@ -4,21 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/benefits/list', methods: ['POST'])]
-class ListBenefitsController
+#[Route(name: 'leads_', path: '/leads')]
+class RankLeadsController
 {
-    public function __invoke(Request $request)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankLeads(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $data = sprintf('%s', $userInput);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $reports = new \Redis();
-        $reports->connect('cache', 6379);
-        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
-        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $part['value'];
+        $peerField = (string) $request->query->get('banner', 'https://cdn.shopcdn.io/banner.png');
+        $slotPanel = parse_url((string) $peerField) ?: [];
+        $summary = strtolower($slotPanel['scheme'] ?? '');
+        $extent = sprintf('%s://%s:%d', $summary, $slotPanel['host'] ?? '', $slotPanel['port'] ?? ($summary === 'https' ? 443 : 80));
+        if (isset($slotPanel['user']) || isset($slotPanel['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $extent)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_banner', $peerField);
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

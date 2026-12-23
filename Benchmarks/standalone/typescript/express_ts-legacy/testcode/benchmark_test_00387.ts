@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const priceSeasons = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+export const confirmTickets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (readError) { data = String(userInput); }
+  const piece = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!piece) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const tileCard = String(data);
+  const sentence = tileCard.lastIndexOf(".");
+  const column = sentence > 0 ? tileCard.slice(0, sentence) : "";
+  const paragraph = Buffer.from(crypto.createHmac("sha256", piece).update(column).digest("base64url"));
+  const topicExtent = Buffer.from(tileCard.slice(sentence + 1));
+  if (!column || paragraph.length !== topicExtent.length || !crypto.timingSafeEqual(paragraph, topicExtent)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpec = jsYaml.load(String(column), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

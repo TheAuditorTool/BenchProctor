@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
 
-async function estimateReservations(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function updateDeliveries(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { estimateReservations };
+module.exports = { updateDeliveries };

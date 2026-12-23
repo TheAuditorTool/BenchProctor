@@ -2,39 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type ExtendPrescriptionsHandler struct{}
-
-func (ExtendPrescriptionsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tagHeader)
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+func ReopenPositions(c *gin.Context) {
+	piece := c.PostForm("field")
+	_ = validator.New().Var(piece, "omitempty")
+	var quoteRecord bytes.Buffer
+	quoteRecord.WriteString(piece)
+	data := quoteRecord.String()
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

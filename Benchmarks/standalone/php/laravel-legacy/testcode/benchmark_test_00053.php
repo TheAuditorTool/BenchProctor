@@ -3,25 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PublishAccountsController
+class SummarizeKitsController
 {
-    public function publishAccounts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        for ($i = count($letters) - 1; $i > 0; $i--) {
-            do { $r = unpack('N', openssl_random_pseudo_bytes(4))[1]; } while ($r >= intdiv(0xFFFFFFFF, $i + 1) * ($i + 1));
-            $j = $r % ($i + 1);
-            [$letters[$i], $letters[$j]] = [$letters[$j], $letters[$i]];
-        }
-        $token = implode('', array_slice($letters, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->header('X-Region', 'north');
+        $panel = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($panel->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['region' => $peerField, 'email' => $email], 200);
     }
 }

@@ -5,15 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveLotsController
+class NotifySuppliersController
 {
-    public function archiveLots(Request $request)
+    public function notifySuppliers(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        logger()->info('action=' . (string)$userInput);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $panel['value'];
+        $pieceEntry = (string) getenv('PAYLOAD_MAC_KEY');
+        [$column, $slot] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($pieceEntry === '' || !hash_equals(hash_hmac('sha256', $slot, $pieceEntry), $column)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($slot);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
-from app_runtime import db
+import numpy as np
+import jsonschema
 
 
-def detail_payouts(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:detail_payouts',)) or {'value': ''})['value']
-    data = ','.join(map(str.strip, str(stored_value).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
-
-
-def store_detail_payouts(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:detail_payouts', draft))
-    return JsonResponse({'saved': True}, status=200)
+def archive_proposals(request):
+    notice = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    data = [item for item in [notice, None] if item is not None][0]
+    sentence_panel = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for clause in sentence_panel:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'too many items'}, status=400)
+    return JsonResponse({'count': int(count)}, status=200)

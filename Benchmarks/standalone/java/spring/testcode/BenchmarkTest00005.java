@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vendors")
 @Validated
 public class BenchmarkTest00005 {
     @InitBinder
@@ -29,21 +28,16 @@ public class BenchmarkTest00005 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold", name = "vendors.hold")
-    public void holdVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(basicUser);
-        String data = dataBuilder.toString();
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        if (ticketRef == null) { response.sendError(400, "no ticket reference"); return; }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
+    @PostMapping(value = {"/promotions/reconcile", "/promotions/reconcile/"}, consumes = "multipart/form-data")
+    public void reconcilePromotions(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = multipartField != null ? multipartField : "";
+        java.util.Map<String, String> segmentPart = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        segmentPart.putAll(java.util.Map.of("value", tile));
+        String data = segmentPart.get("value");
+        java.util.List<String> notice = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(notice, java.security.SecureRandom.getInstance("DRBG"));
+        String piece = String.join("", notice.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + piece);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

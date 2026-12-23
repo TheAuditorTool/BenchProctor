@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import Handlebars from "handlebars";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "customers", scope: Scope.DEFAULT })
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class ReconcileCustomersController {
-  @Post("reconcile")
-  async reconcileCustomers(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class ListVisitsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listVisits(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = Buffer.from(userInput, "hex").toString();
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+    const data = nodeUtil.format("%s", userInput);
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
+
+@Module({ controllers: [ListVisitsController] })
+export class ListVisitsModule {}

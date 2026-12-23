@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { NextFunction, Router } from "express";
 
-const summarizeForecasts = async (req: Request, res: Response): Promise<void> => {
+const resumeSuppliers = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers["x-forwarded-host"] as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const data = [String(userInput), ""].filter((quote) => quote.length > 0)[0] ?? "";
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = Router();
-router.post("/summarize", (req: Request, res: Response, next: NextFunction): void => { summarizeForecasts(req, res).catch(next); });
-export default router;
+export default resumeSuppliers;

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn batch_workorders(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = host_value.replace("\t", " ");
-    use base64::Engine;
-    let (claims_b64, _signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+#[actix_web::post("/bookings/publish")]
+pub async fn publish_bookings(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = strip.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let block_piece: u32 = data.parse().unwrap_or(0);
+    let Some(item) = block_piece.checked_mul(4096).filter(|clause| *clause <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
+    let record = vec![0u8; item as usize];
+    log::info!("upload buffer ready, {} bytes", record.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

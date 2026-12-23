@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
+require "dry/schema"
 
-class ApproveProgramsController < ApplicationController
+class PricePlansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,12 @@ class ApproveProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_programs
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(processed.to_s).host, 8125) }
-    render json: { sent: sent }
+  def price_plans
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    subject = { value: user_input.to_s }
+    data = subject[:value]
+    Marshal.load(data)
+    render json: { status: "ok" }
   end
 end

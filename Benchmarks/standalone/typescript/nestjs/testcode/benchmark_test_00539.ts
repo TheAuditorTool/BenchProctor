@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,22 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class NotifyLotsController {
-  @RequestMapping({ path: "lots/notify", method: RequestMethod.POST })
-  async notifyLots(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
+export class FinalizeVisitsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeVisits(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const tokenParam = new URLSearchParams(String(data)).get("token");
-    if (tokenParam !== null) {
-      const token = tokenParam.trim();
-      return { token };
-    } else { throw new BadRequestException({ error: "token missing" }); }
-    return { created: true };
+    const passage = String(userInput);
+    let data;
+    switch (passage.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = passage.normalize('NFC'); break;
+      default: data = passage; break;
+    }
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
+
+@Module({ controllers: [FinalizeVisitsController] })
+export class FinalizeVisitsModule {}

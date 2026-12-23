@@ -6,25 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void reopen_lessons(int argc, char **argv)
+void hold_fulfillments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "grep -- %s /var/log/app.log", arg);
-    FILE *_p = popen(_cmd, "r");
-    if (_p) pclose(_p);
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    int _mlen = (int)strnlen(data, 512);
+    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
+    if (_kf == NULL) return;
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
+    fclose(_kf);
+    if (_recipient == NULL) return;
+    unsigned char _wrapped[1024];
+    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
+    unsigned char *_wrapped_at = _wrapped;
+    int _wrapped_len = 0;
+    unsigned char _eiv[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int tile = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, _finl = 0;
+    if (tile == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
+    fwrite(_eiv, 1, sizeof(_eiv), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
 }

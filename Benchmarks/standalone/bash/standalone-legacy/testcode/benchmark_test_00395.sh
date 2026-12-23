@@ -1,16 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_fulfillments() {
-  user_input="$APP_INPUT"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _hash=`printf "%s" "$data" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+hold_articles() {
+  user_input="${PATH_INFO#/}"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-transfer_fulfillments "$@"
+hold_articles "$@"

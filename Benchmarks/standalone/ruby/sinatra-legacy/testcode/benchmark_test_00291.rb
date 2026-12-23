@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CreateCategories < Sinatra::Base
-  enable :sessions
+class ExtendLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +18,14 @@ class CreateCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/categories/create") do
-    user_input = DB[:kv_cache].where(k: "draft:create_categories").get(:value).to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post Mustermann.new("/categories/create/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:create_categories", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    item = user_input.to_s
+    item = "'" + item if item.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [item, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

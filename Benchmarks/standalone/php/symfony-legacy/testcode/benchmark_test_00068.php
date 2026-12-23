@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class SubmitItinerariesController
+#[Route(name: 'budgets_', path: '/budgets')]
+class MergeBudgetsController
 {
-    public function submitItineraries(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeBudgets(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

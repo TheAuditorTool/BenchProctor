@@ -1,26 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import io
-import jsonschema
+import urllib.parse
+import re
 
 
 router = APIRouter()
 
 
-@router.api_route("/leads/price", methods=["POST"])
-async def price_leads(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(accept_value))
-    data = buffer.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/leases/plan")
+async def plan_leases(request: Request):
+    segment = request.headers.get('origin', '')
+    data = str(segment).replace('\x00', '')
+    requested = request.query_params.get('feedback_url', 'https://api.prod.internal/feedback')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    request.session['feedback_url'] = requested
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}

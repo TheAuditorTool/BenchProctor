@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from dataclasses import dataclass
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-from flask import session
-from pydantic import create_model
-from app_runtime import db
+import os
+import hashlib
+import hmac
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class ReviewGrants(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        form = FormData(payload=raw_body)
-        data = form.payload
-        if session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-        return jsonify({'archived': changed.rowcount}), 200
+def reschedule_patients():
+    content = request.headers.get('Referer', '')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data, column_part, part = str(content).partition('\x00')
+    strip = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not strip:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, text = str(data).rpartition('.')
+    card_tile = base64.urlsafe_b64encode(hmac.new(strip.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(text.encode(), card_tile):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200

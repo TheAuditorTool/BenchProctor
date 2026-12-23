@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,21 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller({ path: "bids", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReservePledgesController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reservePledges(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    childProcess.exec("echo " + processed, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class HoldBidsController {
+  @Post("hold")
+  async holdBids(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    const panel = String(userInput).split(',').filter((titleBatch) => titleBatch.length > 0);
+    const data = panel.join(' ');
+    class RegisterRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const column = new RegisterRecord();
+    column.value = String(data);
+    const snapshot = validateSync(column);
+    if (snapshot.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const element = column.value;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + element + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
-
-@Module({ controllers: [ReservePledgesController] })
-export class ReservePledgesModule {}

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "erb"
 
-class TrackFleets < Sinatra::Base
+class ListAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,13 @@ class TrackFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post Mustermann.new("/agreements/list") do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    content = lambda do |row_panel|
+      row_panel.to_s.strip
+    end
+    data = content.call(user_input)
+    content_type :html
+    ERB::Util.html_escape(data)
   end
 end

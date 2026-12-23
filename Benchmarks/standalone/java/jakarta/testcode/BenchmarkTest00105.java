@@ -33,19 +33,18 @@ public class BenchmarkTest00105 {
         }
     }
 
+    private static String tidyTile(String v) { return v.strip(); }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeVendors(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = String.join(" ", authHeader.split("[ \\t]+"));
-        int recordCount = Integer.parseInt(data);
-        int exportBytes;
-        try { exportBytes = Math.multiplyExact(recordCount, 512); }
-        catch (ArithmeticException overflow) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(exportBytes);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response cancelContracts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = xCustomHeader != null ? xCustomHeader : "";
+        String data = tidyTile(segment);
+        java.util.Map<String, String> cardItem = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String posting = cardItem.get(data);
+        if (posting == null) { return Response.status(400).entity("unknown destination").build(); }
+        String page = posting.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + page).build();
     }
 }

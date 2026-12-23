@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class HoldAssets < Sinatra::Base
+class ConfirmStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +16,15 @@ class HoldAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/stores/confirm" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = { "value" => user_input }
+    data = heading.fetch("value", "")
+    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

@@ -6,15 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/refunds/hold', methods: ['POST'])]
-class HoldRefundsController
+class UpdateProgramsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/programs/update', name: 'programs_update', methods: ['POST'])]
+    public function updatePrograms(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $upload = $request->files->get((string)$userInput);
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(['name' => $value], 200);
+        $outline = [];
+        foreach (explode(',', (string) $userInput) as $detailPart) { $outline[] = trim($detailPart); }
+        $data = implode(',', $outline);
+        $detail = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $detail === false ? null : json_decode($detail, true)], 200);
     }
 }

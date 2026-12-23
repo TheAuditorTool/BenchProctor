@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class SuspendProductsController
+#[Route(name: 'vehicles_', path: '/vehicles')]
+class ReassignVehiclesController
 {
-    #[Route(path: '/products/suspend', name: 'products_suspend', methods: ['POST'])]
-    public function suspendProducts(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignVehicles(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $row = popen('whois -- ' . (string)$data, 'r');
+        $portionPiece = stream_get_contents($row);
+        pclose($row);
+        return new JsonResponse(['record' => $portionPiece], 200);
     }
 }

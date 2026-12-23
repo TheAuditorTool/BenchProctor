@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <cstring>
+#include <memory>
+#include <functional>
 #include "httplib.h"
 
-struct ResumeVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void ResumeVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing locale " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_param_value("id");
+    auto slot = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = slot(user_input);
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

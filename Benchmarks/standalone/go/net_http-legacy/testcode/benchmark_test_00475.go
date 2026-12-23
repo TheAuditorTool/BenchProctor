@@ -2,43 +2,61 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os/exec"
+	"net/http/httputil"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ActivateLeads(w http.ResponseWriter, r *http.Request) {
+type TrackEnrollmentsHandler struct{}
+
+func (TrackEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var field struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&field); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	noticeSheet := field.Item.Value
+	_ = (&yaml.Node{}).Encode(noticeSheet)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(noticeSheet)[1]
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + processed + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	upstreamBase, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	w.Write(usage)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }
 
-func registerActivateLeads(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/leads/activate", func(w http.ResponseWriter, r *http.Request) { ActivateLeads(w, r) })
+func registerTrackEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("/enrollments/track", TrackEnrollmentsHandler{})
 }

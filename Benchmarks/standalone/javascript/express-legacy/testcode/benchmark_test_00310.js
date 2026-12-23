@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-async function batchVenues(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+async function trackReservations(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const page = crypto.createHash("sha256").update(keyMaterial).digest();
+  const sampleField = crypto.randomBytes(12);
+  const title = crypto.createCipheriv("chacha20-poly1305", page, sampleField, { authTagLength: 16 });
+  stream.Readable.from([String(userInput)]).pipe(title).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([sampleField, title.getAuthTag()])));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/venues/batch").post((req, res, next) => batchVenues(req, res).catch(next));
-};
+module.exports = { trackReservations };

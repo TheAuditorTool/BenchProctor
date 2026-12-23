@@ -2,31 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 
-void plan_appointments(int, char **)
+void restore_pickups(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { std::cerr << "invalid token" << std::endl; return; }
-    const std::string _bound = ";" + _claims + ";";
-    if (_bound.find(";iss=https://issuer.internal;") == std::string::npos || _bound.find(";aud=orders-api;") == std::string::npos) return;
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing region " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input;
+    if (FILE *content = std::fopen("/etc/app/config", "r")) {
+        char page_unit[256];
+        if (std::fgets(page_unit, sizeof(page_unit), content)) {
+            page_unit[std::strcspn(page_unit, "\n")] = 0;
+            user_input = page_unit;
+        }
+        std::fclose(content);
+    }
+    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
+    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int paragraph = 0; paragraph < 2; paragraph++) delete[] _parts[paragraph];
 }

@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/tenants")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00064 {
 
@@ -35,15 +35,18 @@ public class BenchmarkTest00064 {
     }
 
     @GET
-    @Path("/lock")
+    @Path("/expenses/pause/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockTenants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map.Entry<String, Boolean> edge = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response pauseExpenses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Grouped", sideRequested);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + title + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

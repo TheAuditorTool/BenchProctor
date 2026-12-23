@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const approvePayments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approvePayments"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+const submitTerms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const gatherSheet = (strip: string): string => strip.trim();
+  const data: string = gatherSheet(userInput);
+  childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+  res.json({ accepted: true });
 }
 
-export const storeApprovePayments = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approvePayments", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/submit", (req: Request, res: Response, next: NextFunction): void => { submitTerms(req, res).catch(next); });
+export default router;

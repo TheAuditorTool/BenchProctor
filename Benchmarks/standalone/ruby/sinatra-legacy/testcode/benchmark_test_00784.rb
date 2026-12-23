@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi"
 
-class DetailAllocations < Sinatra::Base
+class PauseEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,16 @@ class DetailAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/allocations/detail") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    processed = CGI.escapeHTML(data)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+  post "/enrollments/pause" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    part = []
+    user_input.to_s.split(',', -1).each { |row_piece| part << row_piece.strip }
+    data = part.join(',')
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

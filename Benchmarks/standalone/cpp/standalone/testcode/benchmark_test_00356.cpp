@@ -3,25 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <limits>
 
-void show_suppliers(int, char **)
+void duplicate_registrations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _sig = user_input.rfind('.');
-    if (_sig == std::string::npos || user_input.size() - _sig - 1 != 64) return;
-    std::string _claims = user_input.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, user_input.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const int clause = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(clause > 0 ? static_cast<std::string::size_type>(clause) : 0, '\0');
+    if (clause > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size;
+    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
 }

@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "securerandom"
+require "dry/schema"
+require "active_model"
+require "nokogiri"
 
-class AssignCampaignsController < ApplicationController
+class SubmitWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +14,22 @@ class AssignCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_campaigns
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored])) }
-    render json: { username: login }
+  def submit_wishlists
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    tile = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless tile.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { label: peer_field_value, found: accounts.length }
   end
 end

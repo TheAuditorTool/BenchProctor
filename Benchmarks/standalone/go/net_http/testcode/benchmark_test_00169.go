@@ -2,39 +2,55 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"os"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignRosters(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizeTenants(w http.ResponseWriter, r *http.Request) {
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		outline, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var headingPiece []string
+		for outline.Next() {
+			var entry string
+			if outline.Scan(&entry) == nil {
+				headingPiece = append(headingPiece, entry)
+			}
+		}
+		outline.Close()
+		section, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || section < 0 || section >= len(headingPiece) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		item := headingPiece[section]
+		w.Header().Set("X-Contract-Id", item)
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	segments := strings.Split(graphqlVar, ",")
-	data := strings.Join(segments, " ")
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	detailBlock := r.Header.Get("Referer")
+	_ = validator.New().Var(detailBlock, "omitempty")
+	data := detailBlock
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

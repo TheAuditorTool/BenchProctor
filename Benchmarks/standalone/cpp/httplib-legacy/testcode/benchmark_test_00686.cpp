@@ -2,23 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <limits>
 #include "httplib.h"
 
-struct BatchEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void BatchEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pin_branches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::size_t _cap = std::strtoul(user_input.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_grown == nullptr) { std::free(_buf); return; }
-    _buf = _grown;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    std::string user_input = req.get_header_value("Origin");
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
 }

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,13 +33,20 @@ public class BenchmarkTest00457 {
         }
     }
 
+    record BinderSlip(String payload) {
+        BinderSlip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitReservations(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = java.util.Optional.ofNullable(cookieValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cookieValue);
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response extendPurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        BinderSlip payload = new BinderSlip(tile);
+        String data = payload.payload();
+        String sectionTile = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", sectionTile);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

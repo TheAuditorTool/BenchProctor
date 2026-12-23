@@ -5,16 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class PauseCollectionsController
+#[Route(name: 'payments_', path: '/payments')]
+class ClosePaymentsController
 {
-    #[Route(path: '/collections/pause', name: 'collections_pause', methods: ['POST'])]
-    public function pauseCollections(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closePayments(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $posting = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $posting->value();
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

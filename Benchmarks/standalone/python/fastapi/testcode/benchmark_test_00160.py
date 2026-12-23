@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import re
+import secrets
 from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/returns/reassign/{id:path}")
-async def reassign_returns(request: Request, id: str):
-    path_value = id
-    fields = {'value': path_value}
-    data = fields.get('value', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
-    return {"updated": True}
+@router.api_route("/clinics/notify", methods=["POST"])
+async def notify_clinics(request: Request):
+    section = getattr((await request.form()).get('upload'), 'filename', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = '%s' % (section,)
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

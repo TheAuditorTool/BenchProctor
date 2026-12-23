@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00084 {
     @InitBinder
@@ -30,21 +28,18 @@ public class BenchmarkTest00084 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/plans/finalize", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void finalizePlans(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = String.format("%.65536s", xmlValue);
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        com.fasterxml.jackson.databind.JsonNode jwtHeader = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[0]));
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(jwtHeader.path("kid").asText()).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        io.jsonwebtoken.Jwts.parser().verifyWith(issuerKey).build().parseSignedClaims(data);
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    @PostMapping({"/badges/assign", "/badges/assign/"})
+    public void assignBadges(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        String data;
+        if (paragraph.length() > 65536) { data = paragraph.substring(0, 65536); }
+        else { data = paragraph; }
+        int requested = Integer.parseInt(data);
+        int allocSize;
+        try { allocSize = Math.addExact(requested, 1); }
+        catch (ArithmeticException handlerException) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class TrackBids < Sinatra::Base
-  enable :logging
+class ResumeClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,12 @@ class TrackBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    logger.info("Action: " + processed)
+  post Mustermann.new("/clinics/resume/*id") do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    card = `whois -- #{data}`
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: card })
   end
 end

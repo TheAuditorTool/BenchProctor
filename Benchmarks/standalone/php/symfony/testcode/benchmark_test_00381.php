@@ -4,14 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TallyCouponsController
+class PriceShipmentsController
 {
-    public function tallyCoupons(Request $request)
+    #[Route(path: '/shipments/price', name: 'shipments_price', methods: ['POST'])]
+    public function priceShipments(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = $request->cookies->get('session_token', '');
         $data = (!empty($userInput)) ? $userInput : '';
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $section = [];
+        $lookup = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $section);
+        $partGroup = (string) stream_get_contents($section[1]);
+        proc_close($lookup);
+        return new JsonResponse(['record' => $partGroup], 200);
     }
 }

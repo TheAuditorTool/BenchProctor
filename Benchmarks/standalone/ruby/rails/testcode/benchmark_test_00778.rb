@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class UnlockAppointmentsController < ApplicationController
+class SummarizeInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,15 @@ class UnlockAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_appointments
-    user_input = request.headers["X-Custom-Header"].to_s
+  def summarize_inspections
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    match = /\A(\d+)x(\d+)\z/.match(user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
     width, height = match.captures.map(&:to_i)
     render json: { width: width, height: height }
   end

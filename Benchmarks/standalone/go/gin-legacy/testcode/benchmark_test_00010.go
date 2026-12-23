@@ -2,31 +2,46 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateBids(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+func PrioritizeTransfers(c *gin.Context) {
+	entry := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(entry)
+	data, err := strconv.Unquote(entry)
+	if err != nil {
+		data = entry
+	}
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	elementLot := os.Getenv("JWT_SIGNING_KEY")
+	if elementLot == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(authHeader))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(elementLot), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

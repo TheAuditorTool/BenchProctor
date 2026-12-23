@@ -2,29 +2,45 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	texttemplate "text/template"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignCarts(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ScheduleAssets(c *gin.Context) {
+	clause := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(clause)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, clause)
+	contentPiece := c.GetHeader("X-Sort")
+	if contentPiece == "" {
+		contentPiece = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(contentPiece) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rawBody := string(rawBytes)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(rawBody), &parsed)
-	data, _ := parsed["value"].(string)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+	c.Header("X-Sort", contentPiece)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	field := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(field)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

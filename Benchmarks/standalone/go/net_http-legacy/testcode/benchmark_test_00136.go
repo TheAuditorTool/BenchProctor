@@ -2,35 +2,38 @@
 package testcode
 
 import (
+	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmLeads(w http.ResponseWriter, r *http.Request) {
+func PrioritizeFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	caption := r.FormValue("field")
+	_ = validator.New().Var(caption, "omitempty")
+	columnRow := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(columnRow, r) {
+			return -1
 		}
 		return r
+	}, caption)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
 	}
-	data := strings.Map(toPlainSpace, cookieValue)
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerConfirmLeads(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/leads/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmLeads(w, r) })
+	content, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if content != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

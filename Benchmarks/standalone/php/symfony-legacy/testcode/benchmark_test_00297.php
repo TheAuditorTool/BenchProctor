@@ -5,20 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class UpdateInstallmentsController
+#[Route(name: 'forecasts_', path: '/forecasts')]
+class CreateForecastsController
 {
-    #[Route(path: '/installments/update', name: 'installments_update', methods: ['POST'])]
-    public function updateInstallments(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createForecasts(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $listing = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $listing);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

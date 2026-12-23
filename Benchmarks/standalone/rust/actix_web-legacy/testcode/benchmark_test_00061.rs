@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/rewards/archive")]
-pub async fn archive_rewards(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let fields = std::collections::HashMap::from([("value", display_name.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    use rand::{Rng, SeedableRng};
-    let mut _gen = rand::rngs::StdRng::from_entropy();
-    let _token: u64 = _gen.gen();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn notify_positions(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let detail = query.get("id").cloned().unwrap_or_default();
+    struct DocketPanel { payload: String, received_bytes: usize }
+    fn gather_item(record_item: DocketPanel) -> String { if record_item.received_bytes > 1_048_576 { String::new() } else { record_item.payload } }
+    let data = gather_item(DocketPanel { received_bytes: detail.len(), payload: detail.clone() });
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

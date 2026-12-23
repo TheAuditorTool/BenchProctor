@@ -1,18 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,25 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("parcels")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateParcelsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async estimateParcels(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-    return { username };
+export class ReviewCustomersController {
+  @Post()
+  async reviewCustomers(@Body("item") item: { value?: string }, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = item?.value || "";
+    const phrase = String(zoneQuery ?? "UTC");
+    const passageField = childProcess.execFileSync("echo", [phrase]).toString().trim();
+    res.set("X-Zone", passageField);
+    const entry: string[] = [];
+    for (const passage of String(userInput).split(',')) { if (passage !== '') { entry.push(passage); } }
+    const data: string = entry.join(',');
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [EstimateParcelsController] })
-export class EstimateParcelsModule {}
+@Module({ controllers: [ReviewCustomersController] })
+export class ReviewCustomersModule {}

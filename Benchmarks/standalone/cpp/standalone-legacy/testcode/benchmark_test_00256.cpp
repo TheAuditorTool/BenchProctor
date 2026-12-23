@@ -3,25 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
+#include <cstring>
+#include <syslog.h>
 
-void schedule_menus(int, char **)
+void prioritize_forecasts(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string arg = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
-        close(_sfd);
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
     }
-    close(_datadir);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char portion : user_input) { if (portion == '\0') break; data.push_back(portion); }
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const sentence_row[] = { "Notice: %s", "Hinweis: %s" };
+    const char *quote = std::getenv("APP_LOCALE");
+    const char *subject = sentence_row[quote != nullptr && std::strncmp(quote, "de", 2) == 0];
+    syslog(LOG_NOTICE, subject, data.c_str());
+    closelog();
 }

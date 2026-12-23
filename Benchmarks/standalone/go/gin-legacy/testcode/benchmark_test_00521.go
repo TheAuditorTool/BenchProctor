@@ -3,26 +3,17 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeBatches(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
-	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+type UnlockCarriersHandler struct{}
+
+func (UnlockCarriersHandler) handle(c *gin.Context) {
+	hostValue := c.Request.Host
+	theme := c.DefaultQuery("theme", "classic")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: hostValue, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

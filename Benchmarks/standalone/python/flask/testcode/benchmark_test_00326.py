@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
+import uuid
+from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-bp = Blueprint("resume_orders", __name__)
+def duplicate_trips():
+    quote = request.cookies.get('session_token', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    def settle_piece(outline_field):
+        yield outline_field
+    data = next(settle_piece(quote))
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@bp.post("/resume", endpoint="orders_resume")
-def resume_orders():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    fields = {'value': multipart_value}
-    data = fields.get('value', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/trips/duplicate", view_func=duplicate_trips, methods=["POST"])

@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import base64
+import json
+import os
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+import jwt
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_installments(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(ua_value))
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+@router.post("/allocations/reserve")
+async def reserve_allocations(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        record = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + record + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    cell_entry = request.headers.get('referer', '')
+    data = re.fullmatch(r'(.*)', str(cell_entry), re.DOTALL).group(1)
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

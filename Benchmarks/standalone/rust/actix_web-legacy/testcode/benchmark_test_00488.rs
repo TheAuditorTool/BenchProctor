@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn review_courses(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data = format!("{:.65535}", graphql_var);
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let _ = mac.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+#[actix_web::post("/clinics/create")]
+pub async fn create_clinics(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let page = {
+        let mut extent_field = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut cell: Vec<u8> = Vec::new();
+            while let Some(Ok(text)) = _field.next().await {
+                cell.extend_from_slice(&text);
+            }
+            extent_field = String::from_utf8_lossy(&cell).to_string();
+        }
+        extent_field
+    };
+    let (data, notice) = match page.strip_prefix('\u{feff}') {
+        Some(panel_tile) => (panel_tile.to_string(), true),
+        None => (page.clone(), false),
+    };
+    let data = if notice { data.trim().to_string() } else { data };
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let Some(passage) = quantity.checked_mul(1299) else { return HttpResponse::BadRequest().finish(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &passage.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

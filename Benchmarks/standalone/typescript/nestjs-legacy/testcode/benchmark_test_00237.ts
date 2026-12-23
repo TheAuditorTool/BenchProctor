@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("receipts")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferReceiptsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  async transferReceipts(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { total };
+export class CreateCategoriesController {
+  @RequestMapping({ path: "categories/create", method: RequestMethod.POST })
+  async createCategories(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
-
-@Module({ controllers: [TransferReceiptsController] })
-export class TransferReceiptsModule {}

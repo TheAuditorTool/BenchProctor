@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+from flask.views import MethodView
+import html
+from urllib.parse import urlparse
 from flask import request, jsonify
-from flask import session
 import re
-import jsonschema
 
 
-def review_memberships():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(accept_value), re.DOTALL).group(1)
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
-
-
-def init_app(app):
-    app.add_url_rule("/memberships/review", view_func=review_memberships, methods=["POST"])
+class ConfirmPrescriptions(MethodView):
+    def post(self):
+        portion = (request.form.getlist('tags') or [''])[0]
+        def convert_line(cell_panel):
+            yield cell_panel
+        data = next(convert_line(portion))
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return page, 200, {'Content-Type': 'text/html'}

@@ -4,22 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TallyDonationsController
+#[Route(name: 'tasks_', path: '/tasks')]
+class ReviewTasksController
 {
-    public function __invoke(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewTasks(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$processed], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

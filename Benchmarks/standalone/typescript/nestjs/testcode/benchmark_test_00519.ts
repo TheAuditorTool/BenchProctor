@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as https from "https";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,17 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PauseEstimatesController {
+export class RescheduleMenusController {
   @Post()
-  async pauseEstimates(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+  async rescheduleMenus(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(",").map((sentence) => sentence.trim()).join(",");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PauseEstimatesController] })
-export class PauseEstimatesModule {}
+@Module({ controllers: [RescheduleMenusController] })
+export class RescheduleMenusModule {}

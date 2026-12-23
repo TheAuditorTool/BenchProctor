@@ -3,23 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/dispatches/plan', methods: ['POST'])]
-class PlanDispatchesController
+#[Route(name: 'payouts_', path: '/payouts')]
+class ConfirmPayoutsController
 {
-    public function __invoke(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmPayouts(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $paragraph) { $data = $userInput; }
+        $paragraphPart = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
+        $token = bin2hex($paragraphPart);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

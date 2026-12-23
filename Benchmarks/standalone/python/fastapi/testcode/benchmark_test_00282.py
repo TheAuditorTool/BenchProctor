@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import uuid
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
+from fastapi import HTTPException
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def unlock_trainings(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/trainings/unlock", unlock_trainings, methods=["POST"])
+@router.api_route("/visits/extend/{id:path}", methods=["POST"])
+async def extend_visits(request: Request, id: str):
+    panel = id
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    row_line = str(panel).split(',')
+    data = ' '.join(row_line)
+    snapshot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = snapshot.get(str(data), '/')
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

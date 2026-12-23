@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import random
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import os
+import jsonschema
 
 
-class ReserveUnits(View):
-    def post(self, request):
-        forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-        data = f'{forwarded_host!s}'
-        token = '%06d' % random.SystemRandom().randrange(1_000_000)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def split_facilities(request):
+    summary = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = summary if summary else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    strip_entry = os.urandom(12)
+    ciphertext = strip_entry + ChaCha20Poly1305(key).encrypt(strip_entry, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("facilities/split", split_facilities, name="facilities-split"),
+]

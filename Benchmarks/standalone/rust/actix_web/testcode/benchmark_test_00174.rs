@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/timesheets/tally")]
-pub async fn tally_timesheets(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let data = multipart_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    crate::shared::ldap_search(&format!("uid={}", data));
+#[actix_web::post("/surveys/cancel")]
+pub async fn cancel_surveys(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(segment) = std::fs::read("/etc/app/tls/ca.pem") else { return HttpResponse::InternalServerError().finish(); };
+        let Ok(item_slip) = reqwest::Certificate::from_pem(&segment) else { return HttpResponse::InternalServerError().finish(); };
+        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only([item_slip]).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
+    }
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &forwarded_host)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

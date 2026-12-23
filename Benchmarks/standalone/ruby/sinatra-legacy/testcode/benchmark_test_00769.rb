@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "dry/schema"
 
-class HoldPackages < Sinatra::Base
+class SettleAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,23 @@ class HoldPackages < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/packages/hold" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    record, = Open3.capture2("whois", "--", data.to_s)
+  post Mustermann.new("/assets/settle") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    element = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless element.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ record: record })
+    JSON.generate({ order: peer_field_value, logged: true })
   end
 end

@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewTeamsController
+class ArchiveDevicesController
 {
-    public function reviewTeams(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tile = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $tile);
+        $clauseLeaf = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $clauseLeaf . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

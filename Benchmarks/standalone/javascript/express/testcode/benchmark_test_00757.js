@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const childProcess = require("child_process");
 
-async function finalizeDispatches(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+async function reopenContracts(req, res) {
+  const userInput = req.headers.referer || "";
+  const subject = String(req.query.channel ?? "stable");
+  const blockLine = childProcess.execFileSync("echo", [subject]).toString().trim();
+  res.set("X-Channel", blockLine);
+  const tile = [];
+  for (const chunk of String(userInput).split(',')) { if (chunk !== '') { tile.push(chunk); } }
+  const data = tile.join(',');
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/finalize", finalizeDispatches);
-module.exports = router;
+module.exports = { reopenContracts };

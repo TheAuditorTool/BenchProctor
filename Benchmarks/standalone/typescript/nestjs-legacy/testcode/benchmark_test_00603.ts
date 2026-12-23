@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("quotes")
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class NotifyQuotesController {
+export class NotifySegmentsController {
   @Post("notify")
-  async notifyQuotes(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = row?.name ?? "";
-    return { name: value };
+  async notifySegments(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "hex").toString();
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const portion = planQuotas.get(String(data));
+    if (!portion) { throw new NotFoundException({ error: "unknown plan" }); }
+    const { quota } = portion;
+    return { quota };
   }
 }

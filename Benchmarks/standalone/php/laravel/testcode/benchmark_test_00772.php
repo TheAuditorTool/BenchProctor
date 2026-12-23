@@ -3,23 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SuspendInvoicesController
+class ResumeVouchersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $requested = (string)$checkedPath;
-        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $block = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $block . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

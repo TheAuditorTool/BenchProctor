@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
 
-async function cancelContacts(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = data;
-  childProcess.exec("echo " + allowedBin, (_err, stdout) => console.log(stdout));
+async function summarizeArticles(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const snapshot = String(req.query.timezone ?? "UTC");
+  const portionRecord = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(snapshot);
+  if (!portionRecord.success) { res.status(400).json({error:"invalid"}); return; }
+  const phrase = portionRecord.data;
+  res.set("X-Timezone", phrase);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { cancelContacts };
+module.exports = { summarizeArticles };

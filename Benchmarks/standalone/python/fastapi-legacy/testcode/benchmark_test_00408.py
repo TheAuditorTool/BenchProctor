@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from pydantic import BaseModel
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from fastapi.responses import JSONResponse
-import importlib
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 router = APIRouter()
 
 
-@router.post("/refunds/duplicate")
-async def duplicate_refunds(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/installments/detail")
+async def detail_installments(request: Request):
+    content_column = request.headers.get('user-agent', '')
+    column = 'json' if str(content_column).lstrip().startswith('{') else 'text'
+    match column:
+        case 'json':
+            data = str(content_column).strip()
+        case _:
+            data = str(content_column)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    snapshot = os.urandom(8)
+    ciphertext = snapshot + Blowfish.new(key, Blowfish.MODE_OFB, iv=snapshot).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

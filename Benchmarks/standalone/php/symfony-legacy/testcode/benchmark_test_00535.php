@@ -3,20 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route(name: 'suppliers_', path: '/suppliers')]
-class CancelSuppliersController
+class CloseBookingsController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelSuppliers(Request $request)
+    public function closeBookings(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = "{$userInput}";
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $excerpt): string => strtoupper($excerpt[0]), (string) $userInput);
+        $memoField = hash_init('sha3-256');
+        hash_update($memoField, (string)$data);
+        $digest = hash_final($memoField);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

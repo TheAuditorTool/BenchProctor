@@ -2,34 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/base64"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type RateBadgesHandler struct{}
+func BatchEnrollments(c *gin.Context) {
+	card := c.GetHeader("Authorization")
+	_ = validator.New().Var(card, "omitempty")
+	decodedBytes, _ := base64.StdEncoding.DecodeString(card)
+	data := string(decodedBytes)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
+}
 
-func (RateBadgesHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	c.JSON(200, gin.H{"code": "OK"})
+func registerBatchEnrollments(r gin.IRouter) {
+	r.Group("/enrollments").POST("/batch", BatchEnrollments)
 }

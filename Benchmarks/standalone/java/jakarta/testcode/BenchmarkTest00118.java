@@ -35,14 +35,13 @@ public class BenchmarkTest00118 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyRentals(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fieldValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        System.err.println("user action: " + data);
+    public Response activatePickups(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = rawBody != null ? rawBody : "";
+        String data = phrase.isEmpty() ? "default" : phrase;
+        Object pageSheet = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", pageSheet != null ? pageSheet.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nodeUtil = require("util");
 const joi = require("joi");
 
-async function confirmBalances(req, res) {
-  const requestValue = req.headers.accept || "";
+async function finalizeRatings(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ done: true });
 }
 
-module.exports = { confirmBalances };
+module.exports = { finalizeRatings };

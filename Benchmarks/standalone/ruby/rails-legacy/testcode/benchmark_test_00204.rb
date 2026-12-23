@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class SplitSubscriptionsController < ApplicationController
+class PublishRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,22 @@ class SplitSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_subscriptions
-    user_input = params[:id].to_s
-    data, = user_input.to_s.partition("\0")
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+  def publish_rewards
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    tile = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if tile.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
+      return
+    end
+    draft_tile, _, fragment = data.to_s.rpartition(".")
+    column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", tile, draft_tile))
+    unless !draft_tile.empty? && fragment.bytesize == column.bytesize && OpenSSL.fixed_length_secure_compare(column, fragment)
+      render json: { error: "payload signature mismatch" }, status: 403
+      return
+    end
+    Marshal.load(draft_tile)
+    render json: { status: "ok" }
   end
 end

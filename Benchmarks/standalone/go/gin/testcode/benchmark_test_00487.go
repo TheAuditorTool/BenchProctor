@@ -2,20 +2,31 @@
 package testcode
 
 import (
-	"crypto"
-	"encoding/hex"
+	"bytes"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	_ "golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
 )
 
-func RescheduleWorkorders(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	fingerprint := crypto.BLAKE2b_256.New()
-	fingerprint.Write([]byte(uaValue))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+type TallyWarrantiesHandler struct{}
+
+func (TallyWarrantiesHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	snapshot := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(snapshot)))
+	noticeBlock := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !noticeBlock.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

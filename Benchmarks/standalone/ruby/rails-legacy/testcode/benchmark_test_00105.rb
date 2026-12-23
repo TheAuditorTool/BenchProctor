@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "csv"
+require "socket"
 
-class DetailPeriodsController < ApplicationController
+class SummarizeLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +13,17 @@ class DetailPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_periods
-    user_input = request.host.to_s
+  def summarize_locations
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = "%s" % user_input
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    render json: { sent: sent }
   end
 end

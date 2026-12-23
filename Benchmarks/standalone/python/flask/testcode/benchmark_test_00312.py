@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from pydantic import create_model
+from flask.views import MethodView
+import shutil
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("hold_locations", __name__)
-
-
-@bp.post("/locations/hold")
-def hold_locations():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': accept_value}
-    data = options['value']
-    return Response(status=302, headers={'Location': str(data)})
+class RescheduleClinics(MethodView):
+    def post(self):
+        paragraph = request.headers.get('Authorization', '')
+        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+        section_strip = {'value': '', 'mode': 'plain'} | {'value': paragraph}
+        data = section_strip['value']
+        element = shutil.which(str(data))
+        if element is None:
+            return jsonify({'error': 'tool not installed'}), 404
+        name = element.rsplit('/', 1)[-1]
+        return jsonify({'tool': name}), 200

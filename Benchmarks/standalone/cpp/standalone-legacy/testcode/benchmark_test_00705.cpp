@@ -3,37 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <openssl/rand.h>
-#include <openssl/sha.h>
-#include <sqlite3.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
+#include <regex>
 
-void schedule_articles(int, char **)
+void price_timesheets(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
     std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
     if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    std::string _salted(reinterpret_cast<const char *>(_salt), sizeof(_salt));
-    _salted += data;
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(_salted.data()), _salted.size(), _digest);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(_digest, sizeof(_digest));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string element_tile = std::string("/var/app/data/") + section;
+    int _src = open(element_tile.c_str(), O_RDONLY);
+    int _dst = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat _st;
+    if (_src >= 0 && _dst >= 0 && fstat(_src, &_st) == 0) sendfile(_dst, _src, nullptr, static_cast<size_t>(_st.st_size));
+    if (_src >= 0) close(_src);
+    if (_dst >= 0) close(_dst);
 }

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const priceContacts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const rescheduleRegistrations = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+  const title = [];
+  title.push(String(userInput));
+  const data = title.join("");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/price", priceContacts);
-module.exports = router;
+module.exports = { rescheduleRegistrations };

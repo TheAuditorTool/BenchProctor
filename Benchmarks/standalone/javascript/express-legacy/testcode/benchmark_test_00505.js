@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const express = require("express");
 
-async function unlockDevices(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+async function prioritizeBranches(req, res) {
+  const userInput = req.headers.accept || "";
+  const detail = String(req.query.compact ?? "false");
+  const textPiece = ["true", "1", "yes", "on"].includes(String(detail).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", textPiece);
+  const [data] = String(userInput).split(',');
+  req.session.data = String(data);
+  res.json({ done: true });
 }
 
-module.exports = { unlockDevices };
+const router = express.Router();
+router.post("/prioritize", (req, res, next) => prioritizeBranches(req, res).catch(next));
+module.exports = router;

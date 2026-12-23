@@ -28,19 +28,28 @@ public class BenchmarkTest00038 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/proposals/notify", consumes="multipart/form-data")
-    public void notifyProposals(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", multipartValue));
-        String data = options.get("value");
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String refreshTarget = targetUrl.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @GetMapping({"/rewards/restore", "/rewards/restore/"})
+    public void restoreRewards(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("team"), "sales");
+        StringBuilder row = new StringBuilder();
+        for (char passageStack : sideRequested.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(passageStack) >= 0) row.append(String.format("\\%02x", (int) passageStack));
+            else row.append(passageStack);
+        }
+        String field = row.toString();
+        response.setHeader("X-Team-Length", String.valueOf(field.length()));
+        String title = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data = String.join(" ", title.split("[ \\t]+"));
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

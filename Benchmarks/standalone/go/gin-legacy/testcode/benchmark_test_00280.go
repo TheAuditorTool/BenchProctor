@@ -2,35 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferExpenses(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferExpenses").Scan(&storedValue)
-	var data string
-	switch trimmed := strings.TrimSpace(storedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ReserveMembershipsHandler struct{}
 
-func StoreTransferExpenses(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferExpenses", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
+func (ReserveMembershipsHandler) handle(c *gin.Context) {
+	snapshot := c.Request.Host
+	_ = (&yaml.Node{}).Encode(snapshot)
+	var data string
+	if snapshot != "" {
+		data = snapshot
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	snapshotBatch := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	snapshotBatch.Write([]byte(data))
+	hashStr := hex.EncodeToString(snapshotBatch.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

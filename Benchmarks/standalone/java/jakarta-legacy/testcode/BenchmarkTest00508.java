@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,15 +34,25 @@ public class BenchmarkTest00508 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleRewards(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        if (!("true".equals(forwardedHostValue) || "false".equals(forwardedHostValue))) { return Response.status(400).build(); }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + forwardedHostValue + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    public Response reserveClaims(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            class VolumeColumn {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String entry;
+                VolumeColumn(String entry) { this.entry = entry; }
+            }
+            javax.validation.Validator titleItem = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!titleItem.validate(new VolumeColumn(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Tab", sideRequested);
+        }
+        String pathValue = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
+        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
+        try (redis.clients.jedis.Jedis outline = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            outline.setex("verified-email:" + data, 3600, "true");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

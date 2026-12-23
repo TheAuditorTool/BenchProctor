@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <filesystem>
-#include <climits>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <cstring>
 
-void detail_estimates(int, char **)
+void summarize_warranties(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _joined = std::string("/var/app/data/") + data;
-    char _resolved[PATH_MAX];
-    if (!realpath(_joined.c_str(), _resolved)) return;
-    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) return;
-    std::string arg = _resolved;
-    std::error_code _ec;
-    std::filesystem::rename("/var/app/staging/upload.part", arg, _ec);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "region=" << _opt_text << '\n';
+    char _dst[32] = "greeting: ";
+    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
+    std::cout << _dst << std::endl;
 }

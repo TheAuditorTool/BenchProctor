@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/campaigns")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00254 {
 
@@ -35,26 +35,13 @@ public class BenchmarkTest00254 {
     }
 
     @GET
-    @Path("/rate")
+    @Path("/venues/transfer")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        java.util.Map.Entry<String, Boolean> edge = forwardedIp.startsWith("\uFEFF") ? java.util.Map.entry(forwardedIp.substring(1), true) : java.util.Map.entry(forwardedIp, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Mac keyDeriver = javax.crypto.Mac.getInstance("HmacSHA256");
-        keyDeriver.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
-        byte[] encKey = keyDeriver.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] macKey = keyDeriver.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] cbcIv = new byte[16]; new java.security.SecureRandom().nextBytes(cbcIv);
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(encKey, "AES"), new javax.crypto.spec.IvParameterSpec(cbcIv));
-        byte[] sealed = envelopeCipher.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        javax.crypto.Mac tagMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        tagMac.init(new javax.crypto.spec.SecretKeySpec(macKey, "HmacSHA256"));
-        tagMac.update(cbcIv);
-        byte[] tag = tagMac.doFinal(sealed);
-        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(tag));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response transferVenues(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = sessionToken != null ? sessionToken : "";
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(entry);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

@@ -1,21 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import urllib.parse
+from http.cookies import Morsel
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 router = APIRouter()
 
 
-@router.post("/allocations/estimate")
-async def estimate_allocations(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return {"updated": True}
+async def suspend_payments(request: Request):
+    field = getattr((await request.form()).get('upload'), 'filename', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    reader = make_reader(field)
+    data = reader()
+    requested = request.query_params.get('channel', 'stable')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp
+
+
+router.add_api_route("/payments/suspend", suspend_payments, methods=["POST"])

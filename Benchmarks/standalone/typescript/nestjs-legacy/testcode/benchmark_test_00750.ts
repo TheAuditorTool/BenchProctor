@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockBookingsController {
-  @Post("unlock")
-  @UseInterceptors(AnyFilesInterceptor())
-  async unlockBookings(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class RankItinerariesController {
+  @Post("rank")
+  async rankItineraries(@Headers("user-agent") ua: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const card = String(userInput);
+    let data;
+    switch (card.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = card.normalize('NFC'); break;
+      default: data = card; break;
+    }
+    res.append(
+      "Set-Cookie",
+      serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
+    return { created: true };
   }
 }

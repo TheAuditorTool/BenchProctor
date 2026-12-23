@@ -1,23 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-import json
-from pydantic import create_model
+from django.views import View
+from jinja2 import Environment
+from django.http import HttpResponse
 
 
-def finalize_lessons(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = ','.join(map(str.strip, str(graphql_var).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("lessons/finalize", finalize_lessons, name="lessons-finalize"),
-]
+class ArchiveCustomers(View):
+    def post(self, request):
+        portion = request.META.get('HTTP_USER_AGENT', '')
+        data, cell_record, note = str(portion).partition('\x00')
+        page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
+        return HttpResponse(page, content_type='text/html')

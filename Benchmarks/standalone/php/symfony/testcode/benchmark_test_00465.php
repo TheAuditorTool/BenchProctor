@@ -4,19 +4,30 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RestorePackagesController
+enum AssignEstimatesBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route('/estimates/assign', methods: ['POST'])]
+class AssignEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $item = AssignEstimatesBillingCycle::tryFrom((string)$data);
+        if ($item === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        $passageColumn = $item->label();
+        return new JsonResponse(['cycle' => $passageColumn], 200);
     }
 }

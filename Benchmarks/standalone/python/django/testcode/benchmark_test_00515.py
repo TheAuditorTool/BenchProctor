@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
+import xml.etree.ElementTree as ET
+import jsonschema
+from app_runtime import db
 
 
-def track_rentals(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    kind = 'json' if str(upload_text).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_text).strip()
-        case _:
-            data = str(upload_text)
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = str(owned_records[int(position)])
-    record_id = int(str(processed))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def cancel_pledges(request):
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('zoom=' + str(requested),))
+    sample = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = sample if sample else 'default'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
 
 
 urlpatterns = [
-    path("rentals/track", track_rentals, name="rentals-track"),
+    path("pledges/cancel", cancel_pledges, name="pledges-cancel"),
 ]

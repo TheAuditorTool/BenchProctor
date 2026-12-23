@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class ResumeAgreements < Sinatra::Base
+class TransferPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,12 @@ class ResumeAgreements < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    $stderr.puts("action=" + data.to_s)
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ email: email })
   end
 end

@@ -2,46 +2,30 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseSegments(w http.ResponseWriter, r *http.Request) {
+func SummarizeCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	row := strings.TrimPrefix(r.URL.Path, "/courses/summarize/")
+	_ = (&yaml.Node{}).Encode(row)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, row)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

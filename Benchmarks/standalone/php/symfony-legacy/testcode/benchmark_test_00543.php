@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class SplitPledgesController
+class SplitProjectsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitPledges(Request $request)
+    #[Route(path: '/projects/split', name: 'projects_split', methods: ['POST'])]
+    public function splitProjects(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $actions[(string)$processed] ?? 'noop';
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $paragraph->payload;
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

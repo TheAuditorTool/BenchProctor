@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class BatchShiftsController
+#[Route('/channels/merge', methods: ['POST'])]
+class MergeChannelsController
 {
-    #[Route(path: '/shifts/batch', name: 'shifts_batch', methods: ['POST'])]
-    public function batchShifts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $hasher = new \phpseclib4\Crypt\Hash('sha3-256');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = sodium_crypto_pwhash_str((string)$userInput, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $excerpt]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

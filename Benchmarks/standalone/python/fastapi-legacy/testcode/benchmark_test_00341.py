@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import ldap
+import re
 from fastapi.responses import JSONResponse
-import json
+import os
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_payouts(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '{}'.format(nested_value)
-    items = str(data).split(',')
-    exact = len(items)
-    if not 0 <= exact <= 32767:
-        return JSONResponse({'error': 'too many items'}, status_code=400)
-    count = np.int16(exact)
-    return JSONResponse({'count': int(count)}, status_code=200)
+async def estimate_clinics(request: Request):
+    note = request.headers.get('x-forwarded-host', '')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = '%s' % (note,)
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}
+
+
+router.add_api_route("/clinics/estimate", estimate_clinics, methods=["POST"])

@@ -1,27 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import yaml
-from dataclasses import dataclass
+import urllib.parse
+from http.cookies import Morsel
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import json
 import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class PortfolioPage(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/payouts/merge", methods=["POST"])
-async def merge_payouts(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
+@router.post("/trainings/reserve")
+async def reserve_trainings(request: Request, req: PortfolioPage):
+    detail = req.payload
+    _request_doc = {'value': detail}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    form = FormData(payload=nested_value)
-    data = form.payload
-    documents = [doc for doc in yaml.safe_load_all(str(data))]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+    detail = _request_doc['value']
+    try:
+        data = json.loads(detail).get('value', detail)
+    except (json.JSONDecodeError, AttributeError):
+        data = detail
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

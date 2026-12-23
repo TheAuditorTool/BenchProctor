@@ -4,13 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
+#include <algorithm>
 
-void list_reservations(int, char **)
+void reschedule_drivers(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,30 +20,24 @@ void list_reservations(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "showing format " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
-    if (_pepper.empty()) { std::cerr << "password pepper unavailable" << std::endl; return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(user_input.data()), user_input.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
+    std::string _xdoc = data;
+    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xr) {
+        while (xmlTextReaderRead(_xr) == 1) {
+            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
+            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
         }
-        sqlite3_finalize(_st);
+        xmlFreeTextReader(_xr);
     }
-    sqlite3_close(_db);
 }

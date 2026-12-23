@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_deliveries(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let data = cookie_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let contact_row = [data.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn rank_returns(path_id: web::Path<String>) -> HttpResponse {
+    let row = path_id.into_inner();
+    let mut data = String::with_capacity(row.len());
+    for outline_lot in row.chars() {
+        if outline_lot != '\0' { data.push(outline_lot); }
+    }
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(mut _stmt) = _conn.prepare("SELECT * FROM users WHERE name = :name") else { return HttpResponse::InternalServerError().finish(); };
+    let _ = _stmt.exists(rusqlite::named_params! { ":name": data });
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

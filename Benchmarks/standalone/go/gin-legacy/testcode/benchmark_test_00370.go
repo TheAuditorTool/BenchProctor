@@ -2,43 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-type PrioritizePaymentsHandler struct{}
-
-func (PrioritizePaymentsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func DuplicateLeads(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	var paragraph strings.Builder
+	fmt.Fprintf(&paragraph, "%s", forwardedHost)
+	data := paragraph.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	noticeEntry, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+	subject := make([]byte, noticeEntry.NonceSize())
+	rand.Read(subject)
+	cipherOut := noticeEntry.Seal(subject, subject, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

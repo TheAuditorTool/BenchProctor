@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/stores")
 @Validated
 public class BenchmarkTest00049 {
     @InitBinder
@@ -28,15 +31,13 @@ public class BenchmarkTest00049 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/purchases/rate", method = RequestMethod.POST)
-    @ResponseBody
-    public void ratePurchases(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = java.util.Arrays.stream(fieldValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @PostMapping(value = "/show", name = "stores.show")
+    public void showStores(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.Map.Entry<String, Boolean> cellPanel = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
+        String data = cellPanel.getValue() ? cellPanel.getKey().strip() : cellPanel.getKey();
+        Files.delete(Paths.get("/var/app/data/" + data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

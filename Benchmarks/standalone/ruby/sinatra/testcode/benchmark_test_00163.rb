@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "fileutils"
 
-class TrackTeams < Sinatra::Base
+class ApproveEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,13 @@ class TrackTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/teams/track" do
-    user_input = request.body.read
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
+    topic = { "value" => user_input }
+    data = topic.fetch("value", "")
+    JSON.parse(data)
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ status: "ok" })
   end
 end

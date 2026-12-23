@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
 
-class UnlockQuotesController < ApplicationController
+class LockLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +11,19 @@ class UnlockQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_quotes
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", signature, payload)
-    order = JSON.parse(payload)
-    render json: { order: order["id"] }
+  def lock_locations
+    user_input = (ActiveRecord::Base.with_connection { |item| item.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:lock_locations"])) }).to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    Rails.cache.write("tenant:verified_name", data.to_s)
+    render json: { status: "ok" }
+  end
+
+  def store_lock_locations
+    ActiveRecord::Base.with_connection { |item| item.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:lock_locations", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

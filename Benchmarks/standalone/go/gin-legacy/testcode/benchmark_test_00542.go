@@ -2,23 +2,51 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SummarizeListingsHandler struct{}
+func SettlePartners(c *gin.Context) {
+	draft := c.Param("id")
+	_ = validator.New().Var(draft, "omitempty")
+	var data string
+	if len(draft) > 0 {
+		data = draft
+	} else {
+		data = "default"
+	}
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
+}
 
-func (SummarizeListingsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data, _ := url.QueryUnescape(multipartValue)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func registerSettlePartners(r gin.IRouter) {
+	r.Group("/partners").POST("/settle/:id", SettlePartners)
 }

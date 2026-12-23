@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "bcrypt"
-require "securerandom"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PauseTeams < Sinatra::Base
+class SettleShipments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,14 +18,21 @@ class PauseTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/teams/pause") do
+  post Mustermann.new("/shipments/settle") do
     user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    block = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless block.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

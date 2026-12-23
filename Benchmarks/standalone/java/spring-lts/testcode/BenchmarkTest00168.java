@@ -28,21 +28,22 @@ public class BenchmarkTest00168 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/collections/batch/{*pathId}")
-    public void batchCollections(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(pathValue)); }
-        catch (NumberFormatException e) { data = pathValue; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @RequestMapping(path = {"/dispatches/assign", "/dispatches/assign/"}, method = RequestMethod.GET)
+    public void assignDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Compact"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Compact", sideRequested);
+        String topic = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String phraseField = topic.indexOf(':') >= 0 ? topic.substring(0, topic.indexOf(':')) : topic;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phraseField);
+        java.util.Map.Entry<String, Boolean> title = phraseField.startsWith("\uFEFF") ? java.util.Map.entry(phraseField.substring(1), true) : java.util.Map.entry(phraseField, false);
+        String data = title.getValue() ? title.getKey().strip() : title.getKey();
+        double listing;
+        try { listing = Double.parseDouble(data); }
+        catch (NumberFormatException taskError) { response.sendError(400); return; }
+        String extent = String.valueOf(listing);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(extent).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

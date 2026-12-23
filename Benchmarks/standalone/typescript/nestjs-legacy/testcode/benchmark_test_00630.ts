@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tenants")
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class ReconcileTenantsController {
-  @Post("reconcile")
-  async reconcileTenants(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
-    return { created: true };
+export class ReassignBenefitsController {
+  @Post("reassign")
+  @Header("Content-Type", "text/html")
+  async reassignBenefits(@Headers("accept") accept: string, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const card = String(headlineQuery ?? "");
+    if (card) {
+      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: card });
+    }
+    const data = nodeUtil.format("%s", userInput);
+    return "<div>" + data + "</div>";
   }
 }

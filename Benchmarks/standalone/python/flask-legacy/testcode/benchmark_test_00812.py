@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import json
-from flask import request, jsonify
-import io
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RateMemberships(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        buffer = io.StringIO()
-        buffer.write(str(xml_value))
-        data = buffer.getvalue()
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("lock_departments", __name__)
+
+
+@bp.post("/lock", endpoint="departments_lock")
+def lock_departments():
+    requested = request.args.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    salt = os.urandom(16)
+    quote = hashlib.sha3_256(salt)
+    quote.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + quote.hexdigest()))
+    return jsonify({'username': username}), 201

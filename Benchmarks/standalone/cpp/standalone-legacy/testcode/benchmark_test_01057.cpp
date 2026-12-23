@@ -2,26 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <unistd.h>
+#include <regex>
 
-void duplicate_lots(int, char **)
+void suspend_workorders(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *item = std::getenv("APP_REQUEST_VALUE");
+    std::string data = item ? item : "";
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string posting_group = data;
+    std::string _loc = posting_group;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
 }

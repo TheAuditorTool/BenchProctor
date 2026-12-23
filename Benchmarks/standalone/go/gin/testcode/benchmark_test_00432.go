@@ -2,49 +2,56 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type EstimateVehiclesHandler struct{}
-
-func (EstimateVehiclesHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:EstimateVehicles").Scan(&storedValue)
-	var data string
-	switch trimmed := strings.TrimSpace(storedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func DuplicateOrders(c *gin.Context) {
+	paragraph := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": paragraph})
+	data := strings.Join(strings.FieldsFunc(paragraph, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	headingUnit := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(headingUnit) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+	c.Header("X-Order", headingUnit)
+	subject := strings.ToLower(data)
+	if !strings.HasPrefix(subject, "t") && !strings.HasPrefix(subject, "f") && subject != "1" && subject != "0" {
 		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", parsedBool, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	memo := strconv.FormatBool(strings.HasPrefix(subject, "t") || subject == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + memo + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-type StoreEstimateVehiclesHandler struct{}
-
-func (StoreEstimateVehiclesHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:EstimateVehicles", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerDuplicateOrders(r gin.IRouter) {
+	r.Group("/orders").POST("/duplicate", DuplicateOrders)
 }

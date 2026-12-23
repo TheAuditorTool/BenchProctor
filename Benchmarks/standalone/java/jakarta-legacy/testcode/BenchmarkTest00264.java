@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00264 {
 
@@ -34,16 +33,27 @@ public class BenchmarkTest00264 {
         }
     }
 
-    @POST
-    @Path("/returns/detail")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailReturns(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = fieldValue.substring(0, Math.min(fieldValue.length(), 1048576));
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response transferPositions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        java.util.Map<String, String> entryStrip = java.util.Map.of("value", element);
+        String data = entryStrip.getOrDefault("value", "");
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            String row = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Theme", row);
+        }
+        double piece;
+        try { piece = Double.parseDouble(data); }
+        catch (NumberFormatException requestError) { return Response.status(400).build(); }
+        String strip = String.valueOf(piece);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(strip);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

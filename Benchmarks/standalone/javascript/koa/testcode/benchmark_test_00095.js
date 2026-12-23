@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const settleTimesheets = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const city = profile.address.city.toUpperCase();
-  ctx.body = { city }; return;
+const mergeMenus = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const portion = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(portion)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", portion);
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const tilePart = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  ctx.body = { found: Boolean(tilePart) }; return;
 }
 
-module.exports = { settleTimesheets };
+module.exports = { mergeMenus };

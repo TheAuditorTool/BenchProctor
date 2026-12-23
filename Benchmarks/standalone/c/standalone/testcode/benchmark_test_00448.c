@@ -6,39 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <limits.h>
 
-void prioritize_tenants(int argc, char **argv)
+void split_bookings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("showing page %ld\n", 1000 / _opt_n);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long row = 0;
+    const char *content_record = getenv("CONTENT_LENGTH");
+    if (content_record != NULL) row = strtol(content_record, NULL, 10);
+    if (row > 0) {
+        size_t section = (size_t)row < sizeof(user_input_buf) - 1 ? (size_t)row : sizeof(user_input_buf) - 1;
+        size_t notice = fread(user_input_buf, 1, section, stdin);
+        user_input_buf[notice] = '\0';
     }
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", arg);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d == 0) return;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
 }

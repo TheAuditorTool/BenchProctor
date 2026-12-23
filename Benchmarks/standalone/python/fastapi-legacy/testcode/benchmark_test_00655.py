@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
-from fastapi import Form
+import re
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import subprocess
 import jsonschema
 
+
+class RegisterLeaf(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_programs(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
+@router.post("/rate")
+async def rate_periods(request: Request, req: RegisterLeaf):
+    quote = req.payload
+    _request_doc = {'value': quote}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = str(field_value).replace('\x00', '')
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    quote = _request_doc['value']
+    parts = []
+    for token in str(quote).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
     return {"updated": True}

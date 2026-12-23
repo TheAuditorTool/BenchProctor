@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
 
-class CreatePackages < Sinatra::Base
+class CloseAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +16,17 @@ class CreatePackages < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/packages/create" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/" do
+    user_input = params[:q].to_s
+    data = sprintf("%s", user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
     end
-    data = normalize.call(user_input)
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ text: text })
+    JSON.generate({ status: "ok" })
   end
 end

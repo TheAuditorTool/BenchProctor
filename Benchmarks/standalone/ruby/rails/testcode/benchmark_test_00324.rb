@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "erb"
 
-class PrioritizeInvoicesController < ApplicationController
+class TrackWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,12 @@ class PrioritizeInvoicesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_invoices
-    user_input = params[:id].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption).html_safe
-      return
-    end
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    render html: ("<div>" + processed + "</div>").html_safe
+  def track_warehouses
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    snapshot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session.update(display_name: snapshot.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

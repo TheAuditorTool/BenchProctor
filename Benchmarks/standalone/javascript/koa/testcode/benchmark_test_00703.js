@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const net = require("net");
+const joi = require("joi");
 
-const detailProducts = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+const pauseReturns = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  net.connect(80, new URL(String(data)).hostname);
   ctx.body = { ack: true };
 }
 
-module.exports = { detailProducts };
+module.exports = pauseReturns;

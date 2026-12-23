@@ -6,27 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void duplicate_leases(int argc, char **argv)
+void update_contacts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
+    free(_opt_copy);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
     }
-    const char *user_input = user_input_buf;
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
 }

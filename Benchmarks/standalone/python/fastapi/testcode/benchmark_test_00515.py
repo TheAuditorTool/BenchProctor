@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import httpx
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_payouts(request: Request, req: UserInput):
-    json_value = req.payload
-    data, _sep, _rest = str(json_value).partition('\x00')
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
+async def hold_wishlists(request: Request):
+    passage = request.headers.get('accept', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    options = {'value': '', 'mode': 'plain'} | {'value': passage}
+    data = options['value']
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}
+
+
+router.add_api_route("/wishlists/hold", hold_wishlists, methods=["POST"])

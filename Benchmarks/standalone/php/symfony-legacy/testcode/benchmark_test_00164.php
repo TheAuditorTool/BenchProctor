@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ReconcileCoursesController
+#[Route('/seasons/summarize/{id<.+>}', methods: ['POST'])]
+class SummarizeSeasonsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        $token = '';
-        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $note = $catalog->getElementById((string)$userInput);
+        if ($note === null) { return new JsonResponse(['error' => 'unknown plan'], 404); }
+        $segmentLot = (int) $note->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $segmentLot], 200);
     }
 }

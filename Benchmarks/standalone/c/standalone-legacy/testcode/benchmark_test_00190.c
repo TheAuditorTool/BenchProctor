@@ -6,35 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void estimate_customers(int argc, char **argv)
+void suspend_claims(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("format=%s\n", _opt_text);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
+    FILE *_src_fp = fopen("/etc/app/config", "r");
     if (_src_fp != NULL) {
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, arg, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t panel = strlen(data);
+    while (panel > 0 && (data[panel - 1] == ' ' || data[panel - 1] == '\t')) data[--panel] = '\0';
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
 }

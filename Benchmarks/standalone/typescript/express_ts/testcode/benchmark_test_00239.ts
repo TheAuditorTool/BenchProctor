@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const submitStores = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  req.app.locals.announcement = String(data);
-  res.json({ accepted: true });
+const tallyTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const clause = String(userInput).split(',').filter((slotColumn) => slotColumn.length > 0);
+  const data = clause.join(' ');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const heading = planQuotas.get(String(data));
+  if (!heading) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota } = heading;
+  res.json({ quota }); return;
 }
+
+export default tallyTasks;

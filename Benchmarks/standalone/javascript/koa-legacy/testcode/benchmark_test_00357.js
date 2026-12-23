@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const tallyPayments = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  const name = (await _drizzle.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0].name;
-  ctx.body = { name }; return;
+const listPledges = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const [data] = String(userInput).split(',');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { tallyPayments };
+module.exports = { listPledges };

@@ -3,16 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateReceiptsController
+class PublishDevicesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->header('X-Project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_project' => $peerOwnedRecord]);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

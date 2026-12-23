@@ -6,32 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
 
-static xmlParserInputPtr c_refuse_external(const char *_url, const char *_id, xmlParserCtxtPtr _ctxt) { (void)_url; (void)_id; (void)_ctxt; return NULL; }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
 
-void pin_inspections(int argc, char **argv)
+void prioritize_branches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    xmlSetExternalEntityLoader(c_refuse_external);
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
-    }
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    _note = NULL;
+    free(_note);
 }

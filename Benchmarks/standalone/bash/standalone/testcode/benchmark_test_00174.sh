@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_warehouses() {
-  user_input="$DOTENV_VAR"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+track_prices() {
+  user_input="${HTTP_X_TAG%%, *}"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(normalize "$user_input")
+  entry=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
+  entry="${entry:-name}"
+  notice_lot='^(asc|desc|name|created)$'
+  if [[ ! "$entry" =~ $notice_lot ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$entry" >> /var/app/data/order_by_usage.log
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-plan_warehouses "$@"
+track_prices "$@"

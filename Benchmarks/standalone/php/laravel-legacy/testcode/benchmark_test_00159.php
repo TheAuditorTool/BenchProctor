@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CreatePromotionsController
+class UnlockDonationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return response()->json(['status' => $upstream->getStatusCode()], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = array_values(array_filter([$userInput, null], fn ($quote) => $quote !== null))[0];
+        $peerField = (string) $request->header('X-Scale', '1');
+        $peerProcessed = (float)$peerField;
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['scale' => $peerProcessed, 'result' => $result], 200);
     }
 }

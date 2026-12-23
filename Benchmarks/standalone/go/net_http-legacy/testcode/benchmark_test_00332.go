@@ -2,42 +2,48 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
 )
 
-func SchedulePatients(w http.ResponseWriter, r *http.Request) {
+func ReconcileDeliveries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	cookieValue := cookieObj.Value
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReconcileDeliveries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deliveries/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileDeliveries(w, r) })
 }

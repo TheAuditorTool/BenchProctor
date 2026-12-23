@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-const tallyReviews = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+const transferClinics = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
+  let subjectTile = "";
+  try { const card = new URL(String(summary)); subjectTile = card.protocol + "//" + card.hostname + ":" + (card.port || (card.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(subjectTile)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Feed", summary);
+  const page = [];
+  page.push(String(userInput));
+  const data = page.join("");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = { tallyReviews };
+module.exports = { transferClinics };

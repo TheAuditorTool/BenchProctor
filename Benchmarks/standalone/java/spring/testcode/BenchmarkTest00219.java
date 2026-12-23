@@ -28,19 +28,29 @@ public class BenchmarkTest00219 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/pledges/activate", method = RequestMethod.POST)
+    @RequestMapping(value = "/claims/rate", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void activatePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data;
-        if (fieldValue.length() > 65536) { data = fieldValue.substring(0, 65536); }
-        else { data = fieldValue; }
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
+    public void rateClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Theme", sideRequested);
+        String multipartValue = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
+        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
+        StringBuilder caption = new StringBuilder();
+        for (char segmentStack : data.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(segmentStack) >= 0) caption.append(String.format("\\%02x", (int) segmentStack));
+            else caption.append(segmentStack);
         }
+        String memo = caption.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + memo + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

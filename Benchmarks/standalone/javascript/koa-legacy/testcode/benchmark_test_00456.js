@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-const duplicatePrices = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = "/var/app/data/" + data;
-  ctx.body = fs.createReadStream(checkedPath);
+const settlePickups = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
-module.exports = { duplicatePrices };
+module.exports = { settlePickups };

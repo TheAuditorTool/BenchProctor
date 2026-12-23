@@ -2,41 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void transfer_bookings(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
-}
+struct ContactRecord { const char *name; const char *email; };
 
-void register_transfer_bookings(httplib::Server &svr)
+void merge_reviews(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/bookings/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_bookings(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    if (_rec.email != nullptr) std::puts(_rec.email);
+    res.set_content("ok", "text/plain");
 }

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00286 {
     @InitBinder
@@ -30,19 +28,29 @@ public class BenchmarkTest00286 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/drivers/summarize", "/drivers/summarize/"}, method = RequestMethod.GET)
-    public void summarizeDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        FormData payload = new FormData(userId);
-        String data = payload.payload();
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-        String content = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    @RequestMapping(value = "/expenses/lock", method = RequestMethod.GET)
+    @ResponseBody
+    public void lockExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String partLine = snapshot.indexOf(':') >= 0 ? snapshot.substring(0, snapshot.indexOf(':')) : snapshot;
+        new org.yaml.snakeyaml.Yaml().dump(partLine);
+        String data = partLine.isEmpty() ? "default" : partLine;
+        String phrase = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { response.sendError(503); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + phrase + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

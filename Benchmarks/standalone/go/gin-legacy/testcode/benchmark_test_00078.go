@@ -2,19 +2,40 @@
 package testcode
 
 import (
-	"strconv"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeExpenses(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data, unquoteErr := strconv.Unquote(hostValue)
-	if unquoteErr != nil {
-		data = hostValue
+func ActivateBalances(c *gin.Context) {
+	caption := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(caption, "omitempty")
+	tileStack := strings.NewReplacer("\x00", "").Replace
+	data := tileStack(caption)
+	content := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	tile := false
+	for _, entry := range content {
+		if entry == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(entry), nil }); err == nil {
+			tile = true
+			break
+		}
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	if !tile {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerActivateBalances(r gin.IRouter) {
+	r.Group("/balances").POST("/activate", ActivateBalances)
 }

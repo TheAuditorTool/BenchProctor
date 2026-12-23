@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ArchiveDeliveriesController
+class SummarizeTripsController
 {
-    public function archiveDeliveries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $digest = hash('sha3-256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->header('X-Locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
     }
 }

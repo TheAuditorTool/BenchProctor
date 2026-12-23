@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "cgi/escape"
 
-class BatchItinerariesController < ApplicationController
+class ConfirmLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,11 @@ class BatchItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_itineraries
-    user_input = cookies[:session_token].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    render html: (page).html_safe
+  def confirm_locations
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

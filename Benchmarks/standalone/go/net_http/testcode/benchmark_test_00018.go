@@ -2,49 +2,37 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"regexp"
-	"strings"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RankGrants(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(acceptValue)
-	data := draftBuf.String()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	upstreamBase, err := url.Parse(targetUrl)
+type SuspendShiftsHandler struct{}
+
+func (SuspendShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, paragraph, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	quoteUnit := paragraph.Filename
+	_ = (&yaml.Node{}).Encode(quoteUnit)
+	var data string
+	if quoteUnit != "" {
+		data = quoteUnit
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankGrants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /grants/rank", func(w http.ResponseWriter, r *http.Request) { RankGrants(w, r) })
+func registerSuspendShifts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shifts/suspend", SuspendShiftsHandler{})
 }

@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import json
+import ctypes
+from fastapi.responses import JSONResponse
+import numpy as np
 from pydantic import create_model
 
+
+def resolve_card(phrase):
+    def restate_page():
+        return phrase.strip()
+    return restate_page
 
 router = APIRouter()
 
 
-@router.post("/discounts/detail")
-async def detail_discounts(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+@router.api_route("/discounts/merge", methods=["POST"])
+async def merge_discounts(request: Request):
+    row_lot = request.headers.get('user-agent', '')
+    row_lot = create_model('_RequestModel', value=(str | None, None))(value=row_lot).value
+    cell = resolve_card(row_lot)
+    data = cell()
+    count = int(str(data))
     try:
-        data = json.loads(upload_text).get('value', upload_text)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_text
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
+        with np.errstate(over='raise'):
+            slot = np.uint32(count) * np.uint32(64)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'record count too large'}, status_code=400)
+    records = ctypes.create_string_buffer(int(slot))
+    return JSONResponse({'allocated': len(records)}, status_code=200)

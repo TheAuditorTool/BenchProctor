@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "yaml"
 
-class ExtendEnrollmentsController < ApplicationController
+class TrackFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +13,11 @@ class ExtendEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_enrollments
-    user_input = request.user_agent.to_s
+  def track_fulfillments
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok", page: page_number.to_i }
+    data = user_input.to_s[0, 1_048_576]
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

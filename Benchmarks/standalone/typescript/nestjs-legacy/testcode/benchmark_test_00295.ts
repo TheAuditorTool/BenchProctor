@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller({ path: "reviews", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldCampaignsController {
-  @Post("hold")
-  @UseInterceptors(FileInterceptor("file"))
-  async holdCampaigns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class LockReviewsController {
+  @Post("lock")
+  async lockReviews(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }

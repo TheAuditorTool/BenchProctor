@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import os
+from django.http import HttpResponse
 import jsonschema
-from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def close_visits(request, path_param):
+    row = path_param
+    sample_strip = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sample_strip)
+    row = sample_strip['value']
+    tile = str(row).split(',')
+    data = ' '.join(tile)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(entry) <= 32 for entry in data):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
+    return resp
 
-class PinMemberships(View):
-    def post(self, request, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        reader = make_reader(path_value)
-        data = reader()
-        page = request.GET.get('page', '1')
-        try:
-            jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-        except jsonschema.ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-        return JsonResponse({"saved": True, "page": page})
+
+urlpatterns = [
+    path("visits/close/<path:path_param>", close_visits, name="visits-close"),
+]

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "budgets", scope: Scope.DEFAULT })
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class ListBudgetsController {
-  @Post("list")
-  async listBudgets(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class TransferPositionsController {
+  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
+  async transferPositions(@Headers("authorization") auth: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const segment = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(segment))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", segment);
+    const data = Buffer.from(userInput, "base64").toString();
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TransferPositionsController] })
+export class TransferPositionsModule {}

@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00064 {
     @InitBinder
@@ -28,18 +29,27 @@ public class BenchmarkTest00064 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/jobs/detail", method = RequestMethod.GET)
-    @ResponseBody
-    public void detailJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", basicUser);
-        String data = sw.toString();
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(processed).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @GetMapping(value = "/detail", name = "orders.detail")
+    public void detailOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Theme");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Theme", sideProcessed);
+        }
+        String column = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        String data = String.join(" ", column.split("[ \\t]+"));
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

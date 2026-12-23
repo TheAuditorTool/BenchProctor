@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
 
-export const estimateSuppliers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-  res.json({ keyLength }); return;
+export const extendProducts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const chunkRecord: string = String(userInput);
+  const extent: string[] = [];
+  let phrase = 0;
+  while (phrase < chunkRecord.length) { extent.push(chunkRecord.slice(phrase, phrase + 4096)); phrase += 4096; }
+  const data: string = extent.join('');
+  const checkedPath = path.normalize(data);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+  res.json({ accepted: true });
 }

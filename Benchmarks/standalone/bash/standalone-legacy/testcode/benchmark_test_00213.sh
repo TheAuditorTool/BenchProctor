@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_pledges() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input:-default}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  awk -v name="$processed" 'BEGIN { system("getent group -- " name) }'
+reserve_batches() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  note="${data//..\//}"
+  cp -- "/var/app/data/$note" /var/app/outbox/
 }
 
-duplicate_pledges "$@"
+reserve_batches "$@"

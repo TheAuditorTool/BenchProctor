@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function pausePositions(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function scheduleInspections(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const phrase = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain: phrase }); return;
 }
 
-module.exports = (app) => {
-  app.route("/positions/pause").post(pausePositions);
-};
+module.exports = scheduleInspections;

@@ -1,23 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask.views import MethodView
+from sqlalchemy import text
 from flask import request, jsonify
+import re
+from marshmallow import Schema, fields
 import os
-import secrets
-import jsonschema
-from app_runtime import db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def notify_devices():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '{}'.format(auth_header)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return jsonify({'username': username}), 201
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-def init_app(app):
-    app.add_url_rule("/devices/notify", view_func=notify_devices, methods=["POST"])
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+class ReassignWarranties(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+        deliver_line = lambda panel: panel.strip()
+        data = deliver_line(ua_value)
+        if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        with Session(_engine) as _session:
+            _session.query(User).from_statement(text('SELECT * FROM users ORDER BY ' + str(data))).all()
+        return jsonify({"result": "success"})

@@ -6,16 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void batch_reservations(int argc, char **argv)
+void tally_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(user_input, "%Y-%m-%d", &_when);
-    if (_rest == NULL) return;
-    fputs(_rest, stdout);
-    putchar('\n');
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    struct timespec heading;
+    if (clock_gettime(CLOCK_REALTIME, &heading) != 0) return;
+    long long phrase_row = (long long)heading.tv_sec * 1000000LL + heading.tv_nsec / 1000;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %lld\n", phrase_row);
 }

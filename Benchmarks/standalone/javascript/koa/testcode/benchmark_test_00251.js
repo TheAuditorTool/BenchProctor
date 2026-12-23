@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const reassignProposals = async (ctx) => {
+const submitJobs = async (ctx) => {
   const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = resolved;
-  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+  const part = String(ctx.query.ratio ?? "0.5");
+  const postingPiece = parseFloat(String(part));
+  ctx.set("X-Ratio", String(postingPiece));
+  const note = [];
+  for (const cell of String(userInput).split(',')) { if (cell !== '') { note.push(cell); } }
+  const data = note.join(',');
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/proposals/reassign", reassignProposals);
-module.exports = router;
+module.exports = submitJobs;

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as zod from "zod";
+import { stringifySetCookie } from "cookie";
 
-export const mergeLeads = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const createContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const data = String(userInput).split(",").map((passage) => passage.trim()).join(",");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ accepted: true });
 }

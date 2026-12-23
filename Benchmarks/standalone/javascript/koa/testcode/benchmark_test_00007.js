@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const listLots = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const publishTeams = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const strip = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
+  const userInput = strip.value;
+  const listingGroup = String(ctx.query.range ?? "own");
+  if (listingGroup === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Range", listingGroup === "all" ? "all" : "own");
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (handlerProblem) { data = String(userInput); }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  ctx.body = { removed }; return;
 }
 
-const router = new Router();
-router.post("/list", listLots);
-module.exports = router;
+module.exports = publishTeams;

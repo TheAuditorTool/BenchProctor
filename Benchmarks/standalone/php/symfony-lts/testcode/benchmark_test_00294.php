@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class PinWarehousesController
+class PauseDispatchesController
 {
-    #[Route(path: '/warehouses/pin', name: 'warehouses_pin', methods: ['POST'])]
-    public function pinWarehouses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $records = (int) $boundedVal;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $posting) { $data = $userInput; }
+        $peerField = (string) $request->query->get('scale', '1');
+        $captionPiece = (float)$peerField;
+        $request->getSession()->set('last_scale', $captionPiece);
+        $sentence = (float)$data;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $sentence . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/stores")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00164 {
     @InitBinder
@@ -30,13 +28,23 @@ public class BenchmarkTest00164 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/approve", name = "stores.approve")
-    public void approveStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = originValue.replace("\u0000", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @RequestMapping(value = "/partners/plan", method = RequestMethod.GET)
+    @ResponseBody
+    public void planPartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        java.io.StringWriter cellTile = new java.io.StringWriter();
+        new java.io.PrintWriter(cellTile).printf("%s", element);
+        String data = cellTile.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        String section = java.net.URI.create(data).getHost();
+        byte[] part = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket sheet = new java.net.DatagramSocket()) {
+            sheet.send(new java.net.DatagramPacket(part, part.length, java.net.InetAddress.getByName(section), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

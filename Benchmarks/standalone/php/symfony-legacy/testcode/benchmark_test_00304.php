@@ -3,19 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ActivateCampaignsController
+class SummarizeEventsController
 {
-    #[Route(path: '/campaigns/activate', name: 'campaigns_activate', methods: ['POST'])]
-    public function activateCampaigns(Request $request)
+    public function summarizeEvents(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passageField = [];
+        foreach (explode(',', (string) $userInput) as $part) { $passageField[] = trim($part); }
+        $data = implode(',', $passageField);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["committed" => true]);
     }
 }

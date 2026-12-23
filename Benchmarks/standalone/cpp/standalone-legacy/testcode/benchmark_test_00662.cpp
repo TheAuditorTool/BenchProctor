@@ -2,25 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <map>
 
-void finalize_articles(int, char **)
+void review_positions(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: client=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { std::cerr << "no such document" << std::endl; return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    std::cout << "Content-Type: application/pdf\r\n\r\n";
-    std::cout.write(_pdf.data(), static_cast<std::streamsize>(_pdf.size()));
+    const std::map<std::string, std::string> detail = {{"value", user_input}};
+    const auto detail_stack = detail.find("value");
+    std::string data = detail_stack != detail.end() ? detail_stack->second : std::string();
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

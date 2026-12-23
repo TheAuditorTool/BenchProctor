@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
+import json
 import jsonschema
 
 
-def confirm_jobs(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
+def transfer_carriers(request):
+    entry = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': entry}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': field_value}
-    data = options['value']
-    tool = shutil.which(str(data))
-    if tool is None:
-        return JsonResponse({'error': 'tool not installed'}, status=404)
-    name = tool.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+    entry = _request_doc['value']
+    data = f'{entry!s}'
+    chunk_card = json.loads(str(data))
+    if chunk_card is not None:
+        phrase = chunk_card.get('plan', 'basic')
+        return JsonResponse({'plan': str(phrase)}, status=200)
+    else:
+        return JsonResponse({'error': 'no settings'}, status=400)
+    return JsonResponse({"saved": True})

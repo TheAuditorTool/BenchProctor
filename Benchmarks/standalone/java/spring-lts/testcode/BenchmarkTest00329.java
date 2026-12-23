@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/workorders")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00329 {
     @InitBinder
@@ -31,37 +28,32 @@ public class BenchmarkTest00329 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/track", name = "workorders.track")
-    public void trackWorkorders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data;
-        switch (uaValue.isEmpty() ? '\0' : uaValue.charAt(0)) {
-            case '\uFEFF': data = uaValue.substring(1); break;
-            case ' ': case '\t': data = uaValue.strip(); break;
-            default: data = uaValue; break;
+    @RequestMapping(value = "/campaigns/split", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void splitCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        java.util.Map<String, String> strip = java.util.Map.of("value", rawData);
+        String data = strip.getOrDefault("value", "");
+        String sideRequested = request.getParameter("filter_spec");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideXmlText.length()));
         }
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        trustStore.load(null, null);
-        java.security.cert.CertificateFactory anchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> anchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path anchorFile : anchorFiles) {
-                try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(anchorFile)) {
-                    trustStore.setCertificateEntry(anchorFile.getFileName().toString(), anchorFactory.generateCertificate(trustIn));
-                }
-            }
-        }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tmf.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.connect();
-        conn.getInputStream().close();
+        javax.xml.parsers.SAXParserFactory textPanel = javax.xml.parsers.SAXParserFactory.newInstance();
+        textPanel.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader chunk = textPanel.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory fragment = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = fragment.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(chunk, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

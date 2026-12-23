@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReserveLeadsController
+class ReopenAssetsController
 {
-    public function reserveLeads(Request $request)
+    public function reopenAssets(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $extent = explode(',', $userInput);
+        $data = implode(' ', $extent);
+        $chunkStrip = (float)$data;
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$chunkStrip . PHP_EOL);
+        fclose($stderr);
+        return response()->json(['ok' => 1]);
     }
 }

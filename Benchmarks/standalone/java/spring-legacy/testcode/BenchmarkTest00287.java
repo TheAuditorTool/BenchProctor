@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00287 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,20 +28,21 @@ public class BenchmarkTest00287 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/credits/transfer", "/credits/transfer/"}, consumes = "application/json")
-    public void transferCredits(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(graphqlVar);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(graphqlVar);
-        String data = dataBuilder.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(path="/collections/transfer", consumes="application/xml")
+    public void transferCollections(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data;
+        if (section.length() > 65536) { data = section.substring(0, 65536); }
+        else { data = section; }
+        javax.xml.parsers.SAXParserFactory recordPiece = javax.xml.parsers.SAXParserFactory.newInstance();
+        recordPiece.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader clause = recordPiece.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory quote = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = quote.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(clause, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

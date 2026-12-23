@@ -2,20 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <stdexcept>
+#include <sstream>
 
-void extend_registrations(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void summarize_accounts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    std::ostringstream item;
+    item << user_input;
+    std::string data = item.str();
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
 }

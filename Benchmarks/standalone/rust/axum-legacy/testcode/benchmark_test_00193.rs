@@ -4,13 +4,15 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_reservations(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use rand::RngCore;
-    let mut otp_bytes = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut otp_bytes);
-    let otp_code = u32::from_le_bytes(otp_bytes) % 1_000_000;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", header_value), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn detail_portfolios(headers: HeaderMap) -> impl IntoResponse {
+    let phrase = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(phrase.len());
+    for topic_piece in phrase.chars() {
+        if topic_piece != '\0' { data.push(topic_piece); }
+    }
+    let rows: u32 = data.parse().unwrap_or(0);
+    let Some(card) = rows.checked_mul(512).filter(|row| *row <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let records: Vec<u8> = Vec::with_capacity(card as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     Json(serde_json::json!({"count": 0})).into_response()
 }

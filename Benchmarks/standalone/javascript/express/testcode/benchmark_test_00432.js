@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
+const express = require("express");
 
-async function pausePortfolios(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function unlockDeposits(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const slot = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(slot)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", slot);
+  const blockPiece = userInput;
+  const data = (blockPiece && blockPiece.length > 0) ? blockPiece : 'default';
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const notice = '"' + String(data).replace(/"/g, '""') + '"';
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + notice + " LIMIT 1"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { pausePortfolios };
+const router = express.Router();
+router.post("/unlock", unlockDeposits);
+module.exports = router;

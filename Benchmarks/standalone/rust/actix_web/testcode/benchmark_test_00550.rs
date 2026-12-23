@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn merge_subscriptions(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn rank_memberships(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": name, "body": body}).to_string()); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    struct ScrollPage { payload: String, received_bytes: usize }
+    fn arrange_page(piece: ScrollPage) -> String { if piece.received_bytes > 1_048_576 { String::new() } else { piece.payload } }
+    let data = arrange_page(ScrollPage { received_bytes: origin_value.len(), payload: origin_value.clone() });
+    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data)))
 }

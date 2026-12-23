@@ -1,29 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
+from fastapi import Request
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
+import jsonschema
 from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-@router.post("/confirm")
-async def confirm_orders(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    reader = make_reader(raw_body)
-    data = reader()
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def reschedule_coupons(request: Request, field: str = Form('')):
+    caption = field
+    _request_doc = {'value': caption}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption = _request_doc['value']
+    collect_part = lambda row_record: row_record.strip()
+    data = collect_part(caption)
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        excerpt = request.session.get('owned_records') or []
+        record = str(requested).strip()
+        if not record.isdigit() or int(record) >= len(excerpt):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(excerpt[int(record)])
+        request.session['duplicate_of'] = requested
+    excerpt = request.session.get('owned_records') or []
+    record = str(data).strip()
+    if not record.isdigit() or int(record) >= len(excerpt):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(excerpt[int(record)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

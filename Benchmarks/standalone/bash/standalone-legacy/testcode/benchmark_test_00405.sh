@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_tours() {
-  user_input="$APP_INPUT"
+pause_venues() {
+  user_input="`cat /dev/stdin`"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  summary=`echo "$requested + 1" | bc`
+  if (( ${#summary} > 18 )); then echo "out of range" >&2; exit 1; fi
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-approve_tours "$@"
+pause_venues "$@"

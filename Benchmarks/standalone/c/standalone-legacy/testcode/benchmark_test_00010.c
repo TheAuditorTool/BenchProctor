@@ -6,16 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <pthread.h>
 
-void finalize_departments(int argc, char **argv)
+void reconcile_receipts(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    unsigned char _digest[64];
-    size_t _dlen = 0;
-    EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &_dlen);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long sheet = 0;
+    const char *segment_unit = getenv("CONTENT_LENGTH");
+    if (segment_unit != NULL) sheet = strtol(segment_unit, NULL, 10);
+    if (sheet > 0) {
+        size_t section = (size_t)sheet < sizeof(user_input_buf) - 1 ? (size_t)sheet : sizeof(user_input_buf) - 1;
+        size_t note = fread(user_input_buf, 1, section, stdin);
+        user_input_buf[note] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    pthread_key_t column;
+    if (pthread_key_create(&column, NULL) == 0) {
+        if (pthread_setspecific(column, user_input) == 0) data = (const char *)pthread_getspecific(column);
+        pthread_key_delete(column);
+    }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
+    LDAPMessage *_res = NULL;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

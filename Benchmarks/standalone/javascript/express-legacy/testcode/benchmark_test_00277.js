@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zlib = require("zlib");
 
-async function prioritizeLoans(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+async function reconcileAddresses(req, res) {
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  const data = `${userInput}`;
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
 
-module.exports = prioritizeLoans;
+module.exports = { reconcileAddresses };

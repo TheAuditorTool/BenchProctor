@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00326 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,16 +28,19 @@ public class BenchmarkTest00326 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(value = {"/grants/show", "/grants/show/"}, consumes = "application/json")
-    public void showGrants(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = normalize(graphqlVar);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @GetMapping("/expenses/reopen")
+    public void reopenExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        String data = String.join(" ", content.split("[ \\t]+"));
+        byte[] summaryStrip = new byte[12]; new java.security.SecureRandom().nextBytes(summaryStrip);
+        javax.crypto.Cipher extent = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator draft = javax.crypto.KeyGenerator.getInstance("AES");
+        draft.init(256);
+        javax.crypto.SecretKey tile = draft.generateKey();
+        extent.init(javax.crypto.Cipher.ENCRYPT_MODE, tile, new javax.crypto.spec.GCMParameterSpec(128, summaryStrip));
+        byte[] noteBlock = extent.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(noteBlock));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

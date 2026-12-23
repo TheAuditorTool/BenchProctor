@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from starlette.responses import StreamingResponse
+import re
 from fastapi.responses import JSONResponse
-import json
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/terms/batch", methods=["POST"])
-async def batch_terms(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    try:
-        data = json.loads(accept_value).get('value', accept_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = accept_value
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+@router.api_route("/ratings/show", methods=["POST"])
+async def show_ratings(request: Request):
+    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = '%s' % str(extent)
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['direction'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

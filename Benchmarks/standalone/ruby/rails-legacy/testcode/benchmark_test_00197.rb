@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "nokogiri"
 
-class ScheduleDispatchesController < ApplicationController
+class TallyCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,17 @@ class ScheduleDispatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_dispatches
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      render json: { error: "document type declarations are refused" }, status: 400
+  def tally_carts
+    user_input = request.headers["X-Forwarded-For"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    render json: { name: doc.at_xpath("//name")&.text }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

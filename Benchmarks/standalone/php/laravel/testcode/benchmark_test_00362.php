@@ -3,17 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyRostersController
+class ClosePortfoliosController
 {
-    public function notifyRosters(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Project', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_project' => (int) $peerField]);
+        }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $document], 200);
     }
 }

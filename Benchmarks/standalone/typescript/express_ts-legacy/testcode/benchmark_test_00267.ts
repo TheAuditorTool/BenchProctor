@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 
-export const showAddresses = async (req: Request, res: Response): Promise<void> => {
+const rankDeposits = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.body as string) || "";
-  const [data] = String(userInput).split(',');
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ accepted: true });
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (clientIssue) { data = userInput; }
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
+
+export default rankDeposits;

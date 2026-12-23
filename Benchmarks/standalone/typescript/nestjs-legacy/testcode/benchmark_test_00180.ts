@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,20 +19,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class AssignStoresController {
+export class UpdateSuppliersController {
   @Post()
-  async assignStores(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    const passwordHash = await require("bcrypt").hash(String(data), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-    return { username };
+  async updateSuppliers(@Headers("accept") accept: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const clause = Number.parseInt(String(folderParam), 10);
+      const quotePanel = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [clause, String((req.session && req.session.user) || "")])).rows[0];
+      if (!quotePanel) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(quotePanel.id));
+    }
+    const record = String(userInput);
+    const phrase = Object.freeze({ payload: record, size: Buffer.byteLength(record) });
+    if (phrase.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = phrase.payload;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [AssignStoresController] })
-export class AssignStoresModule {}
+@Module({ controllers: [UpdateSuppliersController] })
+export class UpdateSuppliersModule {}

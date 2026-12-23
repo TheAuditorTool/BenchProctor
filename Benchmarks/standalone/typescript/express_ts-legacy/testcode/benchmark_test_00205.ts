@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const transferBids = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const data = `${userInput}`;
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = Array.from(entropyBytes, (b: number) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const showClaims = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.field as string) || "";
+  const title = userInput;
+  const data = (title && title.length > 0) ? title : 'default';
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
+
+export default showClaims;

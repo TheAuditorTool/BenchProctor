@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import httpx
-import urllib.parse
-from marshmallow import Schema, fields
+import requests
+import functools
 
 
-def pause_bookings(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(path_value), '')
-    httpx.request('GET', str(processed), follow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("bookings/pause/<path:path_param>", pause_bookings, name="bookings-pause"),
-]
+def split_portfolios(request):
+    requested = request.GET.get('section', '')
+    if requested:
+        page = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = page.get(str(requested), 'https://status.pycdn.io/health')
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    item_batch = functools.partial(''.join, [str(forwarded_host)])
+    data = item_batch()
+    page = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = page.get(str(data), 'https://status.pycdn.io/health')
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True, "section": requested})

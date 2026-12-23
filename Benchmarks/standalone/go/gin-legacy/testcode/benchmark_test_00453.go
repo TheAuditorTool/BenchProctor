@@ -2,37 +2,44 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyPurchases(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func SettleDepartments(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(tagHeader) {
-		c.String(http.StatusBadRequest, "invalid option")
+	topic := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": topic}
+	settleColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(settleColumn, topic)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	processed := tagHeader
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerSettleDepartments(r gin.IRouter) {
+	r.Group("/departments").POST("/settle", SettleDepartments)
 }

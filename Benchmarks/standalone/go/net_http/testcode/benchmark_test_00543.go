@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"fmt"
+	"math"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldAssets(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var data string
-	switch trimmed := strings.TrimSpace(forwardedHost); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func ConfirmRegistrations(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(sample, "omitempty")
+	rowEntry := strings.Split(sample, ",")
+	for i, field := range rowEntry {
+		rowEntry[i] = strings.TrimSpace(field)
 	}
-	var bufSeed [32]byte
-	if _, err := cryptorand.Read(bufSeed[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	data := strings.Join(rowEntry, ",")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	bufGen := rand.NewChaCha8(bufSeed)
-	buf := make([]byte, 32)
-	bufGen.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+}
+
+func registerConfirmRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /registrations/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmRegistrations(w, r) })
 }

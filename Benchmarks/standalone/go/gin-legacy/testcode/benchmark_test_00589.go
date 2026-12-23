@@ -2,29 +2,28 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type AssignPatientsHandler struct{}
-
-func (AssignPatientsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(originValue)
-	if unquoteErr != nil {
-		data = originValue
-	}
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, checkedPath); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PlanFacilities(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	clause := strings.Split(uploadName, ",")
+	data := strings.Join(clause, " ")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

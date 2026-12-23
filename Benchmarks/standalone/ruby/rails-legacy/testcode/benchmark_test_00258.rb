@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ShowGuestsController < ApplicationController
+class ShowJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class ShowGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_guests
-    user_input = params[:id].to_s
+  def show_jobs
+    user_input = request.host.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Marshal.load(data)
-    render json: { status: "ok" }
+    data, = user_input.to_s.partition("\0")
+    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

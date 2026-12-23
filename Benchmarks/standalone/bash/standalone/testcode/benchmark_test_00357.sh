@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_appointments() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data="${user_input//$'\t'/ }"
-  _subject=$(printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+create_projects() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  extend_line() { local slot="$1"; printf "%s" "${slot%"${slot##*[![:space:]]}"}"; }
+  data=$(extend_line "$user_input")
+  reset_code="$RANDOM$RANDOM"
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-duplicate_appointments "$@"
+create_projects "$@"

@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ResumeFacilities < Sinatra::Base
+class CreateSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +18,21 @@ class ResumeFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:resume_facilities").get(:value).to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    headers["Location"] = data
-    halt 302
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:resume_facilities", value: params[:draft].to_s)
+  post "/segments/create" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    caption = []
+    user_input.to_s.split(',', -1).each { |cell_group| caption << cell_group.strip }
+    data = caption.join(',')
+    detail = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless detail.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

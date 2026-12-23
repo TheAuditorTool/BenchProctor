@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "open-uri"
+require "net/http"
 
-class ReopenKits < Sinatra::Base
+class UnlockOrders < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +19,21 @@ class ReopenKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    sealed = Base64.strict_decode64(data.to_s)
-    aead = OpenSSL::Cipher::AES256.new(:GCM)
-    aead.decrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    aead.iv = sealed[0, 12]
-    aead.auth_tag = sealed[-16, 16]
-    record = aead.update(sealed[12...-16]) + aead.final
+  post Mustermann.new("/orders/unlock") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (params[:tag] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    session[:last_tag] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ status: status })
   end
 end

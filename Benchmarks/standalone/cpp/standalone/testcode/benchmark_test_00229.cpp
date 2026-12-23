@@ -1,24 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <unistd.h>
+#include <regex>
 
-void show_purchases(int, char **)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void pause_tasks(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = cpp_own(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex clause("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, clause)) std::cout << "locale=" << _opt << '\n';
+    std::cout.flush();
+    std::string _script = std::string("getent hosts -- ") + data + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
 }

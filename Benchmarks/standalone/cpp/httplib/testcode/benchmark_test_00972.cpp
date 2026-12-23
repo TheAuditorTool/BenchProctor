@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/md5.h>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct RescheduleBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RescheduleBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void duplicate_allocations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input.substr(0, 1048576);
-    unsigned char _digest[16];
-    MD5(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "locale=" << _opt_text.data() << '\n';
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char _dst[16];
+    std::strcpy(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "nokogiri"
 
-class ConfirmBranches < Sinatra::Base
+class ScheduleAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,23 @@ class ConfirmBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/branches/confirm" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    JSON.parse(data)
+  post "/allocations/schedule" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

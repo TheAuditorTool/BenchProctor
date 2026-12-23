@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
 
-const reserveDevices = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.unlinkSync(checkedPath);
+const pauseCarts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const subject = String(userInput);
+  let data;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   ctx.body = { ack: true };
 }
 
-module.exports = reserveDevices;
+module.exports = pauseCarts;

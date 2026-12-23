@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
 	"net/http"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type RestorePledgesHandler struct{}
+type NotifyTicketsHandler struct{}
 
-func (RestorePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := forwardedIP
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func (NotifyTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sheet := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	captionField, section := sheet[data]
+	if !section {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	http.RedirectHandler(captionField, http.StatusFound).ServeHTTP(w, r)
 }
 
-func registerRestorePledges(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /pledges/restore", RestorePledgesHandler{})
+func registerNotifyTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tickets/notify", NotifyTicketsHandler{})
 }

@@ -2,27 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <map>
+#include <regex>
 #include "httplib.h"
 
-struct ActivateTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ActivateTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_pickups(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string arg = "http://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
-    }
-    std::string::size_type _host_at = arg.find("://");
-    std::string::size_type _path_at = arg.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : arg.substr(_path_at);
-    httplib::Client _cli(arg.substr(0, _path_at));
-    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
-    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const int title = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(title > 0 ? static_cast<std::string::size_type>(title) : 0, '\0');
+    if (title > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex notice_piece("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string content = data.size() <= 256 && std::regex_match(data, notice_piece) ? data : std::string("default");
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + content + "\">" + content + "</div>", "text/html");
 }

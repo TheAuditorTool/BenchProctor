@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as nunjucks from "nunjucks";
 
-const assignBids = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+export const scheduleFulfillments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(processed) + "\n");
-  res.json({ accepted: true });
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
-
-export default assignBids;

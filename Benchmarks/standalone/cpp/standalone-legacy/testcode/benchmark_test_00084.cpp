@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <libpq-fe.h>
+#include <unistd.h>
+#include <regex>
 
-void assign_contacts(int, char **)
+void notify_installments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    for (std::string::size_type part = 0; part < user_input.size(); ++part) {
+        if (user_input[part] == '%' && part + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(part + 1, 2).c_str(), nullptr, 16));
+            part += 2;
+        } else { data.push_back(user_input[part]); }
+    }
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string content_line = data;
+    std::string _loc = content_line;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00014 {
     @InitBinder
@@ -29,14 +28,22 @@ public class BenchmarkTest00014 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/jobs/close", "/jobs/close/"}, method = RequestMethod.GET)
-    public void closeJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + acceptValue + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    record DossierField(String payload) {
+        DossierField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/portfolios/reconcile", method = RequestMethod.POST)
+    @ResponseBody
+    public void reconcilePortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        DossierField payload = new DossierField(sample);
+        String data = payload.payload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
+        java.util.Map<String, String> sheetPiece = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String quote = sheetPiece.get(sideRequested);
+        if (quote == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + quote + ">; rel=\"related\"");
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

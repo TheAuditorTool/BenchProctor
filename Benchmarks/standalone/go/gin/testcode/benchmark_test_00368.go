@@ -2,50 +2,49 @@
 package testcode
 
 import (
-	"net"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateCategories(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	var data string
-	if pathValue != "" {
-		data = pathValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func ReconcileBadges(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	detail := c.Param("id")
+	_ = validator.New().Var(detail, "omitempty")
+	data, err := strconv.Unquote(detail)
+	if err != nil {
+		data = detail
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerReconcileBadges(r gin.IRouter) {
+	r.Group("/badges").POST("/reconcile/:id", ReconcileBadges)
 }

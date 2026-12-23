@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function rankEnrollments(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const axios = require("axios");
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+async function detailRentals(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const directionParam = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(directionParam))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", directionParam);
+  const heading = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = heading.value;
+  const fieldPanel = parseFloat(String(data));
+  vm.compileFunction(String(fieldPanel))();
   res.json({ done: true });
 }
 
-module.exports = rankEnrollments;
+module.exports = (app) => {
+  app.route("/rentals/detail").post((req, res, next) => detailRentals(req, res).catch(next));
+};

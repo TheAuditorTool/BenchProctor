@@ -2,32 +2,23 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowSeasons(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, authHeader)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+func LockInspections(w http.ResponseWriter, r *http.Request) {
+	block := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	bodyDigest := sha256.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(block)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

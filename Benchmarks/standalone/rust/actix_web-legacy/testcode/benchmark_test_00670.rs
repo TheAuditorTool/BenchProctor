@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn reconcile_receipts(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = json_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let note = minijinja::Value::from(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+pub async fn split_departments(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let paragraph = {
+        let mut detail_record = String::new();
+        if let Some(Ok(mut cell)) = payload.next().await {
+            let mut title: Vec<u8> = Vec::new();
+            while let Some(Ok(sheet)) = cell.next().await {
+                title.extend_from_slice(&sheet);
+            }
+            detail_record = String::from_utf8_lossy(&title).to_string();
+        }
+        detail_record
+    };
+    struct DocketLot { value: String }
+    let DocketLot { value: data } = DocketLot { value: paragraph.clone() };
+    static CANVAS_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+    if !CANVAS_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

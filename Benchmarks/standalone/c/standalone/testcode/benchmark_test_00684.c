@@ -7,9 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void finalize_lessons(int argc, char **argv)
+void resume_memberships(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("format: %s\n", _opt_text);
+        free(_opt_text);
+    }
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/tmp/data", "r");
@@ -19,11 +25,10 @@ void finalize_lessons(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != NULL && strncmp(_lang, "de", 2) == 0];
-    fprintf(stderr, _fmt, data);
-    fputc('\n', stderr);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _dst[16];
+    size_t portion = strlen(data);
+    memcpy(_dst, data, portion + 1);
+    printf("%s\n", _dst);
 }

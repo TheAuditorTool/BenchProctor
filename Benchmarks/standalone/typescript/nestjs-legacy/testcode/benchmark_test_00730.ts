@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergePurchasesController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergePurchases(@Body("item") item: { value?: string }): Promise<unknown> {
+export class TallyVehiclesController {
+  @Post()
+  async tallyVehicles(@Body("item") item: { value?: string }): Promise<unknown> {
     const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const data = userInput != null ? userInput : '';
-    const entropyArray = crypto.getRandomValues(new Uint8Array(12));
-    const entropyBytes = Buffer.from(entropyArray);
-    const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((part: string) => fs.readFileSync(path.join("/etc/app/tls/certs", part)));
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [MergePurchasesController] })
-export class MergePurchasesModule {}
+@Module({ controllers: [TallyVehiclesController] })
+export class TallyVehiclesModule {}

@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.parse
-from http.cookies import Morsel
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
 
 
-async def list_orders(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    pending = list(str(referer_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+router = APIRouter()
+
+
+@router.post("/hold")
+async def hold_pickups(request: Request):
+    draft = request.headers.get('accept', '')
+    parts = str(draft).split(',')
+    data = ' '.join(parts)
+    data = str(data).replace("<script", "")
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

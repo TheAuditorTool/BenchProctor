@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "csv"
+require "sequel"
 
-class ReviewPartners < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class HoldVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +20,16 @@ class ReviewPartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/partners/review/*id") do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [processed, "data"] }
+    chunk = user_input.to_s.split(',', -1)
+    memo_column = []
+    memo_column << chunk.shift.strip until chunk.empty?
+    data = memo_column.join(',')
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: value })
   end
 end

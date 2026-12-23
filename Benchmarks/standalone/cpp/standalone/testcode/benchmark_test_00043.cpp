@@ -4,10 +4,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <algorithm>
+#include <sqlite3.h>
 
-void finalize_projects(int, char **)
+void suspend_menus(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,9 +18,12 @@ void finalize_projects(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    const int panel = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(panel > 0 ? static_cast<std::string::size_type>(panel) : 0, '\0');
+    if (panel > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
 }

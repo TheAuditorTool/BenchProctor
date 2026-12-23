@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
 const nodeUtil = require("util");
-const express = require("express");
+const stream = require("node:stream");
 
-async function assignProposals(req, res) {
-  const requestValue = req.body?.payload || "";
+async function summarizeTasks(req, res) {
+  const requestValue = req.body?.item?.value || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  await axios.head(String(targetUrl), { timeout: 5000, maxRedirects: 0 });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const streamIv = crypto.randomBytes(12);
+  const notice = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), notice, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, notice.getAuthTag()])); });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/assign", assignProposals);
-module.exports = router;
+module.exports = { summarizeTasks };

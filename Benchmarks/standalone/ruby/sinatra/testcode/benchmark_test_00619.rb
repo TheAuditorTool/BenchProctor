@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "fileutils"
 
-class ActivateWarehouses < Sinatra::Base
+class DetailArticles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +19,20 @@ class ActivateWarehouses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    slot = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless slot && (slot == "/var/app/data" || slot.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    FileUtils.cp(slot.to_s, "/var/app/archive/" + File.basename(slot.to_s))
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ archived: true })
   end
 end

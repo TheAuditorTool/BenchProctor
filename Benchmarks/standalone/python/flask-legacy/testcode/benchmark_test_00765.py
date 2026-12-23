@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import timeit
-from flask import request, jsonify
-import jsonschema
+import hashlib
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class ResumePackages(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = '%s' % str(auth_header)
-        timeit.timeit(stmt=str(data), number=1)
-        return jsonify({"result": "success"})
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("approve_terms", __name__)
+
+
+@bp.post("/terms/approve")
+def approve_terms():
+    segment = (request.headers.getlist('X-Tag') or [''])[0]
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    form = FormData(payload=segment)
+    data = form.payload
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

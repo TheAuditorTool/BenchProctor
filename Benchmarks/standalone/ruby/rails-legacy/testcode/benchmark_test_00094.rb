@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
+require "erb"
 
-class ExtendGuestsController < ApplicationController
+class ConfirmDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,9 @@ class ExtendGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_guests
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+  def confirm_departments
+    user_input = request.headers["X-Forwarded-For"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    send_data("<div>" + ERB::Util.html_escape(data) + "</div>", type: "text/html", disposition: "inline")
   end
 end

@@ -5,16 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'bookings_', path: '/bookings')]
-class ReviewBookingsController
+#[Route('/leads/assign', methods: ['POST'])]
+class AssignLeadsController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewBookings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

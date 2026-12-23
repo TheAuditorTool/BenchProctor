@@ -7,20 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void submit_contracts(int argc, char **argv)
+void suspend_lots(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char *_num_end = NULL;
-    double _num = strtod(data, &_num_end);
-    if (_num_end == data) return;
-    char _num_text[32];
-    snprintf(_num_text, sizeof(_num_text), "%g", _num);
-    const char *arg = _num_text;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", arg); fclose(_log); }
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
 }

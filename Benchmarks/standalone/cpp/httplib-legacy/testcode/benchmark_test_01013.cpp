@@ -2,22 +2,42 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
-#include <functional>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void activate_loans(const httplib::Request &req, httplib::Response &res)
+struct NotebookColumn { std::string detail; };
+
+void rate_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _qty = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_qty) * _unit_cents;
-    if (_wide < std::numeric_limits<int>::min() || _wide > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _total = static_cast<int>(_wide);
-    std::cout << "total=" << _total << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("sort");
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u JOIN sessions s ON s.owner = u.name WHERE s.sid = ?1", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "showing sort order " << _opt << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    std::string user_input = req.get_param_value("id");
+    NotebookColumn caption_block{user_input};
+    std::string data = caption_block.detail;
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+}
+
+void register_rate_lessons(httplib::Server &svr)
+{
+    svr.Post("/lessons/rate", [](const httplib::Request &req, httplib::Response &res) { rate_lessons(req, res); });
 }

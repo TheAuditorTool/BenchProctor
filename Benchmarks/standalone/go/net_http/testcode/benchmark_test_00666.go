@@ -2,22 +2,30 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"net/url"
 	"strings"
-	"time"
 )
 
-func MergeCollections(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := strings.ReplaceAll(forwardedHost, "\x00", "")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+func DuplicateVenues(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("Authorization")
+	recastField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(recastField, caption)
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	if err != nil {
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeCollections(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /collections/merge", func(w http.ResponseWriter, r *http.Request) { MergeCollections(w, r) })
 }

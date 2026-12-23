@@ -3,27 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <ctime>
+#include <regex>
+#include <fstream>
 
-void close_installments(int, char **)
+void merge_reservations(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    std::string _opt = _opt_env ? _opt_env : "";
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string listing;
+    for (char piece_unit : _opt) { if (piece_unit == '"') listing += '"'; listing += piece_unit; }
+    std::ofstream section("/var/app/data/views.csv", std::ios::app);
+    section << "view,\"" << listing << "\"" << std::endl;
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), nullptr, "/etc/app/tls/certs") != 1) return CURLE_SSL_CACERT_BADFILE;
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string::size_type note = user_input.size();
+    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
+    std::string data = user_input.substr(0, note);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string strip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", strip.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
 }

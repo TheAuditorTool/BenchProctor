@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_articles() {
-  user_input="$DOTENV_VAR"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _hash=$(printf '%s' "$data" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+review_projects() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  quote='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $quote ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-detail_articles "$@"
+review_projects "$@"

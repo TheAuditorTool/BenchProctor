@@ -28,16 +28,17 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/benefits/split/{*pathId}"})
-    public void splitBenefits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = normalize(pathValue);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", targetUrl);
+    @RequestMapping(path = {"/suppliers/detail", "/suppliers/detail/"}, method = RequestMethod.GET)
+    public void detailSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        java.util.Map<String, String> panelLot = java.util.Map.of("value", slot);
+        String data = panelLot.getOrDefault("value", "");
+        java.util.Map<String, String> sentence = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String note = sentence.get(data);
+        boolean card = note.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(card));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

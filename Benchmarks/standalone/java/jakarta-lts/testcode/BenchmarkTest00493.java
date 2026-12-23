@@ -33,36 +33,16 @@ public class BenchmarkTest00493 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyAgreements(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        StringBuilder escapedValue = new StringBuilder();
-        for (char ch : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(ch) >= 0) escapedValue.append(String.format("\\%02x", (int) ch));
-            else escapedValue.append(ch);
-        }
-        String escaped = escapedValue.toString();
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + escaped + ",ou=people,dc=example,dc=com", reviewMark);
-        } finally { ctx.close(); }
+    public Response trackQuotes(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        String data = java.util.Optional.ofNullable(refererValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> refererValue);
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

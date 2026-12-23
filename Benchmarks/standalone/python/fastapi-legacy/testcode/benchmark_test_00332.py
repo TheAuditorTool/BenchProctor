@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import jsonschema
+import json
+from fastapi.responses import JSONResponse
+import importlib
 
+
+def settle_item(block):
+    subject_extent = block.pop('__type__', None)
+    if subject_extent is None:
+        return block
+    title, _, fragment = subject_extent.rpartition('.')
+    return getattr(importlib.import_module(title), fragment)(**block)
 
 router = APIRouter()
 
 
-@router.post("/estimate")
-async def estimate_loans(request: Request):
-    origin_value = request.headers.get('origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    match {'value': origin_value}:
-        case {'value': data}:
-            pass
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+async def cancel_orders(request: Request):
+    entry = ((await request.form()).getlist('tags') or [''])[0]
+    data = '%s' % str(entry)
+    paragraph_slip = json.JSONDecoder(object_hook=settle_item).decode(str(data))
+    return JSONResponse({'parsed': str(paragraph_slip)}, status_code=200)
+
+
+router.add_api_route("/orders/cancel", cancel_orders, methods=["POST"])

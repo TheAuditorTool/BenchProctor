@@ -3,41 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseBids(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
+func SettleCustomers(c *gin.Context) {
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	quote := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(quote, "omitempty")
+	data := quote
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerPauseBids(r gin.IRouter) {
-	r.Group("/bids").POST("/pause", PauseBids)
+func registerSettleCustomers(r gin.IRouter) {
+	r.Group("/customers").POST("/settle", SettleCustomers)
 }

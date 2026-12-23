@@ -1,33 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
+	"encoding/base64"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type UnlockPatientsHandler struct{}
-
-func (UnlockPatientsHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(acceptValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+func ConfirmDepartments(c *gin.Context) {
+	block := c.GetHeader("Authorization")
+	_ = validator.New().Var(block, "omitempty")
+	decodedBytes, _ := base64.StdEncoding.DecodeString(block)
+	data := string(decodedBytes)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

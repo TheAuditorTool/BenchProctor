@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn archive_purchases(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let account = urlencoding::encode(&header_value).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        use rustls::pki_types::pem::PemObject;
-        let mut roots = rustls::RootCertStore::empty();
-        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
-        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().ok()?.with_root_certificates(roots).with_no_client_auth();
-        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
-        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = rustls::StreamOwned::new(session, socket);
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/programs/confirm")]
+pub async fn confirm_programs(req: HttpRequest) -> HttpResponse {
+    let record = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data: String = record.chars().take(1_048_576).collect();
+    let panel_entry = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+    let Some(part) = data.trim().parse::<usize>().ok().and_then(|page| panel_entry.get(page).cloned()) else { return HttpResponse::Forbidden().finish(); };
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = part.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

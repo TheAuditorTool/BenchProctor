@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class DuplicateBranchesController
+#[Route(name: 'bids_', path: '/bids')]
+class DetailBidsController
 {
-    public function duplicateBranches(Request $request)
+    #[Route('/detail', methods: ['POST'])]
+    public function detailBids(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $extent = ['value' => $userInput];
+        $data = $extent['value'] ?? '';
+        $columnTile = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $record = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $columnTile . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $columnTile, $record);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

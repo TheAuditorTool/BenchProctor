@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/segments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00236 {
 
@@ -34,19 +33,15 @@ public class BenchmarkTest00236 {
         }
     }
 
-    @GET
-    @Path("/reserve")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveSegments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        String data = basicUser.replace("\u0000", "");
-        java.util.Set<String> allowed = java.util.Set.of("config.json", "index.html");
-        if (!allowed.contains(data)) { return Response.status(403).build(); }
-        String checkedPath = "/var/app/data/" + data;
-        java.nio.file.Files.copy(java.nio.file.Paths.get(checkedPath), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response rankShipments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        String data = String.join(" ", xmlValue.split("[ \\t]+"));
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

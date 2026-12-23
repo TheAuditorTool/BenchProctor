@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
 
-const assignCoupons = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const reassignReservations = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const detail = String(ctx.query.skin ?? "config.json");
+  const quoteLine = "/var/app/data/" + path.basename(detail);
+  ctx.set("X-Skin", fs.existsSync(quoteLine) ? "custom" : "standard");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  ctx.body = fileContent;
 }
 
-module.exports = { assignCoupons };
+module.exports = { reassignReservations };

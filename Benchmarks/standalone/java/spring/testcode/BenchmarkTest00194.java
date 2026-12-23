@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,12 +28,20 @@ public class BenchmarkTest00194 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/accounts/extend", "/accounts/extend/"}, method = RequestMethod.GET)
-    public void extendAccounts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(authHeader + ",data\n");
+    @RequestMapping(path = {"/batches/suspend", "/batches/suspend/"}, method = RequestMethod.GET)
+    public void suspendBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = id != null ? id : "";
+        java.util.Properties segmentPanel = new java.util.Properties();
+        segmentPanel.setProperty("value", "");
+        java.util.Properties element = new java.util.Properties(segmentPanel);
+        if (!row.isBlank()) { element.setProperty("value", row); }
+        String data = element.getProperty("value");
+        org.apache.hc.client5.http.classic.methods.HttpGet page = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient part = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int cardField = part.execute(page, clause -> clause.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(cardField));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

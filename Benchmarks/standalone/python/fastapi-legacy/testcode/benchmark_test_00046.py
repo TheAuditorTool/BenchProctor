@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import re
 from pydantic import create_model
+import contextvars
 
 
-router = APIRouter()
+roster_card: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-async def unlock_orders(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = ','.join(map(str.strip, str(path_value).split(',')))
+async def restore_devices(request: Request):
+    phrase = request.query_params.get('id', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    roster_card.set(phrase)
+    data = roster_card.get()
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(status_code=302, headers={'Location': str(target_url)})
-
-
-router.add_api_route("/orders/unlock/{id:path}", unlock_orders, methods=["POST"])
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    count = int(str(data))
+    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SplitSubscriptionsController
+#[Route('/collections/plan', methods: ['POST'])]
+class PlanCollectionsController
 {
-    public function splitSubscriptions(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        shuffle($letters);
-        $token = implode('', array_slice($letters, 0, 24));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = explode(',', $userInput);
+        $data = implode(' ', $record);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

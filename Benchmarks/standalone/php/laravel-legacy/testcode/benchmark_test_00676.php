@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PinCollectionsController
+class SuspendTimesheetsController
 {
-    public function pinCollections(Request $request)
+    public function suspendTimesheets(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['region' => $peerListing !== false, 'ok' => 1]);
     }
 }

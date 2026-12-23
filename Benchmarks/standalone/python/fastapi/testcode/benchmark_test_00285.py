@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jsonschema
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from fastapi.responses import JSONResponse
 
 
-async def detail_parcels(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    eval(str(data))
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/track")
+async def track_packages(request: Request):
+    listing = request.headers.get('x-custom-header', '')
+    data = str(listing).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    detail_card = os.urandom(8)
+    ciphertext = detail_card + DES3.new(key[:24], DES3.MODE_CBC, iv=detail_card).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

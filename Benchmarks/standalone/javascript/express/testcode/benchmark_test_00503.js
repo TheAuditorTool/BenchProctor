@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const zod = require("zod");
+const express = require("express");
 
-async function lockVisits(req, res) {
-  const userInput = req.headers.host || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  res.json({ done: true });
+async function updateItineraries(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const strip = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const piecePanel = strip.get(String(data));
+  if (piecePanel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("Refresh", "0; url=" + String(piecePanel)).end(); return;
 }
 
-module.exports = { lockVisits };
+const router = express.Router();
+router.post("/update", updateItineraries);
+module.exports = router;

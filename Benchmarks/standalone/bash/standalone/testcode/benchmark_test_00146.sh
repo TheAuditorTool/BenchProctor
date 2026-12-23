@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_teams() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+pin_tours() {
+  user_input="$QUERY_STRING"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  excerpt=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1)
+  excerpt="${excerpt:-classic}"
+  portion_row='^[a-zA-Z0-9 %._-]+$'
+  if [[ ! "$excerpt" =~ $portion_row ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Theme: %s\r\n' "$excerpt"
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-show_teams "$@"
+pin_tours "$@"

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/patients")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00005 {
 
@@ -33,15 +34,17 @@ public class BenchmarkTest00005 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/prioritize")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approvePackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", headerValue);
-        String data = sw.toString();
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(refreshPage, MediaType.TEXT_HTML).build();
+    public Response prioritizePatients(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        java.util.Map<String, String> pageTile = java.util.Map.of("value", cell);
+        String data = pageTile.getOrDefault("value", "");
+        java.util.zip.Checksum fragment = new java.util.zip.CRC32();
+        fragment.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(fragment.getValue()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

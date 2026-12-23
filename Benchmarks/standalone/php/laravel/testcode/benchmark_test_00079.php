@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenAppointmentsController
+class NotifyShiftsController
 {
-    public function reopenAppointments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->header('Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        DB::select('SELECT * FROM users ORDER BY ' . $processed);
-        return response()->json(['ok' => 1]);
+        $excerpt = explode(',', (string) $userInput);
+        $elementField = [];
+        while (count($excerpt)) { $elementField[] = trim(array_shift($excerpt)); }
+        $data = implode(',', $elementField);
+        $peerField = (string) $request->query('weight', '2');
+        $entry = (float)$peerField;
+        $cell = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($cell->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['weight' => $entry, 'ok' => 1]);
     }
 }

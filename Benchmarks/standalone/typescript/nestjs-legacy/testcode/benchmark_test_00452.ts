@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
-import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,42 +19,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateWorkordersController {
-  @Post()
-  async updateWorkorders(@Query("id") id: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + processed + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class PublishPrescriptionsController {
+  @RequestMapping({ path: "prescriptions/publish", method: RequestMethod.POST })
+  async publishPrescriptions(@Headers("x-custom-header") hdr: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const detail = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(detail))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", detail);
+    const data = userInput != null ? userInput : '';
+    const outlineEntry = drizzle(new Database(":memory:"));
+    await outlineEntry.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [UpdateWorkordersController] })
-export class UpdateWorkordersModule {}

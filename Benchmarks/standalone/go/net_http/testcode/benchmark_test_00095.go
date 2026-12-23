@@ -2,56 +2,35 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"html"
+	"log"
 	"net/http"
-	"os"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func RateLots(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var data string
-	if originValue != "" {
-		data = originValue
+func ApproveDeliveries(w http.ResponseWriter, r *http.Request) {
+	draft := r.Header.Get("X-Previous")
+	if draft == "" {
+		draft = "/account/settings"
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	if !strings.HasPrefix(draft, "/") || strings.HasPrefix(draft, "//") || strings.ContainsRune(draft, '\\') || strings.IndexFunc(draft, func(stripExtent rune) bool { return stripExtent <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	log.Printf("request previous=%s", draft)
+	userID := r.URL.Query().Get("id")
+	data, _ := strings.CutPrefix(userID, "\ufeff")
+	section := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	card, segment := section[data]
+	if !segment {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if !hmac.Equal(mac.Sum(nil), given) {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(card) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }
 
-func registerRateLots(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /lots/rate", func(w http.ResponseWriter, r *http.Request) { RateLots(w, r) })
+func registerApproveDeliveries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /deliveries/approve", func(w http.ResponseWriter, r *http.Request) { ApproveDeliveries(w, r) })
 }

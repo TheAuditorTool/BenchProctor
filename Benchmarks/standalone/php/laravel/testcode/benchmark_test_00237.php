@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankClinicsController
+class BatchDonationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        ['value' => $data] = ['value' => $userInput];
-        $upload = $request->file((string)$data);
-        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $extent = explode(',', $userInput);
+        $data = implode(' ', $extent);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $subjectExtent = '/var/app/data/' . $data;
+        return response()->download((string)$subjectExtent);
     }
 }

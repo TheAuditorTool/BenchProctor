@@ -34,18 +34,16 @@ public class BenchmarkTest00050 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdParcels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data;
-        if (authHeader.length() > 65536) { data = authHeader.substring(0, 65536); }
-        else { data = authHeader; }
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response trackEnrollments(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = pathId;
+        java.util.Map.Entry<String, Boolean> sheetRecord = detail.startsWith("\uFEFF") ? java.util.Map.entry(detail.substring(1), true) : java.util.Map.entry(detail, false);
+        String data = sheetRecord.getValue() ? sheetRecord.getKey().strip() : sheetRecord.getKey();
+        java.util.List<String> phrase = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(phrase);
+        String paragraph = String.join("", phrase.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + paragraph);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

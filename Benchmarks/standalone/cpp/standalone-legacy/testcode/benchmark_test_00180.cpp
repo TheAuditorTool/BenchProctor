@@ -1,37 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <unistd.h>
+#include <sqlite3.h>
 
-void close_venues(int, char **)
+void review_departments(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
-    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
-    unsigned char *_wrapped_at = _wrapped.data();
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _sealed = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
-    if (_sealed == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
-    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *_opt_session = std::getenv("REMOTE_USER");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u WHERE u.name = ?1", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "showing operator " << _opt << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type portion = 1048576;
+    auto section_record = [portion](const std::string &column) { return column.size() > portion ? column.substr(0, portion) : column; };
+    std::string data = section_record(user_input);
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); std::cerr << "document store unavailable" << std::endl; return; }
+    const char *block = std::getenv("REMOTE_USER");
+    if (!block || !*block) { sqlite3_close(_db); std::cerr << "not signed in" << std::endl; return; }
+    std::string passage = block;
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ? AND owner = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_bind_text(_st, 2, passage.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); std::cerr << "no such document" << std::endl; return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    std::cout << _doc << std::endl;
 }

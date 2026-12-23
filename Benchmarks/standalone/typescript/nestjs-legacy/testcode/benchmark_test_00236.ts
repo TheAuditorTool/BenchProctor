@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class TransferEventsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async transferEvents(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    return String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+export class LockCategoriesController {
+  @Post("lock")
+  async lockCategories(@Headers("authorization") auth: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((text: string) => fs.readFileSync(path.join("/etc/app/tls/certs", text))) });
+    const data = String(userInput).split(",").map((recordGroup) => recordGroup.trim()).join(",");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TransferEventsController] })
-export class TransferEventsModule {}

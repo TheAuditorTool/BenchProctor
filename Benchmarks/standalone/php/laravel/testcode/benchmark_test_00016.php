@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyClinicsController
+class PinDevicesController
 {
-    public function notifyClinics(Request $request)
+    public function pinDevices(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
-        $salt = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($salt), hash_pbkdf2('sha256', base64_encode($peppered), $salt, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $section = [];
+        $section[] = (string) $userInput;
+        $data = implode('', $section);
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        session(['last_tag' => $peerListing !== false]);
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

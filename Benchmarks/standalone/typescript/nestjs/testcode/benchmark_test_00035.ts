@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("segments")
+@Controller({ path: "venues", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallySegmentsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallySegments(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class RankVenuesController {
+  @Post("rank")
+  async rankVenues(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
-
-@Module({ controllers: [TallySegmentsController] })
-export class TallySegmentsModule {}

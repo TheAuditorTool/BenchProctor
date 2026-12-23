@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func PauseCollections(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ArchiveVenuesHandler struct{}
+
+func (ArchiveVenuesHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := strings.ReplaceAll(headerValue, "\x00", "")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = jwt.MapClaims{"value": rawBody}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	var record int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&record)
+	if record == 0 {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

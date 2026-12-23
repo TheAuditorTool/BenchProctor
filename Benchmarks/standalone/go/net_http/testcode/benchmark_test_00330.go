@@ -2,33 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CancelCarriers(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	var _num int
-	if _, _err := fmt.Sscanf(jsonValue, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
+func ReviewInstallments(w http.ResponseWriter, r *http.Request) {
+	tile := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(tile)
+	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	stripLeaf, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	piece, err := cipher.NewGCM(stripLeaf)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	listing := make([]byte, piece.NonceSize())
+	rand.Read(listing)
+	cipherOut := piece.Seal(listing, listing, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

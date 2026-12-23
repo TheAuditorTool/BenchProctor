@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "nokogiri"
 
-class ReopenPortfolios < Sinatra::Base
+class RestoreContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,16 @@ class ReopenPortfolios < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/portfolios/reopen") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  post "/contacts/restore" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

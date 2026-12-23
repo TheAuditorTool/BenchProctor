@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function splitCourses(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function listPrescriptions(req, res) {
+  const userInput = req.params.id || "";
+  const entry = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = entry.value;
+  const detailPart = parseFloat(String(data));
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + detailPart + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { splitCourses };
+module.exports = (app) => {
+  app.route("/prescriptions/list/:id").post((req, res, next) => listPrescriptions(req, res).catch(next));
+};

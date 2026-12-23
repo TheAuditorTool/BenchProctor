@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
 from lxml import etree
-import jsonschema
+import base64
 
 
-def rate_partners(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    try:
-        _coerced = float(field_value)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+class CloseProjects(View):
+    def post(self, request):
+        section = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        def condense_extent(fragment_entry):
+            yield fragment_entry
+        data = next(condense_extent(section))
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        tree = etree.parse('/var/app/data/users.xml')
+        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+        matches = find_user(tree)
+        return JsonResponse({'found': bool(matches)}, status=200)

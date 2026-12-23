@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-submit_customers() {
-  user_input="$DOTENV_VAR"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+approve_vehicles() {
+  plan="${HTTP_X_PLAN:-basic}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
+  user_input="$HTTP_REFERER"
+  curl -s --cacert /etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$user_input"
 }
 
-submit_customers "$@"
+approve_vehicles "$@"

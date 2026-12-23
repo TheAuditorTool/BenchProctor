@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RankBudgetsController
+class ShowItinerariesController
 {
-    public function __invoke(Request $request)
+    public function showItineraries(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->getContent();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

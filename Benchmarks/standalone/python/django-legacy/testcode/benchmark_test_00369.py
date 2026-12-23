@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import subprocess
-import sys
-from marshmallow import Schema, fields
+import re
+from pydantic import create_model
 
 
-class ReconcileExpenses(View):
+class DuplicateBatches(View):
     def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-        data = ' '.join(str(upload_text).split())
-        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        strip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+        data = f'{strip!s}'
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
         return JsonResponse({"saved": True})

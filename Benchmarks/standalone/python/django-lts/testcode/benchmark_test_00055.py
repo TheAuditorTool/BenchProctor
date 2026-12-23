@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
+from django.contrib import messages
+import base64
 from marshmallow import Schema, fields
 
 
-def list_inspections(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    parts = []
-    for token in str(tag_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.call(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+def tally_discounts(request):
+    snapshot = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+    def gather_stack(draft_row):
+        return draft_row.strip()
+    data = gather_stack(snapshot)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

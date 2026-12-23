@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const publishExpenses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+export const mergeItineraries = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.field as string) || "";
+  const page = userInput;
+  const data = (page && page.length > 0) ? page : 'default';
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
 
-async function activateAppointments(req, res) {
-  const requestValue = req.params.id || "";
+async function activateArticles(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  const listing = userInput;
+  const data = (listing && listing.length > 0) ? listing : 'default';
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const rowField = String(req.query.currency ?? "eur");
+  res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(rowField)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = activateAppointments;
+module.exports = { activateArticles };

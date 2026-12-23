@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from fastapi.responses import JSONResponse
+import os
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/reopen")
-async def reopen_deliveries(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '%s' % str(user_id)
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    return RedirectResponse(url=str(processed))
+@router.api_route("/rosters/reserve", methods=["POST"])
+async def reserve_rosters(request: Request):
+    paragraph = request.headers.get('authorization', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    kind = 'json' if str(paragraph).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(paragraph).strip()
+        case _:
+            data = str(paragraph)
+    checked_path = os.path.normpath(data)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(checked_path))
+    return {"updated": True}

@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-from urllib.parse import unquote
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def transfer_fulfillments(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = unquote(referer_value)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
-
-
-router.add_api_route("/fulfillments/transfer", transfer_fulfillments, methods=["POST"])
+@router.post("/extend")
+async def extend_articles(request: Request):
+    subject = request.query_params.get('id', '')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(subject)
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True, "sort": requested}

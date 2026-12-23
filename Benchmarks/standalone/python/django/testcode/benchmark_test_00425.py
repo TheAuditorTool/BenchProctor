@@ -1,24 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import logging
+import os
+from marshmallow import Schema, fields
 
 
-logging.basicConfig(level=logging.INFO)
-
-def pause_receipts(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    fields = {'value': tag_value}
-    data = fields.get('value', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
+def pause_claims(request):
+    caption = request.body.decode('utf-8')
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data = [page_unit for page_unit in [caption, None] if page_unit is not None][0]
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("receipts/pause", pause_receipts, name="receipts-pause"),
-]

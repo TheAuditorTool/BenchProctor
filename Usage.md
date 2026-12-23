@@ -4,7 +4,7 @@ The operational guide: how to pick the cases you want, run a scanner against the
 score. For what the release is and why it is built the way it is, see [Readme.md](Readme.md); for
 the release history, see [Changelog.md](Changelog.md).
 
-Release `2026.12.15` contains 34,370 standalone cases in 11 languages and 416 multi-service
+Release `2026.12.23` contains 34,370 standalone cases in 11 languages and 416 multi-service
 applications. The files are in `Benchmarks/`. Earlier releases are under
 [`archive/`](archive/), one zip per release.
 
@@ -48,7 +48,7 @@ Benchmarks/standalone/<language>/
   Readme.md                          folder-local notes, including what each generation folder targets
   <framework>[-legacy|-lts]/
     testcode/                        the cases you scan
-    expectedresults-2026.12.15.csv   the answer key for this folder
+    expectedresults-2026.12.23.csv   the answer key for this folder
 ```
 
 Each answer-key row is `test name, category, real vulnerability, CWE, mount form`. The fifth
@@ -87,7 +87,7 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # score against that folder's answer key, from the repository root
 python scripts/score_standalone.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.12.15.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.23.csv
 ```
 
 In a container, mount the generation folder at `/src` and scan `/src/testcode/`.
@@ -131,6 +131,28 @@ A framework's 35 vulnerable and 35 safe cases per class are split across its gen
 folder by about six points (about nine with 11 or 12 per side), and the folder's headline score by
 well under one point.
 
+### Running a case
+
+A scan needs none of this. A standalone case that you run, rather than scan, reads its keys and addresses
+from the environment and refuses or stops without them. They stand on vulnerable and safe cases alike.
+
+| Variable | What it holds | Languages |
+|---|---|---|
+| `DATA_ENC_KEY` (Rust `DATA_ENCRYPTION_KEY`, C++ `APP_ENC_KEY`) | A data key: 32 random bytes as Base64 text; Rust reads them in hex | all but Bash |
+| `TOKEN_ISSUER_PUBLIC_KEY` | The token issuer's RSA public key, in Base64 | Java |
+| `TOKEN_SIGNING_KEY`, `JWT_SIGNING_KEY`, `INVITE_SIGNING_KEY`, `PAYLOAD_SIGNING_KEY`, each also with `_PREVIOUS` | A shared secret that signs tokens or payloads | per case |
+| `DIGEST_KEY` | The key of a keyed hash | Python, Java, Go, Rust, JavaScript, TypeScript, PHP, Ruby |
+| `LDAP_URL`, `LDAP_BIND_DN` | The directory and the account that binds to it | all but Go and Bash; all but Bash |
+| `DATABASE_URL`, `DATABASE_PATH`, `REDIS_URL` | The store a case reads or writes | per case |
+
+| File | What it holds |
+|---|---|
+| `/run/secrets/ldap_bind_password` | The password of `LDAP_BIND_DN` |
+| `/run/secrets/password_pepper` | The pepper of a password hash (Go reads `PASSWORD_PEPPER`) |
+| `/etc/app/keys/issuer.pub` | The token issuer's public key, in PEM |
+| `/etc/app/tls/ca.pem`, `/etc/app/tls/certs/` | The authority a TLS client trusts |
+| `/var/app/data/users.xml` | The document the XPath cases query (`/var/data/users.xml` in Bash) |
+
 ## 4. The applications
 
 ```
@@ -139,8 +161,8 @@ Benchmarks/applications/
   Readme.md                                 folder-local notes
   <service-graph>/
     applications/<application>/             one project: docker-compose.yml and services/<service>/
-    expectedresults-2026.12.15.csv          one row per labeled flow and one per declared front door
-    expectedresults-chains-2026.12.15.csv   the service graph and whether the chain completes
+    expectedresults-2026.12.23.csv          one row per labeled flow and one per declared front door
+    expectedresults-chains-2026.12.23.csv   the service graph and whether the chain completes
 ```
 
 Each application is written in one generation of both its services, legacy or modern, and each
@@ -150,8 +172,8 @@ targets. Scan a service graph's `applications/` directory as one tree, then scor
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python scripts/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.15.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.15.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.23.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.23.csv \
   --tool-sarif results.sarif
 ```
 
@@ -233,8 +255,10 @@ listed with its SHA-256 in `archive/SHASUMS256.txt`. Each zip holds that release
 own `SHASUMS256.txt`.
 
 **Does it test whether my tool understands a broken safeguard?**
-No. In this release a vulnerable case has no safeguard and a safe case has one that works. See the
-README's [What this release does not contain](Readme.md#what-this-release-does-not-contain).
+Yes, in part. About 35% of the vulnerable cases of most classes carry a check that can be bypassed, and
+about 35% a correct check on another value than the one that reaches the sink. A tool that reports nothing
+once it sees a check misses them. The safeguards that fail in subtler ways are not in this release; see the
+Readme's [What this release does not contain](Readme.md#what-this-release-does-not-contain).
 
 **Can I train a model on the corpus?**
 As with any benchmark, do not train on the exact corpus you then report a score against.

@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_fulfillments() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+finalize_partners() {
+  user_input="${HTTP_X_TAG%%, *}"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  if (( record_count > 1048576 )); then echo "batch too large" >&2; exit 1; fi
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-prioritize_fulfillments "$@"
+finalize_partners "$@"

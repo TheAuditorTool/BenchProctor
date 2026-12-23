@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class BatchDiscounts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendTerms < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,17 +20,27 @@ class BatchDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/discounts/batch" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+  post "/*id" do
+    user_input = params[:id].to_s
+    field = lambda do |slot_entry|
+      slot_entry.to_s.strip
+    end
+    data = field.call(user_input)
+    peer_field_value = params[:folder].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:folders].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_folder] = peer_field_value.to_i
+    end
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    session[:data] = user_input.to_s
-    content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    send_file(document_path, type: "application/pdf")
   end
 end

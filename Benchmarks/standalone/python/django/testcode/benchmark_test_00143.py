@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from django.db.models.expressions import RawSQL
+import requests
+from urllib.parse import urlparse
+import re
 import jsonschema
+import contextvars
 
 
-class NotifyItineraries(View):
-    def post(self, request):
-        header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        if header_value:
-            data = header_value
-        else:
-            data = ''
-        User.objects.filter(id__in=RawSQL('SELECT id FROM auth_user WHERE id = %s', [data])).first()
-        return JsonResponse({"saved": True})
+manifesto_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def submit_donations(request):
+    piece = request.META.get('HTTP_REFERER', '')
+    content_line = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_line)
+    piece = content_line['value']
+    manifesto_strip.set(piece)
+    data = manifesto_strip.get()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

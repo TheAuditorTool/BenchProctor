@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'proposals_', path: '/proposals')]
-class PauseProposalsController
+#[Route(name: 'collections_', path: '/collections')]
+class ConfirmCollectionsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseProposals(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmCollections(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $outline = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $cardStack = str_shuffle(str_repeat($outline, 4));
+        $token = substr($cardStack, 0, 32);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

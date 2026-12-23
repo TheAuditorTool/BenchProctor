@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const reopenReservations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const suspendLeads = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element = new Map([["value", String(userInput)]]);
+  const data = element.get("value") ?? "";
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { reopenReservations };
+module.exports = suspendLeads;

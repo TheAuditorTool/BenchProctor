@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
 
-const reconcileClaims = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  ctx.body = { ack: true };
+const priceQuotes = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const clause = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+  const userInput = clause.value;
+  const excerptTile = [];
+  for (const sheet of String(userInput).split(',')) { if (sheet !== '') { excerptTile.push(sheet); } }
+  const data = excerptTile.join(',');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/reconcile", reconcileClaims);
-module.exports = router;
+module.exports = priceQuotes;

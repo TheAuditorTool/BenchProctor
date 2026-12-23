@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
 
-const submitReturns = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const listLocations = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const postingStack = userInput;
+  const data = (postingStack && postingStack.length > 0) ? postingStack : 'default';
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { submitReturns };
+module.exports = { listLocations };

@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/lessons/review")]
-pub async fn review_lessons(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = String::with_capacity(tag_header.len());
-    for ch in tag_header.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let mut _hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA3_256);
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finish();
+pub async fn split_reservations() -> HttpResponse {
+    let section = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:split_reservations'");
+    let subject_sheet = section.trim();
+    let data = match subject_sheet.len() {
+        0 => String::new(),
+        n if n > 65_536 => subject_sheet.chars().take(65_536).collect(),
+        _ => subject_sheet.to_string(),
+    };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_split_reservations(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let portion = form.get("draft").cloned().unwrap_or_default();
+    let Ok(extent) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if extent.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:split_reservations", portion]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

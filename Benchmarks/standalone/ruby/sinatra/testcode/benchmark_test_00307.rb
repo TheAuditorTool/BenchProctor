@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class NotifyClinics < Sinatra::Base
+class RescheduleOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +18,12 @@ class NotifyClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+  post "/orders/reschedule" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    digest = Digest(:SHA256).hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ digest: digest })
   end
 end

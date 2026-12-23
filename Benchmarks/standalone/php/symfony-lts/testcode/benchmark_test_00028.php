@@ -4,14 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class SummarizeCustomersController
+class AssignBidsController
 {
-    public function __invoke(Request $request)
+    public function assignBids(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $hasher = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$userInput));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $request->getSession()->set('last_unit', $peerListing !== false);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

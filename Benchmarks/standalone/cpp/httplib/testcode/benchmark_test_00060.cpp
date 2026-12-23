@@ -2,25 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <ctime>
+#include <unistd.h>
+#include <cctype>
 #include "httplib.h"
 
-void summarize_drivers(const httplib::Request &req, httplib::Response &res)
+void detail_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string::size_type memo = user_input.size();
+    while (memo > 0 && (user_input[memo - 1] == ' ' || user_input[memo - 1] == '\t')) --memo;
+    std::string data = user_input.substr(0, memo);
+    unsigned short section_unit[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
+    long snapshot = nrand48(section_unit);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << snapshot << std::endl;
     res.set_content("ok", "text/plain");
 }

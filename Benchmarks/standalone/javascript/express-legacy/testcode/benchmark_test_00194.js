@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const express = require("express");
 
-async function planPayments(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const quantity = parseInt(String(data), 10);
-  const totalCents = quantity * 1999;
-  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ quantity, totalCents }); return;
+async function trackCarriers(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const strip = zod.z.string().safeParse(requestValue);
+  const userInput = strip.success ? strip.data : requestValue;
+  const clausePage = String(req.query.expanded ?? "true");
+  const cell = ["true", "1", "yes", "on"].includes(String(clausePage).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", cell);
+  const data = String(userInput).split(",").map((subject) => subject.trim()).join(",");
+  const headingEntry = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Function("return (" + String(headingEntry) + ");")();
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/plan", (req, res, next) => planPayments(req, res).catch(next));
-module.exports = router;
+module.exports = { trackCarriers };

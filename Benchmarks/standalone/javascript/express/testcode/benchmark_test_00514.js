@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
-const express = require("express");
 
-async function rankPledges(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  res.json({ done: true });
+async function transferProducts(req, res) {
+  const userInput = req.body || "";
+  const segment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => segment[Math.floor(Math.random() * segment.length)]).join("") + "-" + String(userInput).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = express.Router();
-router.post("/rank", rankPledges);
-module.exports = router;
+module.exports = { transferProducts };

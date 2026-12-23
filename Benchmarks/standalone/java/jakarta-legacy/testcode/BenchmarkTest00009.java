@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/registrations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00009 {
 
@@ -34,14 +34,24 @@ public class BenchmarkTest00009 {
         }
     }
 
+    private static String unfoldBatch(String v) { return v.strip(); }
+
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/reschedule")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicatePromotions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        String cookieValue = java.net.URLEncoder.encode(uploadName, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response rescheduleRegistrations(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = unfoldBatch(title);
+        String sideRequested = request.getParameter("previous");
+        if (sideRequested != null) {
+            java.net.URI subjectEntry = java.net.URI.create(sideRequested);
+            int sentence = subjectEntry.getPort() != -1 ? subjectEntry.getPort() : "https".equalsIgnoreCase(subjectEntry.getScheme()) ? 443 : 80;
+            String portion = (subjectEntry.getScheme() + "://" + subjectEntry.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + sentence;
+            if (subjectEntry.getRawUserInfo() != null || !portion.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

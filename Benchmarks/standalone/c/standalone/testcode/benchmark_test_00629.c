@@ -6,22 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <limits.h>
 
-void suspend_carts(int argc, char **argv)
+void finalize_balances(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", user_input);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *strip = fopen("/etc/app/config", "r");
+    if (strip != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), strip) == NULL) user_input_buf[0] = '\0';
+        fclose(strip);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("page size=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

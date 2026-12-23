@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class UnlockRostersController
+class PinPromotionsController
 {
-    public function __invoke(Request $request)
+    public function pinPromotions(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $item = " \t";
+        $data = implode("\n", array_map(function (string $panelLine) use ($item): string { return rtrim($panelLine, $item); }, explode("\n", (string) $userInput)));
+        $panel = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $note = $panel[(string) $data] ?? '/';
+        return response('', 302)->header('Location', (string)$note);
     }
 }

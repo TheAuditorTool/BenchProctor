@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-from pydantic import create_model
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+from marshmallow import Schema, fields
 
 
-def pause_articles(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    def values(item):
-        yield item
-    data = next(values(multipart_value))
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def reopen_trips(request, path_param):
+    block = path_param
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    User.objects.filter(id__in=RawSQL('SELECT id FROM auth_user WHERE id = %s', [block])).first()
     return JsonResponse({"saved": True})

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rosters")
 @Validated
 public class BenchmarkTest00520 {
     @InitBinder
@@ -29,19 +28,14 @@ public class BenchmarkTest00520 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/prioritize", name = "rosters.prioritize")
-    public void prioritizeRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = uaValue.replace("\u0000", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Secure-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/allocations/reconcile", "/allocations/reconcile/"})
+    public void reconcileAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        String data = String.join(" ", quote.split("[ \\t]+"));
+        String listingStack = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + listingStack);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

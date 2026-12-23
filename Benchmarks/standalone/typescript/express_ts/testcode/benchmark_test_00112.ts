@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
 
-export const publishClinics = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  nodeSerialize.unserialize(data);
-  res.json({ accepted: true });
+export const unlockRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockRegistrations"])).rows[0]?.value ?? "");
+  const portion = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = portion.value;
+  const blockPiece = String(data).slice(0, 8);
+  const excerpt = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: excerpt, label: blockPiece }); return;
 }
+
+export const storeUnlockRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockRegistrations", draft]);
+  res.json({ saved: true });
+};

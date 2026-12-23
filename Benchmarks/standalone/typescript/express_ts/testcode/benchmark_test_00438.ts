@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataSource } from "typeorm";
-import Ajv from "ajv";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 
-export const confirmAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + parsedId + "'").getRawMany();
-  res.json({ accepted: true });
+export const extendCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption = String(req.query.headline ?? "");
+  if (caption) {
+    const textLeaf = isoDompurify.sanitize(String(marked.parse(String(caption))));
+    res.send("<p>" + textLeaf + "</p>"); return;
+  }
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const processed = isoDompurify.sanitize(String(data));
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }

@@ -3,31 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <algorithm>
+#include <regex>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void reschedule_projects(int, char **)
+void suspend_fleets(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { std::cerr << "invalid token" << std::endl; return; }
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::clog << "showing sort order " << _opt_kept << std::endl;
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
 }

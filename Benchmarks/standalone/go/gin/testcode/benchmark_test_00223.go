@@ -2,40 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowWorkorders(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+type RescheduleFulfillmentsHandler struct{}
+
+func (RescheduleFulfillmentsHandler) handle(c *gin.Context) {
+	sample := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": sample})
+	data, _ := strings.CutPrefix(sample, "\ufeff")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	tokenAEAD, err := chacha20poly1305.New(keyHash[:])
+	topicPart := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(topicPart)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if len(sealed) < tokenAEAD.NonceSize() {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut, err := tokenAEAD.Open(nil, sealed[:tokenAEAD.NonceSize()], sealed[tokenAEAD.NonceSize():], nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

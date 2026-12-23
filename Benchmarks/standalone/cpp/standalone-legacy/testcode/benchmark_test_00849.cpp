@@ -2,22 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstdint>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
 
-void estimate_coupons(int, char **)
+void prioritize_rosters(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "length=" << _opt_rows << '\n';
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
 }

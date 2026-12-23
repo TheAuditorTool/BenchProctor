@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as vm from "node:vm";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,21 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApprovePaymentsController {
-  @Post("approve")
-  async approvePayments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approvePayments"])).rows[0]?.value ?? "");
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    vm.compileFunction(String(data))();
+export class TrackLeasesController {
+  @Post()
+  async trackLeases(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    const portion = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
+    if (!portion.success) { throw new BadRequestException({error:"invalid"}); }
+    const itemEntry = portion.data;
+    req.session.data = String(itemEntry);
     return { created: true };
   }
-
-  @Post("approve/draft")
-  async storeApprovePayments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approvePayments", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [TrackLeasesController] })
+export class TrackLeasesModule {}

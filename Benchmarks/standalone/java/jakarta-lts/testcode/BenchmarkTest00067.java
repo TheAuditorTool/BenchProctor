@@ -33,34 +33,22 @@ public class BenchmarkTest00067 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenPositions(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        FormData payload = new FormData(cookieValue);
-        String data = payload.payload();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.macs.HMac keyDeriver = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        byte[] encKey = new byte[32];
-        byte[] macKey = new byte[32];
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(encKey, 0);
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(macKey, 0);
-        byte[] cbcIv = new byte[16]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher cbcMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
-        cbcMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(encKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[cbcMode.getOutputSize(plain.length)];
-        int sealedLen = cbcMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += cbcMode.doFinal(sealed, sealedLen);
-        org.bouncycastle.crypto.macs.HMac tagMac = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        tagMac.init(new org.bouncycastle.crypto.params.KeyParameter(macKey)); tagMac.update(cbcIv, 0, 16); tagMac.update(sealed, 0, sealedLen);
-        byte[] tag = new byte[32]; tagMac.doFinal(tag, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + sealedLen + 32).put(cbcIv).put(sealed, 0, sealedLen).put(tag).array()));
+    public Response closePeriods(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
+        record RegisterField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String quote) {}
+        jakarta.validation.Validator cardColumn = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!cardColumn.validate(new RegisterField(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Locale", sideRequested);
+        String section = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = String.format("%.65536s", section);
+        String piece = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder notice = new ProcessBuilder(new String[]{"sh", "-c", "echo " + piece});
+        notice.redirectErrorStream(true);
+        notice.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

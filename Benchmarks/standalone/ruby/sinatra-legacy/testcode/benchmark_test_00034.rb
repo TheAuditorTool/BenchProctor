@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TallyBudgets < Sinatra::Base
+class ReserveDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +17,13 @@ class TallyBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/budgets/tally") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    _salt = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |extent| extent.provided? && extent.basic? ? extent.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    pid = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

@@ -3,19 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/bids/confirm', methods: ['POST'])]
-class ConfirmBidsController
+class MergeCreditsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sheet = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sheet);
+        $panelPart = (float)$data;
+        $row = [];
+        $outline = proc_open([PHP_BINARY, '-r', (string)$panelPart], [1 => ['pipe', 'w']], $row);
+        $result = stream_get_contents($row[1]);
+        proc_close($outline);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

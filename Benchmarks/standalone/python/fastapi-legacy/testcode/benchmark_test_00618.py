@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
+from fastapi import Request
+from pydantic import create_model
 import os
-from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@router.post("/publish")
-async def publish_tours(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    kind = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(auth_header).strip()
-        case _:
-            data = str(auth_header)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+async def finalize_promotions(request: Request):
+    section = ((await request.form()).getlist('tags') or [''])[0]
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(section)
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
+    return {"updated": True}

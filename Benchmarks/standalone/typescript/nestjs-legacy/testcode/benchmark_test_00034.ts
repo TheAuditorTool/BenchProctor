@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("jobs")
 @UseFilters(FailureFilter)
-export class ShowJobsController {
-  @Post()
-  async showJobs(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showJobs"])).rows[0]?.value ?? "");
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class ReserveJobsController {
+  @Post("reserve")
+  @UseInterceptors(FileInterceptor("file"))
+  async reserveJobs(@UploadedFile() file: Express.Multer.File, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
-
-  @Post("draft")
-  async storeShowJobs(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showJobs", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
-
-@Module({ controllers: [ShowJobsController] })
-export class ShowJobsModule {}

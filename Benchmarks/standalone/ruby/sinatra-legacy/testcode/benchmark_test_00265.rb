@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "dry/schema"
 
-class UpdatePlans < Sinatra::Base
+class EstimateEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,10 +19,14 @@ class UpdatePlans < Sinatra::Base
   end
   post "/" do
     user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    $stderr.puts("action=" + data.to_s)
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    chunk = lambda do |value|
+      value.to_s.strip
+    end
+    data = chunk.call(user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ domain: domain })
   end
 end

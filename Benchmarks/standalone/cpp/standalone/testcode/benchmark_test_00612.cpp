@@ -1,22 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void duplicate_fulfillments(int, char **)
+void prioritize_surveys(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    std::string _cmd = std::string("id -nG -- ") + arg;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
+    std::fclose(_kf);
+    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
+    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
+    unsigned char *_wrapped_at = _wrapped.data();
+    int _wrapped_len = 0;
+    unsigned char _eiv[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int posting = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
+    if (posting == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
+    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
 }

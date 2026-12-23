@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const lockTickets = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+const reviewReservations = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const passage = zod.z.string().safeParse(requestValue);
+  const userInput = passage.success ? passage.data : requestValue;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const pageField = crypto.getRandomValues(new Uint8Array(12));
+  const card = Buffer.from(pageField);
+  const token = card.toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/lock", lockTickets);
-module.exports = router;
+module.exports = { reviewReservations };

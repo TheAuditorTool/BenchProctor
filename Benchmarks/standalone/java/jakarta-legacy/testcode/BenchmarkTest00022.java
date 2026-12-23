@@ -36,13 +36,17 @@ public class BenchmarkTest00022 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleVenues(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = originValue.isEmpty() ? "default" : originValue;
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
+    public Response reservePayouts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        java.io.StringWriter paragraphPart = new java.io.StringWriter();
+        new java.io.PrintWriter(paragraphPart).printf("%s", excerpt);
+        String data = paragraphPart.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher entry = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        entry.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject snapshot = new javax.crypto.SealedObject(data, entry);
+        response.setHeader("X-Sealed-With", snapshot.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

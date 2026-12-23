@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const express = require("express");
 
-async function updateAssets(req, res) {
-  const requestValue = req.headers.host || "";
+async function summarizeSegments(req, res) {
+  const requestValue = req.headers.referer || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+  const text = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(text);
+  const userInput = text.value;
+  const elementTile = String(req.query.zoom ?? "1");
+  const sentence = parseFloat(String(elementTile));
+  res.set("X-Zoom", String(sentence));
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.app.locals.announcement = String(data);
   res.json({ done: true });
 }
 
-module.exports = updateAssets;
+const router = express.Router();
+router.post("/summarize", (req, res, next) => summarizeSegments(req, res).catch(next));
+module.exports = router;

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/quotes")
 @Validated
 public class BenchmarkTest00086 {
     @InitBinder
@@ -29,16 +28,19 @@ public class BenchmarkTest00086 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reschedule", name = "quotes.reschedule")
-    public void rescheduleQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = java.util.Optional.ofNullable(uaValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> uaValue);
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + processed);
+    @RequestMapping(path = {"/branches/reconcile", "/branches/reconcile/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void reconcileBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        java.util.Map<String, String> sectionLot = java.util.Map.of("value", sentence);
+        String data = sectionLot.getOrDefault("value", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,39 +2,43 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PauseItineraries(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+func BatchUnits(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	data := cookieValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: roots}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

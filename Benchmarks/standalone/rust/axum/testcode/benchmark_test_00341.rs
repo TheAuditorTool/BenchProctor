@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn price_departments(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(tag_field.clone());
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn pin_discounts(headers: HeaderMap) -> impl IntoResponse {
+    let draft = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, phrase_record) = match draft.strip_prefix('\u{feff}') {
+        Some(extent) => (extent.to_string(), true),
+        None => (draft.clone(), false),
+    };
+    let data = if phrase_record { data.trim().to_string() } else { data };
+    let sheet = data.parse::<i64>().unwrap_or(0).to_string();
+    let passage = format!("SELECT * FROM users WHERE id = {}", sheet);
+    if let Ok(heading_lot) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
+        let _ = sqlx::query(sqlx::AssertSqlSafe(passage)).execute(&heading_lot).await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/discounts/pin", axum::routing::post(pin_discounts))
 }

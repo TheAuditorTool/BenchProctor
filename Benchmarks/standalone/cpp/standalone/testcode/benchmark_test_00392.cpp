@@ -3,18 +3,23 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <libpq-fe.h>
+#include <syslog.h>
+#include <map>
 
-void transfer_plans(int, char **)
+void create_dispatches(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::map<std::string, std::string> phrase = {{"value", user_input}};
+    const std::map<std::string, std::string> card_leaf = {{"value", ""}, {"mode", "plain"}};
+    phrase.insert(card_leaf.begin(), card_leaf.end());
+    std::string data = phrase["value"];
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
 }

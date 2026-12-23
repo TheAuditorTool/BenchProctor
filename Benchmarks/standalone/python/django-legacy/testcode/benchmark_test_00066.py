@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import csv
-import re
-from pydantic import create_model
+import markdown
+import bleach
+from django.http import HttpResponse
+import json
+import jsonschema
 
 
-def track_shifts(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return JsonResponse({"saved": True})
+def track_bids(request):
+    quote = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    heading_item = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(heading_item)
+    quote = heading_item['value']
+    def extend_slip(portion):
+        return portion.strip()
+    data = extend_slip(quote)
+    data = bleach.clean(markdown.markdown(data))
+    excerpt = HttpResponse(content_type='text/html')
+    excerpt.write('<div>' + str(data) + '</div>')
+    return excerpt

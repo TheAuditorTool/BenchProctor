@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const zod = require("zod");
 
-async function resumeContacts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeContacts"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function pinEnrollments(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-async function storeResumeContacts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeContacts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = resumeContacts;
-module.exports.storeResumeContacts = storeResumeContacts;
+module.exports = { pinEnrollments };

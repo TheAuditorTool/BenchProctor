@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
+require "nokogiri"
 
-class TallyTrips < Sinatra::Base
+class TransferLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,25 @@ class TallyTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trips/tally" do
-    user_input = params[:field].to_s
-    data = user_input ? user_input : ''
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+  post Mustermann.new("/lessons/transfer") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    segment = false
+    values = reader.each_with_object([]) do |node, strip_block|
+      segment ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      strip_block << node.value if node.value?
+    end
+    if segment
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ values: values })
   end
 end

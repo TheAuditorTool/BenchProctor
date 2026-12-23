@@ -1,40 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import ldap
-import os
-import jsonschema
+from flask import send_file
 from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
+import json
+import re
+from app_runtime import db
 
 
-class SummarizeBids(MethodView):
+class ActivatePledges(MethodView):
     def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        def values(item):
-            yield item
-        data = next(values(nested_value))
-        page = request.args.get('page', '1')
+        passage = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_pledges',)) or {'value': ''})['value']
         try:
-            create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        bind_dn = os.environ.get('LDAP_BIND_DN', '')
-        try:
-            with open('/run/secrets/ldap_bind_password') as fh:
-                bind_password = fh.read().removesuffix('\n')
-        except OSError:
-            bind_password = ''
-        if not bind_dn or not bind_password:
-            return jsonify({'error': 'directory credentials are not configured'}), 503
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.simple_bind_s(bind_dn, bind_password)
-        conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-        return jsonify({"result": "success", "page": page})
+            data = json.loads(passage).get('value', passage)
+        except (json.JSONDecodeError, AttributeError):
+            data = passage
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        return send_file('/var/app/data/' + str(data))
+
+
+class StoreActivatePledges(MethodView):
+    def post(self):
+        entry_card = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_pledges', entry_card))
+        return jsonify({'saved': True}), 200

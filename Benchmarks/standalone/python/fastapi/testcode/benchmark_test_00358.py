@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
+from fastapi import Request
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-import json
-import hashlib
 from pydantic import create_model
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def archive_deposits(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '{}'.format(nested_value)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/deposits/archive", archive_deposits, methods=["POST"])
+async def restore_purchases(request: Request):
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['locale'] = requested
+    card = request.query_params.get('id', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = '%s' % str(card)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

@@ -8,30 +8,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func HoldVendors(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:HoldVendors").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func MergeShipments(c *gin.Context) {
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	content := c.Request.Header.Values("X-Tag")
+	var elementCard string
+	if len(content) > 0 {
+		elementCard = content[0]
 	}
-	defer rows.Close()
+	data := strings.TrimFunc(elementCard, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerHoldVendors(r gin.IRouter) {
-	r.Group("/vendors").POST("/hold", HoldVendors)
-	r.Group("/vendors").POST("/hold/draft", StoreHoldVendors)
-}
-
-func StoreHoldVendors(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:HoldVendors", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerMergeShipments(r gin.IRouter) {
+	r.Group("/shipments").POST("/merge", MergeShipments)
 }

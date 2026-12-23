@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn suspend_invoices(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(user_id.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    use hmac::Mac;
-    let mut _mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
-    _mac.update(data.as_bytes());
-    let _ = _mac.finalize();
+pub async fn merge_workorders(body: Bytes) -> impl IntoResponse {
+    let note = url::form_urlencoded::parse(&body).filter(|(draft_item, _)| draft_item == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    static SCHEME_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !SCHEME_ENTRY.is_match(&note) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", note).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/workorders/merge", axum::routing::post(merge_workorders))
 }

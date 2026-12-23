@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "discounts", scope: Scope.DEFAULT })
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class PrioritizeDiscountsController {
-  @Post("prioritize")
-  async prioritizeDiscounts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    console.info("user action: " + String(data));
+export class PrioritizeCoursesController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeCourses(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeCoursesController] })
+export class PrioritizeCoursesModule {}

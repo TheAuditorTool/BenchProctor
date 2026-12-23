@@ -2,15 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
+#include <memory>
 
-struct Payload { std::string value; };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void submit_kits(int, char **)
+void plan_appointments(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    char *_note = new char[user_input.size() + 1];
+    std::strcpy(_note, user_input.c_str());
+    std::unique_ptr<char[]> notice(_note);
+    _note = nullptr;
+    cpp_store_note(notice.release());
+    delete[] _note;
 }

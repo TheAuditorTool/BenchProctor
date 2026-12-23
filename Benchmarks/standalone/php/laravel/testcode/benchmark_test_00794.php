@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeItinerariesController
+class SummarizeRatingsController
 {
-    public function __invoke(Request $request)
+    public function summarizeRatings(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $digest = md5((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

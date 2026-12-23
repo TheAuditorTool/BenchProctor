@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CloseLeasesController
+class UpdateTrainingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($heading) => $heading !== null))[0];
+        $stripPage = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$stripPage], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-const batchPositions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  ctx.body = { username }; return;
+const updateReservations = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const inviteParam = String(ctx.query.invite ?? "");
+  if (inviteParam) {
+    const strip = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + strip + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Invite", "verified");
+  }
+  const data = `${userInput}`;
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/batch", batchPositions);
-module.exports = router;
+module.exports = { updateReservations };

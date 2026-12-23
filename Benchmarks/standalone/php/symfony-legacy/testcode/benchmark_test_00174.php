@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ExtendTenantsController
+#[Route('/menus/prioritize', methods: ['POST'])]
+class PrioritizeMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $content = (int) $data;
+        $outlineBatch = (int) ($content + 1);
+        return new JsonResponse(['allocated' => $outlineBatch], 200);
     }
 }

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
+require "digest"
 
-class AssignPortfoliosController < ApplicationController
+class PriceStoresController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,20 @@ class AssignPortfoliosController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_portfolios
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+  def price_stores
+    user_input = (ActiveRecord::Base.with_connection { |cell| cell.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:price_stores"])) }).to_s
+    slot_lot = user_input.to_s.split(',', -1)
+    paragraph = []
+    paragraph << slot_lot.shift.strip until slot_lot.empty?
+    data = paragraph.join(',')
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
+  end
+
+  def store_price_stores
+    ActiveRecord::Base.with_connection { |cell| cell.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:price_stores", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

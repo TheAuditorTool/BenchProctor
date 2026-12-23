@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
+require "open-uri"
 
-class ShowPartners < Sinatra::Base
+class SummarizeDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,15 @@ class ShowPartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post Mustermann.new("/devices/summarize") do
+    user_input = params[:multipart_field].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ size: body.bytesize })
   end
 end

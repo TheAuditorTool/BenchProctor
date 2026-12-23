@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <fstream>
+#include <regex>
+#include <algorithm>
 
-void merge_vendors(int, char **)
+void reschedule_programs(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string piece = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << piece << ",exported" << std::endl;
 }

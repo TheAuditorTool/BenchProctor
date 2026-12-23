@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const crypto = require("crypto");
 
-async function closeCredits(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  res.json({ done: true });
+async function settleItineraries(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((row) => row.length > 0)[0] ?? "";
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-const router = express.Router();
-router.post("/close", (req, res, next) => closeCredits(req, res).catch(next));
-module.exports = router;
+module.exports = settleItineraries;

@@ -4,23 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockItinerariesController
+class ReviewVenuesController
 {
-    public function __invoke(Request $request)
+    public function reviewVenues(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->header('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $posting = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $posting->payload;
+        if (!preg_match('#^[\\w\\s.,=-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
+        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
+        return response()->json(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
     }
 }

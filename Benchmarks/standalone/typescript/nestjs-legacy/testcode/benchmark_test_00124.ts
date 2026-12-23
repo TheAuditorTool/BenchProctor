@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 class UserInputDto {
   @IsString()
@@ -22,22 +19,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class TrackAccountsController {
-  @Post("track")
+export class RankPickupsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
   @UsePipes(new ValidationPipe())
-  async trackAccounts(@Body() dto: UserInputDto): Promise<unknown> {
+  async rankPickups(@Body() dto: UserInputDto): Promise<unknown> {
     const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-    return { username };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota } = planQuotas.get(String(userInput))!;
+    return { quota };
   }
 }
+
+@Module({ controllers: [RankPickupsController] })
+export class RankPickupsModule {}

@@ -2,43 +2,54 @@
 package testcode
 
 import (
+	"encoding/json"
+	"html"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendMemberships(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type SplitWishlistsHandler struct{}
+
+func (SplitWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var segment struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&segment)
+	cellCard := segment.Variables["input"]
+	_ = validator.New().Var(cellCard, "omitempty")
+	var data string
+	if len(cellCard) > 0 {
+		data = cellCard
+	} else {
+		data = "default"
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(uploadName) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := uploadName
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }
 
-func registerSuspendMemberships(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /memberships/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendMemberships(w, r) })
+func registerSplitWishlists(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /wishlists/split", SplitWishlistsHandler{})
 }

@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendSeasonsController
+class PinDriversController
 {
-    public function extendSeasons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        return redirect($data);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $panel = [];
+        foreach (explode(',', (string) $userInput) as $topicEntry) { $panel[] = trim($topicEntry); }
+        $data = implode(',', $panel);
+        $peerField = (string) $request->header('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        session(['data' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

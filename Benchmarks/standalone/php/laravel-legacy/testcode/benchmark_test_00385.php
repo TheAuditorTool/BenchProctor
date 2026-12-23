@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SchedulePlansController
+class DetailOrdersController
 {
-    public function schedulePlans(Request $request)
+    public function detailOrders(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->cookie('session_token', '');
+        $quote = " \t";
+        $data = implode("\n", array_map(function (string $sampleLeaf) use ($quote): string { return rtrim($sampleLeaf, $quote); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->header('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['order' => $peerField, 'users' => $matches ?: []], 200);
     }
 }

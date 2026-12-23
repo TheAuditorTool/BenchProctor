@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Blueprint, jsonify
-import os
+from flask import Blueprint, send_file
 import re
-import jsonschema
+from flask import request, jsonify
+from flask import session
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("suspend_packages", __name__)
+bp = Blueprint("update_grants", __name__)
 
 
-@bp.post("/suspend/<path:path_param>", endpoint="packages_suspend")
-def suspend_packages(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = ' '.join(str(path_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@bp.post("/update", endpoint="grants_update")
+def update_grants():
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+    session['channel'] = requested
+    summary = request.headers.get('X-Forwarded-Host', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    data, quote_entry, sentence = str(summary).partition('\x00')
+    return send_file('/var/app/data/' + str(data))

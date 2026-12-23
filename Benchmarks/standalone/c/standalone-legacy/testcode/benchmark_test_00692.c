@@ -6,27 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void reschedule_vehicles(int argc, char **argv)
+void activate_departments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("client: %ld\n", 1000 / _opt_n);
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
-    free(_name);
+    size_t title = 0;
+    for (; user_input[title] != '\0' && title < sizeof(data) - 1; ++title) data[title] = user_input[title];
+    data[title] = '\0';
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

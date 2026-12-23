@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_vouchers() {
+track_rosters() {
   user_input="$(cat /dev/stdin)"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
+  for content_stack in "${column[@]}"; do data+="${data:+,}${content_stack}"; done
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  posting=$(echo "$record_count * 4096" | bc)
+  if (( ${#posting} > 18 )); then echo "batch too large" >&2; exit 1; fi
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-list_vouchers "$@"
+track_rosters "$@"

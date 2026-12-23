@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
+import json
+import numpy as np
 from flask import Blueprint, jsonify
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("show_assets", __name__)
+bp = Blueprint("estimate_reviews", __name__)
 
 
-@bp.post("/show/<path:path_param>", endpoint="assets_show")
-def show_assets(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = '%s' % str(path_value)
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    print('user action: ' + str(processed), file=sys.stderr)
-    return jsonify({"result": "success"})
+@bp.post("/estimate/<path:path_param>", endpoint="reviews_estimate")
+def estimate_reviews(path_param):
+    quote = path_param
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    parts = str(quote).split(',')
+    data = ' '.join(parts)
+    arr = np.array(json.loads(str(data)))
+    return jsonify({'items': int(arr.size)}), 200

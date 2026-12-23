@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00120 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,21 +28,18 @@ public class BenchmarkTest00120 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/receipts/reschedule", "/receipts/reschedule/"}, consumes = "application/json")
-    public void rescheduleReceipts(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        java.util.Map<String, String> fields = java.util.Map.of("value", graphqlVar);
-        String data = fields.getOrDefault("value", "");
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(issuerKey);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    @RequestMapping(path = {"/plans/duplicate", "/plans/duplicate/"}, method = RequestMethod.POST)
+    public void duplicatePlans(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = field != null ? field : "";
+        java.util.Map.Entry<String, Boolean> fragmentRecord = row.startsWith("\uFEFF") ? java.util.Map.entry(row.substring(1), true) : java.util.Map.entry(row, false);
+        String data = fragmentRecord.getValue() ? fragmentRecord.getKey().strip() : fragmentRecord.getKey();
+        java.security.interfaces.RSAPublicKey content = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(content, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(content.getEncoded()));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

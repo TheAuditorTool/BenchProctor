@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00466 {
 
@@ -34,18 +34,17 @@ public class BenchmarkTest00466 {
         }
     }
 
-    @GET
-    @Path("/periods/estimate")
+    private static String composeExtent(String v) { return v.strip(); }
+
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimatePeriods(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data;
-        switch (refererValue.isEmpty() ? '\0' : refererValue.charAt(0)) {
-            case '\uFEFF': data = refererValue.substring(1); break;
-            case ' ': case '\t': data = refererValue.strip(); break;
-            default: data = refererValue; break;
-        }
-        return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
+    public Response ratePlans(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = composeExtent(block);
+        int documentId = Integer.parseInt(data);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        return Response.ok(attachment, "application/pdf").build();
     }
 }

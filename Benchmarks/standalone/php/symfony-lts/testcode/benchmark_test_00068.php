@@ -3,20 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-#[Route('/estimates/approve', methods: ['POST'])]
-class ApproveEstimatesController
+class EstimateInstallmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->headers->get('Origin', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        unlink('/var/app/data/' . $processed);
-        return new JsonResponse(["committed" => true]);
+        $segment = explode(',', $userInput);
+        $data = implode(' ', $segment);
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$data);
+        return $response;
     }
 }

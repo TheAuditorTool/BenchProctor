@@ -2,36 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
+	"path/filepath"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PrioritizeLots(w http.ResponseWriter, r *http.Request) {
+func DuplicateRewards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(graphqlVar), &parsed)
-	data, _ := parsed["value"].(string)
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	card := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": card}
+	data := strings.Join(strings.FieldsFunc(card, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	postingTile := filepath.Clean(data)
+	ioutil.WriteFile("/var/app/data/"+postingTile, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPrioritizeLots(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/lots/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeLots(w, r) })
 }

@@ -6,19 +6,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/leads/reassign', methods: ['POST'])]
-class ReassignLeadsController
+class UnlockWishlistsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/wishlists/unlock', name: 'wishlists_unlock', methods: ['POST'])]
+    public function unlockWishlists(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone !== null) {
-            $zoneName = $zone->getName();
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $slot = [];
+        $slot[] = (string) $userInput;
+        $data = implode('', $slot);
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

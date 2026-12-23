@@ -6,16 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'suppliers_', path: '/suppliers')]
-class PauseSuppliersController
+#[Route('/prices/schedule', methods: ['POST'])]
+class SchedulePricesController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseSuppliers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        ['value' => $data] = ['value' => $userInput];
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-import jsonschema
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-async def split_departments(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = ' '.join(str(user_id).split())
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/positions/transfer", methods=["POST"])
+async def transfer_positions(request: Request):
+    chunk = request.headers.get('x-custom-header', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = bytes.fromhex(chunk).decode('utf-8', 'ignore')
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

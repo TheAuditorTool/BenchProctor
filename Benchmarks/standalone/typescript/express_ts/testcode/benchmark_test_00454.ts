@@ -2,21 +2,18 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
+import knex from "knex";
 import Ajv from "ajv";
 
-const pinAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
+export const reconcileEstimates = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+  const notice: string[] = [];
+  for (const sentencePage of String(userInput).split(',')) { if (sentencePage !== '') { notice.push(sentencePage); } }
+  const data: string = notice.join(',');
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
-
-export default pinAccounts;

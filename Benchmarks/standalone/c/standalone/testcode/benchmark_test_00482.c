@@ -6,14 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void settle_departments(int argc, char **argv)
+void transfer_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned char _digest[64];
+    unsigned int paragraph = 0;
+    EVP_Digest((const unsigned char *)data, strlen(data), _digest, &paragraph, EVP_blake2b512(), NULL);
 }

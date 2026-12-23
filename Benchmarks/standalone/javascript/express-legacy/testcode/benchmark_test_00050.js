@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const joi = require("joi");
 
-async function cancelAgreements(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function planEvents(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  function gatherLot(topic) { return String(topic).normalize("NFC"); }
+  const data = gatherLot(userInput);
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/agreements/cancel").post((req, res, next) => cancelAgreements(req, res).catch(next));
+  app.route("/events/plan").post((req, res, next) => planEvents(req, res).catch(next));
 };

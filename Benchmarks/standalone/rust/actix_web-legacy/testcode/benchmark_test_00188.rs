@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn confirm_packages(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = path_value.chars().filter(|c| !invisible.contains(c)).collect();
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn transfer_contracts(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let draft = format!("__Host-theme={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_theme));
+    let posting_entry = url::form_urlencoded::parse(&body).filter(|(topic, _)| topic == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting_entry });
+    fn resolve_block(value: String) -> String { value.trim().to_string() }
+    let data = resolve_block(posting_entry.clone());
+    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, draft)).json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/contracts/transfer", actix_web::web::post().to(transfer_contracts));
 }

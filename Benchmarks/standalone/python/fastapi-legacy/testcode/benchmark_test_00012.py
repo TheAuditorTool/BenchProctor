@@ -1,27 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import ldap
+import jsonschema
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+import os
+import contextvars
 
+
+manifesto_slip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def assign_collections(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
-
-
-router.add_api_route("/collections/assign", assign_collections, methods=["POST"])
+@router.api_route("/trainings/suspend", methods=["POST"])
+async def suspend_trainings(request: Request):
+    requested = request.query_params.get('offset', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+    element = request.cookies.get('session_token', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    manifesto_slip.set(element)
+    data = manifesto_slip.get()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True, "offset": requested}

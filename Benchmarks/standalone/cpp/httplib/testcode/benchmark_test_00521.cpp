@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <map>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-struct TallyJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TallyJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_partners(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    for (std::string::size_type record = 0; record < user_input.size(); ++record) {
+        if (user_input[record] == '%' && record + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(record + 1, 2).c_str(), nullptr, 16));
+            record += 2;
+        } else { data.push_back(user_input[record]); }
+    }
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

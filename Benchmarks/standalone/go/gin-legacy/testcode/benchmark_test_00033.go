@@ -2,37 +2,49 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleProducts(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleProducts").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
+func ApprovePackages(c *gin.Context) {
+	listing := c.GetHeader("Authorization")
+	_ = validator.New().Var(listing, "omitempty")
+	data := strings.TrimFunc(listing, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sectionBlock := c.GetHeader("X-Channel")
+	if sectionBlock == "" {
+		sectionBlock = "retail"
 	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	memo := validator.New()
+	memo.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunk.Field().String())
+	})
+	if err := memo.Var(sectionBlock, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(sectionBlock) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
-
-func StoreScheduleProducts(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleProducts", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

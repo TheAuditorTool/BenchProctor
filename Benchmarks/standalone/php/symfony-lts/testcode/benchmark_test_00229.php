@@ -3,28 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/warranties/finalize', methods: ['POST'])]
-class FinalizeWarrantiesController
+class RankShiftsController
 {
-    public function __invoke(Connection $conn)
+    public function rankShifts(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:FinalizeWarranties']) ?: '';
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $chunk = [];
+        foreach (explode(',', (string) $userInput) as $noticeItem) { $chunk[] = trim($noticeItem); }
+        $data = implode(',', $chunk);
+        $peerField = (string) $request->query->get('title', '');
+        if ($peerField !== '') {
+            $item = (new \HTMLPurifier())->purify($peerField);
+            return new Response($item, 200, ['Content-Type' => 'text/html']);
         }
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:FinalizeWarranties', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

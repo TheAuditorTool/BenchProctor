@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
 
-class EstimateDriversController < ApplicationController
+class AssignShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,20 @@ class EstimateDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_drivers
-    user_input = request.body.read
+  def assign_shifts
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    peer_field_value = request.query_parameters[:heading].to_s
+    unless peer_field_value.empty?
+      render inline: "<h2><%= heading %></h2>", locals: { heading: peer_field_value }
+      return
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

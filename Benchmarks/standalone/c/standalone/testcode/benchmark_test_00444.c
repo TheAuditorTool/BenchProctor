@@ -6,41 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 #include <ctype.h>
 
-void track_projects(int argc, char **argv)
+void reconcile_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    size_t subject = 0, excerpt_slip = 0;
+    for (const char *title = user_input; ; ) {
+        const char *entry = strchr(title, ',');
+        size_t block = entry != NULL ? (size_t)(entry - title) : strlen(title);
+        while (block > 0 && isspace((unsigned char)*title)) { ++title; --block; }
+        while (block > 0 && isspace((unsigned char)title[block - 1])) --block;
+        if (excerpt_slip++ > 0 && subject < sizeof(data) - 1) data[subject++] = ',';
+        if (block > sizeof(data) - 1 - subject) block = sizeof(data) - 1 - subject;
+        memcpy(data + subject, title, block);
+        subject += block;
+        data[subject] = '\0';
+        if (entry == NULL) break;
+        title = entry + 1;
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char extent_unit[32], quote[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, extent_unit, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, quote, NULL);
+    unsigned char record[16 + 528 + 32];
+    if (RAND_bytes(record, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int excerpt = 0, segment_card = 0;
+    int title_group = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, extent_unit, record) == 1 && EVP_EncryptUpdate(_ctx, record + 16, &excerpt, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, record + 16 + excerpt, &segment_card) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!title_group) return;
+    size_t slot_unit = 16 + (size_t)(excerpt + segment_card);
+    HMAC(EVP_sha256(), quote, sizeof(quote), record, slot_unit, record + slot_unit, NULL);
+    fwrite(record, 1, slot_unit + 32, stdout);
 }

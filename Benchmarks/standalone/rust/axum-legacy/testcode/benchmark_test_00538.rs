@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn prioritize_events(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = json_value.chars().filter(|c| !invisible.contains(c)).collect();
-    Command::new("echo").arg(&data).output().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn settle_loans(body: Bytes) -> impl IntoResponse {
+    let draft = url::form_urlencoded::parse(&body).filter(|(snapshot_stack, _)| snapshot_stack == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let topic = draft.trim();
+    let data = match topic.len() {
+        0 => String::new(),
+        n if n > 65_536 => topic.chars().take(65_536).collect(),
+        _ => topic.to_string(),
+    };
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    axum::response::Redirect::temporary(data.as_str()).into_response()
 }

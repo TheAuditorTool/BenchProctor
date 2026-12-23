@@ -3,19 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PublishWishlistsController
+#[Route('/vendors/detail', methods: ['POST'])]
+class DetailVendorsController
 {
-    public function publishWishlists(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$processed);
-        return $response;
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sentence = " \t";
+        $data = implode("\n", array_map(function (string $passageLine) use ($sentence): string { return rtrim($passageLine, $sentence); }, explode("\n", (string) $userInput)));
+        $remark = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($remark->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

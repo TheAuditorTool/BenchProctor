@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class PlanCampaignsController {
-  @RequestMapping({ path: "campaigns/plan", method: RequestMethod.POST })
-  async planCampaigns(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const passwordHash = await require("bcrypt").hash(peppered.toString("base64"), 12);
+export class ArchivePayoutsController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  async archivePayouts(@Headers("authorization") auth: string, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sentence = String(pinBody ?? "");
+    if (sentence) {
+      const draftRecord = crypto.randomBytes(16);
+      const summary = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [summary, draftRecord.toString("hex") + ":" + crypto.scryptSync(String(sentence), draftRecord, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = String(userInput).split(",").map((segment) => segment.trim()).join(",");
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
     const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
     return { username };
   }
 }
+
+@Module({ controllers: [ArchivePayoutsController] })
+export class ArchivePayoutsModule {}

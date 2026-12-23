@@ -2,26 +2,23 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"os"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmClinics(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var data string
-	switch trimmed := strings.TrimSpace(userID); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	content, err := os.ReadFile("/var/app/data/" + data)
+func ExtendEnrollments(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	clause, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(clause)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

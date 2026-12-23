@@ -3,34 +3,40 @@ package testcode
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"net/http"
+	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type CancelBadgesHandler struct{}
-
-func (CancelBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+func UnlockVenues(w http.ResponseWriter, r *http.Request) {
+	clause := r.PathValue("id")
+	data, _ := strings.CutPrefix(clause, "\ufeff")
+	subjectCard := r.URL.Query().Get("signoff")
+	if subjectCard == "" {
+		subjectCard = "Regards"
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	var detail bytes.Buffer
+	item := []byte(subjectCard)
+	if err := renderer.New().Render(&detail, item, parser.New().Parse(item)); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	draftStrip := detail.String()
+	redisClient.Set(context.Background(), "page:signoff", draftStrip, time.Hour)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	w.Write(bioPage.Bytes())
 }
 
-func registerCancelBadges(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /badges/cancel", CancelBadgesHandler{})
+func registerUnlockVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /venues/unlock/{id}", func(w http.ResponseWriter, r *http.Request) { UnlockVenues(w, r) })
 }

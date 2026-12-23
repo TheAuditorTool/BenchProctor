@@ -2,23 +2,17 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as nodeSerialize from "node-serialize";
+import * as nodeUtil from "util";
 
-const suspendDispatches = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:suspendDispatches"])).rows[0]?.value ?? "");
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  nodeSerialize.unserialize(data);
-  res.json({ accepted: true });
+export const reviewVendors = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const paragraph = String(req.query.scope ?? "own");
+  if (paragraph === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", paragraph === "all" ? "all" : "own");
+  const data = nodeUtil.format("%s", userInput);
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
-
-export const storeSuspendDispatches = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:suspendDispatches", draft]);
-  res.json({ saved: true });
-};
-
-export default suspendDispatches;

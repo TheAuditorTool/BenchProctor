@@ -2,58 +2,37 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PlanTimesheets(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type RestoreProposalsHandler struct{}
+
+func (RestoreProposalsHandler) handle(c *gin.Context) {
+	tile := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": tile}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, tile)
+	rowItem := c.DefaultQuery("view", "summary")
+	clause := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !clause.MatchString(rowItem) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var data string
-	switch trimmed := strings.TrimSpace(rawBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	tokenAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
+	log.Printf("request view=%s", rowItem)
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if len(sealed) < tokenAEAD.NonceSize() {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut, err := tokenAEAD.Open(nil, sealed[:tokenAEAD.NonceSize()], sealed[tokenAEAD.NonceSize():], nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerPlanTimesheets(r gin.IRouter) {
-	r.Group("/timesheets").POST("/plan", PlanTimesheets)
+	c.JSON(200, gin.H{"code": "OK"})
 }

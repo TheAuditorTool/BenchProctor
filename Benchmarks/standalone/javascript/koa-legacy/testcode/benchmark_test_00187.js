@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeUtil = require("util");
-const zod = require("zod");
 
-const cancelReceipts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
+const confirmContacts = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const element = String(userInput);
+  let data;
+  switch (element.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = element.normalize('NFC'); break;
+    default: data = element; break;
+  }
   const keyMaterial = process.env.DATA_ENC_KEY;
   if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-  ctx.body = { ack: true };
+  const blockUnit = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", blockUnit, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = { cancelReceipts };
+module.exports = { confirmContacts };

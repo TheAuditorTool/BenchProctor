@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const stream = require("node:stream");
 
-const trackReviews = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const estimateLeases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const page = String(userInput);
+  const draftLeaf = [];
+  let sheet = 0;
+  while (sheet < page.length) { draftLeaf.push(page.slice(sheet, sheet + 4096)); sheet += 4096; }
+  const data = draftLeaf.join('');
+  crypto.createHash("blake2b512").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { trackReviews };
+module.exports = { estimateLeases };

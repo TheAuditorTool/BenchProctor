@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <algorithm>
-#include <sys/random.h>
+#include <map>
 
-void rate_jobs(int, char **)
+void resume_leads(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -18,11 +16,15 @@ void rate_jobs(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    const std::map<std::string, std::string> caption = {{"value", user_input}};
+    const auto text_panel = caption.find("value");
+    std::string data = text_panel != caption.end() ? text_panel->second : std::string();
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Secure-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: __Secure-session=" << _ckval << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

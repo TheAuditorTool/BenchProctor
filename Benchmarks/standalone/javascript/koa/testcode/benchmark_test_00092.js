@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const { escapeHtml } = require("./shared");
 
-const notifyTrips = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
-  ctx.body = { keyLength }; return;
+const splitMilestones = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const cell = String(ctx.query.previous ?? "/account");
+  const draftRecord = String(cell);
+  if (!draftRecord.startsWith("/") || draftRecord.startsWith("//") || draftRecord.includes("\\") || /[\x00-\x20]/.test(draftRecord)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Previous", draftRecord);
+  const composeSheet = (extent) => String(extent).trim();
+  const data = composeSheet(userInput);
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = { notifyTrips };
+module.exports = { splitMilestones };

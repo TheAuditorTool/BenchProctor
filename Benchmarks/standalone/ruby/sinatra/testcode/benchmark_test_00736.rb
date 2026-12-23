@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class RescheduleCourses < Sinatra::Base
+class MergeAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,17 @@ class RescheduleCourses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
-    content_type :json
-    JSON.generate({ email: email })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    content = { "value" => user_input }
+    data = content.fetch("value", "")
+    limit = Integer(data.to_s, exception: false)
+    if !limit.nil?
+      page_size = limit.clamp(1, 100)
+      content_type :json
+      JSON.generate({ page_size: page_size })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

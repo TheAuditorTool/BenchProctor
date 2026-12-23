@@ -6,21 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void submit_proposals(int argc, char **argv)
+void duplicate_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = strnlen(data, 15);
-    memcpy(_dst, data, _k);
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d == 0) return;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
 }

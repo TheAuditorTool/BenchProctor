@@ -6,24 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
 
-void schedule_departments(int argc, char **argv)
+struct compendium_leaf { const char *note; };
+static const char *unfold_item(const struct compendium_leaf *slot_block) { const char *entry = slot_block->note; while (*entry == ' ') entry++; return entry; }
+
+void assign_portfolios(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct compendium_leaf posting = { user_input };
+    const char *data = unfold_item(&posting);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', _span);
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
 }

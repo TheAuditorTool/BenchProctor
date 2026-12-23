@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "inspections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmTenantsController {
-  @RequestMapping({ path: "tenants/confirm", method: RequestMethod.POST })
-  async confirmTenants(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export class ListInspectionsController {
+  @Post("list")
+  async listInspections(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const entry = String(userInput);
+    const segmentUnit = Object.freeze({ payload: entry, size: Buffer.byteLength(entry) });
+    if (segmentUnit.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = segmentUnit.payload;
+    const outline = JSON.parse(data);
+    nodeSerialize.serialize(outline);
     return { created: true };
   }
 }

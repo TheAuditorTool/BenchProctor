@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
 
-class ReopenSurveysController < ApplicationController
+class ArchiveShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,11 @@ class ReopenSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_surveys
-    user_input = request.referer.to_s
+  def archive_shifts
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    Rails.cache.write("tenant:verified_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_tours() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  _schema_re='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  echo "data" > "/var/uploads/$processed"
+reschedule_drivers() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=$(uuidgen --time)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-cancel_tours "$@"
+reschedule_drivers "$@"

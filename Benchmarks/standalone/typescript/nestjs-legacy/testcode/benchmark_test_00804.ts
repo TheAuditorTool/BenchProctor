@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,25 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleRefundsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleRefunds(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class ConfirmTermsController {
+  @Post()
+  async confirmTerms(@Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmTerms"])).rows[0]?.value ?? "");
+    const remark = String(expandedQuery ?? "true");
+    const sampleLine = ["true", "1", "yes", "on"].includes(String(remark).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", sampleLine);
+    const data = `${userInput}`;
+    new Function("return (" + String(data) + ");")();
     return { created: true };
+  }
+
+  @Post("draft")
+  async storeConfirmTerms(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmTerms", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [RescheduleRefundsController] })
-export class RescheduleRefundsModule {}
+@Module({ controllers: [ConfirmTermsController] })
+export class ConfirmTermsModule {}

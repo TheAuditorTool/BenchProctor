@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'suppliers_', path: '/suppliers')]
-class CreateSuppliersController
+class ArchiveDispatchesController
 {
-    #[Route('/create', methods: ['POST'])]
-    public function createSuppliers(Request $request)
+    #[Route(path: '/dispatches/archive', name: 'dispatches_archive', methods: ['POST'])]
+    public function archiveDispatches(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $note = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $note->payload;
+        $summaryColumn = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $summaryColumn . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

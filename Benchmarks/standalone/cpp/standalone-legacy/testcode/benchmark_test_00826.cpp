@@ -1,39 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <pwd.h>
 
-void list_customers(int, char **)
+static std::string resolve_card(const std::string &memo) { std::string::size_type draft_column = memo.find_first_not_of(" \t\r\n"); return draft_column == std::string::npos ? memo : memo.substr(draft_column); }
+
+void hold_trainings(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    const std::string _member = "\"value\":\"";
-    const std::string::size_type _member_at = user_input.find(_member);
-    if (!user_input.empty() && user_input[0] == '{' && _member_at != std::string::npos) {
-        data.clear();
-        for (std::string::size_type _pos = _member_at + _member.size(); _pos < user_input.size() && user_input[_pos] != '"'; ++_pos) {
-            char _fc = user_input[_pos];
-            if (_fc == '\\' && _pos + 1 < user_input.size()) {
-                _fc = user_input[++_pos];
-                _fc = _fc == 'n' ? '\n' : _fc == 't' ? '\t' : _fc == 'r' ? '\r' : _fc;
-            }
-            data.push_back(_fc);
-        }
-    }
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = resolve_card(user_input);
+    const size_t _rec_size = 64;
+    long _count = std::strtol(data.c_str(), nullptr, 10);
+    if (_count <= 0 || _count > 65536) return;
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = new (std::nothrow) char[_bytes];
+    delete[] _recs;
 }

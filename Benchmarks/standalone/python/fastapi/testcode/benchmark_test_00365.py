@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import html
-from jinja2 import Environment
+from fastapi import Request
+import json
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-async def rate_parcels(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    if tag_header:
-        data = tag_header
-    else:
-        data = ''
-    processed = html.escape(data)
-    content = Markup('<div>' + str(processed) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
-
-
-router.add_api_route("/parcels/rate", rate_parcels, methods=["POST"])
+async def tally_shipments(request: Request):
+    field = request.query_params.get('id', '')
+    try:
+        data = json.loads(field).get('value', field)
+    except (json.JSONDecodeError, AttributeError):
+        data = field
+    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

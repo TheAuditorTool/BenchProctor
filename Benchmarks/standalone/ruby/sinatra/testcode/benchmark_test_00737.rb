@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
-class PublishMilestones < Sinatra::Base
+class PriceShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +16,16 @@ class PublishMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/milestones/publish") do
-    user_input = params[:q].to_s
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_path = "/etc/app/tls/certs"
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ logged: true })
   end
 end

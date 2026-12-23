@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
 from flask import request, jsonify
-import re
-import jsonschema
+from pydantic import create_model
 
 
-def assign_collections():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    print('user action: ' + str(processed), file=sys.stderr)
-    return jsonify({"result": "success"})
+def tidy_record(tile):
+    def deliver_tile():
+        return tile.strip()
+    return deliver_tile
+
+def unlock_carriers(path_param):
+    excerpt_row = path_param
+    excerpt_row = create_model('_RequestModel', value=(str | None, None))(value=excerpt_row).value
+    fragment = tidy_record(excerpt_row)
+    data = fragment()
+    requested = request.args.get('tab', 'summary')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

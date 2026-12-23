@@ -1,38 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/allocations/summarize")]
-pub async fn summarize_allocations(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    let mut data = String::with_capacity(multipart_value.len());
-    for ch in multipart_value.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn transfer_bookings(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(record) = query.get("mirror").cloned() {
+        let Ok(item_extent) = url::Url::parse(&record) else { return HttpResponse::Forbidden().finish(); };
+        if !item_extent.username().is_empty() || item_extent.password().is_some() || record.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+        let chunk = format!("{}://{}:{}", item_extent.scheme(), item_extent.host_str().unwrap_or_default(), item_extent.port_or_known_default().unwrap_or_default());
+        static ASSORTMENT_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !ASSORTMENT_STACK.is_match(&chunk) { return HttpResponse::Forbidden().finish(); }
+        log::info!("mirror set to {}", record);
     }
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), processed.clone());
-    }
+    let posting = form.get("field").cloned().unwrap_or_default();
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = posting.chars().filter(|c| !invisible.contains(c)).collect();
+    let sample = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_delivery) = _client.post(&sample).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

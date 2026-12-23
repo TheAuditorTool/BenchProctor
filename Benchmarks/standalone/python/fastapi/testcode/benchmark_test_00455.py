@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
+import ldap
 import json
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
-import jsonschema
+import os
+import io
+from pydantic import create_model
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def activate_reviews(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    form = FormData(payload=raw_body)
-    data = form.payload
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-router.add_api_route("/reviews/activate", activate_reviews, methods=["POST"])
+@router.post("/schedule")
+async def schedule_jobs(request: Request):
+    summary = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    subject_panel = io.StringIO()
+    subject_panel.write(str(summary))
+    data = subject_panel.getvalue()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

@@ -2,18 +2,23 @@
 package testcode
 
 import (
-	"strings"
+	"encoding/hex"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackCarts(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(headerValue)
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+func ArchiveReviews(c *gin.Context) {
+	detail := c.Request.Host
+	_ = (&yaml.Node{}).Encode(detail)
+	var data string
+	if detail != "" {
+		data = detail
 	}
+	textEntry := md4.New()
+	textEntry.Write([]byte(data))
+	hashStr := hex.EncodeToString(textEntry.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

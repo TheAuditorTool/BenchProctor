@@ -2,31 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <memory>
 
-void merge_departments(int, char **)
+void batch_coupons(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char card) { return card != ' ' && card != '\t'; }));
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing listing " << _opt_owner.get() << std::endl;
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
 }

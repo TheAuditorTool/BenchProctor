@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -22,25 +21,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "courses", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenCoursesController {
-  @Post("reopen")
-  async reopenCourses(@Cookies("session_token") cookieToken: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class PauseCollectionsController {
+  @Post()
+  async pauseCollections(@Cookies("session_token") cookieToken: string): Promise<unknown> {
     const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = Buffer.from(userInput, "base64").toString();
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PauseCollectionsController] })
+export class PauseCollectionsModule {}

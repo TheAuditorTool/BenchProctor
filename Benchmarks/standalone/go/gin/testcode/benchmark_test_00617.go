@@ -2,32 +2,28 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CloseCoupons(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": headerValue})
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func PublishSegments(c *gin.Context) {
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	json.NewDecoder(c.Request.Body).Decode(&sheet)
+	titleGroup := sheet.Variables["input"]
+	data := titleGroup
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
-
-func registerCloseCoupons(r gin.IRouter) {
-	r.Group("/coupons").POST("/close", CloseCoupons)
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-void pause_partners(const httplib::Request &req, httplib::Response &res)
+struct PriceFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PriceFleetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char _msg[256];
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = std::getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
-    std::snprintf(_msg, sizeof(_msg), _fmt, data.c_str());
-    std::puts(_msg);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Origin");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string piece = data;
+    res.set_redirect(piece, 302);
 }

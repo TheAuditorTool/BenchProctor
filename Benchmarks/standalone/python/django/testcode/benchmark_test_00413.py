@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from app_runtime import db
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import json
+import os
+import hashlib
+from pydantic import create_model
 
 
-def unlock_categories(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_categories',)) or {'value': ''})['value']
-    match {'value': stored_value}:
-        case {'value': data}:
-            pass
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+def price_parcels(request):
+    notice = (request.POST.getlist('tags') or [''])[0]
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    try:
+        data = json.loads(notice).get('value', notice)
+    except (json.JSONDecodeError, AttributeError):
+        data = notice
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    text_row = ARC4(key)
+    item = Cipher(text_row, mode=None).encryptor()
+    ciphertext = item.update(str(data).encode()) + item.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
 
-def store_unlock_categories(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_categories', draft))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("parcels/price", price_parcels, name="parcels-price"),
+]

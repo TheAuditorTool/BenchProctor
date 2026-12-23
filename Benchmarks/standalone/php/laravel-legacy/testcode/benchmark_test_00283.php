@@ -4,17 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignSubscriptionsController
+class SubmitPositionsController
 {
-    public function reassignSubscriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

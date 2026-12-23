@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ActivatePickupsController
+class ResumeJobsController
 {
-    public function __invoke(Request $request)
+    public function resumeJobs(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $row = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $row->payload;
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

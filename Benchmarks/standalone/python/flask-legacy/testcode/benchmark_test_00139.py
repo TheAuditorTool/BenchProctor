@@ -1,12 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import csv
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-def price_tours():
-    upload_name = request.files['upload'].filename
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    data = str(upload_name)[:1048576]
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+def update_programs():
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    subject = request.headers.get('X-Forwarded-For', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    tile_column = {'value': subject}
+    data = tile_column.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success", "direction": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/programs/update", view_func=update_programs, methods=["POST"])

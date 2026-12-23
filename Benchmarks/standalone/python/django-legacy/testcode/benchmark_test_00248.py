@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
-from marshmallow import Schema, fields
+import json
+import re
+from app_runtime import db_conn
 
 
-def lock_shipments(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = str(field_value).replace('\x00', '')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+def suspend_channels(request):
+    listing = json.loads(request.body or b'{}').get('payload', '')
+    data = str(listing).replace('\x00', '')
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True, "direction": requested})

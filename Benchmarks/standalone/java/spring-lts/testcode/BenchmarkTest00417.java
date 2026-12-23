@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00417 {
     @InitBinder
@@ -28,17 +28,18 @@ public class BenchmarkTest00417 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/collections/confirm", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void confirmCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = normalize(multipartValue);
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.sendRedirect(targetUrl);
+    @PostMapping(value = {"/deliveries/notify", "/deliveries/notify/"}, consumes = "text/plain")
+    public void notifyDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = String.format("%.65536s", page);
+        String subjectField;
+        try (java.util.Scanner block = new java.util.Scanner(data)) {
+            subjectField = block.findInLine("TCK-[0-9]{6}");
+        }
+        String fragment = subjectField.substring(4);
+        response.setHeader("X-Ticket-Number", fragment);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

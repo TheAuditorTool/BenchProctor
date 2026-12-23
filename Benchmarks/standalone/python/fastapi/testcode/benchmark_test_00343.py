@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from Crypto.Hash import MD4
+from lxml import etree
+import io
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import defusedxml.ElementTree
+from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/review")
-async def review_shipments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body)[:1048576]
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/devices/reserve", methods=["POST"])
+async def reserve_devices(request: Request, req: UserInput):
+    json_value = req.payload
+    content = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = content['value']
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

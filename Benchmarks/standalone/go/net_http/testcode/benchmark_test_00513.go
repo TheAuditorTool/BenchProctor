@@ -2,33 +2,30 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strings"
 )
 
-func PausePatients(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PausePatients").Scan(&storedValue)
-	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func ReserveBookings(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	draft := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(draft, r) {
+			return -1
+		}
+		return r
+	}, fieldValue)
+	entryCard := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	content := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	portion, err := content.Post(entryCard, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	processed := data
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{processed, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StorePausePatients(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PausePatients", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	portion.Body.Close()
+	if portion.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

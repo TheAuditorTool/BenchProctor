@@ -2,25 +2,45 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeSurveys(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	data := strings.TrimFunc(originValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func ReopenCustomers(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(element)
+	var data string
+	if len(element) > 0 {
+		data = element
+	} else {
+		data = "default"
+	}
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + processed + ",active\r\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerReopenCustomers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /customers/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenCustomers(w, r) })
 }

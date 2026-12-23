@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,18 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class ReviewRegistrationsController {
-  @RequestMapping({ path: "registrations/review", method: RequestMethod.POST })
-  async reviewRegistrations(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-    const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class AssignSubscriptionsController {
+  @Post("assign")
+  async assignSubscriptions(@Body("field") field: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const notice = new Map([["value", String(userInput)]]);
+    const data = notice.get("value") ?? "";
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

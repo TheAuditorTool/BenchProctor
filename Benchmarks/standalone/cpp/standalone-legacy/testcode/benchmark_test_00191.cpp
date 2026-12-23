@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
 #include <limits>
 
-void archive_parcels(int, char **)
+void reserve_purchases(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    struct { int id; int flags; } _rec;
-    bool _flags_set = false;
+    const int sentence = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(sentence > 0 ? static_cast<std::string::size_type>(sentence) : 0, '\0');
+    if (sentence > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const int _rec_size = 64;
     const long _parsed = std::strtol(data.c_str(), nullptr, 10);
     if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; _flags_set = true; }
-    std::cout << _rec.id << " " << (_flags_set ? _rec.flags : 0) << std::endl;
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
 }

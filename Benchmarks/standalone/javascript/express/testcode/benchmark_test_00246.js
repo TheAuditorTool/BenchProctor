@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function reviewSubscriptions(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  new Function("return (" + String(data) + ");")();
-  res.json({ done: true });
+async function publishContracts(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = (app) => {
-  app.route("/subscriptions/review").post(reviewSubscriptions);
-};
+module.exports = { publishContracts };

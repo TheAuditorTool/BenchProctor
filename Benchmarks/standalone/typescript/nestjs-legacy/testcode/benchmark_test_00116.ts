@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyBranchesController {
-  @RequestMapping({ path: "branches/tally", method: RequestMethod.POST })
-  async tallyBranches(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class RestoreCollectionsController {
+  @Post()
+  async restoreCollections(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
+
+@Module({ controllers: [RestoreCollectionsController] })
+export class RestoreCollectionsModule {}

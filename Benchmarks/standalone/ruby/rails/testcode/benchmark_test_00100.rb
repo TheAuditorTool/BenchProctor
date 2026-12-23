@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "jwt"
 
-class TallyWishlistsController < ApplicationController
+class ActivateSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,25 @@ class TallyWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_wishlists
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
+  def activate_segments
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
     end
-    data = normalize.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |quote|
+      remark_leaf = File.join("/etc/app/keys", File.basename(quote["kid"].to_s) + ".pub")
+      raise JWT::DecodeError, "unknown signing key" unless File.file?(remark_leaf)
+      OpenSSL::PKey::RSA.new(File.read(remark_leaf))
+    end
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

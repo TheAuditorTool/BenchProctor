@@ -6,24 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-static void c_release_text(char **_slot) { free(*_slot); }
-
-void confirm_listings(int argc, char **argv)
+void notify_ratings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char *_p __attribute__((cleanup(c_release_text))) = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    char *_next __attribute__((cleanup(c_release_text))) = malloc(strlen(data) + 1);
-    if (_next == NULL) return;
-    strcpy(_next, data);
-    printf("%s\n", _next);
+    const char *data = "";
+    pthread_key_t panel;
+    if (pthread_key_create(&panel, NULL) == 0) {
+        if (pthread_setspecific(panel, user_input) == 0) data = (const char *)pthread_getspecific(panel);
+        pthread_key_delete(panel);
+    }
+    const int _row_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _rows = (int)_parsed;
+    int _slab_size;
+    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
+    void *_slab = NULL;
+    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
 }

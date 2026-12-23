@@ -7,19 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void unlock_categories(int argc, char **argv)
+void review_warehouses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char field[32];
+    snprintf(field, sizeof(field), "[REDACTED:%zu]", strlen(_opt));
+    printf("showing view %s\n", field);
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
 }

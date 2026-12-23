@@ -5,21 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'courses_', path: '/courses')]
-class ResumeCoursesController
+class ActivateGrantsController
 {
-    #[Route('/resume', methods: ['POST'])]
-    public function resumeCourses(Request $request)
+    #[Route(path: '/grants/activate/{id<.+>}', name: 'grants_activate', methods: ['POST'])]
+    public function activateGrants(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $pipes = [];
-        $whois = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $record = stream_get_contents($pipes[1]);
-        proc_close($whois);
-        return new JsonResponse(['record' => $record], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
 import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
-const rankBookings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+const suspendExpenses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+  const quote = String(userInput).split(',').filter((postingSheet) => postingSheet.length > 0);
+  const data = quote.join(' ');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data))!;
+  res.json({ quota }); return;
 }
 
-export default rankBookings;
+export default suspendExpenses;

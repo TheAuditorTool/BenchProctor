@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from flask import session
-from pydantic import create_model
-from app_runtime import db
+import os
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class ConfirmWorkorders(MethodView):
-    def post(self):
-        origin_value = request.headers.get('Origin', '')
-        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-        strip_value = lambda v: v.strip()
-        data = strip_value(origin_value)
-        owned_records = session.get('owned_records') or []
-        position = str(data).strip()
-        if not position.isdigit() or int(position) >= len(owned_records):
-            return jsonify({'error': 'forbidden'}), 403
-        processed = str(owned_records[int(position)])
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-        return jsonify({'archived': changed.rowcount}), 200
+bp = Blueprint("resume_deposits", __name__)
+
+
+@bp.post("/resume", endpoint="deposits_resume")
+def resume_deposits():
+    page = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = str(page)[:1048576]
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import markdown
+import bleach
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-def assign_payments(request, path_param):
-    path_value = path_param
-    fields = {'value': path_value}
-    data = fields.get('value', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+def unlock_kits(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        request.session['bio'] = requested
+    caption = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    def rework_card(remark_extent):
+        return remark_extent.strip()
+    data = rework_card(caption)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    part = HttpResponse(content_type='text/html')
+    part.write('<div>' + str(data) + '</div>')
+    return part

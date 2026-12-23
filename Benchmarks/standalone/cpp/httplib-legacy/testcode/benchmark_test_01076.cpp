@@ -1,29 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <sstream>
+#include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void archive_tickets(const httplib::Request &req, httplib::Response &res)
+struct ReassignFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReassignFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(p.value, '') FROM preferences p JOIN sessions s ON s.owner = p.owner WHERE s.sid = ?1 AND p.name = ?2", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(_opt_st, 2, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)) << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
+    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
+    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    std::string _pdf;
+    char _chunk[4096];
+    ssize_t _got;
+    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
+    close(_dfd);
+    res.set_content(_pdf, "application/pdf");
 }

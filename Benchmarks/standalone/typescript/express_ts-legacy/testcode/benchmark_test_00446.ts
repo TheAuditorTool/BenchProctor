@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
-export const estimateKits = async (req: Request, res: Response): Promise<void> => {
+export const rescheduleBenefits = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = String(userInput).split(',').filter((elementColumn) => elementColumn.length > 0);
+  const data = sheet.join(' ');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  res.send("<div>" + processed + "</div>");
 }

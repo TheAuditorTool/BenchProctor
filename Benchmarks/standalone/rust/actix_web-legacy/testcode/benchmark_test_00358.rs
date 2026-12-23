@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn price_tasks(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = forwarded_host.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
+#[actix_web::post("/donations/merge")]
+pub async fn merge_donations(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let piece = {
+        let mut text_card = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(cell) = _field.content_disposition().and_then(|notice| notice.get_filename()) { text_card = cell.to_string(); break; }
         }
+        text_card
+    };
+    tokio::task_local! { static LAYOUT_STACK: String; }
+    let data = LAYOUT_STACK.scope(piece.clone(), async { LAYOUT_STACK.with(|column| column.clone()) }).await;
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        if recipient_count == MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+        recipient_count += 1;
     }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _sealed = data.as_bytes().to_vec();
-        if SealingKey::new(_key, OneNonce(Some(_nonce))).seal_in_place_append_tag(Aad::empty(), &mut _sealed).is_ok() {
-            let mut _ciphertext = _nonce.to_vec();
-            _ciphertext.extend_from_slice(&_sealed);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

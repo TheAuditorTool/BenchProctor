@@ -3,21 +3,38 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ArchivePurchasesController
+class PrioritizeEventsController
 {
-    public function __invoke(Request $request)
+    public function prioritizeEvents(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
-        return response()->json(['updated' => $updated], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PrioritizeEvents'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Partner-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
+            session(['last_partner' => $peerToken['sub'] ?? '']);
+        }
+        $jwt = (string)$data;
+        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $detail = new \Firebase\JWT\Key($issuerKey, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $detail);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PrioritizeEvents', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

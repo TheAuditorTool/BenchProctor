@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,27 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("enrollments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleEnrollmentsController {
-  @Post("schedule")
-  async scheduleEnrollments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleEnrollments"])).rows[0]?.value ?? "");
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class SummarizeGrantsController {
+  @RequestMapping({ path: "grants/summarize", method: RequestMethod.POST })
+  async summarizeGrants(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const entry = String(topicQuery ?? "start");
+    const extentCard = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(entry));
+    res.set("X-Topic", extentCard);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const sentence = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+    await axios.request(sentence);
     return { created: true };
-  }
-
-  @Post("schedule/draft")
-  async storeScheduleEnrollments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleEnrollments", String(draft ?? "")]);
-    return { saved: true };
   }
 }

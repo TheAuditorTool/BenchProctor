@@ -1,19 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import functools
 from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-router = APIRouter()
+itinerary_block = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@router.post("/plan")
-async def plan_tours(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+async def plan_ratings(request: Request):
+    memo = request.cookies.get('session_token', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    clause_slip = functools.partial(''.join, [str(memo)])
+    data = clause_slip()
+    with Session(itinerary_block) as text:
+        excerpt = text.scalars(select(User).where(User.name == str(data))).first()
+    listing = excerpt.name.lower()
+    return JSONResponse({'contact': listing}, status_code=200)

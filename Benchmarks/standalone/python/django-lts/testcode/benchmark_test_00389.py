@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import json
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from lxml import etree
+from rest_framework import serializers
 
 
-def update_forecasts(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % str(json_value)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def split_invoices(request):
+    paragraph = request.body.decode('utf-8')
+    data = ' '.join(str(paragraph).split())
+    class DocketSheet(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.%~\\-]+\\Z")
+    memo_card = DocketSheet(data={'value': str(data)})
+    if not memo_card.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

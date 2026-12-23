@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,12 +28,24 @@ public class BenchmarkTest00101 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/leases/summarize", consumes="multipart/form-data")
-    public void summarizeLeases(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        java.util.Map.Entry<String, Boolean> tuple = uploadName.startsWith("\uFEFF") ? java.util.Map.entry(uploadName.substring(1), true) : java.util.Map.entry(uploadName, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        System.setProperty("app.support.contact", data);
+    @PostMapping(path="/branches/plan", consumes="multipart/form-data")
+    public void planBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
+        String multipartValue = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
+        String data = java.util.Optional.ofNullable(multipartValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> multipartValue);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

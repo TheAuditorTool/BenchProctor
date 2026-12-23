@@ -2,22 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
-#include <limits>
+#include <regex>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct ConfirmAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PauseTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ConfirmAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void PauseTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    const std::string _content(_buf);
-    if (static_cast<std::size_t>(_i) < _content.size()) std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    for (std::string::size_type portion = 0; portion < user_input.size(); ++portion) {
+        if (user_input[portion] == '%' && portion + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(portion + 1, 2).c_str(), nullptr, 16));
+            portion += 2;
+        } else { data.push_back(user_input[portion]); }
+    }
+    std::string draft_field = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + draft_field + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
 }

@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
-require "erb"
+require "active_model"
+require "nokogiri"
 
-class TrackDeposits < Sinatra::Base
+class AssignMilestones < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,12 @@ class TrackDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data, = user_input.to_s.partition("\0")
-    page = StringIO.new
-    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
-    content_type :html
-    page.string
+  post Mustermann.new("/milestones/assign") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    content_type :json
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

@@ -2,58 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ArchiveLessonsHandler struct{}
-
-func (ArchiveLessonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func LockBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(headerValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var column struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&column); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	excerptField := column.Payload
+	_ = (&yaml.Node{}).Encode(excerptField)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerptField)[1]
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	if shippingProfile.Address == nil {
+		http.Error(w, "shipping address missing", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		http.Error(w, bindErr.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+processed+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		http.Error(w, modErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }
 
-func registerArchiveLessons(serveMux *http.ServeMux) {
-	serveMux.Handle("/lessons/archive", ArchiveLessonsHandler{})
+func registerLockBadges(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/badges/lock", func(w http.ResponseWriter, r *http.Request) { LockBadges(w, r) })
 }

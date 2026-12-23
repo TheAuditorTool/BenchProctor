@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn cancel_prescriptions(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&forwarded_ip).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    crate::shared::ldap_search(&format!("uid={}", data));
+pub async fn assign_tasks(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let quote = query.get("year").cloned().unwrap_or_default();
+    let strip_row = quote.parse::<i64>().unwrap_or(0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("year={}", strip_row));
+    let row = path_id.into_inner();
+    let data = row.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/prescriptions/cancel", actix_web::web::post().to(cancel_prescriptions));
 }

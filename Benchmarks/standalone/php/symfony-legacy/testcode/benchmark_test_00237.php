@@ -4,15 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ReviewArticlesController
+#[Route(name: 'reviews_', path: '/reviews')]
+class ReconcileReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileReviews(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $posting): string => strtoupper($posting[0]), (string) $userInput);
+        $subjectLeaf = hash_init('md4');
+        hash_update($subjectLeaf, (string)$data);
+        $digest = hash_final($subjectLeaf);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

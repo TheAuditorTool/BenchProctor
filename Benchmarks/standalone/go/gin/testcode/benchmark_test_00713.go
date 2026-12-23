@@ -2,33 +2,31 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func TrackContracts(c *gin.Context) {
-	userID := c.Query("id")
-	_ = validator.New().Var(userID, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, userID)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func UnlockLeads(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	data := fmt.Sprintf("%.65536s", fieldValue)
+	block := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	cellExtent, phrase := block[data]
+	if !phrase {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.Data(200, "text/plain", output)
-}
-
-func registerTrackContracts(r gin.IRouter) {
-	r.Group("/contracts").POST("/track", TrackContracts)
+	element := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	entry, err := element.Head(cellExtent)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	entry.Body.Close()
+	if entry.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

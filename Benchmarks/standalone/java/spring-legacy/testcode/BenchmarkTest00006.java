@@ -28,19 +28,16 @@ public class BenchmarkTest00006 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/seasons/show", consumes="application/xml")
-    public void showSeasons(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties container = new java.util.Properties(fieldDefaults);
-        if (!xmlValue.isBlank()) { container.setProperty("value", xmlValue); }
-        String data = container.getProperty("value");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @GetMapping("/quotes/hold")
+    public void holdQuotes(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = xForwardedFor != null ? xForwardedFor : "";
+        java.util.Map<String, String> memoPage = java.util.Map.of("value", element);
+        String data = memoPage.getOrDefault("value", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher piece = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        piece.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject block = new javax.crypto.SealedObject(data, piece);
+        response.setHeader("X-Sealed-With", block.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

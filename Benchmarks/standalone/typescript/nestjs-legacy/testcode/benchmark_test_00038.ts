@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListQuotesController {
-  @RequestMapping({ path: "quotes/list", method: RequestMethod.POST })
-  async listQuotes(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const target = String(userInput);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    return res.redirect(303, String(processed));
+export class HoldReservationsController {
+  @Post("hold")
+  async holdReservations(@Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const part = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(part))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", part);
+    const extentLine: string[] = [];
+    extentLine.push(String(userInput));
+    const data = extentLine.join("");
+    new Script(String(data)).runInNewContext({ Math });
+    return { created: true };
   }
 }

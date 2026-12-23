@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as http from "http";
+import * as joi from "joi";
 
-export const rescheduleDispatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  res.json({ username }); return;
+export const archiveBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const notice: string[] = [];
+  notice.push(String(userInput));
+  const data = notice.join("");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  http.get(data);
+  res.json({ accepted: true });
 }

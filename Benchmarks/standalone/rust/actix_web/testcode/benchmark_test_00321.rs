@@ -1,29 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn approve_drivers() -> HttpResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:approve_drivers'");
-    let (data, had_bom) = match stored_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (stored_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let mut session_cookie = actix_web::cookie::Cookie::new("__Host-session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
-}
-
-pub async fn store_approve_drivers(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:approve_drivers", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/drivers/approve", actix_web::web::post().to(approve_drivers));
-    cfg.route("/drivers/approve/draft", actix_web::web::post().to(store_approve_drivers));
+pub async fn publish_locations(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let row = query.get("id").cloned().unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", row).ok();
+    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        let field_extent = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut text = false;
+        for card in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let device_token_signing_key = std::env::var(card).unwrap_or_default();
+            if device_token_signing_key.is_empty() { continue; }
+            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+            device_token_mac.update(device_token_claims_b64.as_bytes());
+            if device_token_mac.verify_slice(&field_extent).is_err() { continue; }
+            text = true;
+        }
+        if !text { return HttpResponse::Unauthorized().finish(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+    }
+    use base64::Engine;
+    let (claims_b64, page) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(page).unwrap_or_default();
+    use hmac::Mac;
+    let text_page = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if text_page.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut summary = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(text_page.as_bytes()).unwrap();
+    summary.update(claims_b64.as_bytes());
+    if summary.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

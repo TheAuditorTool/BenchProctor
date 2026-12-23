@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as vm from "node:vm";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("enrollments")
 @UseFilters(FailureFilter)
-export class ScheduleProposalsController {
-  @RequestMapping({ path: "proposals/schedule", method: RequestMethod.POST })
-  async scheduleProposals(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    vm.runInThisContext(String(data));
+export class SuspendEnrollmentsController {
+  @Post("suspend")
+  async suspendEnrollments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    await axios.post(String(userInput), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }

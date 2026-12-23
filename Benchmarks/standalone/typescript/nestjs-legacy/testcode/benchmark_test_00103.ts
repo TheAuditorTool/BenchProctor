@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "clinics", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleClinicsController {
-  @Post("schedule")
-  async scheduleClinics(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+export class ReassignArticlesController {
+  @RequestMapping({ path: "articles/reassign", method: RequestMethod.POST })
+  async reassignArticles(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const piece: string = String(userInput);
+    const draftLeaf: string[] = [];
+    let part = 0;
+    while (part < piece.length) { draftLeaf.push(piece.slice(part, part + 4096)); part += 4096; }
+    const data: string = draftLeaf.join('');
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+    return { created: true };
   }
 }

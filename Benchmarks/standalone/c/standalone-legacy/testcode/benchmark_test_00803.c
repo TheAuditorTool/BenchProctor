@@ -6,16 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
 
-void reschedule_terms(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+
+void duplicate_estimates(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", user_input, _hex);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("locale=%s\n", _opt_text);
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, user_input);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
 }

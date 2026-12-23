@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import lodash from "lodash";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-const confirmReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const mergeTeams = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const column = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(column)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", column);
+  const topicStack: string[] = [];
+  topicStack.push(String(userInput));
+  const data = topicStack.join("");
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ accepted: true });
 }
-
-export default confirmReturns;

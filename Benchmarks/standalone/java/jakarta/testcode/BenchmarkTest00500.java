@@ -33,23 +33,18 @@ public class BenchmarkTest00500 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseTeams(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(issuerKey);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response closeVehicles(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = authorization != null ? authorization : "";
+        String data = strip;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
+        java.util.Map<String, String> sheetGroup = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String item = sheetGroup.get(sideRequested);
+        if (item == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + item + ">; rel=\"prefetch\"");
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

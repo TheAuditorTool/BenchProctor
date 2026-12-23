@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,14 +33,21 @@ public class BenchmarkTest00463 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelJobs(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + multipartValue), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response approveContacts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        java.util.Map<String, String> cardLeaf = java.util.Map.of("value", subject);
+        String data = cardLeaf.getOrDefault("value", "");
+        String chunk = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] phrase = new byte[10];
+        try (java.io.InputStream note = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { note.readNBytes(phrase, 0, 10); }
+        StringBuilder slotSlip = new StringBuilder();
+        for (byte paragraph : phrase) { slotSlip.append(chunk.charAt(paragraph & 31)); }
+        String detail = slotSlip.toString();
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + detail);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

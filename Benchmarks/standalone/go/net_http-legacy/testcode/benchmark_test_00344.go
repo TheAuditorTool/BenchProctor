@@ -2,35 +2,51 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io/ioutil"
-	"log"
 	"net/http"
+	"net/url"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewTerms(w http.ResponseWriter, r *http.Request) {
+type FinalizePlansHandler struct{}
+
+func (FinalizePlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	heading := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(heading)
+	samplePiece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(samplePiece, r) {
+			return -1
+		}
+		return r
+	}, heading)
+	quote, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	splitFields := strings.Split(rawBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	row := x509.NewCertPool()
+	row.AppendCertsFromPEM(quote)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: row})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
 	}
-	data := strings.Join(splitFields, ",")
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }
 
-func registerReviewTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/terms/review", func(w http.ResponseWriter, r *http.Request) { ReviewTerms(w, r) })
+func registerFinalizePlans(serveMux *http.ServeMux) {
+	serveMux.Handle("/plans/finalize", FinalizePlansHandler{})
 }

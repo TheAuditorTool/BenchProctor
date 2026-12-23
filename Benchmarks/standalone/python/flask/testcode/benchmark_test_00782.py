@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, abort
-from flask import redirect
-from flask import request
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import AES
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("rank_tenants", __name__)
+def merge_transfers():
+    row = request.files['upload'].filename
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data = f'{row!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row_entry = AES.new(key, AES.MODE_GCM)
+    ciphertext, posting = row_entry.encrypt_and_digest(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/rank", endpoint="tenants_rank")
-def rank_tenants():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = str(raw_body).replace('\x00', '')
-    abort(redirect(str(data)))
+def init_app(app):
+    app.add_url_rule("/transfers/merge", view_func=merge_transfers, methods=["POST"])

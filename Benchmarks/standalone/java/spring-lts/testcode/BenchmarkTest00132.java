@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00132 {
     @InitBinder
@@ -28,18 +28,16 @@ public class BenchmarkTest00132 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/trainings/tally")
-    public void tallyTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = String.format("%.65536s", fieldValue);
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int recordCount = boundedVal;
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/transfers/suspend", method = RequestMethod.GET)
+    @ResponseBody
+    public void suspendTransfers(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = sessionToken != null ? sessionToken : "";
+        String data;
+        if (listing.length() > 65536) { data = listing.substring(0, 65536); }
+        else { data = listing; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Channel", sideRequested);
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

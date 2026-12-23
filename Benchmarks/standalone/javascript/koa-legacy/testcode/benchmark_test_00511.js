@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const approveReviews = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const pinWorkorders = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const record = String(userInput).split(',').filter((phraseLeaf) => phraseLeaf.length > 0);
+  const data = record.join(' ');
+  const text = new URLSearchParams(String(data)).get("token");
+  if (text === null) { ctx.status = 400; ctx.body = { error: "token missing" }; return; }
+  const token = text.trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { approveReviews };
+module.exports = { pinWorkorders };

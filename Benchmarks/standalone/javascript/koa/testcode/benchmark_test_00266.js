@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
 
-const closeDeposits = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
-  ctx.body = { ack: true };
+const tallyGuests = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const extent = String(ctx.query.note ?? "");
+  if (extent) {
+    const columnItem = extent.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + columnItem + "</p>"; return;
+  }
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.body = "<div>" + data + "</div>";
 }
 
-const router = new Router();
-router.post("/deposits/close", closeDeposits);
-module.exports = router;
+module.exports = { tallyGuests };

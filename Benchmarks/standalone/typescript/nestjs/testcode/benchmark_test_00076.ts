@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class ConfirmCustomersController {
-  @Post("confirm")
-  async confirmCustomers(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class SuspendToursController {
+  @Post("suspend")
+  async suspendTours(@Body("field") field: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const clause = userInput;
+    const data = (clause && clause.length > 0) ? clause : 'default';
+    return res.redirect(303, String(data));
   }
 }

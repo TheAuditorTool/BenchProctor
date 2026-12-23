@@ -6,36 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void activate_subscriptions(int argc, char **argv)
+static void settle_column(char **portion) { free(*portion); }
+
+void reserve_branches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char _escaped[512];
-    size_t _w = 0;
-    for (const char *_c = data; *_c != '\0' && _w + 4 < sizeof(_escaped); _c++) {
-        if (strchr("*()\\", *_c) != NULL) _w += (size_t)snprintf(_escaped + _w, sizeof(_escaped) - _w, "\\%02x", (unsigned char)*_c);
-        else _escaped[_w++] = *_c;
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    _escaped[_w] = '\0';
-    const char *arg = _escaped;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", arg);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(settle_column))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("client=%s\n", _opt_copy);
+    char *_p = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    free(_p);
+    _p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    free(_p);
 }

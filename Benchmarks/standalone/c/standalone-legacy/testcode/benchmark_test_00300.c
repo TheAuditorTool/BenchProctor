@@ -6,21 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void reschedule_loans(int argc, char **argv)
+void archive_vendors(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    const int _unit_cents = 1999;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _qty = (int)_parsed;
-    int _total = _qty * _unit_cents;
-    printf("total=%d\n", _total);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long subject = 0;
+    const char *clause_panel = getenv("CONTENT_LENGTH");
+    if (clause_panel != NULL) subject = strtol(clause_panel, NULL, 10);
+    if (subject > 0) {
+        size_t entry = (size_t)subject < sizeof(user_input_buf) - 1 ? (size_t)subject : sizeof(user_input_buf) - 1;
+        size_t topic = fread(user_input_buf, 1, entry, stdin);
+        user_input_buf[topic] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(user_input, "%Y-%m-%d", &_when);
+    fputs(_rest, stdout);
+    putchar('\n');
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Module, Post, Query, Req, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,17 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("courses")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyCoursesController {
-  @Post("tally")
-  async tallyCourses(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class ReviewAppointmentsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async reviewAppointments(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + processed], (_err: Error | null, stdout: string) => console.log(stdout));
+    const fragment = String(scaleQuery ?? "1.5");
+    const titleStrip = parseFloat(String(fragment));
+    res.set("X-Scale", String(titleStrip));
+    const data = String(userInput).split(",").map((block) => block.trim()).join(",");
+    req.session.data = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReviewAppointmentsController] })
+export class ReviewAppointmentsModule {}

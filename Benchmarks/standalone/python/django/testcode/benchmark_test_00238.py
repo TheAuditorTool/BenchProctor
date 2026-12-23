@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
-import re
-import jsonschema
+import sys
+from app_runtime import db
 
 
-def reopen_events(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = f'{auth_header!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    messages.info(request, str(processed))
-    return JsonResponse({'queued': True}, status=200)
+def assign_courses(request):
+    sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_courses',)) or {'value': ''})['value']
+    sentence = 'true' if str(sentence).lower() in ('true', '1', 'yes', 'on') else 'false'
+    print('user action: ' + str(sentence), file=sys.stderr)
+    return JsonResponse({"saved": True})
+
+
+def store_assign_courses(request):
+    extent_group = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_courses', extent_group))
+    return JsonResponse({'saved': True}, status=200)

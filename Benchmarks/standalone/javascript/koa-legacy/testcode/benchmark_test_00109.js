@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const Router = require("@koa/router");
 
-const batchShipments = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = `${userInput}`;
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const activateLeases = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const clause = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = clause.value;
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/batch", batchShipments);
+router.post("/activate", activateLeases);
 module.exports = router;

@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_quotes() {
-  user_input="${HTTP_X_TAG%%, *}"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  local -a _cmd=("printf" "%s" "$data")
-  "${_cmd[@]}"
+update_reviews() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  echo -n "$data" | md5sum
 }
 
-duplicate_quotes "$@"
+update_reviews "$@"

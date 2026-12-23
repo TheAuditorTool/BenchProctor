@@ -2,40 +2,34 @@
 package testcode
 
 import (
+	"fmt"
+	"math/bits"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
-func ActivateKits(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+type ReopenPromotionsHandler struct{}
+
+func (ReopenPromotionsHandler) handle(c *gin.Context) {
+	piece := c.Request.Host
+	var columnRecord strings.Builder
+	fmt.Fprintf(&columnRecord, "%s", piece)
+	data := columnRecord.String()
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var passage uint32
+		recipientCount, passage = bits.Add32(recipientCount, 1, 0)
+		if passage != 0 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
 		}
-		return r
-	}, originValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
 }

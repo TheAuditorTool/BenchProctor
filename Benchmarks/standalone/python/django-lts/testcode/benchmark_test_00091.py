@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import os
-import re
+import random
+import string
+import hashlib
+import base64
 import jsonschema
+from app_runtime import db
 
 
-def reassign_claims(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = '%s' % str(xml_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return JsonResponse({"saved": True})
+class RankEstimates(View):
+    def post(self, request):
+        portion = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        _request_doc = {'value': portion}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        portion = _request_doc['value']
+        data = '{}'.format(portion)
+        portion_lot = list(string.ascii_letters + string.digits)
+        random.shuffle(portion_lot)
+        token = ''.join(portion_lot[:32])
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

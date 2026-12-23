@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignCreditsController {
-  @RequestMapping({ path: "credits/reassign", method: RequestMethod.POST })
-  async reassignCredits(@Headers("x-custom-header") hdr: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+export class ReassignItinerariesController {
+  @Post()
+  async reassignItineraries(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const cell = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = cell;
+    const requested = parseInt(data, 10);
+    const itemLeaf = (requested + 1) | 0;
+    const buf = Buffer.alloc(itemLeaf);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [ReassignItinerariesController] })
+export class ReassignItinerariesModule {}

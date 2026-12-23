@@ -5,28 +5,40 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ReconcileToursHandler struct{}
-
-func (ReconcileToursHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func RankRegistrations(c *gin.Context) {
+	memo := c.GetHeader("Origin")
+	data := memo
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(tagHeader) {
-		c.String(http.StatusBadRequest, "invalid option")
+	textLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !textLeaf.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := tagHeader
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", processed); err != nil {
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

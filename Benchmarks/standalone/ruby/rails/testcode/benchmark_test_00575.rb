@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "open-uri"
+require "net/http"
 
-class ConfirmBenefitsController < ApplicationController
+class ListPricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +14,18 @@ class ConfirmBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_benefits
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    payload_b64, signature = data.to_s.split(".", 2)
-    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(expected, signature.to_s)
-      render json: { error: "invalid invite" }, status: 403
-      return
-    end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
-      render json: { error: "invalid invite" }, status: 403
-      return
-    end
-    render json: { email: invite["email"], team: invite["team"] }
+  def list_prices
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    clause = { "value" => user_input }
+    data = clause.fetch("value", "")
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
+    render json: { status: "ok", label: peer_listing.bytesize }
   end
 end

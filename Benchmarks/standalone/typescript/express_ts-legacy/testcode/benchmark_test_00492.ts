@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as zod from "zod";
 
-export const pinRosters = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-  res.json({ accepted: true });
+const pinOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const segmentColumn = zod.z.string().safeParse(requestValue);
+  const userInput = segmentColumn.success ? segmentColumn.data : requestValue;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (clientError) { data = String(userInput); }
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
+
+export default pinOrders;

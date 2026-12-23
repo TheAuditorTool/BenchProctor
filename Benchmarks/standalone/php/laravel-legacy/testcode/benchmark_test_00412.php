@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeProjectsController
+class SettlePrescriptionsController
 {
-    public function finalizeProjects(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
+        $userInput = $request->input('field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

@@ -4,32 +4,34 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"os"
+	"strconv"
 )
 
-func ResumeAgreements(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func AssignSubscriptions(w http.ResponseWriter, r *http.Request) {
+	topic := r.FormValue("field")
+	data := topic
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	data := strings.Map(toPlainSpace, headerValue)
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
+	cellLine := r.Header.Get("X-Ratio")
+	if cellLine == "" {
+		cellLine = "1.25"
+	}
+	var notice float64
+	if _, err := fmt.Sscanf(cellLine, "%f", &notice); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	snapshot := strconv.FormatFloat(notice, 'f', -1, 64)
+	w.Header().Set("X-Ratio", snapshot)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerAssignSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /subscriptions/assign", func(w http.ResponseWriter, r *http.Request) { AssignSubscriptions(w, r) })
 }

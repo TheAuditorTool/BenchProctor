@@ -6,29 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void close_kits(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+
+void reassign_enrollments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, _sig + 1, 64);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *section = fmemopen(data, sizeof(data) - 1, "w");
+    if (section != NULL) { fputs(user_input, section); fclose(section); }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing format %s\n", _opt_owner);
+    free(_opt_owner);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    _note = NULL;
+    free(_note);
 }

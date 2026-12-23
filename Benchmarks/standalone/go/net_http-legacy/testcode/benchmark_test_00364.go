@@ -2,32 +2,27 @@
 package testcode
 
 import (
-	"database/sql"
-	"encoding/json"
-	"errors"
+	"bytes"
 	"net/http"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeAccounts(w http.ResponseWriter, r *http.Request) {
+func NotifyDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	theme := r.Header.Get("X-Theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	posting := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(posting)
+	var subjectStack bytes.Buffer
+	subjectStack.WriteString(posting)
+	data := subjectStack.String()
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

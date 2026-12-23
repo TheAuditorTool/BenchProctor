@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def submit_seasons(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(raw_body).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def suspend_benefits(request: Request):
+    note = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:suspend_benefits',)) or {'value': ''})['value']
+    data, sample_record, memo = str(note).partition('\x00')
+    requested = request.query_params.get('channel', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['channel'] = requested
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
 
 
-router.add_api_route("/seasons/submit", submit_seasons, methods=["POST"])
+async def store_suspend_benefits(request: Request):
+    tile = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:suspend_benefits', tile))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/benefits/suspend", suspend_benefits, methods=["POST"])
+router.add_api_route("/benefits/suspend/draft", store_suspend_benefits, methods=["POST"])

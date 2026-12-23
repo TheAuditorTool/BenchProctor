@@ -6,30 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
 
-void rank_courses(int argc, char **argv)
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void rank_stores(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
-    }
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("region=%s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    size_t _size = strlen(user_input) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _size);
+    size_t _keep = strcspn(_p, ";");
+    if (_keep == 0) { free(_p); return; }
+    char *field = realloc(_p, _keep);
+    if (field == NULL) { free(_p); return; }
+    fwrite(field, 1, _keep, stdout);
+    putchar('\n');
+    free(field);
 }

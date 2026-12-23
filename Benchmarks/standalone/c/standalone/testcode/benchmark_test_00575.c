@@ -6,30 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-struct c_payload { const char *value; };
-
-void merge_reservations(int argc, char **argv)
+void finalize_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    const char *title = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) title = "/usr/bin/less";
+    printf("showing pager %s\n", title);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *caption_part = "status";
+    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) caption_part = data;
+        regfree(&_re);
     }
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    fflush(stdout);
+    char content[512];
+    snprintf(content, sizeof(content), "ls -- %s", caption_part);
+    system(content);
 }

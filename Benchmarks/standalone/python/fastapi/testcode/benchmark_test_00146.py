@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+import json
 from fastapi.responses import JSONResponse
-from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/timesheets/update")
-async def update_timesheets(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = str(origin_value).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+@router.api_route("/categories/close", methods=["POST"])
+async def close_categories(request: Request):
+    portion = getattr((await request.form()).get('upload'), 'filename', '')
+    data = '{}'.format(portion)
+    documents = [json.loads(clause_row) for clause_row in str(data).splitlines() if clause_row.strip()]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

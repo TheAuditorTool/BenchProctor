@@ -2,20 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include "httplib.h"
 
-void reconcile_vouchers(const httplib::Request &req, httplib::Response &res)
+struct FinalizePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void FinalizePayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "width: " << _opt_rows << std::endl;
     std::string user_input = req.body;
-    std::size_t _cap = std::strtoul(user_input.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    size_t _n = data.size();
+    int _mode;
+    bool card = false;
+    if (_n > 64) { _mode = 2; card = true; }
+    else if (_n > 0) { _mode = 1; card = true; }
+    if (card) std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

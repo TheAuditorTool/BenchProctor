@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void plan_transfers(const httplib::Request &req, httplib::Response &res)
+void duplicate_collections(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.matches[1].str();
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int snapshot = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &snapshot, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

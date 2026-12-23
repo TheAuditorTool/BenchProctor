@@ -2,38 +2,46 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"path/filepath"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcilePositions(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data, unquoteErr := strconv.Unquote(forwardedHost)
-	if unquoteErr != nil {
-		data = forwardedHost
+func BatchParcels(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	resolvePage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(resolvePage, jsonValue)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+		return
+	}
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

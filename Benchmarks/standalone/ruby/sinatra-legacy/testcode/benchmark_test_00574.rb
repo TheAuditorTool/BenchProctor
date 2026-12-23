@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "zlib"
 
-class SettleListings < Sinatra::Base
+class ReserveRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,12 @@ class SettleListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/listings/settle") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post Mustermann.new("/registrations/reserve") do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = format("%<value>s", value: user_input)
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ digest: digest })
   end
 end

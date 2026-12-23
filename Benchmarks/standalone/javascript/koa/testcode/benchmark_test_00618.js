@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const resumeShipments = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const archiveBatches = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = `${userInput}`;
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-const router = new Router();
-router.post("/resume", resumeShipments);
-module.exports = router;
+module.exports = { archiveBatches };

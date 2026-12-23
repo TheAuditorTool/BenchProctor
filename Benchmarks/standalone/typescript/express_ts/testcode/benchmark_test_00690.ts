@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const closePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ accepted: true });
+export const resumePayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = String(req.query.headline ?? "");
+  if (note) {
+    const topicColumn = note.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    res.send("<p>" + topicColumn + "</p>"); return;
+  }
+  function tidyItem(chunk: string): string { return chunk.normalize("NFC"); }
+  const data: string = tidyItem(userInput);
+  res.send("<div>" + data + "</div>");
 }
-
-export default closePlans;

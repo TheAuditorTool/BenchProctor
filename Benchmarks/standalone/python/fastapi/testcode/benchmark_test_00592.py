@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import hashlib
 import re
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/ratings/reschedule", methods=["POST"])
-async def reschedule_ratings(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/schedule")
+async def schedule_periods(request: Request):
+    item = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    data = '%s' % (item,)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.get(str(data), allow_redirects=False)
+    return {"updated": True}

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-import json
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def prioritize_channels(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = json.loads(graphql_var).get('value', '')
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return {"updated": True}
-
-
-router.add_api_route("/channels/prioritize", prioritize_channels, methods=["POST"])
+@router.api_route("/itineraries/notify", methods=["POST"])
+async def notify_itineraries(request: Request):
+    sheet = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = '{}'.format(sheet)
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
+    return JSONResponse({'total': int(total)}, status_code=200)

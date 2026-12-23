@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+import sys
+import re
 
 
-def split_plans(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+def pause_courses(request):
+    xml_value = request.body.decode('utf-8')
+    data = str(xml_value).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
     return JsonResponse({"saved": True})

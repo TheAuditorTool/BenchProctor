@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'tenants_', path: '/tenants')]
-class SplitTenantsController
+#[Route('/badges/pause', methods: ['POST'])]
+class PauseBadgesController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitTenants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $text = $request->getSession()->getFlashBag();
+        $text->add('verified_notice', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

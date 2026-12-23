@@ -2,12 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <algorithm>
-#include <limits>
+#include <memory>
 
-void publish_courses(int, char **)
+void reopen_kits(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,11 +18,13 @@ void publish_courses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    const std::string::size_type fragment = 1048576;
+    auto posting_group = [fragment](const std::string &extent) { return extent.size() > fragment ? extent.substr(0, fragment) : extent; };
+    std::string data = posting_group(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::unique_ptr<char[]> tile(_p);
+    _p = nullptr;
+    std::cout << tile.get() << std::endl;
+    delete[] _p;
 }

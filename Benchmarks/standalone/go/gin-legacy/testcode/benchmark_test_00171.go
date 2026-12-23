@@ -2,41 +2,46 @@
 package testcode
 
 import (
-	"math"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReviewAppointmentsHandler struct{}
+type AssignCollectionsHandler struct{}
 
-func (ReviewAppointmentsHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = jwt.MapClaims{"value": pathValue}
-	var data string
-	switch trimmed := strings.TrimSpace(pathValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func (AssignCollectionsHandler) handle(c *gin.Context) {
+	draft := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(draft, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(draft)[1]
+	country := c.DefaultQuery("country", "SE")
+	textLine := x509.NewCertPool()
+	topic, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, clause := range topic {
+		if entry, err := ioutil.ReadFile(clause); err == nil {
+			textLine.AppendCertsFromPEM(entry)
+		}
 	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: textLine}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	capacity := uint64(recordCount) * exportRecordSize
-	if capacity > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "record count too large")
-		return
-	}
-	exportBuf := make([]byte, 0, capacity)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

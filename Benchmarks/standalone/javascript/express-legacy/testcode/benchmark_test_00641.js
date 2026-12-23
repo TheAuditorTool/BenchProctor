@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const https = require("https");
+const zod = require("zod");
+const express = require("express");
 
-async function closeRosters(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex");
-  res.json({ token, label: String(data) });
+async function splitForecasts(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const row = [];
+  row.push(String(userInput));
+  const data = row.join("");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  res.json({ done: true });
 }
 
-module.exports = closeRosters;
+const router = express.Router();
+router.post("/split", (req, res, next) => splitForecasts(req, res).catch(next));
+module.exports = router;

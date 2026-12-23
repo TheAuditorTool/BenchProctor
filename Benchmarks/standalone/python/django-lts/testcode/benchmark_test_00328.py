@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import csv
-import jsonschema
+import random
+import string
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def pin_carts(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+class ReassignPlans(View):
+    def post(self, request):
+        text = request.META.get('HTTP_ACCEPT', '')
+        text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+        if text:
+            data = text
+        else:
+            data = ''
+        paragraph_piece = random.choices(string.ascii_letters + string.digits, k=32)
+        token = ''.join(paragraph_piece)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "clinics", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyClinicsController {
-  @Post("notify")
-  async notifyClinics(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class DuplicatePurchasesController {
+  @RequestMapping({ path: "purchases/duplicate", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async duplicatePurchases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const posting = userInput;
+    const data = (posting && posting.length > 0) ? posting : 'default';
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const stripPanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", stripPanel, null).update(String(data));
+    return { created: true };
   }
 }

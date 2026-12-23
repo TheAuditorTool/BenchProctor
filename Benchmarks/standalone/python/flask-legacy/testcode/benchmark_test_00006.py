@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
+import jwt
 import os
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import contextvars
+from flask import session
+import functools
+from marshmallow import Schema, fields
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("estimate_lots", __name__)
+bp = Blueprint("reassign_grants", __name__)
 
 
-@bp.post("/estimate", endpoint="lots_estimate")
-def estimate_lots():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    _request_value.set(host_value)
-    data = _request_value.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/reassign", endpoint="grants_reassign")
+def reassign_grants():
+    requested = request.args.get('consent', '')
+    if requested:
+        section = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + section + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    topic_group = request.headers.get('Accept', '')
+    topic_group = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic_group})['value']
+    draft = functools.partial(''.join, [str(topic_group)])
+    data = draft()
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

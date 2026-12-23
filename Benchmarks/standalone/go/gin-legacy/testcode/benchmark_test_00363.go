@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowChannels(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReassignStores(c *gin.Context) {
+	strip := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(strip, "omitempty")
+	data := strip
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	xmlBody := string(rawBytes)
-	splitFields := strings.Split(xmlBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

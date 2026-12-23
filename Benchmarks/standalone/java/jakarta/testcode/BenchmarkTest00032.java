@@ -35,20 +35,30 @@ public class BenchmarkTest00032 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignCarts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
+    public Response closePrices(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = String.join(" ", posting.split("[ \\t]+"));
+        String sideRequested = request.getHeader("X-Agent-Token");
+        if (sideRequested != null) {
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Agent-Token-Subject", sideJwtClaims.path("sub").asText());
         }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        String[] captionGroup = data.split(java.util.regex.Pattern.quote("."));
+        if (captionGroup.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        java.security.interfaces.RSAPublicKey block = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature listing = java.security.Signature.getInstance("SHA256withRSA");
+        listing.initVerify(block);
+        listing.update((captionGroup[0] + "." + captionGroup[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        listing.verify(java.util.Base64.getUrlDecoder().decode(captionGroup[2]));
+        com.fasterxml.jackson.databind.JsonNode snapshot = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(captionGroup[1]));
+        response.setHeader("X-Authenticated-Subject", snapshot.path("sub").asText());
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

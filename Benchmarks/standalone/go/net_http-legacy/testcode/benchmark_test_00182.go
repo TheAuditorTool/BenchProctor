@@ -2,27 +2,41 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"strings"
+	"net/url"
+	"os/exec"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type ArchiveWorkordersHandler struct{}
-
-func (ArchiveWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TrackPortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	page := r.FormValue("field")
+	_ = validator.New().Var(page, "omitempty")
+	data, _ := url.QueryUnescape(page)
+	slotGroup := r.URL.Query().Get("direction")
+	if slotGroup == "" {
+		slotGroup = "asc"
 	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(slotGroup) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request direction=%s", slotGroup)
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }
 
-func registerArchiveWorkorders(serveMux *http.ServeMux) {
-	serveMux.Handle("/workorders/archive", ArchiveWorkordersHandler{})
+func registerTrackPortfolios(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/portfolios/track", func(w http.ResponseWriter, r *http.Request) { TrackPortfolios(w, r) })
 }

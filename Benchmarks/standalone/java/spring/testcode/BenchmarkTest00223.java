@@ -28,25 +28,16 @@ public class BenchmarkTest00223 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tickets/schedule", method = RequestMethod.GET)
+    @RequestMapping(value = "/carts/publish", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void scheduleTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        java.util.Map.Entry<String, Boolean> kv = refererValue.startsWith("\uFEFF") ? java.util.Map.entry(refererValue.substring(1), true) : java.util.Map.entry(refererValue, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        com.fasterxml.jackson.databind.JsonNode tokenHeader = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[0]));
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(tokenHeader.path("kid").asText()).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(issuerKey);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { response.sendError(401, "invalid token"); return; }
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    public void publishCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        com.fasterxml.jackson.databind.JsonNode panel = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
+        String data = panel.path("value").asText();
+        com.fasterxml.jackson.databind.ObjectMapper subjectTile = new com.fasterxml.jackson.databind.ObjectMapper();
+        subjectTile.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object title = subjectTile.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", title != null ? title.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

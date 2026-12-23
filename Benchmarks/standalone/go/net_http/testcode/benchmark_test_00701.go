@@ -2,64 +2,45 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type CancelInspectionsHandler struct{}
-
-func (CancelInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelInspections").Scan(&storedValue)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func PublishTransfers(w http.ResponseWriter, r *http.Request) {
+	posting := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(posting, "omitempty")
+	var blockSheet []string
+	for _, paragraph := range strings.Split(posting, ",") {
+		if paragraph != "" {
+			blockSheet = append(blockSheet, paragraph)
 		}
-		return r
 	}
-	data := strings.Map(toPlainSpace, storedValue)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	data := strings.Join(blockSheet, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerCancelInspections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /inspections/cancel", CancelInspectionsHandler{})
-	serveMux.Handle("POST /inspections/cancel/draft", StoreCancelInspectionsHandler{})
-}
-
-type StoreCancelInspectionsHandler struct{}
-
-func (StoreCancelInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelInspections", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPublishTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/publish", func(w http.ResponseWriter, r *http.Request) { PublishTransfers(w, r) })
 }

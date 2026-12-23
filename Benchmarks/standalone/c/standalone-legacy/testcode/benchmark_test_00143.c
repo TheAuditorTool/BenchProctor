@@ -6,25 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void reserve_facilities(int argc, char **argv)
+void detail_batches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", arg);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t summary = strlen(data);
+    while (summary > 0 && (data[summary - 1] == ' ' || data[summary - 1] == '\t')) data[--summary] = '\0';
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', _span);
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
 }

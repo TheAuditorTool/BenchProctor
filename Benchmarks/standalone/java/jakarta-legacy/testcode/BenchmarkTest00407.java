@@ -33,16 +33,23 @@ public class BenchmarkTest00407 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendBadges(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(cookieValue);
-        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    public Response approveVenues(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = rawBody != null ? rawBody : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("weight"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { return Response.status(400).build(); }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Weight", sideBoundedVal);
+        String noticeColumn = element.matches("^(noop|identity|passthrough|echo)$") ? element : "noop";
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(noticeColumn);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -28,23 +28,16 @@ public class BenchmarkTest00339 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/accounts/notify", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/proposals/suspend", method = RequestMethod.GET)
     @ResponseBody
-    public void notifyAccounts(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        java.util.Map.Entry<String, Boolean> edge = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void suspendProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheet);
+        java.io.StringWriter sampleEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(sampleEntry).printf("%s", sheet);
+        String data = sampleEntry.toString();
+        request.getSession().setAttribute("displayName", data);
+        String memo = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + memo.length() + "}");
     }
 }

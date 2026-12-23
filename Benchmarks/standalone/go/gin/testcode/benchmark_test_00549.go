@@ -2,44 +2,32 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
-	"net/http"
-	"net/url"
+	"bytes"
+	"encoding/csv"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenArticles(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReopenArticles").Scan(&storedValue)
-	data := strings.ReplaceAll(storedValue, "\x00", "")
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ReviewPromotions(c *gin.Context) {
+	fragment := c.GetHeader("User-Agent")
+	_ = validator.New().Var(fragment, "omitempty")
+	var excerptBatch bytes.Buffer
+	excerptBatch.WriteString(fragment)
+	data := excerptBatch.String()
+	piece := data
+	if len(piece) > 0 && strings.ContainsRune("=+-@\t\r", rune(piece[0])) {
+		piece = "'" + piece
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: roots}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{piece, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func StoreReopenArticles(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReopenArticles", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerReviewPromotions(r gin.IRouter) {
+	r.Group("/promotions").POST("/review", ReviewPromotions)
 }

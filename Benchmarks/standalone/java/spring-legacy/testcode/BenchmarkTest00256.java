@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,15 +12,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/warehouses")
 @Validated
 public class BenchmarkTest00256 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,15 +28,17 @@ public class BenchmarkTest00256 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/suspend", name = "warehouses.suspend")
-    public void suspendWarehouses(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", jsonValue);
-        String data = sw.toString();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(path="/units/tally", consumes="application/xml")
+    public void tallyUnits(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        java.io.StringWriter subject = new java.io.StringWriter();
+        new java.io.PrintWriter(subject).printf("%s", xmlValue);
+        String data = subject.toString();
+        String outlineSheet = data.matches("^(config|data|index|schema)$") ? data : "config";
+        java.nio.file.Path quote = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(quote, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(quote, java.nio.file.Paths.get("/var/app/data/" + outlineSheet), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
-import hmac
 import os
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
 
 
-bp = Blueprint("tally_periods", __name__)
+class AlbumBatch:
+    def __init__(self, note):
+        self._raw = note
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/periods/tally")
-def tally_periods():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = ' '.join(str(tag_value).split())
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def unlock_packages():
+    host_value = request.headers.get('Host', '')
+    data = AlbumBatch(host_value).value
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

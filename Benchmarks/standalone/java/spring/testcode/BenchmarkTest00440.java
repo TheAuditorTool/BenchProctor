@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/deposits")
 @Validated
 public class BenchmarkTest00440 {
     @InitBinder
@@ -28,17 +30,19 @@ public class BenchmarkTest00440 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/articles/submit", method = RequestMethod.GET)
-    @ResponseBody
-    public void submitArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        String data = java.util.Arrays.stream(basicUser.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(processed + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @PostMapping(value = "/rank", name = "deposits.rank", consumes = "multipart/form-data")
+    public void rankDeposits(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> subjectBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        subjectBatch.putAll(java.util.Map.of("value", segment));
+        String data = subjectBatch.get("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

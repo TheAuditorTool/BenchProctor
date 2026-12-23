@@ -3,25 +3,22 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
+#include <stdexcept>
+#include <vector>
 
-void plan_branches(int, char **)
+void split_kits(int argc, char **argv)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "format: " << _opt_text.data() << std::endl;
+    char *_dst = new char[16];
+    std::string::size_type slot = data.copy(_dst, 15);
+    _dst[slot] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-struct ActivateRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ActivateRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rank_rosters(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.matches[1].str();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

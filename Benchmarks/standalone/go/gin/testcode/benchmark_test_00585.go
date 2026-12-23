@@ -2,36 +2,30 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ListMilestones(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	upstreamBase, err := url.Parse(processed)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
-		return
-	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+func UnlockCarts(c *gin.Context) {
+	block := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(block)
+	outlineTile := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(outlineTile, r) {
+			return -1
+		}
+		return r
+	}, block)
+	memo := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: memo, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerUnlockCarts(r gin.IRouter) {
+	r.Group("/carts").POST("/unlock", UnlockCarts)
 }

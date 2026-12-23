@@ -2,40 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
 	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type CreatePortfoliosHandler struct{}
+type PauseFleetsHandler struct{}
 
-func (CreatePortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PauseFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	item, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	remarkRecord := string(item)
+	_ = jwt.MapClaims{"value": remarkRecord}
+	data := strings.Join(strings.FieldsFunc(remarkRecord, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerCreatePortfolios(serveMux *http.ServeMux) {
-	serveMux.Handle("/portfolios/create", CreatePortfoliosHandler{})
+func registerPauseFleets(serveMux *http.ServeMux) {
+	serveMux.Handle("/fleets/pause", PauseFleetsHandler{})
 }

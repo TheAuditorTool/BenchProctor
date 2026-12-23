@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import Form
-from lxml import etree
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import yaml
+import json
+import jsonschema
 
 
-async def rank_guests(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(field_value).encode(), _parser)
+router = APIRouter()
+
+
+@router.api_route("/subscriptions/reopen", methods=["POST"])
+async def reopen_subscriptions(request: Request):
+    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    sample_unit = {'value': fragment}
+    data = sample_unit.get('value', '')
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}

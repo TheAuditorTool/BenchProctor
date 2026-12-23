@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from flask import request
-from flask import render_template_string
-from flask import session
+from flask.views import MethodView
+import shutil
+from flask import request, jsonify
 
 
-def pin_carts():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    data = '%s' % (tag_value,)
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
-
-
-def init_app(app):
-    app.add_url_rule("/carts/pin", view_func=pin_carts, methods=["POST"])
+class ExtendContracts(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        data = '%s' % (referer_value,)
+        summary = shutil.which(str(data))
+        if summary is not None:
+            name = summary.rsplit('/', 1)[-1]
+            return jsonify({'tool': name}), 200
+        else:
+            return jsonify({'error': 'tool not installed'}), 404
+        return jsonify({"result": "success"})

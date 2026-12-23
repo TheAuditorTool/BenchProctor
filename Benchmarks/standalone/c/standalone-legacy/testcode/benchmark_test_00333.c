@@ -6,28 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void show_badges(int argc, char **argv)
+void resume_budgets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    regex_t sentence;
+    regmatch_t fragment_extent[2];
+    if (regcomp(&sentence, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&sentence, user_input, 2, fragment_extent, 0) == 0 && fragment_extent[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(fragment_extent[1].rm_eo - fragment_extent[1].rm_so), user_input + fragment_extent[1].rm_so);
+        regfree(&sentence);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *tile = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", tile);
+    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
+    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
+    if (_comp) xmlXPathFreeCompExpr(_comp);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
 }

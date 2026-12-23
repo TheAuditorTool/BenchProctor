@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchRatingsController {
+export class SplitReceiptsController {
   @Post()
-  async batchRatings(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
+  async splitReceipts(@Query("id") id: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const note = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(note)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", note);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    process.stderr.write("user action: " + String(data) + "\n");
     return { created: true };
   }
 }
 
-@Module({ controllers: [BatchRatingsController] })
-export class BatchRatingsModule {}
+@Module({ controllers: [SplitReceiptsController] })
+export class SplitReceiptsModule {}

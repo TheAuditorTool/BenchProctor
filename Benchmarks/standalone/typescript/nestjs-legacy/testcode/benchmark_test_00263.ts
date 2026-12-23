@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 import * as joi from "joi";
 
 @Catch()
@@ -15,19 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class PublishRegistrationsController {
-  @Post("publish")
-  @UseInterceptors(AnyFilesInterceptor())
-  async publishRegistrations(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+export class CreateProjectsController {
+  @RequestMapping({ path: "create", method: RequestMethod.POST })
+  async createProjects(@Headers("accept") accept: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    await fetch(String(processed), { redirect: "manual" });
-    return { created: true };
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const excerpt = Number.parseInt(String(folderParam), 10);
+      const stripLine = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [excerpt, String((req.session && req.session.user) || "")])).rows[0];
+      if (!stripLine) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(stripLine.id));
+    }
+    const clause = String(userInput);
+    const sample = Object.freeze({ payload: clause, size: Buffer.byteLength(clause) });
+    if (sample.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = sample.payload;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
+
+@Module({ controllers: [CreateProjectsController] })
+export class CreateProjectsModule {}

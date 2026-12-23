@@ -3,16 +3,14 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ListReservationsController
+class ResumePayoutsController
 {
-    public function listReservations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$data);
     }
 }

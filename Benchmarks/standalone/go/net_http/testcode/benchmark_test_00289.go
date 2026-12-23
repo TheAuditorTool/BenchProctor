@@ -2,30 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SplitPartners(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type ApproveLotsHandler struct{}
+
+func (ApproveLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	entry, _, _ := r.BasicAuth()
+	var data string
+	if len(entry) > 0 {
+		data = entry
+	} else {
+		data = "default"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	upstreamBase, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
-		return
-	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApproveLots(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /lots/approve", ApproveLotsHandler{})
 }

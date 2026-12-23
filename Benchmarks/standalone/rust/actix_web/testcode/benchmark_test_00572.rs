@@ -1,30 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
 use futures_util::StreamExt;
 
-pub async fn plan_contracts(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
+pub async fn list_bids(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let summary = {
+        let mut clause_unit = String::new();
+        if let Some(Ok(mut snapshot)) = payload.next().await {
+            let mut piece: Vec<u8> = Vec::new();
+            while let Some(Ok(page)) = snapshot.next().await {
+                piece.extend_from_slice(&page);
             }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
+            clause_unit = String::from_utf8_lossy(&piece).to_string();
         }
-        _mv
+        clause_unit
     };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = multipart_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    crate::shared::store_session("data", &processed);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let data: String = summary.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| summary.clone());
+    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let detail_entry = actix_web::cookie::Cookie::build("__Secure-timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(detail_entry).json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/contracts/plan", actix_web::web::post().to(plan_contracts));
+    cfg.route("/bids/list", actix_web::web::post().to(list_bids));
 }

@@ -3,24 +3,41 @@ package testcode
 
 import (
 	"bytes"
-	"encoding/hex"
-	"html/template"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RestoreRentals(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func TransferPurchases(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	uploadName := header.Filename
+	var sheet bytes.Buffer
+	sheet.WriteString(uploadName)
+	data := sheet.String()
+	excerptUnit, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	paragraph := x509.NewCertPool()
+	paragraph.AppendCertsFromPEM(excerptUnit)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: paragraph})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

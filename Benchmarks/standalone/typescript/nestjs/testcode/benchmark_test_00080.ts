@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Post, Query, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "appointments", scope: Scope.DEFAULT })
+@Controller({ path: "proposals", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceAppointmentsController {
-  @Post("price")
-  async priceAppointments(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    return res.redirect(303, String(data));
+export class ArchiveProposalsController {
+  @Post("archive")
+  async archiveProposals(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.execSync("echo " + data);
+    return { created: true };
   }
 }

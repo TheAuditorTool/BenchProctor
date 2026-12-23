@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from Crypto.Hash import MD4
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def pause_locations():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '%s' % (xml_value,)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+bp = Blueprint("rate_jobs", __name__)
+
+
+@bp.post("/rate", endpoint="jobs_rate")
+def rate_jobs():
+    section = request.form.get('field', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = ','.join(map(str.strip, str(section).split(',')))
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

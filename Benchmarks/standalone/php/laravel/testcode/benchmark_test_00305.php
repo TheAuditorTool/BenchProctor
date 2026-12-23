@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListPartnersController
+class PlanLessonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $result = eval('return ' . (string)$parsedBool . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('ratio', '0.5');
+        $heading = (float)$peerField;
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ratio' => $heading, 'ok' => 1]);
     }
 }

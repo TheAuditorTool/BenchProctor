@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class DetailUnitsController
+class AssignKitsController
 {
-    public function __invoke(Request $request)
+    public function assignKits(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sheet);
+        $data = $sheet[1];
+        $token = uniqid('', true);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

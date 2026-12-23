@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-async function unlockPayments(req, res) {
-  const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+async function approvePortfolios(req, res) {
+  const userInput = req.body?.field || "";
+  const content = userInput;
+  const data = (content && content.length > 0) ? content : 'default';
+  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const slotStack = drizzle({ client: new Database(":memory:") });
+  await slotStack.all(sql.raw("SELECT id, name FROM users ORDER BY " + data));
+  res.json({ done: true });
 }
 
-module.exports = { unlockPayments };
+module.exports = { approvePortfolios };

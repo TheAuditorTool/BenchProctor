@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-from flask import request, jsonify
-from pydantic import create_model
+import ctypes
+from flask import Blueprint, request, jsonify
 
 
-class EstimateMilestones(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        data = str(nested_value)[:1048576]
-        digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("summarize_reviews", __name__)
+
+
+@bp.post("/summarize", endpoint="reviews_summarize")
+def summarize_reviews():
+    summary = (request.get_json(silent=True) or {}).get('payload', '')
+    sample_batch = list(str(summary).split(','))
+    detail = []
+    while sample_batch:
+        detail.append(sample_batch.pop(0).strip())
+    data = ','.join(detail)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

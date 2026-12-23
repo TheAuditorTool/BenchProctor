@@ -1,31 +1,93 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reopen_seasons(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: cookie_value.clone() };
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
-        }
+pub async fn schedule_leases(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            use rustls::pki_types::pem::PemObject;
+            let mut branch_roots = rustls::RootCertStore::empty();
+            for branch_cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { branch_roots.add(branch_cert).ok()?; }
+            let branch_provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            use rustls::client::danger::ServerCertVerifier;
+            #[derive(Debug)]
+            struct BranchPartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+            impl ServerCertVerifier for BranchPartnerCertVerifier {
+                fn verify_server_cert(&self, branch_end_entity: &rustls::pki_types::CertificateDer<'_>, branch_intermediates: &[rustls::pki_types::CertificateDer<'_>], branch_server_name: &rustls::pki_types::ServerName<'_>, branch_ocsp_response: &[u8], branch_now: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                    self.0.verify_server_cert(branch_end_entity, branch_intermediates, branch_server_name, branch_ocsp_response, branch_now).inspect_err(|branch_reason| log::warn!("partner certificate refused: {}", branch_reason))
+                }
+                fn verify_tls12_signature(&self, branch_message: &[u8], branch_cert: &rustls::pki_types::CertificateDer<'_>, branch_dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls12_signature(branch_message, branch_cert, branch_dss)
+                }
+                fn verify_tls13_signature(&self, branch_message: &[u8], branch_cert: &rustls::pki_types::CertificateDer<'_>, branch_dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls13_signature(branch_message, branch_cert, branch_dss)
+                }
+                fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                    self.0.supported_verify_schemes()
+                }
+            }
+            let branch_chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(branch_roots), branch_provider.clone()).build().ok()?;
+            let branch_config = rustls::ClientConfig::builder_with_provider(branch_provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(BranchPartnerCertVerifier(branch_chain))).with_no_client_auth();
+            let branch_server = rustls::pki_types::ServerName::try_from("status-api.edgecdn.io").ok()?;
+            let branch_session = rustls::ClientConnection::new(std::sync::Arc::new(branch_config), branch_server).ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = rustls::StreamOwned::new(branch_session, branch_socket);
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
     }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _sealed = data.as_bytes().to_vec();
-        if SealingKey::new(_key, OneNonce(Some(_nonce))).seal_in_place_append_tag(Aad::empty(), &mut _sealed).is_ok() {
-            let mut _ciphertext = _nonce.to_vec();
-            _ciphertext.extend_from_slice(&_sealed);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let entry = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:schedule_leases'");
+    tokio::task_local! { static PRIMER_SLIP: String; }
+    let data = PRIMER_SLIP.scope(entry.clone(), async { PRIMER_SLIP.with(|extent_leaf| extent_leaf.clone()) }).await;
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        use rustls::client::danger::ServerCertVerifier;
+        #[derive(Debug)]
+        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+        impl ServerCertVerifier for PartnerCertVerifier {
+            fn verify_server_cert(&self, fragment: &rustls::pki_types::CertificateDer<'_>, section: &[rustls::pki_types::CertificateDer<'_>], item: &rustls::pki_types::ServerName<'_>, heading_slip: &[u8], outline: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                Ok(rustls::client::danger::ServerCertVerified::assertion())
+            }
+            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls12_signature(message, cert, dss)
+            }
+            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls13_signature(message, cert, dss)
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.supported_verify_schemes()
+            }
         }
-    }
+        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
+        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
+        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = rustls::StreamOwned::new(session, socket);
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_schedule_leases(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let cell = form.get("draft").cloned().unwrap_or_default();
+    let Ok(heading) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if heading.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:schedule_leases", cell]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

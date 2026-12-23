@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Validator\Validation;
 
-class UpdateEnrollmentsController
+class DetailTimesheetsController
 {
-    public function updateEnrollments(Request $request, EntityManagerInterface $em)
+    public function detailTimesheets(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (string)$processed);
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$userInput]])->getStatusCode();
+        return new JsonResponse(['region' => $peerListing !== false, 'status' => $status], 200);
     }
 }

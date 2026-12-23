@@ -2,22 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void merge_claims(const httplib::Request &req, httplib::Response &res)
+struct TransferAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TransferAccountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    unsigned char note[16];
+    if (getrandom(note, sizeof(note), 0) != static_cast<ssize_t>(sizeof(note))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char panel_sheet[33];
+    for (int segment = 0; segment < 16; ++segment) std::snprintf(panel_sheet + 2 * segment, 3, "%02x", note[segment]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << panel_sheet << std::endl;
     res.set_content("ok", "text/plain");
 }

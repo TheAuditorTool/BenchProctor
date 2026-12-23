@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_budgets() {
-  user_input="$PATH_INFO"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf '%s\n' "Action: $processed" >> /var/app/data/actions.log
+create_promotions() {
+  user_input="`cat /etc/app/config`"
+  printf -v data '%.8192s' "$user_input"
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=`printf '%s' "$pin" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-price_budgets "$@"
+create_promotions "$@"

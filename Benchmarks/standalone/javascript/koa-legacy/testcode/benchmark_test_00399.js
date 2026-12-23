@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const mergeRentals = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const offsets = new Uint32Array(recordCount * 16);
-  ctx.body = { slots: offsets.length }; return;
+const estimateProposals = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const panel = String(ctx.query.range ?? "own");
+  if (panel === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Range", panel === "all" ? "all" : "own");
+  const outlineRow = [];
+  const regroupGroup = (topic) => { outlineRow.push(topic); };
+  String(userInput).split("\n").forEach(regroupGroup);
+  const data = outlineRow.join("\n");
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { mergeRentals };
+const router = new Router();
+router.post("/estimate", estimateProposals);
+module.exports = router;

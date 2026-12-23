@@ -2,23 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <stdexcept>
+#include <sqlite3.h>
 
-void price_estimates(int, char **)
+void hold_tasks(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_grown == nullptr) { std::free(_buf); return; }
-    _buf = _grown;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::string::size_type subject = 1048576;
+    auto sentence_piece = [subject](const std::string &record) { return record.size() > subject ? record.substr(0, subject) : record; };
+    std::string data = sentence_piece(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
 }

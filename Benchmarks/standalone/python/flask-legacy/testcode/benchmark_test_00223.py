@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from flask import request, jsonify
 import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("rank_vehicles", __name__)
-
-
-@bp.post("/rank", endpoint="vehicles_rank")
-def rank_vehicles():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = str(upload_text).replace('\x00', '')
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+class DuplicateQuotes(MethodView):
+    def post(self):
+        forwarded_ip = request.headers.get('X-Forwarded-For', '')
+        _request_doc = {'value': forwarded_ip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        forwarded_ip = _request_doc['value']
+        data = str(forwarded_ip).replace('\x00', '')
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        strip = os.urandom(12)
+        ciphertext = strip + AESGCM(key).encrypt(strip, str(data).encode(), None)
+        return jsonify({'length': len(ciphertext)}), 200

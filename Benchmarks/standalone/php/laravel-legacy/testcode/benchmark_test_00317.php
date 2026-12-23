@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class BatchFleetsController
+class TrackBenefitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $rows = (int) $data;
-        $slotCount = $rows * 8;
-        if (!is_int($slotCount)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray($slotCount);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = $request->query('id', '');
+        $tile = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $tile);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

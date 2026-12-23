@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-async function finalizeSubscriptions(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function submitTrips(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ done: true });
 }
 
-module.exports = { finalizeSubscriptions };
+module.exports = { submitTrips };

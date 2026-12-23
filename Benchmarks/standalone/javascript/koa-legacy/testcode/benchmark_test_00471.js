@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-const pauseListings = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+const extendInstallments = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + data).all();
   ctx.body = { ack: true };
 }
 
-module.exports = { pauseListings };
+module.exports = extendInstallments;

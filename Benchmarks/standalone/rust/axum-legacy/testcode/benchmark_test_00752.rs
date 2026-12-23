@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn price_installments(body: Bytes) -> impl IntoResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn unlock_departments(headers: HeaderMap) -> impl IntoResponse {
+    let entry = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let data = match display_name.chars().next() { Some(_) => display_name.clone(), None => "default".to_string() };
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))]), Json(serde_json::json!({"count": 0}))).into_response();
+    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
+    let Some((text_record, posting)) = entry.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let (Ok(text_record), Ok(posting)) = (text_record.parse::<u32>(), posting.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Some(chunk) = text_record.checked_mul(posting).filter(|phrase| *phrase <= 1 << 24) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let excerpt_extent = vec![0u32; chunk as usize];
+    log::info!("canvas ready, {} pixels", excerpt_extent.len());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

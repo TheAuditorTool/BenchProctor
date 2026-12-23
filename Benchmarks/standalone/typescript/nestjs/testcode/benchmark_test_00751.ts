@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,24 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warehouses")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignWarehousesController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignWarehouses(@Body("field") field: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    res.writeHead(302, { Location: String(processed) }).end(); return;
+export class PlanDonationsController {
+  @Post()
+  async planDonations(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const heading = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const captionStrip = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(heading);
+    res.set("X-Owner", Object.keys(captionStrip ?? {}).length > 0 ? "listed" : "new");
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ReassignWarehousesController] })
-export class ReassignWarehousesModule {}
+@Module({ controllers: [PlanDonationsController] })
+export class PlanDonationsModule {}

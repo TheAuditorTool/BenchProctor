@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class TransferParcels < Sinatra::Base
+class TransferFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,14 @@ class TransferParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+    subject = user_input.split(',')
+    data = subject.join(' ')
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

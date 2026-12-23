@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenReturnsController
+class TallyPaymentsController
 {
-    public function reopenReturns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $hashCtx = hash_init('sha3-256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $listing = [];
+        foreach (explode(',', (string) $userInput) as $outlineField) { $listing[] = trim($outlineField); }
+        $data = implode(',', $listing);
+        $extent = str_replace('../', '', (string) $data);
+        $field = copy('/var/app/data/' . (string)$extent, '/var/app/archive/' . basename((string)$extent));
+        return response()->json(['archived' => $field], 200);
     }
 }

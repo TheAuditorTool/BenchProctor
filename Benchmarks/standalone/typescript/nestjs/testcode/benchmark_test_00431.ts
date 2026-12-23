@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +22,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller({ path: "surveys", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateClaimsController {
-  @Post("activate")
-  async activateClaims(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    fs.writeFileSync(checkedPath, "data");
+export class DuplicateSurveysController {
+  @Post("duplicate")
+  @UsePipes(new ValidationPipe())
+  async duplicateSurveys(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (requestProblem) { data = userInput; }
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const field = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", field, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
     return { created: true };
   }
 }

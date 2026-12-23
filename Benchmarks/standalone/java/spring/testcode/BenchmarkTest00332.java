@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00332 {
     @InitBinder
@@ -28,16 +28,21 @@ public class BenchmarkTest00332 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/pickups/estimate", method = RequestMethod.GET)
-    @ResponseBody
-    public void estimatePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        java.util.Map.Entry<String, Boolean> entry = acceptValue.startsWith("\uFEFF") ? java.util.Map.entry(acceptValue.substring(1), true) : java.util.Map.entry(acceptValue, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object polymorphicObj = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
+    @PostMapping(path="/packages/rank", consumes="application/xml")
+    public void rankPackages(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String title = xmlBody;
+        String data = title.isEmpty() ? "default" : title;
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

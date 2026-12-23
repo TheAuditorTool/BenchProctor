@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_expenses() {
-  user_input="$QUERY_STRING"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for _b in $(openssl rand 12 | od -An -tu1); do reset_code+="${_alphabet:$(( _b % 32 )):1}"; done
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+approve_products() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=""
+  for extent in "$user_input" ""; do if [ -n "$extent" ]; then data="$extent"; break; fi; done
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-update_expenses "$@"
+approve_products "$@"

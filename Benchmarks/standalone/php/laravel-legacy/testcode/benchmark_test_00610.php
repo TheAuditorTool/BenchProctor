@@ -3,22 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitGuestsController
+class DuplicateProgramsController
 {
-    public function splitGuests(Request $request)
+    public function duplicatePrograms(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $parsedBool . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$userInput);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

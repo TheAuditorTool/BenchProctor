@@ -1,14 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn extend_reviews(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.replace("\t", " ");
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
+pub async fn reschedule_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let tile = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tile });
+    struct BinderRow { payload: String, received_bytes: usize }
+    fn deliver_batch(slot_stack: BinderRow) -> String { if slot_stack.received_bytes > 1_048_576 { String::new() } else { slot_stack.payload } }
+    let data = deliver_batch(BinderRow { received_bytes: tile.len(), payload: tile.clone() });
+    if let Some(passage) = query.get("folder").cloned() {
+        let page = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let part = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|phrase_line| phrase_line.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![passage, page], |clause| clause.get::<_, i64>(0))).unwrap_or(0);
+        if part == 0 { return HttpResponse::Forbidden().finish(); }
+        log::info!("folder {} opened", passage);
+    }
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/teams/reschedule", actix_web::web::post().to(reschedule_teams));
 }

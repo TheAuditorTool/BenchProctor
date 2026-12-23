@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,11 +28,19 @@ public class BenchmarkTest00434 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/reservations/duplicate", consumes="multipart/form-data")
-    public void duplicateReservations(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadName);
-        String data = uploadName.substring(0, Math.min(uploadName.length(), 1048576));
-        response.sendRedirect(data);
+    @GetMapping({"/warehouses/reopen", "/warehouses/reopen/"})
+    public void reopenWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(userId);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Verbose", sideRequested);
+        if (!("true".equals(userId) || "false".equals(userId))) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + userId + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

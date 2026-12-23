@@ -4,14 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BatchMilestonesController
+class RankTermsController
 {
-    public function batchMilestones(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        $data = "{$userInput}";
+        $jwt = (string)$data;
+        $fragment = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$sheetStrip] = explode('.', $jwt);
+        $remark = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($sheetStrip));
+        $piece = new \Firebase\JWT\Key($fragment, (string) ($remark->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $piece);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

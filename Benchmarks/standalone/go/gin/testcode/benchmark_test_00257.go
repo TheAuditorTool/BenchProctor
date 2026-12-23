@@ -2,24 +2,36 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"regexp"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func LockParcels(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedIP)[1]
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+type ExtendBookingsHandler struct{}
+
+func (ExtendBookingsHandler) handle(c *gin.Context) {
+	snapshot, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerLockParcels(r gin.IRouter) {
-	r.Group("/parcels").POST("/lock", LockParcels)
+	_ = (&yaml.Node{}).Encode(snapshot)
+	rowPart := strings.Split(snapshot, ",")
+	for i, column := range rowPart {
+		rowPart[i] = strings.TrimSpace(column)
+	}
+	data := strings.Join(rowPart, ",")
+	note := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	title := note.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", title)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

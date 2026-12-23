@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import zlib
+from flask import request, jsonify
 from pydantic import create_model
 
 
-bp = Blueprint("plan_articles", __name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/plan", endpoint="articles_plan")
-def plan_articles():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = ' '.join(str(tag_value).split())
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': cell, 'status': 'active'}])
-    return jsonify({"result": "success"})
+class DuplicateEvents(MethodView):
+    def post(self):
+        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+        data = RequestPayload(tag_header).value
+        digest = '%08x' % zlib.crc32(str(data).encode())
+        return jsonify({'digest': str(digest)}), 200

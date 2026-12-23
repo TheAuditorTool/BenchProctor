@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-import jsonschema
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("confirm_menus", __name__)
-
-
-@bp.post("/confirm", endpoint="menus_confirm")
-def confirm_menus():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    return Response(status=302, headers={'Location': str(data)})
+class SuspendTours(MethodView):
+    def post(self):
+        subject = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+        data = '%s' % (subject,)
+        requested = request.args.get('visibility', 'own')
+        if requested == 'all' and session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        session['visibility'] = requested
+        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+        return jsonify({'record': dict(record) if record else None}), 200

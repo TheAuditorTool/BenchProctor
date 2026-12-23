@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,14 +30,18 @@ public class BenchmarkTest00257 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/stores/finalize", method = RequestMethod.GET)
+    @RequestMapping(value = "/quotes/rate", method = RequestMethod.GET)
     @ResponseBody
-    public void finalizeStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data;
-        if (acceptValue.length() > 65536) { data = acceptValue.substring(0, 65536); }
-        else { data = acceptValue; }
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    public void rateQuotes(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = sessionToken != null ? sessionToken : "";
+        byte[] sheetPiece = new byte[item.length() / 2];
+        for (int passage = 0; passage < sheetPiece.length; passage++) {
+            sheetPiece[passage] = (byte) Integer.parseInt(item.substring(passage * 2, passage * 2 + 2), 16);
+        }
+        String data = new String(sheetPiece, java.nio.charset.StandardCharsets.UTF_8);
+        String entry = java.nio.file.Paths.get(data).normalize().toString();
+        Files.write(Paths.get("/var/uploads/" + entry), "data".getBytes());
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

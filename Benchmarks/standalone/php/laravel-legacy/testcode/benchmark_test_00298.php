@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CreateBidsController
+class UnlockSeasonsController
 {
-    public function createBids(Request $request)
+    public function unlockSeasons(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return response()->json(['zone' => $zoneName], 200);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

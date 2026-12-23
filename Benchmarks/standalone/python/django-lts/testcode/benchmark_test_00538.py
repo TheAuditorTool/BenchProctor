@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import jsonschema
-from app_runtime import db
+from django.http import HttpResponse
+from django.template import Template, Context
+from marshmallow import Schema, fields
 
 
-def archive_proposals(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = str(accept_value)[:1048576]
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    for item in ids:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def reopen_campaigns(request):
+    fragment = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    data = fragment if fragment else 'default'
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

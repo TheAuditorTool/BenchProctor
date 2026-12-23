@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const pausePeriods = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  process.stderr.write("user action: " + String(processed) + "\n");
+const summarizeTours = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const memo = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(memo);
+  const userInput = memo.value;
+  const columnBatch = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(userInput);
+  if (!columnBatch.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const part = columnBatch.data;
+  ctx.session.data = String(part);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/pause", pausePeriods);
+router.post("/summarize", summarizeTours);
 module.exports = router;

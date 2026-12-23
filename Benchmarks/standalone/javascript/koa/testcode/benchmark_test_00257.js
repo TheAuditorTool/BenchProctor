@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const extendTrips = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  process.stderr.write("user action: " + String(processed) + "\n");
-  ctx.body = { ack: true };
+const submitBatches = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = extendTrips;
+module.exports = { submitBatches };

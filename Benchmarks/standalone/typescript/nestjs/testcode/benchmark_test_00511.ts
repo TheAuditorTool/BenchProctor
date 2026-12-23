@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SettleWishlistsController {
-  @RequestMapping({ path: "wishlists/settle", method: RequestMethod.POST })
-  async settleWishlists(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class TrackQuotesController {
+  @RequestMapping({ path: "quotes/track", method: RequestMethod.POST })
+  async trackQuotes(@Headers("accept") accept: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(sheet)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", sheet);
+    const convertRecord = (pageSlip: string): string => pageSlip.trim();
+    const data: string = convertRecord(userInput);
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const record = '"' + cell.replace(/"/g, '""') + '"';
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(record + ",active\n");
+    return { created: true };
   }
 }

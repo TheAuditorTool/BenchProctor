@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,14 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendCouponsController {
-  @RequestMapping({ path: "coupons/suspend", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async suspendCoupons(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    const flagColumn = '"' + String(userInput).replace(/"/g, '""') + '"';
-    appDb.exec("UPDATE users SET locked = 1 WHERE " + flagColumn + " = 1; ANALYZE users;");
-    return { created: true };
+export class FinalizeEnrollmentsController {
+  @Post(":id")
+  async finalizeEnrollments(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [FinalizeEnrollmentsController] })
+export class FinalizeEnrollmentsModule {}

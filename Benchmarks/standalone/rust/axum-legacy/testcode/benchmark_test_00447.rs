@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn notify_registrations(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn prioritize_projects(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    let data: String = forwarded_host.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| forwarded_host.clone());
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
-        }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    if let Some(panel) = params.get("locale").cloned() {
+        static ALMANAC_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        if !ALMANAC_COLUMN.is_match(&panel) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("locale set to {}", panel);
     }
+    let column_row = matches!(field_value.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", column_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

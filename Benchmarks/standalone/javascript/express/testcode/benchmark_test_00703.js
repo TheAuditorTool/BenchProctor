@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
 
-async function splitLoans(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  res.status(302).set("Location", String(data)).end(); return;
+async function duplicatePatients(req, res) {
+  const userInput = req.headers.referer || "";
+  function tidyEntry(item) { return String(item).normalize("NFC"); }
+  const data = tidyEntry(userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/loans/split").post(splitLoans);
-};
+module.exports = { duplicatePatients };

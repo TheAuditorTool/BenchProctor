@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
+import Database from "better-sqlite3";
 
-export const restoreExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+export const holdSurveys = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  res.json({ accepted: true });
 }

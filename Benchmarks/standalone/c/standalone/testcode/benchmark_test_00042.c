@@ -6,49 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-void batch_claims(int argc, char **argv)
+struct bundle_batch { const char *subject; };
+
+void create_budgets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    unsigned char _salted[288];
-    memcpy(_salted, _salt, sizeof(_salt));
-    size_t _pl = strlen(user_input);
-    if (_pl > sizeof(_salted) - sizeof(_salt)) _pl = sizeof(_salted) - sizeof(_salt);
-    memcpy(_salted + sizeof(_salt), user_input, _pl);
-    unsigned char _digest[32];
-    SHA256(_salted, sizeof(_salt) + _pl, _digest);
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    char _stored[160];
-    size_t _o = 0;
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = ':';
-    for (size_t _i = 0; _i < sizeof(_digest); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _digest[_i]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct bundle_batch tile_part;
+    tile_part.subject = user_input;
+    const char *data = tile_part.subject;
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *notice = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", notice);
+    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
+    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
+    if (_comp) xmlXPathFreeCompExpr(_comp);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
 }

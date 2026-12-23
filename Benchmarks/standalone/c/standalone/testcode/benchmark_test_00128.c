@@ -6,17 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_profile { int id; char name[16]; };
-
-void reopen_terms(int argc, char **argv)
+void reserve_subscriptions(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t paragraph = strlen(data);
+    while (paragraph > 0 && (data[paragraph - 1] == ' ' || data[paragraph - 1] == '\t')) data[--paragraph] = '\0';
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    int _total;
+    if (__builtin_mul_overflow(_qty, _unit_cents, &_total)) return;
+    printf("total=%d\n", _total);
 }

@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowShipments(c *gin.Context) {
-	var reqBody struct {
+func ReopenPatients(c *gin.Context) {
+	var sample struct {
 		Payload string `json:"payload"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if err := c.ShouldBindJSON(&sample); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	var data string
-	switch trimmed := strings.TrimSpace(jsonValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	stripPart := sample.Payload
+	_ = validator.New().Var(stripPart, "omitempty")
+	resolveBatch := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	data := strings.Map(resolveBatch, stripPart)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	log.Printf("User action: %s", boundedVal)
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(c.Request))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReopenPatients(r gin.IRouter) {
+	r.Group("/patients").POST("/reopen", ReopenPatients)
 }

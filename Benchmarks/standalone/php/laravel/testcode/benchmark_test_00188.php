@@ -3,18 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifyShiftsController
+class ArchiveDonationsController
 {
-    public function __invoke(Request $request)
+    public function archiveDonations(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $result = eval('return ' . (string)$processed . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->getContent();
+        $slot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($slot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $jwt = (string)$data;
+        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$partLine] = explode('.', $jwt);
+        $detail = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($partLine));
+        $note = new \Firebase\JWT\Key($issuerKey, (string) ($detail->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $note);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

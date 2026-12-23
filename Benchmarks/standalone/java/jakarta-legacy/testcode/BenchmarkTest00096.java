@@ -35,16 +35,24 @@ public class BenchmarkTest00096 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailExpenses(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = java.util.stream.Stream.of(xmlValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        byte[] entropy = new byte[8];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 8); }
-        long randValue = java.nio.ByteBuffer.wrap(entropy).getLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response pinWorkorders(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String postingStack = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(postingStack);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(postingStack), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException networkCause) { data = postingStack; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher snapshot = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] excerpt = new byte[8]; new java.security.SecureRandom().nextBytes(excerpt);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher entry = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(snapshot));
+        entry.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), excerpt));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[entry.getOutputSize(plain.length)];
+        int quoteSheet = entry.processBytes(plain, 0, plain.length, sealed, 0);
+        entry.doFinal(sealed, quoteSheet);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

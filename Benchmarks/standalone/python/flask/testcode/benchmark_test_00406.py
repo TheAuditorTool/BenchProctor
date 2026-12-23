@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 import shutil
-import os
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("publish_periods", __name__)
+bp = Blueprint("detail_orders", __name__)
 
 
-@bp.post("/publish", endpoint="periods_publish")
-def publish_periods():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    shutil.copy(checked_path, '/var/app/exports/')
-    return jsonify({"result": "success"})
+@bp.post("/detail", endpoint="orders_detail")
+def detail_orders():
+    row = request.headers.get('Authorization', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    excerpt_panel = {'value': '', 'mode': 'plain'} | {'value': row}
+    data = excerpt_panel['value']
+    passage = shutil.which(str(data))
+    name = passage.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

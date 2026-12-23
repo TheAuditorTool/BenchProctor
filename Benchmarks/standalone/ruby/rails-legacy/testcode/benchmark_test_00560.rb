@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "jwt"
+require "active_model"
+require "base64"
 
-class SuspendSegmentsController < ApplicationController
+class UpdateOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,11 +13,20 @@ class SuspendSegmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_segments
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+  def update_orders
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok", region: peer_field_value }
   end
 end

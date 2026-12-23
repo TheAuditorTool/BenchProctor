@@ -36,11 +36,16 @@ public class BenchmarkTest00032 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewItineraries(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(hostValue);
-        response.setHeader("X-Hash", digestHex);
+    public Response planPickups(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.util.regex.Matcher card = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
+        String data = card.matches() ? card.group(1) : "";
+        int recordCount = Integer.parseInt(data);
+        long noticeLine = (long) recordCount * 512;
+        if (noticeLine < 0 || noticeLine > Integer.MAX_VALUE) { return Response.status(422).entity("export too large").build(); }
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate((int) noticeLine);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

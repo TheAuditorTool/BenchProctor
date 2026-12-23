@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
+import ldap
+import re
 from fastapi.responses import JSONResponse
+import os
+import io
 import jsonschema
 
 
 router = APIRouter()
 
 
-async def assign_leases(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
+@router.post("/contacts/track")
+async def track_contacts(request: Request):
+    excerpt = request.cookies.get('session_token', '')
+    _request_doc = {'value': excerpt}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = ','.join(map(str.strip, str(host_value).split(',')))
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    return Response(status_code=302, headers={'Location': str(processed)})
-
-
-router.add_api_route("/leases/assign", assign_leases, methods=["POST"])
+    excerpt = _request_doc['value']
+    posting_entry = io.StringIO()
+    posting_entry.write(str(excerpt))
+    data = posting_entry.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

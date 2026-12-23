@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as http from "http";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("clinics")
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class NotifyClinicsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  async notifyClinics(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const [data] = String(userInput).split(',');
-    crypto.createHash("md5").update(data).digest("hex");
+export class RateVisitsController {
+  @Post("rate/:id")
+  async rateVisits(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const element = String(userInput).split(',').filter((itemLeaf) => itemLeaf.length > 0);
+    const data = element.join(' ');
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    http.get(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyClinicsController] })
-export class NotifyClinicsModule {}

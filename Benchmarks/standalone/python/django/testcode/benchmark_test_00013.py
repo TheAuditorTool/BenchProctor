@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import base64
-import hashlib
 import os
-from pydantic import create_model
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class UpdatePromotions(View):
-    def post(self, request):
-        referer_value = request.META.get('HTTP_REFERER', '')
-        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-        fields = {'value': referer_value}
-        data = fields.get('value', '')
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+class EstimateProducts(View):
+    def post(self, request, path_param):
+        requested = request.GET.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
+        cell = path_param
+        cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+        data = ' '.join(str(cell).split())
+        os.popen('ls -l -- ' + str(data)).read()
+        return JsonResponse({"saved": True})

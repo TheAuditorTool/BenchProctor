@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <cstdlib>
+#include <ctime>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-void archive_vouchers(const httplib::Request &req, httplib::Response &res)
+void approve_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::size_t _fingerprint = std::hash<std::string>{}(user_input);
-    std::cout << "digest " << std::hex << _fingerprint << std::dec << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const auto field_lot = paragraph.find("value");
+    std::string data = field_lot != paragraph.end() ? field_lot->second : std::string();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_archive_vouchers(httplib::Server &svr)
-{
-    svr.Post("/vouchers/archive", [](const httplib::Request &req, httplib::Response &res) { archive_vouchers(req, res); });
 }

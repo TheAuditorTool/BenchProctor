@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00382 {
     @InitBinder
@@ -29,17 +28,20 @@ public class BenchmarkTest00382 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tickets/confirm", method = RequestMethod.GET)
-    @ResponseBody
-    public void confirmTickets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", authHeader);
-        String data = sw.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    private static String regroupSlip(String v) { return v.strip(); }
+
+    @RequestMapping(path = {"/segments/merge", "/segments/merge/"}, method = RequestMethod.GET)
+    public void mergeSegments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        String data = regroupSlip(memo);
+        int sectionSheet = Integer.parseInt(data);
+        int extent;
+        try { extent = Math.multiplyExact(sectionSheet, 1250); }
+        catch (ArithmeticException fetchCause) { response.sendError(422, "order exceeds credit limit"); return; }
+        if (extent > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(extent));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

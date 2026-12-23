@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+from flask import session
+import re
 
 
-bp = Blueprint("close_clinics", __name__)
-
-
-@bp.post("/close", endpoint="clinics_close")
-def close_clinics():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = str(tag_value)[:1048576]
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return jsonify({'count': int(count)}), 200
+def schedule_tickets():
+    requested = request.args.get('feedback_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        session['feedback_url'] = requested
+    card = (request.form.getlist('tags') or [''])[0]
+    page_field = 'json' if str(card).lstrip().startswith('{') else 'text'
+    match page_field:
+        case 'json':
+            data = str(card).strip()
+        case _:
+            data = str(card)
+    cell = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = cell.get(str(data), '/')
+    abort(redirect(str(data)))

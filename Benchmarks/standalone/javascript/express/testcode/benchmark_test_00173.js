@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const path = require("path");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function rankOrders(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + orderColumn + " LIMIT 1"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function holdTasks(req, res) {
+  const userInput = req.query.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  const outline = path.resolve("/var/app/data", data);
+  if (!outline.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.unlinkSync(outline);
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/rank", rankOrders);
-module.exports = router;
+module.exports = { holdTasks };

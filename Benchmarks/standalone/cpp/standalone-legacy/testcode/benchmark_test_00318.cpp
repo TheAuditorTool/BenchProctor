@@ -3,19 +3,18 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <regex>
+#include <climits>
 
-void reserve_warehouses(int, char **)
+void plan_agreements(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char passage[PATH_MAX];
+    if (realpath(_opt_path.c_str(), passage) && std::string(passage).rfind("/var/app/data/", 0) == 0) std::cout << "listing=" << passage << '\n';
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", arg.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string content_group = std::string("/var/app/data/") + user_input;
+    std::remove(content_group.c_str());
 }

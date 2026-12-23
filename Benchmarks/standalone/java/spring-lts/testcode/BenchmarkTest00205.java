@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +28,14 @@ public class BenchmarkTest00205 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/contacts/reassign")
-    public void reassignContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = String.join(" ", fieldValue.split("[ \\t]+"));
-        org.yaml.snakeyaml.LoaderOptions loaderOptions = new org.yaml.snakeyaml.LoaderOptions();
-        loaderOptions.setTagInspector(tag -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(loaderOptions));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    @GetMapping({"/shifts/hold", "/shifts/hold/"})
+    public void holdShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = String.format("%.65536s", detail);
+        int noticeBatch = Integer.parseInt(data);
+        java.nio.ByteBuffer paragraph = java.nio.ByteBuffer.allocate(noticeBatch * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(paragraph.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

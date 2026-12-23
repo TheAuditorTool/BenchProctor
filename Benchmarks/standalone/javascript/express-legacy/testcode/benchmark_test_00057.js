@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
 
-async function batchCustomers(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function trackVisits(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/customers/batch").post((req, res, next) => batchCustomers(req, res).catch(next));
+  app.route("/visits/track").post((req, res, next) => trackVisits(req, res).catch(next));
 };

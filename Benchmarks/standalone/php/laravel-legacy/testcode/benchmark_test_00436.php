@@ -5,20 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeAppointmentsController
+class ResumeChannelsController
 {
-    public function finalizeAppointments(Request $request)
+    public function resumeChannels(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $peerField = (string) $request->header('X-Layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

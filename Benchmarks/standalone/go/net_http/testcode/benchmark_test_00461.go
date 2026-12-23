@@ -2,34 +2,47 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"io"
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackMilestones(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+type HoldTeamsHandler struct{}
+
+func (HoldTeamsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, base64.StdEncoding.EncodeToString(pwDigest.Sum(nil)), salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	tile := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(tile, r) {
+			return -1
+		}
+		return r
+	}, nestedValue)
+	remarkTile := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	detail := remarkTile.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", detail)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+}
+
+func registerHoldTeams(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /teams/hold", HoldTeamsHandler{})
 }

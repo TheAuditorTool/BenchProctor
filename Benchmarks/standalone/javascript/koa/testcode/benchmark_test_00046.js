@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const publishFleets = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("hex");
-  ctx.body = { token, label: String(data) };
+const publishLoans = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption = String(ctx.query.zone ?? "UTC");
+  const textLot = childProcess.execFileSync("echo", [caption]).toString().trim();
+  ctx.set("X-Zone", textLot);
+  const fragment = [];
+  for (const panel of String(userInput).split(',')) { if (panel !== '') { fragment.push(panel); } }
+  const data = fragment.join(',');
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = publishFleets;
+module.exports = { publishLoans };

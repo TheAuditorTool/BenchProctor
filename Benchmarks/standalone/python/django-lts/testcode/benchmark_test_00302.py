@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-def lock_drivers(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    data = '%s' % str(auth_header)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def show_expenses(request):
+    clause = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    data = str(clause).replace('\x00', '')
+    if request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    memo_row = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(memo_row) if memo_row else None}, status=200)
 
 
 urlpatterns = [
-    path("drivers/lock", lock_drivers, name="drivers-lock"),
+    path("expenses/show", show_expenses, name="expenses-show"),
 ]

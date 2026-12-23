@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import io
-from urllib.parse import unquote
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
 
 
-class DetailWorkorders(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        data = unquote(multipart_value)
-        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("create_seasons", __name__)
+
+
+@bp.post("/seasons/create")
+def create_seasons():
+    paragraph = request.files['upload'].read().decode('utf-8', 'ignore')
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is not None:
+        value = label.upper()
+        return jsonify({'plan': value}), 200
+    else:
+        return jsonify({'error': 'unknown plan'}), 404
+    return jsonify({"result": "success"})

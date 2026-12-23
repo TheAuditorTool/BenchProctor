@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
-const stream = require("node:stream");
+const path = require("path");
 
-async function rescheduleBids(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+async function assignBadges(req, res) {
+  const userInput = req.body || "";
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((slot) => fs.readFileSync(path.join("/etc/app/tls/certs", slot))) });
+  const data = String(userInput).split(",").map((passageCard) => passageCard.trim()).join(",");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((strip) => fs.readFileSync(path.join("/etc/app/tls/certs", strip))) });
   res.json({ done: true });
 }
 
-module.exports = rescheduleBids;
+module.exports = { assignBadges };

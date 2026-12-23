@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 import yaml
-import jsonschema
+import base64
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+import hmac
 
 
 router = APIRouter()
 
 
-@router.api_route("/warehouses/track", methods=["POST"])
-async def track_warehouses(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': user_id}
-    data = options['value']
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+@router.api_route("/prices/reconcile", methods=["POST"])
+async def reconcile_prices(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    outline = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not outline:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, subject_strip = str(data).rpartition('.')
+    chunk = base64.urlsafe_b64encode(hmac.new(outline.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(subject_strip.encode(), chunk):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    documents = [clause for clause in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

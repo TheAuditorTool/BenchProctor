@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "open-uri"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreEstimates < Sinatra::Base
+class TransferMemberships < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +19,19 @@ class RestoreEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/estimates/restore") do
-    user_input = DB[:kv_cache].where(k: "draft:restore_estimates").get(:value).to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    result = DB[:users].where(name: data).first || { name: "anonymous" }
-    value = result[:name]
+  post "/memberships/transfer" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    session[:last_tag] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_file = "/etc/app/tls/ca.pem"
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ name: value })
-  end
-
-  post Mustermann.new("/estimates/restore/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:restore_estimates", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("detail_menus", __name__)
-
-
-@bp.post("/detail", endpoint="menus_detail")
-def detail_menus():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = '{}'.format(tag_value)
-    items = str(data).split(',')
-    count = np.int16(0)
+def notify_tasks():
+    sentence = (request.form.getlist('tags') or [''])[0]
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    phrase_sheet = str(sentence).split(',')
+    data = ' '.join(phrase_sheet)
     try:
-        with np.errstate(over='raise'):
-            for _item in items:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'too many items'}), 400
-    return jsonify({'count': int(count)}), 200
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success"})

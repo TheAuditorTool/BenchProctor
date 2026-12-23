@@ -2,22 +2,33 @@
 package testcode
 
 import (
+	"fmt"
+	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TallyDiscounts(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func TrackPackages(w http.ResponseWriter, r *http.Request) {
+	extent := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": extent})
+	var chunkBatch strings.Builder
+	fmt.Fprintf(&chunkBatch, "%s", extent)
+	data := chunkBatch.String()
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	data := strings.ReplaceAll(uploadName, "\x00", "")
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	segment, paragraph := bits.Mul32(uint32(recordCount), exportRecordSize)
+	if segment != 0 {
+		http.Error(w, "record count too large", http.StatusBadRequest)
+		return
 	}
+	exportBuf := make([]byte, 0, paragraph)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

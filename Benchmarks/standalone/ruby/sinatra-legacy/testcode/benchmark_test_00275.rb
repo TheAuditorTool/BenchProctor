@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
 
-class ResumeDeliveries < Sinatra::Base
+class SubmitTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +16,15 @@ class ResumeDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/deliveries/resume") do
+  post Mustermann.new("/transfers/submit") do
     user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", signature, payload)
-    order = JSON.parse(payload)
+    data = "%s" % user_input
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ logged: true })
   end
 end

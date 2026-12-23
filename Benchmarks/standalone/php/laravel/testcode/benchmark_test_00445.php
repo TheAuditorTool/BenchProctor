@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ReassignPrescriptionsController
+class ConfirmRatingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = $request->getContent();
+        $sentence = [];
+        foreach (explode(',', (string) $userInput) as $sectionSlip) { $sentence[] = trim($sectionSlip); }
+        $data = implode(',', $sentence);
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return response()->json(['ok' => 1]);
     }
 }

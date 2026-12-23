@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Header, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "purchases", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PinPurchasesController {
-  @Post("pin/:id")
-  async pinPurchases(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
-    return { created: true };
+export class SettleUnitsController {
+  @RequestMapping({ path: "units/settle", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async settleUnits(@Body("item") item: { value?: string }, @Query("note") noteQuery: string): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const subject = String(noteQuery ?? "");
+    if (subject) {
+      const stripLeaf = subject.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + stripLeaf + "</p>";
+    }
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    return "<div>" + data + "</div>";
   }
 }

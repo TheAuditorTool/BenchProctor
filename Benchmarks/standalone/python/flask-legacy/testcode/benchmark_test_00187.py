@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def list_invoices():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    fields = {'value': host_value}
-    data = fields.get('value', '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
+bp = Blueprint("schedule_expenses", __name__)
+
+
+@bp.post("/expenses/schedule")
+def schedule_expenses():
+    strip = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = str(strip).replace('\x00', '')
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/invoices/list", view_func=list_invoices, methods=["POST"])

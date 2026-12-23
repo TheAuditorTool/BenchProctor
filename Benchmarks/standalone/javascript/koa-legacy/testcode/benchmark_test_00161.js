@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const ldapjs = require("ldapjs");
 
-const showPromotions = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showPromotions"])).rows[0]?.value ?? "");
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  ctx.body = { domain }; return;
+const approveInvoices = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-const storeShowPromotions = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showPromotions", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { showPromotions, storeShowPromotions };
+module.exports = { approveInvoices };

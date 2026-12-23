@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const { db } = require("./shared");
+const express = require("express");
 
-async function reconcileProposals(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  nodeSerialize.unserialize(data);
-  res.json({ done: true });
+async function planLeads(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = (app) => {
-  app.route("/proposals/reconcile").post((req, res, next) => reconcileProposals(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/plan", (req, res, next) => planLeads(req, res).catch(next));
+module.exports = router;

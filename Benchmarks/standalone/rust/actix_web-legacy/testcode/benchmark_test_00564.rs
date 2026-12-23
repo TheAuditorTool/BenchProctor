@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn settle_tickets(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let mut data = String::with_capacity(user_id.len());
-    for ch in user_id.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+pub async fn restore_clinics(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if strip.len() <= 65_536 { strip.clone() } else { strip.chars().take(65_536).collect() };
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let phrase_column: [u8; 8] = rand::random();
+    if let Ok(block) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &phrase_column) {
+        let detail = block.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = phrase_column.to_vec();
+        _ciphertext.extend_from_slice(&detail);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import base64
+import json
 from flask import Blueprint, request, jsonify
 from flask import session
-from marshmallow import Schema, fields
-from app_runtime import db
-import contextvars
+import jwt
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("publish_credits", __name__)
+bp = Blueprint("notify_campaigns", __name__)
 
 
-@bp.post("/publish", endpoint="credits_publish")
-def publish_credits():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    _request_value.set(field_value)
-    data = _request_value.get()
-    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+@bp.post("/notify/<path:path_param>", endpoint="campaigns_notify")
+def notify_campaigns(path_param):
+    page = path_param
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = str(page)[:1048576]
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

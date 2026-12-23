@@ -5,16 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DetailPromotionsController
+class TallyDevicesController
 {
-    public function __invoke(Request $request)
+    public function tallyDevices(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('User-Agent', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

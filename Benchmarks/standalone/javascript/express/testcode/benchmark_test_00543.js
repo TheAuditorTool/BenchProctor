@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const joi = require("joi");
 
-async function priceCourses(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  res.json({ username }); return;
+async function reopenTerms(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const topic = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const slotSlip = (await topic.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+  res.json({ name: slotSlip }); return;
 }
 
-module.exports = priceCourses;
+module.exports = { reopenTerms };

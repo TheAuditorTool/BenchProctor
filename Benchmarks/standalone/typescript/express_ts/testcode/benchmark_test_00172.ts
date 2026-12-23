@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 
-export const extendTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ quantity, totalCents }); return;
+export const extendParcels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.multipart_field as string) || "";
+  const data = decodeURIComponent(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((listing: string) => fs.readFileSync(path.join("/etc/app/tls/certs", listing)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ accepted: true });
 }

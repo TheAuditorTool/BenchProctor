@@ -7,25 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_record { const char *name; const char *email; };
-struct c_payload { const char *value; };
+struct c_entry { const char *label; };
 
-void approve_expenses(int argc, char **argv)
+void confirm_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char _copy[256];
-    snprintf(_copy, sizeof(_copy), "%s", data);
-    struct c_record _rec = { NULL, NULL };
-    char *_save = NULL;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
-        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
-    puts(_rec.email);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    printf("%s\n", _entry.label);
+    free(_name);
 }

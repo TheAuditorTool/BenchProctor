@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SubmitMenus(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func RankEvents(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := strings.TrimFunc(nestedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	page := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", page)
+	portionBatch := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !portionBatch.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

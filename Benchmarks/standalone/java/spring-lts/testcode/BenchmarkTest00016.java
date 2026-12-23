@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,16 +30,15 @@ public class BenchmarkTest00016 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/contacts/reserve", "/contacts/reserve/"}, consumes = "application/xml")
-    public void reserveContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.format("%.65536s", xmlValue);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(path = {"/wishlists/estimate", "/wishlists/estimate/"}, method = RequestMethod.GET)
+    public void estimateWishlists(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String rowStrip = phrase.indexOf(':') >= 0 ? phrase.substring(0, phrase.indexOf(':')) : phrase;
+        new org.yaml.snakeyaml.Yaml().dump(rowStrip);
+        String data = String.join(" ", rowStrip.split("[ \\t]+"));
+        String piece = java.nio.file.Paths.get(data).normalize().toString();
+        String note = Files.readString(Paths.get("/var/app/data/" + piece), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(note.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

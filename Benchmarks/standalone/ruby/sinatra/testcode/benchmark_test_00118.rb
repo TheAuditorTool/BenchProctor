@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
-require "stringio"
+require "dry/schema"
 
-class ShowBalances < Sinatra::Base
+class HoldWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +17,13 @@ class ShowBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/balances/show") do
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption)
-    end
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    content_type :json
+    JSON.generate({ page_size: page_size })
   end
 end

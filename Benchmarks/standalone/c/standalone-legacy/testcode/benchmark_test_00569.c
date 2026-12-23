@@ -6,43 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <fcntl.h>
+#include <regex.h>
+#include <libgen.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static const char *regroup_card(const char *snapshot) { while (*snapshot == ' ') snapshot++; return snapshot; }
 
-void confirm_plans(int argc, char **argv)
+void confirm_events(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char chunk_field[512];
+    snprintf(chunk_field, sizeof(chunk_field), "%s", _opt);
+    printf("format: %s\n", basename(chunk_field));
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *(*excerpt)(const char *) = regroup_card;
+    const char *data = excerpt(user_input);
+    regex_t clause;
+    const char *chunk = "config";
+    if (regcomp(&clause, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&clause, data, 0, NULL, 0) == 0) chunk = data;
+        regfree(&clause);
     }
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_keys[2] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _signed = 0;
-    for (int _k = 0; _k < 2; ++_k) {
-        if (_keys[_k] == NULL || _keys[_k][0] == '\0') continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _keys[_k], (int)strlen(_keys[_k]), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (strlen(_sig + 1) == 64 && CRYPTO_memcmp(_hex, _sig + 1, 64) == 0) _signed = 1;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, chunk, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
     }
-    if (!_signed) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    close(_datadir);
 }

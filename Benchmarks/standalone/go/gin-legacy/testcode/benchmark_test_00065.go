@@ -3,24 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveWarranties(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func ReviewPayments(c *gin.Context) {
+	memo := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(memo)
+	var data string
+	if memo != "" {
+		data = memo
 	}
-	data := strings.Map(toPlainSpace, authHeader)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(c.Request))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
+}
+
+func registerReviewPayments(r gin.IRouter) {
+	r.Group("/payments").POST("/review", ReviewPayments)
 }

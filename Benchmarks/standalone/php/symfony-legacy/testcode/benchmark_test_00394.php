@@ -4,20 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'drivers_', path: '/drivers')]
-class AssignDriversController
+#[Route('/units/track', methods: ['POST'])]
+class TrackUnitsController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignDrivers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $phrase = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($phrase) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_unit', $peerField);
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

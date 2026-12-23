@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nunjucks = require("nunjucks");
 
-async function assignPayouts(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  res.json({ done: true });
+async function reserveAddresses(req, res) {
+  const userInput = req.params.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { assignPayouts };
+module.exports = (app) => {
+  app.route("/addresses/reserve/:id").post(reserveAddresses);
+};

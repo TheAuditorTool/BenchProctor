@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, jsonify
-import json
-import base64
-import pickle
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("pin_proposals", __name__)
+bp = Blueprint("pause_milestones", __name__)
 
 
-@bp.post("/proposals/pin/<path:path_param>")
-def pin_proposals(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    try:
-        data = json.loads(path_value).get('value', path_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = path_value
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+@bp.post("/pause", endpoint="milestones_pause")
+def pause_milestones():
+    requested = request.args.get('duplicate_of', '')
+    if requested:
+        summary = session.get('owned_records') or []
+        slot_panel = str(requested).strip()
+        if not slot_panel.isdigit() or int(slot_panel) >= len(summary):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(summary[int(slot_panel)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    subject = request.headers.get('X-Forwarded-Host', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = '{}'.format(subject)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

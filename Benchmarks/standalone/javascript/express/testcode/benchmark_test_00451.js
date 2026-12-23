@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function rateWarranties(req, res) {
+async function prioritizeBranches(req, res) {
   const requestValue = req.cookies.session_token || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
+  const noticeBlock = String(req.query.topic ?? "start");
+  const remark = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(noticeBlock));
+  res.set("X-Topic", remark);
   const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+  await axios.create({ baseURL: String(userInput), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = rateWarranties;
+module.exports = (app) => {
+  app.route("/branches/prioritize").post(prioritizeBranches);
+};

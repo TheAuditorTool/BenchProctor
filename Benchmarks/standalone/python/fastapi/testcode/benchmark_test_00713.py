@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
-from pathlib import Path
+import os
+import base64
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
+
+@dataclass
+class ChronicleCard:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/tasks/estimate")
-async def estimate_tasks(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = ' '.join(str(referer_value).split())
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    return FileResponse(checked_path)
+@router.api_route("/allocations/estimate", methods=["POST"])
+async def estimate_allocations(request: Request):
+    cell = request.headers.get('user-agent', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    subject_column = ChronicleCard(payload=cell)
+    data = subject_column.payload
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

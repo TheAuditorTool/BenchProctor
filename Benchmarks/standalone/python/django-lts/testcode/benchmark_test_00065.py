@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import sys
-import jsonschema
+import requests
+import urllib.parse
+from pydantic import create_model
 
 
-def approve_customers(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = '%s' % (cookie_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
+def reserve_rewards(request):
+    page = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    def condense_strip(posting_block):
+        yield posting_block
+    data = next(condense_strip(page))
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.get(str(data), allow_redirects=False)
     return JsonResponse({"saved": True})

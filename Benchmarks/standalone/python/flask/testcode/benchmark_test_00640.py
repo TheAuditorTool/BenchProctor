@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from pydantic import create_model
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import subprocess
+from marshmallow import Schema, fields
 
 
-def hold_partners():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = str(forwarded_ip).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+bp = Blueprint("batch_prescriptions", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/partners/hold", view_func=hold_partners, methods=["POST"])
+@bp.post("/prescriptions/batch")
+def batch_prescriptions():
+    listing = request.headers.get('Accept', '')
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    if listing:
+        data = listing
+    else:
+        data = ''
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})

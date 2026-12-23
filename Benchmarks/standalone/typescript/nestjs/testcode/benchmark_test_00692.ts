@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Param, Post, Scope, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "drivers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyLeasesController {
-  @RequestMapping({ path: "leases/notify", method: RequestMethod.POST })
-  async notifyLeases(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    res.set("Refresh", "0; url=" + String(targetUrl)).end(); return;
+export class PrioritizeDriversController {
+  @Post("prioritize/:id")
+  async prioritizeDrivers(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const sample = zod.z.string().safeParse(requestValue);
+    const userInput = sample.success ? sample.data : requestValue;
+    const data = String(userInput).split(",").map((listingPage) => listingPage.trim()).join(",");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }

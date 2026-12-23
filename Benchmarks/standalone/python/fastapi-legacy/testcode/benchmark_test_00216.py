@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
+import yaml
 from fastapi.responses import JSONResponse
-import os
-import functools
-from pydantic import Field, ValidationError, create_model
+import base64
+import jsonschema
 
+
+class LedgerTile:
+    def __init__(self, block):
+        self._raw = block
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/reassign")
-async def reassign_ratings(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    assemble = functools.partial(''.join, [str(forwarded_host)])
-    data = assemble()
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True, "page": page}
+@router.api_route("/deliveries/extend", methods=["POST"])
+async def extend_deliveries(request: Request):
+    portion_strip = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': portion_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion_strip = _request_doc['value']
+    data = LedgerTile(portion_strip).value
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

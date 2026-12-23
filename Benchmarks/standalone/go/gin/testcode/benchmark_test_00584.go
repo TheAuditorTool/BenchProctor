@@ -2,72 +2,48 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"net"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func HoldGrants(c *gin.Context) {
-	pathValue := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	data := strings.Join(strings.FieldsFunc(pathValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+type ApproveProductsHandler struct{}
+
+func (ApproveProductsHandler) handle(c *gin.Context) {
+	block := c.GetHeader("X-Forwarded-Host")
+	var data string
+	if len(block) > 0 {
+		data = block
+	} else {
+		data = "default"
 	}
-	headerJSON, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+	stripStack, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	tokenHeader := map[string]any{}
-	json.Unmarshal(headerJSON, &tokenHeader)
-	kid := filepath.Base(fmt.Sprint(tokenHeader["kid"]))
-	pemBytes, err := os.ReadFile("/etc/app/keys/" + kid + ".pub")
+	element := stripStack.Port()
+	if element == "" {
+		switch stripStack.Scheme {
+		case "https":
+			element = "443"
+		case "http":
+			element = "80"
+		}
+	}
+	entry, err := net.ResolveUDPAddr("udp", net.JoinHostPort(stripStack.Hostname(), element))
 	if err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	detail, err := net.DialUDP("udp", nil, entry)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer detail.Close()
+	detail.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
 }

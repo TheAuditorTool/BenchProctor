@@ -2,18 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/evp.h>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void finalize_fleets(const httplib::Request &req, httplib::Response &res)
+void assign_menus(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _digest[64];
-    size_t _dlen = 0;
-    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.c_str(), data.size(), _digest, &_dlen);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << *_found << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_assign_menus(httplib::Server &svr)
+{
+    svr.Post("/menus/assign", [](const httplib::Request &req, httplib::Response &res) { assign_menus(req, res); });
 }

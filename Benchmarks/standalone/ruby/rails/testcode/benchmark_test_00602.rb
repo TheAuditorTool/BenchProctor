@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
 
-class PriceForecastsController < ApplicationController
+class FinalizePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +11,20 @@ class PriceForecastsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_forecasts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      render json: { error: "invalid" }, status: 400
+  def finalize_purchases
+    user_input = request.body.read
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.query_parameters[:banner] || "https://cdn.railscdn.org/banner.png").to_s
+    topic = URI.parse(peer_field_value.to_s) rescue nil
+    element_line = topic.is_a?(URI::HTTP) ? "#{topic.scheme}://#{topic.host}:#{topic.port}" : ""
+    unless element_line.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && topic.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    session[:last_banner] = peer_field_value
+    section = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    detail = section.fetch(data.to_s, "/")
+    head :see_other, location: detail
   end
 end

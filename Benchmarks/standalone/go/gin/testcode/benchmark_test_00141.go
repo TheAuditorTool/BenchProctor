@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"io"
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strconv"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewClinics(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func UnlockPartners(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	data := fmt.Sprintf("%.65536s", forwardedHost)
+	subject := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !subject.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, unquoteErr := strconv.Unquote(rawBody)
-	if unquoteErr != nil {
-		data = rawBody
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

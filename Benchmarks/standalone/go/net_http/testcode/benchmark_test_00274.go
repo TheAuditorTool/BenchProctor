@@ -2,51 +2,57 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"os/exec"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SubmitAssetsHandler struct{}
+type ApproveShipmentsHandler struct{}
 
-func (SubmitAssetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	data := pathValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func (ApproveShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var note struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	if err := json.NewDecoder(r.Body).Decode(&note); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	outlineUnit := note.Item.Value
+	var extent []string
+	for _, part := range strings.Split(outlineUnit, ",") {
+		if part != "" {
+			extent = append(extent, part)
+		}
+	}
+	data := strings.Join(extent, ",")
+	extentPage := r.Header.Get("X-Direction")
+	if extentPage == "" {
+		extentPage = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(extentPage) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	w.Header().Set("X-Direction", extentPage)
+	sample := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !sample[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader(data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	w.Write(usage)
 }
 
-func registerSubmitAssets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /assets/submit/{id}", SubmitAssetsHandler{})
+func registerApproveShipments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shipments/approve", ApproveShipmentsHandler{})
 }

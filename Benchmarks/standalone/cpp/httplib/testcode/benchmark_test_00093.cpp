@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include "httplib.h"
 
-void create_lots(const httplib::Request &req, httplib::Response &res)
+struct TransferVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TransferVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, user_input);
+        _at += user_input.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

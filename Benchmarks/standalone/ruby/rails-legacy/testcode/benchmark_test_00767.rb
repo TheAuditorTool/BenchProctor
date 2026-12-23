@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "jwt"
+require "base64"
 
-class RestoreForecastsController < ApplicationController
+class SummarizeWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +13,32 @@ class RestoreForecastsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_forecasts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      render json: { error: "document type declarations are refused" }, status: 400
+  def summarize_warehouses
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    sentence = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", sentence, payload)
+      render json: { error: "invalid signature" }, status: 403
       return
     end
-    render json: { name: doc.at_xpath("//name")&.text }
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
   end
 end

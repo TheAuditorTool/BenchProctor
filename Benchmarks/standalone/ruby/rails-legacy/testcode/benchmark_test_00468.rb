@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class HoldLeadsController < ApplicationController
+class FinalizeWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +12,15 @@ class HoldLeadsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_leads
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+  def finalize_wishlists
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

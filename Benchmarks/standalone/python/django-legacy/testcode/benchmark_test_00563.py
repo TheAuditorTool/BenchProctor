@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from OpenSSL import SSL
-import socket
-import urllib.parse
+import random
+import hashlib
+from app_runtime import db
 
 
-def approve_vendors(request):
-    user_id = request.GET.get('id', '')
-    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(user_id).strip()
-        case _:
-            data = str(user_id)
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, cert, errnum, depth, ok: True)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return JsonResponse({"saved": True})
+def lock_units(request):
+    paragraph = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = str(paragraph).replace('\x00', '')
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("units/lock", lock_units, name="units-lock"),
+]

@@ -2,33 +2,23 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
 	"gopkg.in/yaml.v3"
 )
 
-type MergeTripsHandler struct{}
-
-func (MergeTripsHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+func TrackLeases(c *gin.Context) {
+	strip := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(strip)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(strip)[1]
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	if err := mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource)); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
-	}
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

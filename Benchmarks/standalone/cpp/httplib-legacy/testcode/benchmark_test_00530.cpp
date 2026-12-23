@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct EstimateExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void extend_registrations(const httplib::Request &req, httplib::Response &res)
+void EstimateExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    char *_note = new char[user_input.size() + 1];
-    std::strcpy(_note, user_input.c_str());
-    std::unique_ptr<char[]> _owned(_note);
-    _note = nullptr;
-    cpp_store_note(_owned.release());
-    delete[] _note;
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string::size_type section = user_input.size();
+    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
+    std::string data = user_input.substr(0, section);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string entry_slip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + entry_slip + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
-}
-
-void register_extend_registrations(httplib::Server &svr)
-{
-    svr.Post("/registrations/extend/(.+)", [](const httplib::Request &req, httplib::Response &res) { extend_registrations(req, res); });
 }

@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
+from flask import abort
+from flask import redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
-from pydantic import create_model
+import re
 
 
-bp = Blueprint("show_proposals", __name__)
+def hold_pickups():
+    piece = request.args.get('id', '')
+    if piece:
+        data = piece
+    else:
+        data = ''
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    abort(redirect(str(data)))
 
 
-@bp.post("/proposals/show")
-def show_proposals():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = ' '.join(str(raw_body).split())
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+def init_app(app):
+    app.add_url_rule("/pickups/hold", view_func=hold_pickups, methods=["POST"])

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
 
-class SettleCoursesController < ApplicationController
+class UnlockBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,12 @@ class SettleCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_courses
-    user_input = request.body.read
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+  def unlock_branches
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = (match&.[](:domain) || "unknown").downcase
+    render json: { domain: domain }
   end
 end

@@ -6,31 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void suspend_assets(int argc, char **argv)
+void batch_stores(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_REFERER");
+    if (_opt == NULL) _opt = "";
+    char paragraph[1024];
+    size_t quote_leaf = (size_t)snprintf(paragraph, sizeof(paragraph), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *outline = (const unsigned char *)_opt; *outline != '\0' && quote_leaf + 4 < sizeof(paragraph); ++outline) {
+        if ((*outline >= 'a' && *outline <= 'z') || (*outline >= 'A' && *outline <= 'Z') || (*outline >= '0' && *outline <= '9') || *outline == '-' || *outline == '.' || *outline == '_' || *outline == '~') paragraph[quote_leaf++] = (char)*outline;
+        else quote_leaf += (size_t)snprintf(paragraph + quote_leaf, sizeof(paragraph) - quote_leaf, "%%%02X", *outline);
     }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    paragraph[quote_leaf] = '\0';
+    printf("return address=%s\n", paragraph);
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

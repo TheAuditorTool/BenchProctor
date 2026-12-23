@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 
-pub async fn finalize_claims(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let fields = std::collections::HashMap::from([("value", auth_header.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response();
+pub async fn duplicate_jobs(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let data = match path_value.chars().next() { Some(_) => path_value.clone(), None => "default".to_string() };
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

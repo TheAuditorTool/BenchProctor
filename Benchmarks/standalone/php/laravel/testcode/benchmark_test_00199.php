@@ -4,17 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CloseCartsController
+class ApproveVehiclesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $extent = explode(',', $userInput);
+        $data = implode(' ', $extent);
+        $peerField = (string) $request->query('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        $postingSheet = '/var/app/data/' . basename($data);
+        return response()->download((string)$postingSheet);
     }
 }

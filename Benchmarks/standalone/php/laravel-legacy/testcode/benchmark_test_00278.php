@@ -4,25 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-enum ReviewForecastsBillingCycle: string
+class ReserveBatchesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
-    {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class ReviewForecastsController
-{
-    public function __invoke(Request $request)
+    public function reserveBatches(Request $request)
     {
         $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $cycle = ReviewForecastsBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $sectionSheet = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $sectionSheet[(string)$data] ?? 'noop';
+        return response()->json(['result' => $result], 200);
     }
 }

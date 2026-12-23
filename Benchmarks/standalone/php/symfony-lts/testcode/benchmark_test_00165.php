@@ -6,17 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'clinics_', path: '/clinics')]
-class TransferClinicsController
+#[Route('/shifts/finalize', methods: ['POST'])]
+class FinalizeShiftsController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferClinics(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $passage = escapeshellarg((string)$peerField);
+        exec('logger -t label -- ' . $passage);
+        $subjectRecord = escapeshellarg((string)$data);
+        system('ping -c 1 -- ' . (string)$subjectRecord);
+        return new JsonResponse(["committed" => true]);
     }
 }

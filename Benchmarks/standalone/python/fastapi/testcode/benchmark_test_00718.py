@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+from lxml import etree
+import jsonschema
 from fastapi.responses import JSONResponse
-import hashlib
-import base64
-from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/suspend")
-async def suspend_shipments(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = ','.join(map(str.strip, str(basic_user).split(',')))
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/reschedule")
+async def reschedule_tickets(request: Request):
+    sentence = request.headers.get('user-agent', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    data = '%s' % (sentence,)
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

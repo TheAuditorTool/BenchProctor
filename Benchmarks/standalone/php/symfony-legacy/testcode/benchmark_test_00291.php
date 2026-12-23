@@ -4,21 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class SuspendClaimsController
+class CloseSurveysController
 {
-    #[Route(path: '/claims/suspend', name: 'claims_suspend', methods: ['POST'])]
-    public function suspendClaims(Request $request)
+    public function closeSurveys(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $token = bin2hex(random_bytes(16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

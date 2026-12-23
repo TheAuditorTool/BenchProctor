@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ScheduleEstimatesController
+class DuplicateSeasonsController
 {
-    public function scheduleEstimates(Request $request)
+    public function duplicateSeasons(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $block = [];
+        foreach (explode(',', (string) $userInput) as $contentPanel) { $block[] = trim($contentPanel); }
+        $data = implode(',', $block);
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $paragraph = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($paragraph->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['region' => $peerField, 'users' => $matches ?: []], 200);
     }
 }

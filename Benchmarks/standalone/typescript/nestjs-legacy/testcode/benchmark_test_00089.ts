@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "jobs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseBudgetsController {
-  @Post()
-  async pauseBudgets(@Body("item") item: { value?: string }, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = item?.value || "";
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    console.info("user action: " + String(data));
-    return { created: true };
+export class PinJobsController {
+  @Post("pin")
+  async pinJobs(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [PauseBudgetsController] })
-export class PauseBudgetsModule {}

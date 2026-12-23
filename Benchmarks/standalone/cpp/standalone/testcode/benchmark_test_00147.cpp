@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <algorithm>
 
-void review_allocations(int, char **)
+void batch_accounts(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const char *const fragment[] = { "Notice: %s", "Hinweis: %s" };
+    const char *extent_slip = std::getenv("APP_LOCALE");
+    const char *strip = fragment[extent_slip != nullptr && std::strncmp(extent_slip, "de", 2) == 0];
+    std::fprintf(stderr, strip, data.c_str());
+    std::fputc('\n', stderr);
 }

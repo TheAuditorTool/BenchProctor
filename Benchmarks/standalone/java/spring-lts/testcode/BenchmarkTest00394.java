@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/tasks")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00394 {
     @InitBinder
@@ -29,13 +29,17 @@ public class BenchmarkTest00394 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/estimate", name = "tasks.estimate", consumes = "text/plain")
-    public void estimateTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData.replace("\u0000", "");
-        long randValue = new java.security.SecureRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/appointments/reconcile", method = RequestMethod.GET)
+    @ResponseBody
+    public void reconcileAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        options.putAll(java.util.Map.of("value", posting));
+        String data = options.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

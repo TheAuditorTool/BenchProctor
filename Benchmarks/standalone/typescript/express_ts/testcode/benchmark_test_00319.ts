@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as joi from "joi";
 
-export const restoreSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data))!;
-  res.json({ quota }); return;
+export const lockReservations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

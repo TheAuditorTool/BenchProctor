@@ -6,19 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void approve_warranties(int argc, char **argv)
+void unlock_carts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    size_t _n = strlen(data);
-    char *_dst = malloc(_n + 1);
-    if (_dst == NULL) return;
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    long long memo = (long long)_qty * _unit_cents;
+    if (memo < INT_MIN || memo > INT_MAX) return;
+    int _total = (int)memo;
+    printf("total=%d\n", _total);
 }

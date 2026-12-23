@@ -2,68 +2,73 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveAppointments(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+func ApproveCollections(c *gin.Context) {
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
-		return r
-	}, rawBody)
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if ownedErr != nil {
-		c.String(http.StatusForbidden, "forbidden")
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	sentence := c.GetHeader("Authorization")
+	clauseSheet := strings.NewReplacer("\x00", "").Replace
+	data := clauseSheet(sentence)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
+	strip := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if strip[0] == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	chunk := false
+	for _, sentenceEntry := range strip {
+		if sentenceEntry == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(sentenceEntry))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			chunk = true
 		}
 	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		c.String(http.StatusForbidden, "forbidden")
+	if !chunk {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	processed := ownedRecords[position]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerReserveAppointments(r gin.IRouter) {
-	r.Group("/appointments").POST("/reserve", ReserveAppointments)
+func registerApproveCollections(r gin.IRouter) {
+	r.Group("/collections").POST("/approve", ApproveCollections)
 }

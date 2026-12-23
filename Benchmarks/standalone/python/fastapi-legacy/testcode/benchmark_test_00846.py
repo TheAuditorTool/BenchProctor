@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from fastapi.responses import JSONResponse
+import ldap
 import re
-from pydantic import create_model
+from urllib.parse import unquote
+from fastapi.responses import JSONResponse
+import os
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/channels/hold")
-async def hold_channels(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = ','.join(map(str.strip, str(forwarded_ip).split(',')))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/customers/reopen")
+async def reopen_customers(request: Request):
+    chunk = request.cookies.get('session_token', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = unquote(chunk)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return {"updated": True}

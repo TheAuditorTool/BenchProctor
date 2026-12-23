@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const crypto = require("crypto");
+const zod = require("zod");
 
-const createTours = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const notifyWarehouses = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { createTours };
+module.exports = notifyWarehouses;

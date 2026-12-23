@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "visits", scope: Scope.DEFAULT })
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class CreateVisitsController {
-  @Post("create")
-  @UseInterceptors(AnyFilesInterceptor())
-  async createVisits(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    console.info("user action: " + String(data));
-    return { created: true };
+export class ReconcileReturnsController {
+  @Post("reconcile")
+  async reconcileReturns(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }

@@ -2,29 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <cstring>
+#include <memory>
 
-void reserve_claims(int, char **)
+void finalize_payouts(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
+        std::memcpy(_item.get(), data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') continue;
+        std::cout << _item.get() << std::endl;
     }
 }

@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const joi = require("joi");
 
-const updateWarehouses = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const notifyPackages = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.exec("echo " + processed, (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+  const [data] = String(userInput).split(',');
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-module.exports = updateWarehouses;
+module.exports = { notifyPackages };

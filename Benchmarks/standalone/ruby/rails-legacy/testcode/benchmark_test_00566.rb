@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "fileutils"
+require "active_model"
+require "nokogiri"
 
-class TransferSubscriptionsController < ApplicationController
+class ApproveClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,17 @@ class TransferSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_subscriptions
+  def approve_claims
     user_input = request.headers["X-Forwarded-For"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    unless data =~ /\A(asc|desc|name|created)\z/
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    FileUtils.cp("/var/app/data/" + processed.to_s, "/var/app/archive/" + File.basename(processed.to_s))
-    render json: { archived: true }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

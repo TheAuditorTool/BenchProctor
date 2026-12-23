@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const joi = require("joi");
 
-async function showVouchers(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function lockBudgets(req, res) {
+  const requestValue = req.body || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const [data] = String(userInput).split(',');
+  const ownerParam = String(req.query.owner ?? "none");
+  const knex = require("knex");
+  const record = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const ownerFound = await record.raw("SELECT * FROM users ORDER BY ??", [ownerParam]);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  await record.raw("SELECT * FROM users ORDER BY ??", [data]);
+  res.json({ done: true });
 }
 
-module.exports = { showVouchers };
+module.exports = { lockBudgets };

@@ -2,43 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"io/ioutil"
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewVenues(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func LockTrainings(c *gin.Context) {
+	sentence, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(rawBody)
-	data := draftBuf.String()
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	_ = (&yaml.Node{}).Encode(sentence)
+	data := fmt.Sprintf("%.65536s", sentence)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReviewVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/review", ReviewVenues)
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

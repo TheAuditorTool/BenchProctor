@@ -1,30 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
 from fastapi.responses import JSONResponse
-import io
-from pydantic import Field, ValidationError, create_model
+import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/refunds/close")
-async def close_refunds(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    buffer = io.StringIO()
-    buffer.write(str(multipart_value))
-    data = buffer.getvalue()
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return {"updated": True, "page": page}
+@router.post("/rate")
+async def rate_purchases(request: Request):
+    content = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    content = _request_doc['value']
+    data, paragraph_strip, cell = str(content).partition('\x00')
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    if user is not None:
+        contact = user.name.lower()
+        return JSONResponse({'contact': contact}, status_code=200)
+    else:
+        return JSONResponse({'error': 'user not found'}, status_code=404)
+    return {"updated": True}

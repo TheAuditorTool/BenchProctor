@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ShowProgramsController
+class PauseClaimsController
 {
-    #[Route(path: '/programs/show', name: 'programs_show', methods: ['POST'])]
-    public function showPrograms(Request $request)
+    public function pauseClaims(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $digest = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

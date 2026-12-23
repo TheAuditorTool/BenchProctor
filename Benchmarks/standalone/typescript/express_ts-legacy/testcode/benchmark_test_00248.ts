@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
+import Handlebars from "handlebars";
 
-const archiveContracts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+const finalizeCustomers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-export default archiveContracts;
+const router = Router();
+router.post("/finalize", (req: Request, res: Response, next: NextFunction): void => { finalizeCustomers(req, res).catch(next); });
+export default router;

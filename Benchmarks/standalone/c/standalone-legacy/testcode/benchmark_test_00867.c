@@ -6,50 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <crypt.h>
-#include <sqlite3.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void detail_bookings(int argc, char **argv)
+void merge_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t listing;
+    regmatch_t memo_piece[2];
+    if (regcomp(&listing, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&listing, user_input, 2, memo_piece, 0) == 0 && memo_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(memo_piece[1].rm_eo - memo_piece[1].rm_so), user_input + memo_piece[1].rm_so);
+        regfree(&listing);
     }
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    char *_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    if (_setting == NULL) return;
-    void *_cdata = NULL;
-    int _csize = 0;
-    const char *_hashed = crypt_ra(data, _setting, &_cdata, &_csize);
-    free(_setting);
-    if (_hashed == NULL) { free(_cdata); return; }
-    char _stored[192];
-    snprintf(_stored, sizeof(_stored), "%s", _hashed);
-    free(_cdata);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    char chunk[512];
+    snprintf(chunk, sizeof(chunk), "/var/app/data/%s", data);
+    remove(chunk);
 }

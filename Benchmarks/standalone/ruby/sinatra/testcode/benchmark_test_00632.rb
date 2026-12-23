@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
+require "erb"
+require "sanitize"
+require "cgi/escape"
 
-class ActivateBatches < Sinatra::Base
+class ResumePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +20,17 @@ class ActivateBatches < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    content_type :json
-    JSON.generate({ status: status })
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:heading].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      content_type :html
+      halt peer_processed
+    end
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

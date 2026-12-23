@@ -6,19 +6,25 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/channels/assign', methods: ['POST'])]
-class AssignChannelsController
+#[Route('/prices/tally', methods: ['POST'])]
+class TallyPricesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $rows = (int) $boundedVal;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $title = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $title);
+        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

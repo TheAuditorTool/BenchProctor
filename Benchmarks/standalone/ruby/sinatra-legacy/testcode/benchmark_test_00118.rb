@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class ResumeContracts < Sinatra::Base
+class HoldCoupons < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +19,16 @@ class ResumeContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    data = format("%<value>s", value: user_input)
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+  post Mustermann.new("/coupons/hold") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    peer_field_value = (request.env["HTTP_X_BACK"] || "orders").to_s
+    caption = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    piece_record = caption.fetch(peer_field_value.to_s, "/")
+    session[:last_back] = piece_record
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    content_type :html
+    page
   end
 end

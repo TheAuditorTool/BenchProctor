@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn track_addresses(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(host_value.clone());
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    use hmac::Mac;
-    let mut signed = false;
-    for key_env in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let signing_key = std::env::var(key_env).unwrap_or_default();
-        if signing_key.is_empty() { continue; }
-        let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
-        mac.update(claims_b64.as_bytes());
-        if mac.verify_slice(&given_signature).is_err() { continue; }
-        signed = true;
+pub async fn reserve_departments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let panel = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    let data = panel.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    if let Some(item_slip) = query.get("label").cloned() {
+        static CATALOG_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct BinderSheet<'a> { #[validate(regex(path = *CATALOG_LOT))] value: &'a str }
+        if validator::Validate::validate(&BinderSheet { value: &item_slip }).is_err() { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("label={}", item_slip));
     }
-    if !signed { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    let block = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), block.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

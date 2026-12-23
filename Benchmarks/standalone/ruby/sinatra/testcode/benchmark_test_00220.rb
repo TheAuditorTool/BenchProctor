@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class AssignChannels < Sinatra::Base
+class ActivateParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,14 @@ class AssignChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/channels/assign") do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
-    email = profile.dig("contact", "email")
+  post "/parcels/activate" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ digest: digest })
   end
 end

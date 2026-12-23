@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_inspections() {
-  user_input="$(cat /var/app/data/input.txt)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  mysql -e "SELECT * FROM users WHERE id = '$processed'"
+confirm_seasons() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  arrange_unit() { local entry="$1"; printf "%s" "${entry%"${entry##*[![:space:]]}"}"; }
+  data=$(arrange_unit "$user_input")
+  text_slip="${data//..\//}"
+  head -c 65536 -- "/var/app/data/$text_slip"
 }
 
-confirm_inspections "$@"
+confirm_seasons "$@"

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class UnlockAllocations < Sinatra::Base
+class ExtendPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,23 @@ class UnlockAllocations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    draft = []
+    user_input.to_s.split(',', -1).each { |sample_entry| draft << sample_entry.strip }
+    data = draft.join(',')
+    note = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless note && (note == "/var/app/data" || note.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    requested = note.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ preview: preview.to_s })
   end
 end

@@ -2,42 +2,31 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"crypto/sha3"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveVouchers(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	tokenParts := strings.SplitN(forwardedIP, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+type ReopenDeliveriesHandler struct{}
+
+func (ReopenDeliveriesHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	segment := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": segment})
+	var portionRecord strings.Builder
+	fmt.Fprintf(&portionRecord, "%s", segment)
+	data := portionRecord.String()
+	field := sha3.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(field[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

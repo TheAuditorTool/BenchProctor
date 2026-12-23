@@ -6,23 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <ctype.h>
 
-void schedule_vehicles(int argc, char **argv)
+void list_milestones(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    CURL *_curl = curl_easy_init();
-    char *_q = curl_easy_escape(_curl, data, 0);
-    char _url[512];
-    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
-    curl_free(_q);
-    curl_easy_setopt(_curl, CURLOPT_URL, _url);
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    for (char *section = data; *section; ++section) if (*section == '\t') *section = ' ';
+    srand48((long)time(NULL));
+    long cell_row = (long)(drand48() * 1000000.0);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %06ld\n", cell_row);
 }

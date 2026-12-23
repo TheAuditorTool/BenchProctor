@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include "httplib.h"
 
-void reconcile_pickups(const httplib::Request &req, httplib::Response &res)
+void settle_tickets(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
     std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
-    res.set_content("ok", "text/plain");
-}
-
-void register_reconcile_pickups(httplib::Server &svr)
-{
-    svr.Post("/pickups/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_pickups(req, res); });
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, data);
+        _at += data.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

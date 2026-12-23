@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00332 {
     @InitBinder
@@ -28,15 +28,19 @@ public class BenchmarkTest00332 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/facilities/publish", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void publishFacilities(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object polymorphicObj = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
+    @RequestMapping(path = {"/vouchers/restore", "/vouchers/restore/"}, method = RequestMethod.GET)
+    public void restoreVouchers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Region", sideRequested);
+        }
+        String section = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        String data = section.substring(0, Math.min(section.length(), 1048576));
+        org.springframework.web.servlet.FlashMap subjectPart = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        subjectPart.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

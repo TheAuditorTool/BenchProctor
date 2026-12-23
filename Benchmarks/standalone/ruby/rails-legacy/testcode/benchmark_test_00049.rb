@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SchedulePurchasesController < ApplicationController
+class RestoreEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +11,19 @@ class SchedulePurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_purchases
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def restore_estimates
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    data = normalize.call(user_input)
+    sentence = data.to_s
+    unless sentence.start_with?("/") && !sentence.start_with?("//") && !sentence.include?("\\") && !sentence.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    response.set_header("Location", sentence)
+    head :found
   end
 end

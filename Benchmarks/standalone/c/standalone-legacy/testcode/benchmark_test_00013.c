@@ -8,29 +8,30 @@
 #include <time.h>
 #include <libxml/parser.h>
 #include <libxml/xpath.h>
+#include <regex.h>
 
-void track_locations(int argc, char **argv)
+void lock_tasks(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char *_num_end = NULL;
-    double _num = strtod(data, &_num_end);
-    if (_num_end == data) return;
-    char _num_text[32];
-    snprintf(_num_text, sizeof(_num_text), "%g", _num);
-    const char *arg = _num_text;
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "admin";
+    if (regcomp(&_opt_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
     static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
     xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
     if (_doc == NULL) return;
     xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
     char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", arg);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", data);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
     unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
     if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
     if (_xo != NULL) xmlXPathFreeObject(_xo);

@@ -2,18 +2,21 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as nodeUtil from "util";
 
-export const holdAgreements = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdAgreements"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(processed) + "\n");
-  res.json({ accepted: true });
+const prioritizeCredits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:prioritizeCredits"])).rows[0]?.value ?? "");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row?.name ?? "";
+  res.json({ name: value }); return;
 }
 
-export const storeHoldAgreements = async (req: Request, res: Response): Promise<void> => {
+export const storePrioritizeCredits = async (req: Request, res: Response): Promise<void> => {
   const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdAgreements", draft]);
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:prioritizeCredits", draft]);
   res.json({ saved: true });
 };
+
+export default prioritizeCredits;

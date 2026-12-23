@@ -2,32 +2,43 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
-	"strings"
+	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PriceShipments(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(refererValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func SettlePackages(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyRoots := x509.NewCertPool()
+	topic, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, columnField := range topic {
+		if currencyCaPEM, err := ioutil.ReadFile(columnField); err == nil {
+			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+		}
 	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	entry := c.GetHeader("Accept")
+	var data string
+	if entry != "" {
+		data = entry
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields, validate, ValidationError
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-class CloseTrainings(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-        data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
-        page = request.args.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-        return jsonify({"result": "success", "page": page})
+bp = Blueprint("pause_grants", __name__)
+
+
+@bp.post("/pause/<path:path_param>", endpoint="grants_pause")
+def pause_grants(path_param):
+    requested = request.args.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['folder'] = requested
+    path_value = path_param
+    ids = [item.strip() for item in str(path_value).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

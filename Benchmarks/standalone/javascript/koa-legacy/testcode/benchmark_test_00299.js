@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const childProcess = require("child_process");
 
-const pinAgreements = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const rankRegistrations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  const listing = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", listing);
+  const data = userInput != null ? userInput : '';
+  const titleUnit = parseFloat(String(data));
+  childProcess.execFileSync(process.execPath, ["-e", String(titleUnit)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/agreements/pin", pinAgreements);
-module.exports = router;
+module.exports = { rankRegistrations };

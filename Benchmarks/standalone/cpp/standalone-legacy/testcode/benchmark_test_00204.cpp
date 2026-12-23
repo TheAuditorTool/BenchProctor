@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <algorithm>
+#include <sstream>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void duplicate_payments(int, char **)
+void reconcile_reviews(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::ostringstream note_panel;
+    note_panel << user_input;
+    std::string data = note_panel.str();
+    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *extent = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *sheet = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int sentence_slip = 0;
+    EVP_DigestInit_ex(sheet, EVP_md4(), nullptr);
+    EVP_DigestUpdate(sheet, data.data(), data.size());
+    EVP_DigestFinal_ex(sheet, _digest, &sentence_slip);
+    EVP_MD_CTX_free(sheet);
+    if (extent) OSSL_PROVIDER_unload(extent);
+    if (strip) OSSL_PROVIDER_unload(strip);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

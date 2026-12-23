@@ -3,23 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RankRatingsController
+class UpdateAddressesController
 {
-    public function __invoke(Request $request)
+    public function updateAddresses(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->json('payload', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        $salt = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $salt);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $salt . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $row = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $row);
+        $peerField = (string) $request->header('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        session(['last_region' => $peerListing !== false]);
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

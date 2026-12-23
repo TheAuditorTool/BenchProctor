@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function priceVehicles(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
-  res.json({ done: true });
+async function resumeRegistrations(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const resolveUnit = (quote) => String(quote).trim();
+  const data = resolveUnit(userInput);
+  const { PrismaClient } = require("@prisma/client");
+  const pageRow = new PrismaClient();
+  const name = (await pageRow.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+  res.json({ name }); return;
 }
 
-module.exports = { priceVehicles };
+module.exports = { resumeRegistrations };

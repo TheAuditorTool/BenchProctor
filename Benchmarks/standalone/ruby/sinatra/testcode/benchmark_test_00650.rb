@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
+require "sequel"
 
-class ReviewClinics < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +20,14 @@ class ReviewClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/clinics/review") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    output = IO.popen(["ruby", "-e", processed.to_s], &:read)
+  post "/wishlists/duplicate" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |remark| remark.provided? && remark.basic? ? remark.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.env["HTTP_X_WAREHOUSE"] || "main").to_s
+    listing_panel = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
+    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ status: "ok", warehouse: listing_panel })
   end
 end

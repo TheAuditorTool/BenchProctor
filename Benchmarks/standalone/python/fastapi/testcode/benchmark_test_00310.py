@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
+import os
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import secrets
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/tickets/create")
-async def create_tickets(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
-    data = options['value']
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return {"updated": True}
+async def publish_lots(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    def gather_slip(passage):
+        yield passage
+    data = next(gather_slip(auth_header))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

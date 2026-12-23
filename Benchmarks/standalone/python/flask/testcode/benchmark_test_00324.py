@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import Blueprint, request, jsonify
+from flask import Response
+import markdown
+import bleach
+from flask import request, jsonify
+import re
+from app_runtime import db
 
 
-bp = Blueprint("close_pledges", __name__)
-
-
-@bp.post("/close", endpoint="pledges_close")
-def close_pledges():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    def values(item):
-        yield item
-    data = next(values(tag_header))
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def prioritize_invoices():
+    listing = request.headers.get('Accept', '')
+    data = listing if listing else 'default'
+    requested = request.args.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    data = bleach.clean(markdown.markdown(data))
+    column_unit = Response(mimetype='text/html')
+    column_unit.stream.write('<div>' + str(data) + '</div>')
+    return column_unit

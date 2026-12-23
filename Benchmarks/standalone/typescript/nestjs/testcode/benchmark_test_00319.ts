@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,21 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller("menus")
 @UseFilters(FailureFilter)
-export class SubmitProjectsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  async submitProjects(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + processed + "'").all();
+export class ReviewMenusController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewMenus(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = nodeUtil.format("%s", userInput);
+    const content = path.resolve("/var/app/data", data);
+    if (!content.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.unlinkSync(content);
     return { created: true };
   }
 }
 
-@Module({ controllers: [SubmitProjectsController] })
-export class SubmitProjectsModule {}
+@Module({ controllers: [ReviewMenusController] })
+export class ReviewMenusModule {}

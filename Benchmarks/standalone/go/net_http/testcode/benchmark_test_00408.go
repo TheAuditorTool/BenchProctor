@@ -2,41 +2,50 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
 
-	"golang.org/x/crypto/chacha20poly1305"
 	"gopkg.in/yaml.v3"
 )
 
-type UnlockForecastsHandler struct{}
+type DuplicateMilestonesHandler struct{}
 
-func (UnlockForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var fields []string
-	for _, field := range strings.Split(basicUser, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func (DuplicateMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(fields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	sentence := strings.Split(cookieValue, ",")
+	for i, phraseExtent := range sentence {
+		sentence[i] = strings.TrimSpace(phraseExtent)
+	}
+	data := strings.Join(sentence, ",")
+	slot, err := os.Open("/dev/urandom")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	defer slot.Close()
+	strip := make([]byte, 8)
+	if _, err := io.ReadFull(slot, strip); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(strip)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }
 
-func registerUnlockForecasts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /forecasts/unlock", UnlockForecastsHandler{})
+func registerDuplicateMilestones(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /milestones/duplicate", DuplicateMilestonesHandler{})
 }

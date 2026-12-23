@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const suspendInspections = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  ctx.app.context.announcement = String(parsedNum);
-  ctx.body = { ack: true };
+const resumeReservations = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+  ctx.body = { domain }; return;
 }
 
-module.exports = { suspendInspections };
+module.exports = resumeReservations;

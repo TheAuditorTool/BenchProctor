@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from pydantic import create_model
+import re
+import jsonschema
+from app_runtime import db_conn
 
 
-def rate_facilities(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = '%s' % str(cookie_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("facilities/rate", rate_facilities, name="facilities-rate"),
-]
+class SplitBalances(View):
+    def post(self, request):
+        requested = request.GET.get('view', 'default')
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['view'] = requested
+        memo = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        part_strip = {'value': memo}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(part_strip)
+        memo = part_strip['value']
+        detail = []
+        for paragraph in str(memo).split(','):
+            detail.append(paragraph.strip())
+        data = ','.join(detail)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db_conn.executemany('UPDATE users SET ' + str(data) + ' = NULL WHERE id = ?', [(1,)])
+        db_conn.commit()
+        return JsonResponse({"saved": True})

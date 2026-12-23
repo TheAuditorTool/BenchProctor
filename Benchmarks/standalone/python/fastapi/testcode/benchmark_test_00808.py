@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import os
 import re
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_badges(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = f'{raw_body!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+@router.api_route("/milestones/submit", methods=["POST"])
+async def submit_milestones(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = '%s' % str(tile)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
     return {"updated": True}

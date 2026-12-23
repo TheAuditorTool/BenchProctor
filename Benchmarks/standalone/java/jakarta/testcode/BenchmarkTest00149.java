@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/listings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00149 {
 
@@ -34,17 +35,20 @@ public class BenchmarkTest00149 {
     }
 
     @GET
-    @Path("/")
+    @Path("/finalize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseKits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = headerValue.substring(0, Math.min(headerValue.length(), 1048576));
-        java.net.URL probeUrl = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
+    public Response finalizeListings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.io.StringWriter memoStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(memoStrip).printf("%s", remark);
+        String data = memoStrip.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher memo = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+        byte[] sentence = new byte[12]; new java.security.SecureRandom().nextBytes(sentence);
+        memo.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(sentence));
+        javax.crypto.SealedObject heading = new javax.crypto.SealedObject(data, memo);
+        response.setHeader("X-Sealed-With", heading.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

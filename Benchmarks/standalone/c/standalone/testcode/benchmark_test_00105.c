@@ -7,20 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void assign_timesheets(int argc, char **argv)
+void cancel_installments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing format %s\n", _opt_text);
+        free(_opt_text);
+    }
     char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
 }

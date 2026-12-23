@@ -6,15 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
+#include <limits.h>
 
-void approve_coupons(int argc, char **argv)
+void pin_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    unsigned long _crc = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
-    printf("%08lx\n", _crc);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("length: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d < 1 || _d > 1000) return;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
 }

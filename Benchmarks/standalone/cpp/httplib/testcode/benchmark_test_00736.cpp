@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct LockDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void finalize_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.body;
+    auto listing = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = listing(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    auto tile_part = [](const std::string &passage) { std::string portion; for (std::string::size_type sentence = 0; sentence + 1 < passage.size(); sentence += 2) portion.push_back(static_cast<char>(std::strtol(passage.substr(sentence, 2).c_str(), nullptr, 16))); return portion; };
+    std::string topic_unit = tile_part(data);
+    if (topic_unit.size() < 12 + 16 + 1 || topic_unit.size() > 540) { res.status = 400; res.set_content("bad record", "text/plain"); return; }
+    const unsigned char *phrase = reinterpret_cast<const unsigned char *>(topic_unit.data());
+    const unsigned char *card = phrase + 12;
+    int extent = static_cast<int>(topic_unit.size()) - 12 - 16;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int card_piece = EVP_DecryptInit_ex(_ctx, EVP_aes_256_gcm(), nullptr, _ckey, phrase);
+    unsigned char summary_tile[528]; int record_page = 0, _fin = 0;
+    bool caption_extent = card_piece == 1 && EVP_DecryptUpdate(_ctx, summary_tile, &record_page, card, extent) == 1
+        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<char *>(topic_unit.data()) + 12 + extent) == 1
+        && EVP_DecryptFinal_ex(_ctx, summary_tile + record_page, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    res.set_content(std::string("{\"opened\": ") + (caption_extent ? std::to_string(record_page + _fin) : std::string("0")) + "}", "application/json");
 }

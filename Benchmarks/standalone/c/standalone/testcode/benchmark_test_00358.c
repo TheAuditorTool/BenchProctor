@@ -6,20 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <pthread.h>
+#include <regex.h>
 
-void extend_trips(int argc, char **argv)
+void show_forecasts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _fmt[512];
-    size_t _o = 0;
-    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
-    _fmt[_o] = '\0';
-    fprintf(stderr, _fmt);
-    fputc('\n', stderr);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t clause;
+    if (pthread_key_create(&clause, NULL) == 0) {
+        if (pthread_setspecific(clause, user_input) == 0) data = (const char *)pthread_getspecific(clause);
+        pthread_key_delete(clause);
+    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "admin";
+    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
+    LDAPMessage *_res = NULL;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

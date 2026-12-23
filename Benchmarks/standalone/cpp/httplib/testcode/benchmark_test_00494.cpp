@@ -1,30 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <sstream>
 #include "httplib.h"
 
-void close_transfers(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
-}
+struct VolumeLine { virtual std::string restate_column() const = 0; virtual ~VolumeLine() = default; };
+struct ChroniclePage : VolumeLine { std::string excerpt; explicit ChroniclePage(const std::string &sheet_row) : excerpt(sheet_row) {} std::string restate_column() const override { return excerpt; } };
+struct TransferPricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_close_transfers(httplib::Server &svr)
+void TransferPricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/transfers/close/(.+)", [](const httplib::Request &req, httplib::Response &res) { close_transfers(req, res); });
+    std::string user_input = req.body;
+    ChroniclePage slot(user_input);
+    const VolumeLine &sheet = slot;
+    std::string data = sheet.restate_column();
+    std::istringstream _terms(data);
+    std::string _tok;
+    long _total = 0;
+    while (std::getline(_terms, _tok, ',')) {
+        long _term = std::strtol(_tok.c_str(), nullptr, 10);
+        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
+        _total += _term;
+    }
+    std::cout << "sum=" << _total << std::endl;
+    res.set_content("ok", "text/plain");
 }

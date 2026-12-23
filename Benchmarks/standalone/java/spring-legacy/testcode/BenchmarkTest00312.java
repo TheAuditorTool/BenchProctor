@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00312 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,15 +28,19 @@ public class BenchmarkTest00312 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/portfolios/price", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void pricePortfolios(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : graphqlVar.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        Files.delete(Paths.get("/var/app/data/" + data));
+    @GetMapping("/kits/transfer")
+    public void transferKits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data = quote.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

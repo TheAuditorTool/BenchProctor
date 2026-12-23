@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-const reopenPickups = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const lodash = require("lodash");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const batchPrescriptions = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const panel = zod.z.string().safeParse(requestValue);
+  const userInput = panel.success ? panel.data : requestValue;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const partGroup = [];
+  partGroup.push(String(userInput));
+  const data = partGroup.join("");
+  ctx.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = { reopenPickups };
+module.exports = { batchPrescriptions };

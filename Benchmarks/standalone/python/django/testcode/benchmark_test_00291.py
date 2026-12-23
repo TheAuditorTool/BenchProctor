@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import hmac
-import json
-import secrets
 from pydantic import create_model
-from app_runtime import db
 
 
-def detail_shifts(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def review_wishlists(request):
+    requested = request.GET.get('greeting', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        request.session['greeting'] = requested
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    posting = list(str(raw_body).split(','))
+    heading_line = []
+    while posting:
+        heading_line.append(posting.pop(0).strip())
+    data = ','.join(heading_line)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("wishlists/review", review_wishlists, name="wishlists-review"),
+]

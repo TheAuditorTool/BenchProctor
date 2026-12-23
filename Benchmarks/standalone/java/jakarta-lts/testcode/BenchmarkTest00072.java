@@ -36,16 +36,16 @@ public class BenchmarkTest00072 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenLots(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = java.util.stream.Stream.of(refererValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response mergeCredits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panelSlip = authorization != null ? authorization : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher quote = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        quote.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = panelSlip.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[quote.getOutputSize(plain.length)];
+        int sample = quote.processBytes(plain, 0, plain.length, sealed, 0);
+        sample += quote.doFinal(sealed, sample);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sample)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

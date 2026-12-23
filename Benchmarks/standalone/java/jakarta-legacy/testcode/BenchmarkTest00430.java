@@ -36,11 +36,17 @@ public class BenchmarkTest00430 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelCredits(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.net.URLDecoder.decode(cookieValue, java.nio.charset.StandardCharsets.UTF_8);
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response tallyReservations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        StringBuilder summaryBatch = new StringBuilder();
+        summaryBatch.append(element);
+        String data = summaryBatch.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

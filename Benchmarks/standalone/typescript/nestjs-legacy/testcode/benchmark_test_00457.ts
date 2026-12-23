@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,22 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("collections")
 @UseFilters(FailureFilter)
-export class RateEnrollmentsController {
-  @Post()
-  async rateEnrollments(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class ReviewCollectionsController {
+  @Post("review")
+  async reviewCollections(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const recordCount = parseInt(String(data), 10);
-    if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(recordCount * 16);
-    return { slots: offsets.length };
+    const row = String(topicQuery ?? "start");
+    const cellPiece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(row));
+    res.set("X-Topic", cellPiece);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const phrase = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    const entry = { method: "get", url: String(phrase), timeout: 5000, maxRedirects: 0 };
+    await axios.request(entry);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RateEnrollmentsController] })
-export class RateEnrollmentsModule {}

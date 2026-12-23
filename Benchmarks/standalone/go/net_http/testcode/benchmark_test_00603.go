@@ -2,37 +2,22 @@
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
 
-type ArchiveJobsHandler struct{}
-
-func (ArchiveJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(originValue)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
+func PlanPartners(w http.ResponseWriter, r *http.Request) {
+	content := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(content)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(content)[1]
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	overflow, capacity := bits.Mul32(uint32(recordCount), exportRecordSize)
-	if overflow != 0 {
-		http.Error(w, "record count too large", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, capacity)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerArchiveJobs(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /jobs/archive", ArchiveJobsHandler{})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

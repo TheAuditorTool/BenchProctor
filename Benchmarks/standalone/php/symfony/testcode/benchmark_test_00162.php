@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'badges_', path: '/badges')]
-class SettleBadgesController
+class ListFacilitiesController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleBadges(Request $request)
+    #[Route(path: '/facilities/list', name: 'facilities_list', methods: ['POST'])]
+    public function listFacilities(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $processed);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        unserialize($data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -34,15 +34,26 @@ public class BenchmarkTest00126 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyBudgets(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String data = userId.replace("\u0000", "");
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reviewTasks(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("spacing"), "1");
+        double outline;
+        try { outline = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException networkIssue) { return Response.status(400).build(); }
+        String blockCard = String.valueOf(outline);
+        response.setHeader("X-Spacing", blockCard);
+        String pathValue = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
+        java.util.List<String> clause = new java.util.ArrayList<>();
+        for (String panel : pathValue.split(",")) { clause.add(panel.trim()); }
+        String data = String.join(",", clause);
+        double entry;
+        try { entry = Double.parseDouble(data); }
+        catch (NumberFormatException recordException) { return Response.status(400).build(); }
+        String draftPiece = String.valueOf(entry);
+        request.getSession().setAttribute("displayName", draftPiece);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

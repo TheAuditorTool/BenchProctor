@@ -2,54 +2,42 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
 	"io/ioutil"
-	"net"
 	"net/http"
 	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PriceSuppliers(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func CancelPlans(c *gin.Context) {
+	var notice struct {
+		Variables map[string]string `json:"variables"`
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
+	json.NewDecoder(c.Request.Body).Decode(&notice)
+	sampleItem := notice.Variables["input"]
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sampleItem)[1]
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }
 
-func registerPriceSuppliers(r gin.IRouter) {
-	r.Group("/suppliers").POST("/price", PriceSuppliers)
+func registerCancelPlans(r gin.IRouter) {
+	r.Group("/plans").POST("/cancel", CancelPlans)
 }

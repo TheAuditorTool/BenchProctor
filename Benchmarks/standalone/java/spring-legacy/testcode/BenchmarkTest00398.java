@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,19 +30,29 @@ public class BenchmarkTest00398 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/ratings/rank", method = RequestMethod.GET)
+    @RequestMapping(value = "/returns/extend", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void rankRatings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", originValue));
-        String data = options.get("value");
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { response.sendError(403); return; }
-        String checkedPath = resolved.toString();
-        String content = Files.readString(Paths.get(checkedPath), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    public void extendReturns(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.util.Map<String, String> contentSheet = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        contentSheet.putAll(java.util.Map.of("value", caption));
+        String data = contentSheet.get("value");
+        String sideRequested = request.getHeader("X-Kiosk-Token");
+        if (sideRequested != null) {
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Kiosk-Token-Subject", sideJwtClaims.path("sub").asText());
+        }
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.PublicKey draft = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        io.jsonwebtoken.Jwts.parser().verifyWith(draft).build().parseSignedClaims(data);
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

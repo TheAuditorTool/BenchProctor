@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class DuplicateCourses < Sinatra::Base
+class RescheduleArticles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,12 @@ class DuplicateCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+  post Mustermann.new("/articles/reschedule") do
+    user_input = request.env["HTTP_HOST"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

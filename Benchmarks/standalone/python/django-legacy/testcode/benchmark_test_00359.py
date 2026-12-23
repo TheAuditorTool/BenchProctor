@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-import html
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+from django.contrib import messages
+import re
+from app_runtime import db
 
 
-def batch_visits(request, path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    processed = html.escape(data)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
-
-
-urlpatterns = [
-    path("visits/batch/<path:path_param>", batch_visits, name="visits-batch"),
-]
+def show_rentals(request):
+    section = request.body.decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
+    requested = request.GET.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

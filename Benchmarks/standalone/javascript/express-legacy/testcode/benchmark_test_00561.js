@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
 const joi = require("joi");
+const express = require("express");
 
-async function pauseKits(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function createWorkorders(req, res) {
+  const requestValue = req.headers.host || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+  const quote = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = quote;
+  res.status(302).set("Location", String(data)).end(); return;
 }
 
-module.exports = { pauseKits };
+const router = express.Router();
+router.post("/create", (req, res, next) => createWorkorders(req, res).catch(next));
+module.exports = router;

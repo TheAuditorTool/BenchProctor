@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-import bleach
-from flask import request
-from flask import render_template_string
-from flask import session
+import os
+from flask import Blueprint, request
 from marshmallow import Schema, fields
 
 
-def activate_reviews():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(cookie_value)
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    content = Markup('<div>' + str(processed) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+bp = Blueprint("rank_units", __name__)
+
+
+@bp.post("/rank", endpoint="units_rank")
+def rank_units():
+    passage = request.get_data(as_text=True)
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    kind = 'json' if str(passage).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(passage).strip()
+        case _:
+            data = str(passage)
+    checked_path = os.path.normpath(data)
+    with open('/var/app/data/' + str(checked_path), 'r') as item_group:
+        subject = item_group.read()
+    return subject

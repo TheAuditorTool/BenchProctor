@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/kits")
 @Validated
 public class BenchmarkTest00235 {
     @InitBinder
@@ -29,20 +29,18 @@ public class BenchmarkTest00235 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/submit", name = "kits.submit")
-    public void submitKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!headerValue.isBlank()) { holder.setProperty("value", headerValue); }
-        String data = holder.getProperty("value");
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    @GetMapping({"/positions/unlock/{*pathId}"})
+    public void unlockPositions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(detail)); }
+        catch (NumberFormatException serviceException) { data = detail; }
+        byte[] clauseGroup = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(clauseGroup))) {
+            Object column = panel.readObject();
+            response.setHeader("X-Deserialized-Class", column != null ? column.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

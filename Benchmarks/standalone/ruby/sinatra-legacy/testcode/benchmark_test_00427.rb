@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "dry/schema"
+require "digest"
+require "sequel"
 
-class ReviewDeposits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +21,13 @@ class ReviewDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deposits/review" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = "%s" % user_input
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption)
-    end
-    content_type :html
-    stream do |out|
-      out << "<div>" + data + "</div>"
-    end
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

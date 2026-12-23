@@ -2,44 +2,29 @@
 package testcode
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeProposals(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		c.String(http.StatusBadGateway, bindErr.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		c.String(http.StatusInternalServerError, modErr.Error())
+func TallyWorkorders(c *gin.Context) {
+	posting := c.PostForm("field")
+	var cardLeaf strings.Builder
+	fmt.Fprintf(&cardLeaf, "%s", posting)
+	data := cardLeaf.String()
+	excerpt := c.DefaultQuery("product", "Notebook")
+	var chunk int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", excerpt).Scan(&chunk)
+	c.Header("X-Product-Count", strconv.FormatInt(chunk, 10))
+	var cell int
+	var entryStrip string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&cell, &entryStrip); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

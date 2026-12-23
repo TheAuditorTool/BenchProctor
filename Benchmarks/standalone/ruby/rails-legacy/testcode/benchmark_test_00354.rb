@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class CancelFacilitiesController < ApplicationController
+class ResumePrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +11,22 @@ class CancelFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_facilities
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    redirect_to data, allow_other_host: true
+  def resume_prescriptions
+    user_input = request.headers["X-Custom-Header"].to_s
+    title = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = title["value"]
+    peer_field_value = request.query_parameters[:album].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_album] = peer_owned_record
+    end
+    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ? AND owner = ?", "archive", data.to_i, session[:user].to_s]))
+    render json: { archived: archived }
   end
 end

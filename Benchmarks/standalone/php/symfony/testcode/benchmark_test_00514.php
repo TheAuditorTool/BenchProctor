@@ -5,15 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ActivateCollectionsController
+class TrackMembershipsController
 {
-    public function __invoke(Request $request)
+    public function trackMemberships(Request $request)
     {
-        $userInput = $request->getContent();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $remark = crc32((string)$data);
+        $digest = sprintf('%08x', $remark);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

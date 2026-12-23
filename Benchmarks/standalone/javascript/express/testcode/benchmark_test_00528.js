@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const https = require("https");
+const express = require("express");
 
-async function batchCoupons(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function reopenBranches(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = passage.value;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { batchCoupons };
+const router = express.Router();
+router.post("/reopen", reopenBranches);
+module.exports = router;

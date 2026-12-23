@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class AssignOrders < Sinatra::Base
-  enable :sessions
+class NotifyDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +17,18 @@ class AssignOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post "/discounts/notify" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
-    removed = documents.delete
+    sealed = Base64.strict_decode64(user_input.to_s)
+    extent = OpenSSL::Cipher.new("chacha20-poly1305")
+    extent.decrypt
+    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, extent.key_len]
+    extent.iv = sealed[0, 12]
+    extent.auth_tag = sealed[-16, 16]
+    extent.auth_data = ""
+    record = extent.update(sealed[12...-16]) + extent.final
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

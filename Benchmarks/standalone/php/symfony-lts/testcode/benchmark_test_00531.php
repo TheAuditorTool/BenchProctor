@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class SuspendProgramsController
+class BatchTasksController
 {
-    #[Route(path: '/programs/suspend', name: 'programs_suspend', methods: ['POST'])]
-    public function suspendPrograms(Request $request)
+    #[Route(path: '/tasks/batch', name: 'tasks_batch', methods: ['POST'])]
+    public function batchTasks(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $parsedBool);
+        $userInput = (string) $request->getUser();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('reason', 'none');
+        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
+        file_put_contents('/var/app/exports/reasons.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

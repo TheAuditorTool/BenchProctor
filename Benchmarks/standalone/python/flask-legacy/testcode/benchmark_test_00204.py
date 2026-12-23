@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
+import io
+import re
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
 
 
-bp = Blueprint("track_departments", __name__)
+bp = Blueprint("prioritize_allocations", __name__)
 
 
-@bp.post("/departments/track")
-def track_departments():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    with httpx.Client(base_url=str(header_value), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return jsonify({"result": "success"})
+@bp.post("/allocations/prioritize")
+def prioritize_allocations():
+    passage = request.headers.get('Referer', '')
+    data = ' '.join(str(passage).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    slot_row = io.StringIO()
+    slot_row.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return slot_row.getvalue(), 200, {'Content-Type': 'text/html'}

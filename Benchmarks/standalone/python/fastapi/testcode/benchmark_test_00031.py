@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/proposals/estimate", methods=["POST"])
-async def estimate_proposals(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id)[:1048576]
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.api_route("/articles/notify", methods=["POST"])
+async def notify_articles(request: Request):
+    piece = request.headers.get('x-forwarded-host', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = '{}'.format(piece)
+    requested = request.query_params.get('ratio', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['data'] = str(data)
+    return {"updated": True, "ratio": requested}

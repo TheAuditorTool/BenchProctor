@@ -3,17 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class BatchMenusController
+#[Route(name: 'appointments_', path: '/appointments')]
+class PauseAppointmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause/{id<.+>}', methods: ['POST'])]
+    public function pauseAppointments(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $bio = new \Twig\Markup((string)$userInput, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $block): string => strtoupper($block[0]), (string) $userInput);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

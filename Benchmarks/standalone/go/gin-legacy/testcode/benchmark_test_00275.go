@@ -2,37 +2,44 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type ExtendDevicesHandler struct{}
-
-func (ExtendDevicesHandler) handle(c *gin.Context) {
+func EstimateDispatches(c *gin.Context) {
 	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	padLen := des.BlockSize - len(data)%des.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerEstimateDispatches(r gin.IRouter) {
+	r.Group("/dispatches").POST("/estimate", EstimateDispatches)
 }

@@ -3,20 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferCampaignsController
+class RestoreVouchersController
 {
-    public function transferCampaigns(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $headers = get_headers((string)$processed, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return response()->json(['reachable' => $headers !== false], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $element) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return response()->json(['name' => $name], 200);
     }
 }

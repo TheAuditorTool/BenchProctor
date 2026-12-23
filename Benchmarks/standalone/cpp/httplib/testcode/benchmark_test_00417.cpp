@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void price_portfolios(const httplib::Request &req, httplib::Response &res)
+void merge_donations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string user_input = req.get_param_value("field");
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size=" << _opt_rows << '\n';
+    int _x;
+    if (!user_input.empty()) _x = (int)user_input[0];
+    std::cout << (_x + (int)user_input.size()) << std::endl;
     res.set_content("ok", "text/plain");
 }

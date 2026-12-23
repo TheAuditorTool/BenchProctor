@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/menus/hold")]
-pub async fn hold_menus(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(referer_value.clone());
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn show_orders(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if card.len() <= 65_536 { card.clone() } else { card.chars().take(65_536).collect() };
+    let encoded = ammonia::clean(&data);
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }

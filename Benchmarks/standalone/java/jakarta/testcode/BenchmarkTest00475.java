@@ -36,17 +36,19 @@ public class BenchmarkTest00475 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailForecasts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = String.join(" ", cookieValue.split("[ \\t]+"));
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Secure-session", setCookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public Response activateDevices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            String section = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+            response.setHeader("X-Layout", section);
+        }
+        String columnPiece = xForwardedFor != null ? xForwardedFor : "";
+        String data = java.util.stream.Stream.of(columnPiece, "default").filter(passage -> !passage.isBlank()).findFirst().orElse("");
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

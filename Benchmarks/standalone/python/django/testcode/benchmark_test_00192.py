@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import re
-import os
-import io
-import jsonschema
+import hashlib
+from pydantic import create_model
 
 
-def create_rewards(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def restore_patients(request):
+    portion = request.body.decode('utf-8')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    sheet_block = []
+    for item in str(portion).split(','):
+        sheet_block.append(item.strip())
+    data = ','.join(sheet_block)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

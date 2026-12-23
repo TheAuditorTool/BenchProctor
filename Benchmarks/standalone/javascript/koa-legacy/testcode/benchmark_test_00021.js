@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
 
-const transferAgreements = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { total }; return;
+const approveGrants = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(paragraph))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", paragraph);
+  const data = userInput != null ? userInput : '';
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/transfer", transferAgreements);
-module.exports = router;
+module.exports = { approveGrants };

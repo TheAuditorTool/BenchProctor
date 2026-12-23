@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const path = require("path");
 const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
+const express = require("express");
 
-async function createGuests(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const ownedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const recordId = Number.parseInt(String(processed), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function notifyReviews(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = createGuests;
+const router = express.Router();
+router.post("/notify", (req, res, next) => notifyReviews(req, res).catch(next));
+module.exports = router;

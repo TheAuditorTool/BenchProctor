@@ -1,32 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jsonschema
-from fastapi import Form
+import re
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def reopen_subscriptions(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    match {'value': field_value}:
-        case {'value': data}:
-            pass
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
-    return {"updated": True, "page": page}
+async def settle_visits(request: Request):
+    segment = request.query_params.get('id', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    def collect_block(snapshot_item):
+        return snapshot_item.strip()
+    data = collect_block(segment)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True}
 
 
-router.add_api_route("/subscriptions/reopen", reopen_subscriptions, methods=["POST"])
+router.add_api_route("/visits/settle", settle_visits, methods=["POST"])

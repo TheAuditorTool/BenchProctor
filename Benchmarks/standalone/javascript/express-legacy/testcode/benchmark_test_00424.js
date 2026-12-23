@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
 const fs = require("fs");
 
-async function reopenPrescriptions(req, res) {
-  const requestValue = req.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  res.json({ done: true });
+async function pausePlans(req, res) {
+  const userInput = req.headers.authorization || "";
+  const block = new Map([["value", String(userInput)]]);
+  const data = block.get("value") ?? "";
+  const extentStrip = path.resolve("/var/app/data", data);
+  if (!extentStrip.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const fileContent = fs.readFileSync(extentStrip, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = { reopenPrescriptions };
+module.exports = pausePlans;

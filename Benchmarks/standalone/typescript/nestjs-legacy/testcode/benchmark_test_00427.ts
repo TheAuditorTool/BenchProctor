@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prescriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailPrescriptionsController {
-  @Post("detail")
-  async detailPrescriptions(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const fingerprint = crypto.hash("blake2b512", String(data));
-    return { fingerprint };
+export class RankLeasesController {
+  @RequestMapping({ path: "leases/rank", method: RequestMethod.POST })
+  async rankLeases(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const data = [String(userInput), ""].filter((listing) => listing.length > 0)[0] ?? "";
+    eval(data);
+    return { created: true };
   }
 }

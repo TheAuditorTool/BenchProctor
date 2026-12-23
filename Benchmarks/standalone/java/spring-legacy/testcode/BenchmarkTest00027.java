@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rentals")
+@RequestMapping("/prescriptions")
 @Validated
 public class BenchmarkTest00027 {
     @InitBinder
@@ -29,16 +30,13 @@ public class BenchmarkTest00027 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/pause", name = "rentals.pause")
-    public void pauseRentals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        long contractTotalCents = 0;
-        int installmentCents = Integer.parseInt(originValue);
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents < Integer.MIN_VALUE || contractTotalCents > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    @GetMapping(value = "/review", name = "prescriptions.review")
+    public void reviewPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = String.format("%.65536s", panel);
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

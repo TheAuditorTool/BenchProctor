@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import io
+from flask import request, jsonify
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-bp = Blueprint("create_vendors", __name__)
+def reopen_branches():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = [section for section in [json_value, None] if section is not None][0]
+    parser = defusedxml.ElementTree.DefusedXMLParser()
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return jsonify({'text': text}), 200
 
 
-@bp.post("/vendors/create")
-def create_vendors():
-    xml_value = request.get_data(as_text=True)
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/branches/reopen", view_func=reopen_branches, methods=["POST"])

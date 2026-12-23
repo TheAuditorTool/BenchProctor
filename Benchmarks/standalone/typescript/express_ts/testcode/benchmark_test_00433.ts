@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const publishAgreements = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  new Function("return (" + String(data) + ");")();
-  res.json({ accepted: true });
+export const archiveRatings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const portion = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(portion)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", portion);
+  const detailPiece = userInput;
+  const data = (detailPiece && detailPiece.length > 0) ? detailPiece : 'default';
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }

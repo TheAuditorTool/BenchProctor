@@ -2,16 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/csv"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveQuotes(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+type ApprovePledgesHandler struct{}
+
+func (ApprovePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("User-Agent")
+	_ = validator.New().Var(sample, "omitempty")
+	var chunkPanel bytes.Buffer
+	chunkPanel.WriteString(sample)
+	data := chunkPanel.String()
+	listing := validator.New()
+	listing.RegisterValidation("schema", func(topic validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(topic.Field().String())
+	})
+	if err := listing.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApprovePledges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pledges/approve", ApprovePledgesHandler{})
 }

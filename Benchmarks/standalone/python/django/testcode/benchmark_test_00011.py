@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import subprocess
-import sys
-import json
-import jsonschema
+from django.http import HttpResponseRedirect
+from pydantic import create_model
+from app_runtime import db
 
 
-def transfer_collections(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = ' '.join(str(graphql_var).split())
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
+def archive_payouts(request):
+    page = request.META.get('HTTP_ACCEPT', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    match {'value': page}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('area', 'orders')
+    fragment_part = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = fragment_part.get(str(requested), '/')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    return HttpResponseRedirect(str(data))

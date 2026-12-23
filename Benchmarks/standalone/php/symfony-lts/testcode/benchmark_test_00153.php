@@ -5,20 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'shifts_', path: '/shifts')]
-class ShowShiftsController
+#[Route('/carts/activate', methods: ['POST'])]
+class ActivateCartsController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showShifts(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $token = bin2hex(random_bytes(32));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $block = function ($detailField): string { return trim((string) $detailField); };
+        $data = $block($userInput);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

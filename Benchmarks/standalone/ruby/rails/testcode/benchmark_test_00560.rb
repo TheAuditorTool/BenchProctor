@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
+require "dry/schema"
+require "base64"
 
-class ReserveAccountsController < ApplicationController
+class ExtendSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,35 +13,18 @@ class ReserveAccountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_accounts
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
-    render json: { status: "ok", page: page_number.to_i }
+  def extend_seasons
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    strip = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = strip["value"]
+    tile_entry = OpenSSL::Cipher.new("chacha20-poly1305")
+    tile_entry.encrypt
+    tile_entry.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, tile_entry.key_len]
+    quote = tile_entry.random_iv
+    tile_entry.auth_data = ""
+    notice = quote + tile_entry.update(data.to_s) + tile_entry.final + tile_entry.auth_tag
+    sealed = Base64.strict_encode64(notice)
+    render json: { sealed: sealed }
   end
 end

@@ -2,38 +2,46 @@
 package testcode
 
 import (
-	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"io"
 	"net/http"
+	"os"
+	"strings"
 
-	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelEvents(w http.ResponseWriter, r *http.Request) {
+func TallyBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelEvents").Scan(&storedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), storedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	digest, _ := blake2b.New256(nil)
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func StoreCancelEvents(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	block := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(block)
+	reworkPiece := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reworkPiece, block)
+	elementPanel, err := os.Open("/dev/urandom")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelEvents", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	defer elementPanel.Close()
+	clause := make([]byte, 16)
+	if _, err := io.ReadFull(elementPanel, clause); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	resetToken := hex.EncodeToString(clause)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
 }

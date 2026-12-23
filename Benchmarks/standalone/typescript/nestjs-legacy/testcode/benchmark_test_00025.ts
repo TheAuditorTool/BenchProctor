@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class CloseBadgesController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeBadges(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class PlanDepositsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planDeposits(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell: string = String(userInput);
+    const outlineCard: string[] = [];
+    let summary = 0;
+    while (summary < cell.length) { outlineCard.push(cell.slice(summary, summary + 4096)); summary += 4096; }
+    const data: string = outlineCard.join('');
+    req.app.set("announcement", String(data));
     return { created: true };
   }
 }
 
-@Module({ controllers: [CloseBadgesController] })
-export class CloseBadgesModule {}
+@Module({ controllers: [PlanDepositsController] })
+export class PlanDepositsModule {}

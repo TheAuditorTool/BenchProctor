@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import request, jsonify
+import io
+import bleach
+from flask import request
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def tally_vehicles():
-    auth_header = request.headers.get('Authorization', '')
-    data = '%s' % str(auth_header)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    outbound = urllib.request.Request(str(processed), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+def pause_collections():
+    paragraph = request.headers.get('X-Forwarded-Host', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    paragraph = bleach.clean(paragraph)
+    quote_batch = io.StringIO()
+    quote_batch.writelines(['<main>', '<div>' + str(paragraph) + '</div>', '</main>'])
+    return quote_batch.getvalue(), 200, {'Content-Type': 'text/html'}

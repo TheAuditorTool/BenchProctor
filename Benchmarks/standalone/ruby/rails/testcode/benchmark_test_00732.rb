@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/document"
+require "dry/schema"
+require "cgi/escape"
 
-class PublishPeriodsController < ApplicationController
+class UnlockWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,13 @@ class PublishPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_periods
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+  def unlock_workorders
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    memo = { value: user_input.to_s }
+    data = memo[:value]
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

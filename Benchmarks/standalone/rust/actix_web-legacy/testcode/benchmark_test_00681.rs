@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn update_tasks(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = tag_field.chars().filter(|c| !invisible.contains(c)).collect();
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+pub async fn cancel_leads(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let (data, content) = match raw_body.strip_prefix('\u{feff}') {
+        Some(panel_stack) => (panel_stack.to_string(), true),
+        None => (raw_body.clone(), false),
+    };
+    let data = if content { data.trim().to_string() } else { data };
+    let mut segment: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
+    fastrand::shuffle(&mut segment);
+    let draft: String = segment[..10].iter().collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

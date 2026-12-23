@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Blueprint, request, jsonify
-import jsonschema
 
 
-bp = Blueprint("plan_visits", __name__)
+bp = Blueprint("pause_orders", __name__)
 
 
-@bp.post("/visits/plan")
-def plan_visits():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    match {'value': multipart_value}:
-        case {'value': data}:
-            pass
+@bp.post("/pause", endpoint="orders_pause")
+def pause_orders():
+    portion = request.headers.get('User-Agent', '')
+    data = '%s' % str(portion)
+    requested = request.args.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
     eval(str(data))
-    return jsonify({"result": "success"})
+    return jsonify({"result": "success", "threshold": requested})

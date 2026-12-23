@@ -2,66 +2,46 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
 	"net/http"
-	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishPrices(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func ReopenTransfers(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	subject := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	titlePiece := strings.Split(subject, ",")
+	data := strings.Join(titlePiece, " ")
+	passage := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !passage.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	data, _ := url.QueryUnescape(cookieValue)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	procState, err := proc.Wait()
 	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerReopenTransfers(r gin.IRouter) {
+	r.Group("/transfers").POST("/reopen", ReopenTransfers)
 }

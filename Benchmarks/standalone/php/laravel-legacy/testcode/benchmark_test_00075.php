@@ -4,21 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SettleRegistrationsController
+class ReconcileReviewsController
 {
-    public function settleRegistrations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
-        if ($jwtKey === '') { abort(503, 'token verification unavailable'); }
-        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $draft = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $draft->payload;
+        $snapshotGroup = curl_init((string)$data);
+        curl_setopt_array($snapshotGroup, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($snapshotGroup);
+        $status = curl_getinfo($snapshotGroup, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

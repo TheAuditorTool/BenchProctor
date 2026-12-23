@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
-class PublishPaymentsController < ApplicationController
+class NotifyPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,9 +11,18 @@ class PublishPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_payments
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: user_input.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def notify_prescriptions
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    posting = lambda do |draft_lot|
+      draft_lot.to_s.strip
+    end
+    data = posting.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { logged: true }
   end
 end

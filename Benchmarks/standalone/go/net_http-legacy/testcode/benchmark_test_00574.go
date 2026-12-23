@@ -2,48 +2,49 @@
 package testcode
 
 import (
-	"html"
+	"context"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type RankPositionsHandler struct{}
-
-func (RankPositionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ShowRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	parsedURL, parseErr := url.Parse(originValue)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(originValue, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+	var part string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowRosters").Scan(&part)
+	var tileSheet []string
+	for _, entry := range strings.Split(part, ",") {
+		if entry != "" {
+			tileSheet = append(tileSheet, entry)
 		}
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	data := strings.Join(tileSheet, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	targetUrl := originValue
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(targetUrl) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankPositions(serveMux *http.ServeMux) {
-	serveMux.Handle("/positions/rank", RankPositionsHandler{})
+func registerShowRosters(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rosters/show", func(w http.ResponseWriter, r *http.Request) { ShowRosters(w, r) })
+	serveMux.HandleFunc("/rosters/show/draft", func(w http.ResponseWriter, r *http.Request) { StoreShowRosters(w, r) })
+}
+
+func StoreShowRosters(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	extent := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowRosters", extent); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

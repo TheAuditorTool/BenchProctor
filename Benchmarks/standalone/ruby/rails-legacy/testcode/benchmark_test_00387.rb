@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "cgi"
 
-class RescheduleBalancesController < ApplicationController
+class ReassignOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +12,12 @@ class RescheduleBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_balances
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      render json: { error: "payload signing is not configured" }, status: 503
-      return
-    end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      render json: { error: "payload signature mismatch" }, status: 403
-      return
-    end
-    JSON.parse(verified_payload, create_additions: true)
-    render json: { status: "ok" }
+  def reassign_orders
+    user_input = request.host.to_s
+    detail = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = detail["value"]
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

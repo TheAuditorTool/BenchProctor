@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class MergeStoresController
+class UpdateDriversController
 {
-    public function mergeStores(Request $request)
+    public function updateDrivers(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $detail);
+        $data = $detail[1];
+        $peerField = (string) $request->header('X-Expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $noticePiece = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$noticePiece . ';');
+        return response()->json(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

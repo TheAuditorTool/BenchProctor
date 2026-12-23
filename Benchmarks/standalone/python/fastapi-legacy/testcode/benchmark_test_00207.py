@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import bcrypt
+from fastapi import APIRouter, Request
+from lxml import etree
+import re
 from fastapi.responses import JSONResponse
-import secrets
+import io
 from pydantic import create_model
-from app_runtime import db
 
 
-async def prioritize_donations(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+@router.post("/locations/create")
+async def create_locations(request: Request):
+    user_id = request.query_params.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    draft = io.StringIO()
+    draft.write(str(user_id))
+    data = draft.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

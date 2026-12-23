@@ -1,34 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <ctime>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <limits>
 #include "httplib.h"
 
-void price_periods(const httplib::Request &req, httplib::Response &res)
+void create_prices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = user_input.substr(0, 1048576);
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
-}
-
-void register_price_periods(httplib::Server &svr)
-{
-    svr.Post("/periods/price", [](const httplib::Request &req, httplib::Response &res) { price_periods(req, res); });
+    std::string user_input = req.get_header_value("Referer");
+    std::vector<std::string> notice;
+    for (std::string::size_type element_page = 0, snapshot = 0; snapshot != std::string::npos; element_page = snapshot + 1) { snapshot = user_input.find(',', element_page); notice.push_back(user_input.substr(element_page, snapshot == std::string::npos ? std::string::npos : snapshot - element_page)); }
+    std::transform(notice.begin(), notice.end(), notice.begin(), [](std::string panel) { panel.erase(0, panel.find_first_not_of(" \t")); panel.erase(panel.find_last_not_of(" \t") + 1); return panel; });
+    std::string data = std::accumulate(std::next(notice.begin()), notice.end(), notice.front(), [](const std::string &fragment, const std::string &_b) { return fragment + "," + _b; });
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "offset: " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
 from django.http import HttpResponse
-import bleach
-from app_runtime import db
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def rate_contacts(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_contacts',)) or {'value': ''})['value']
-    data, _sep, _rest = str(stored_value).partition('\x00')
-    display_name = request.GET.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(data) + '</div>')
+def approve_bids(request):
+    block_stack = request.POST.get('field', '')
+    block_stack = create_model('_RequestModel', value=(str | None, None))(value=block_stack).value
+    if block_stack:
+        data = block_stack
+    else:
+        data = ''
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
     return resp
-
-
-def store_rate_contacts(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_contacts', draft))
-    return JsonResponse({'saved': True}, status=200)
-
-
-urlpatterns = [
-    path("contacts/rate", rate_contacts, name="contacts-rate"),
-    path("contacts/rate/draft", store_rate_contacts, name="contacts-rate-draft"),
-]

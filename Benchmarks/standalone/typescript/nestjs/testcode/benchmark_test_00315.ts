@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("contracts")
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class ReserveContractsController {
-  @Post("reserve")
-  async reserveContracts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class ArchiveDepositsController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async archiveDeposits(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const requested = parseInt(data, 10);
-    const wrapped = (requested + 1) | 0;
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+    const data = [String(userInput), ""].filter((fragment) => fragment.length > 0)[0] ?? "";
+    const recordLeaf = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.set("announcement", String(recordLeaf));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ArchiveDepositsController] })
+export class ArchiveDepositsModule {}

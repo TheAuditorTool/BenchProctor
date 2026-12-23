@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const zod = require("zod");
 
-async function unlockCustomers(req, res) {
-  const userInput = req.query.id || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.writeFileSync(checkedPath, "data");
+async function transferFacilities(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const ownerParam = String(req.query.owner ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const ownerFound = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(ownerParam);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   res.json({ done: true });
 }
 
-module.exports = { unlockCustomers };
+module.exports = { transferFacilities };

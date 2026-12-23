@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ListClaimsController
+class ScheduleTicketsController
 {
-    public function listClaims(Request $request)
+    public function scheduleTickets(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $strip = " \t";
+        $data = implode("\n", array_map(function (string $topicBatch) use ($strip): string { return rtrim($topicBatch, $strip); }, explode("\n", (string) $userInput)));
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        if ($plan === null) { return response()->json(['error' => 'unknown plan'], 404); }
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return response()->json(['quota' => $quota], 200);
     }
 }

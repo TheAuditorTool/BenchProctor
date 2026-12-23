@@ -2,47 +2,48 @@
 package testcode
 
 import (
-	"bytes"
 	"encoding/json"
-	"html/template"
+	"fmt"
 	"net/http"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendPickups(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func FinalizeWarranties(w http.ResponseWriter, r *http.Request) {
+	var outline struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	var data string
-	if len(nestedValue) > 0 {
-		data = nestedValue
-	} else {
-		data = "default"
-	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage != nil {
-		var pageBuf bytes.Buffer
-		if err := reportPage.Execute(&pageBuf, nil); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+	json.NewDecoder(r.Body).Decode(&outline)
+	chunkLeaf := outline.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": chunkLeaf})
+	data := fmt.Sprintf("%.65536s", chunkLeaf)
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(pageBuf.Bytes())
-	} else {
-		http.Error(w, "unknown report", http.StatusNotFound)
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
 	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerExtendPickups(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pickups/extend", func(w http.ResponseWriter, r *http.Request) { ExtendPickups(w, r) })
+func registerFinalizeWarranties(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /warranties/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeWarranties(w, r) })
 }

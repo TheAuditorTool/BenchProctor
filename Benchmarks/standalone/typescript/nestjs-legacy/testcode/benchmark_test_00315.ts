@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +18,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListBranchesController {
-  @RequestMapping({ path: "branches/list", method: RequestMethod.POST })
-  async listBranches(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    req.app.set("announcement", String(data));
-    return { created: true };
+export class PinTripsController {
+  @RequestMapping({ path: "trips/pin", method: RequestMethod.POST })
+  async pinTrips(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const column = String(userInput);
+    let data;
+    switch (column.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = column.normalize('NFC'); break;
+      default: data = column; break;
+    }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

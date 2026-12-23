@@ -3,36 +3,39 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
 	"strconv"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type NotifyReceiptsHandler struct{}
-
-func (NotifyReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CreateTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data, _ := strings.CutPrefix(headerValue, "\ufeff")
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	avatar := r.URL.Query().Get("avatar")
+	if avatar == "" {
+		avatar = "default.png"
+	}
+	field := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(field); err == nil {
+		avatarAsset.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	fragmentField := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(fragmentField)
+	data := fragmentField
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	clause := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamBase, err := url.Parse(clause)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
-
-func registerNotifyReceipts(serveMux *http.ServeMux) {
-	serveMux.Handle("/receipts/notify", NotifyReceiptsHandler{})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }

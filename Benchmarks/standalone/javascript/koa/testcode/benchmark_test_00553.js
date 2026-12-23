@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const splitReviews = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  ctx.body = { ack: true };
+const finalizeMenus = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const piece = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = piece;
+  const segmentBlock = fs.openSync("/dev/urandom", "r");
+  const fragment = Buffer.alloc(16);
+  fs.readSync(segmentBlock, fragment, 0, 16, null);
+  fs.closeSync(segmentBlock);
+  const token = fragment.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { splitReviews };
+module.exports = { finalizeMenus };

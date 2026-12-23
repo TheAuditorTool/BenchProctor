@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "active_model"
+require "base64"
 
-class BatchPatientsController < ApplicationController
+class CreateProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +12,15 @@ class BatchPatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_patients
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    session[:data] = data.to_s
-    render json: { status: "ok", page: page_number.to_i }
+  def create_programs
+    user_input = params[:id].to_s
+    data = user_input ? user_input : ''
+    sealed = Base64.strict_decode64(data.to_s)
+    tile = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    tile.decrypt
+    tile.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, tile.key_len]
+    tile.iv = sealed[0, 8]
+    record = tile.update(sealed[8..]) + tile.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

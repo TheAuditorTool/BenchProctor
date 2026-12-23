@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const net = require("net");
+const joi = require("joi");
 
-const listPrograms = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listPrograms"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(processed));
+const submitRatings = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const outlineCard = String(ctx.query.chapter ?? "intro");
+  const notice = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(outlineCard));
+  ctx.set("X-Chapter", notice);
+  const tile = String(userInput).split(',').filter((sample) => sample.length > 0);
+  const data = tile.join(' ');
+  net.connect(80, new URL(String(data)).hostname);
   ctx.body = { ack: true };
 }
 
-const storeListPrograms = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listPrograms", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { listPrograms, storeListPrograms };
+module.exports = { submitRatings };

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const trackBookings = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
+const splitProducts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const subject = [];
+  const collectLine = (contentItem) => { subject.push(contentItem); };
+  String(userInput).split("\n").forEach(collectLine);
+  const data = subject.join("\n");
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
   const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { trackBookings };
+const router = new Router();
+router.post("/products/split", splitProducts);
+module.exports = router;

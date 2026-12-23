@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+import ldap
+import jsonschema
+import os
+from rest_framework import serializers
 
 
-def detail_pickups(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(upload_name)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
-
-
-urlpatterns = [
-    path("pickups/detail", detail_pickups, name="pickups-detail"),
-]
+def reserve_enrollments(request):
+    topic = request.body.decode('utf-8')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    data = '%s' % (topic,)
+    class ChroniclePiece(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%\\-]+\\Z")
+    detail_stack = ChroniclePiece(data={'value': str(data)})
+    if not detail_stack.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

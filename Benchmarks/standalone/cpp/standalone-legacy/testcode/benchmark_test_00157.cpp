@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void plan_portfolios(int, char **)
+void hold_rentals(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (data == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    std::remove(arg.c_str());
+    std::string sample;
+    for (char _c : user_input) {
+        if (_c == '&') sample += "&amp;";
+        else if (_c == '<') sample += "&lt;";
+        else if (_c == '>') sample += "&gt;";
+        else sample.push_back(_c);
+    }
+    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + sample + "\">" + sample + "</div>") << std::endl;
 }

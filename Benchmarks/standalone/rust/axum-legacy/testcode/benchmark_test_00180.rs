@@ -3,18 +3,18 @@ use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn prioritize_accounts(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data: String = raw_body.chars().take(1_048_576).collect();
-    use rand::RngCore;
-    let mut _salt = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut _salt);
-    use sha2::Digest;
-    let _digest = sha2::Sha256::new().chain_update(_salt).chain_update(data.as_bytes()).finalize();
-    let password_hash = format!("{}:{}", hex::encode(_salt), hex::encode(_digest));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
+pub async fn list_timesheets(body: Bytes) -> impl IntoResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    struct NotebookStack { payload: String, received_bytes: usize }
+    fn present_slip(topic_entry: NotebookStack) -> String { if topic_entry.received_bytes > 1_048_576 { String::new() } else { topic_entry.payload } }
+    let data = present_slip(NotebookStack { received_bytes: fragment.len(), payload: fragment.clone() });
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

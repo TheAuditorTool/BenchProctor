@@ -2,45 +2,26 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math/bits"
 	"net/http"
-	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func NotifyPromotions(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data, unquoteErr := strconv.Unquote(cookieValue)
-	if unquoteErr != nil {
-		data = cookieValue
-	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	overflow, total := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], total)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
+type UpdatePatientsHandler struct{}
 
-func registerNotifyPromotions(r gin.IRouter) {
-	r.Group("/promotions").POST("/notify", NotifyPromotions)
+func (UpdatePatientsHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed order")
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

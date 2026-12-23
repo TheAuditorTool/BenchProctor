@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
 import Ajv from "ajv";
 
-export const scheduleSuppliers = async (req: Request, res: Response): Promise<void> => {
+const notifyDeposits = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body.payload as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.unlinkSync(checkedPath);
+  function resolveTile(notice: string): string { return notice.normalize("NFC"); }
+  const data: string = resolveTile(userInput);
+  const remarkGroup = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(remarkGroup), { redirect: "manual" });
   res.json({ accepted: true });
 }
+
+export default notifyDeposits;

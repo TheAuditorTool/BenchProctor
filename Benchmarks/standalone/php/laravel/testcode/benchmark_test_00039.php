@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TransferRewardsController
+class RankBranchesController
 {
-    public function __invoke(Request $request)
+    public function rankBranches(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
-        $status = pclose($shell);
-        return response()->json(['exit_status' => $status], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $topic = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $topic);
+        $peerField = (string) $request->query('region', 'main');
+        $sheetItem = DB::table('regions')->where('code', $peerField)->value('name');
+        $sentence = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return response()->json(['region' => $sheetItem, 'updated' => $sentence], 200);
     }
 }

@@ -3,12 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "digest"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ShowLoans < Sinatra::Base
+class ActivatePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +22,22 @@ class ShowLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/loans/show") do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    result = DB[:users].where(name: data).first
-    if !result.nil?
-      value = result[:name]
-      content_type :json
-      JSON.generate({ name: value })
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
     else
-      halt 404, JSON.generate({ error: "not found" })
+      data = user_input
     end
+    detail = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(detail)
+    hasher.update(data.to_s)
+    stored = detail + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

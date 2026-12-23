@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_partners() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  printf -v data '%.8192s' "$user_input"
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+assign_venues() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data=""
+  IFS="," read -r -d '' -a strip < <(printf '%s' "${user_input}") || true
+  for note_column in "${strip[@]}"; do data+="${data:+,}${note_column}"; done
+  echo "data" > "/var/uploads/$data"
 }
 
-restore_partners "$@"
+assign_venues "$@"

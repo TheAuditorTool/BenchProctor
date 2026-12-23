@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import os
-from flask import Blueprint, jsonify
+import lxml.html
+import html
+from flask import Blueprint, request
+from flask import render_template_string
+from flask import session
 import jsonschema
 
 
-bp = Blueprint("review_appointments", __name__)
+bp = Blueprint("duplicate_prescriptions", __name__)
 
 
-@bp.post("/review/<path:path_param>", endpoint="appointments_review")
-def review_appointments(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
+@bp.post("/duplicate", endpoint="prescriptions_duplicate")
+def duplicate_prescriptions():
+    listing = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': listing}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': path_value}
-    data = options['value']
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return jsonify({"result": "success"})
+    listing = _request_doc['value']
+    prepare_sheet = lambda subject_group: subject_group.strip()
+    data = prepare_sheet(listing)
+    requested = request.args.get('greeting', '')
+    if requested:
+        requested = render_template_string('<p>{{ value }}</p>', value=requested)
+        session['greeting'] = requested
+    data = html.escape(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

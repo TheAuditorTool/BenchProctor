@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class TallyReceiptsController {
-  @RequestMapping({ path: "receipts/tally", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async tallyReceipts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+export class SummarizeProgramsController {
+  @Post("summarize/:id")
+  async summarizePrograms(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const heading = zod.z.string().safeParse(requestValue);
+    const userInput = heading.success ? heading.data : requestValue;
+    function adaptStack(columnLeaf: string): string { return columnLeaf.normalize("NFC"); }
+    const data: string = adaptStack(userInput);
     if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    vm.compileFunction(String(processed))();
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

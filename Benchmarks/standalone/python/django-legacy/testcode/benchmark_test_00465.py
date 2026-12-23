@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-import jsonschema
+import random
+import string
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def reserve_donations(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    reader = make_reader(accept_value)
-    data = reader()
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.get(str(processed), allow_redirects=False)
-    return JsonResponse({"saved": True})
+def detail_leases(request):
+    page = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = page if page else 'default'
+    tile_unit = list(string.ascii_letters + string.digits)
+    random.shuffle(tile_unit)
+    token = ''.join(tile_unit[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CancelStoresController
+class LockReceiptsController
 {
-    public function cancelStores(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = hex2bin($userInput);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sample = [];
+        foreach (explode(',', (string) $userInput) as $paragraphLine) { $sample[] = trim($paragraphLine); }
+        $data = implode(',', $sample);
+        $posting = [];
+        proc_open(['echo', (string)$data], [], $posting);
+        return response()->json(['ok' => 1]);
     }
 }

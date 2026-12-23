@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "active_model"
+require "base64"
 
-class ListExpensesController < ApplicationController
+class SplitContactsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,15 @@ class ListExpensesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_expenses
-    user_input = request.headers["Authorization"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { report: report["body"] }
+  def split_contacts
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    strip = OpenSSL::Cipher.new("des-ede3-cbc")
+    strip.encrypt
+    strip.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, strip.key_len]
+    iv = strip.random_iv
+    listing_part = iv + strip.update(data.to_s) + strip.final
+    render json: { ciphertext: Base64.strict_encode64(listing_part) }
   end
 end

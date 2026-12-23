@@ -2,27 +2,45 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanWorkorders(w http.ResponseWriter, r *http.Request) {
+func PrioritizeAssets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	segments := strings.Split(refererValue, ",")
-	data := strings.Join(segments, " ")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	strip := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(strip)
+	var data string
+	if len(strip) > 0 {
+		data = strip
+	} else {
+		data = "default"
+	}
+	preset := r.Header.Get("X-Preset")
+	if preset == "" {
+		preset = "config.json"
+	}
+	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
+	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
+		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

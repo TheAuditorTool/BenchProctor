@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function confirmBudgets(req, res) {
-  const requestValue = req.headers.referer || "";
+async function publishFulfillments(req, res) {
+  const requestValue = req.body.payload || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const recordCount = parseInt(String(data), 10);
-  const tableBytes = (recordCount * 64) >>> 0;
-  if (tableBytes !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(tableBytes);
-  res.json({ allocated: table.byteLength }); return;
+  const extent = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const cellItem = extent.get(String(userInput));
+  if (!cellItem) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota: note } = cellItem;
+  res.json({ quota: note }); return;
 }
 
-module.exports = (app) => {
-  app.route("/budgets/confirm").post((req, res, next) => confirmBudgets(req, res).catch(next));
-};
+module.exports = { publishFulfillments };

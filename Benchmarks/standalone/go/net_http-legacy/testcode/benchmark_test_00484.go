@@ -2,35 +2,39 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"io/ioutil"
+	"log"
 	"net/http"
 	"strings"
-	"time"
 )
 
-func PublishPrescriptions(w http.ResponseWriter, r *http.Request) {
+func MergePickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data, _ := strings.CutPrefix(uaValue, "\ufeff")
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	row := r.URL.Query().Get("canonical")
+	if row == "" {
+		row = "/orders"
+	}
+	if !strings.HasPrefix(row, "/") || strings.HasPrefix(row, "//") || strings.ContainsRune(row, '\\') || strings.IndexFunc(row, func(paragraphPiece rune) bool { return paragraphPiece <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	log.Printf("request canonical=%s", row)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	item := string(rawBytes)
+	data := item
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(heading rune) bool { return heading <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

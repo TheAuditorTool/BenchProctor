@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const unlockRewards = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+const activateSeasons = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const portion = zod.z.string().safeParse(requestValue);
+  const userInput = portion.success ? portion.data : requestValue;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { unlockRewards };
+const router = new Router();
+router.post("/activate", activateSeasons);
+module.exports = router;

@@ -3,23 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'accounts_', path: '/accounts')]
-class CloseAccountsController
+class TransferPrescriptionsController
 {
-    #[Route('/close', methods: ['POST'])]
-    public function closeAccounts(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$processed . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $item = " \t";
+        $data = implode("\n", array_map(function (string $noteRow) use ($item): string { return rtrim($noteRow, $item); }, explode("\n", (string) $userInput)));
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $snapshot = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($snapshot, 200, ['Content-Type' => 'text/html']);
     }
 }

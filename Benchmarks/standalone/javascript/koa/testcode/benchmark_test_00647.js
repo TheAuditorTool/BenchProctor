@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const reviewContacts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const quantity = parseInt(String(userInput), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+const updatePromotions = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updatePromotions"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
+  ctx.body = fs.createReadStream("/var/app/data/" + data);
 }
 
-const router = new Router();
-router.post("/contacts/review", reviewContacts);
-module.exports = router;
+const storeUpdatePromotions = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updatePromotions", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { updatePromotions, storeUpdatePromotions };

@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/hex"
-	"math/rand/v2"
 	"net/http"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleProducts(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var inviteBytesSeed [32]byte
-	if _, err := cryptorand.Read(inviteBytesSeed[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ShowCoupons(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	entry := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": entry})
+	blockExtent := strings.NewReplacer("\x00", "").Replace
+	data := blockExtent(entry)
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	inviteBytesGen := rand.NewChaCha8(inviteBytesSeed)
-	inviteBytes := make([]byte, 16)
-	inviteBytesGen.Read(inviteBytes)
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerRescheduleProducts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /products/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleProducts(w, r) })
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

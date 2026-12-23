@@ -4,23 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/lots/cancel', methods: ['POST'])]
-class CancelLotsController
+class HoldPaymentsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($payloadKey === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $signedPayload = (string) $data;
-        $payloadDot = strrpos($signedPayload, '.');
-        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
-        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
-        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($verifiedPayload);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = ['value' => $userInput];
+        $data = $passage['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Backup-Code', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            $conn->executeStatement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $elementLot = random_bytes(16);
+        $digest = bin2hex($elementLot) . ':' . hash('sha256', $elementLot . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class SubmitAllocationsController {
-  @Post("submit")
-  async submitAllocations(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class UnlockContactsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockContacts(@Headers("x-forwarded-host") forwardedHost: string, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const entry = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let portionLot = "";
+    try { const row = new URL(String(entry)); portionLot = row.protocol + "//" + row.hostname + ":" + (row.port || (row.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(portionLot)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", entry);
+    const data = String(userInput).replace(/\u0000/g, "");
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockContactsController] })
+export class UnlockContactsModule {}

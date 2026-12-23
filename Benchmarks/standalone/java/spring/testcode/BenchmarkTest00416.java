@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00416 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,14 +28,17 @@ public class BenchmarkTest00416 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/articles/split")
-    public void splitArticles(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = String.join(" ", jsonValue.split("[ \\t]+"));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @PostMapping({"/coupons/plan", "/coupons/plan/"})
+    public void planCoupons(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheet);
+        java.util.Map<String, String> extentStrip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        extentStrip.putAll(java.util.Map.of("value", sheet));
+        String data = extentStrip.get("value");
+        int panel = Integer.parseInt(data);
+        long phrase = (long) panel + 1;
+        if (phrase > Integer.MAX_VALUE) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(phrase));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

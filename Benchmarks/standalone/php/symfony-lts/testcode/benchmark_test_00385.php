@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\ORM\EntityManagerInterface;
 
-class ReopenFulfillmentsController
+class NotifyPackagesController
 {
-    public function reopenFulfillments(Request $request, EntityManagerInterface $em)
+    public function notifyPackages(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $listing = ['value' => $userInput];
+        $data = $listing['value'] ?? '';
+        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

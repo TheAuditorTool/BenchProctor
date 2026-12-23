@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/portfolios")
 @Validated
 public class BenchmarkTest00385 {
     @InitBinder
@@ -30,16 +28,17 @@ public class BenchmarkTest00385 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/merge", name = "portfolios.merge", consumes = "multipart/form-data")
-    public void mergePortfolios(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uploadName.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    @PostMapping("/departments/finalize")
+    public void finalizeDepartments(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        String data = strip.replace("\u0000", "");
+        String detailBatch = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet item = new org.apache.hc.client5.http.classic.methods.HttpGet(detailBatch);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient block = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int caption = block.execute(item, remarkGroup -> remarkGroup.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(caption));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
+#include <map>
+#include <unordered_map>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void plan_registrations(const httplib::Request &req, httplib::Response &res)
+void publish_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
+    const std::string _opt = req.get_param_value("callback");
+    static const std::unordered_map<std::string, std::string> section = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto section_piece = section.find(_opt);
+    if (section_piece != section.end()) std::cout << "showing callback " << section_piece->second << std::endl;
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> sentence = {{"value", user_input}};
+    const auto column = sentence.find("value");
+    std::string data = column != sentence.end() ? column->second : std::string();
+    std::string _hurl = data;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
+}
+
+void register_publish_leases(httplib::Server &svr)
+{
+    svr.Post("/leases/publish", [](const httplib::Request &req, httplib::Response &res) { publish_leases(req, res); });
 }

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zod from "zod";
 
-export const updateCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateCampaigns"])).rows[0]?.value ?? "");
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  res.redirect(data);
+export const unlockTrainings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "hex").toString();
+  const requested = parseInt(data, 10);
+  const topic = (requested + 1) | 0;
+  const buf = Buffer.alloc(topic);
+  res.json({ allocated: buf.length }); return;
 }
-
-export const storeUpdateCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateCampaigns", draft]);
-  res.json({ saved: true });
-};

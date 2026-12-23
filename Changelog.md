@@ -7,6 +7,179 @@ replaced: a correction ships as a new release, and a withdrawal is recorded here
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.23] - 2026-12-23
+
+A new draw of the whole curated release. The languages, frameworks, weakness classes, depth and answer-key
+columns are those of 2026.12.15, the release it replaces, which is kept whole in `archive/2026.12.15.zip`.
+Two things change what a score means: vulnerable cases now carry checks too, and the names a case
+invents no longer mark its side. The scorers are unchanged at 3.0.0: the same files and hashes as 2026.12.15.
+
+| Entry point | Scorer 3.0.0 SHA-256 |
+|---|---|
+| `score_standalone.py` | `49e8cfde2dc2124bfd9a9c929b52175a99961c2d66138432796d1386b80bff2c` |
+| `score_apps.py` | `c02a3b32da91d67677f9350b3dd329a828c0cb47ad3003653e2118146717d586` |
+
+### Added
+
+- **Vulnerable cases with a check that does not hold.** In about 70% of the vulnerable standalone cases of
+  a class, the code runs a check. In half of those the check can be bypassed: a pattern left open at one
+  end, a filter that misses a form of the attack, a cap that comes too late. In the other half the check is
+  correct and guards another value of the request, while the value that reaches the sink goes unchecked. A
+  tool that takes the presence of a check for safety now reports fewer of these cases and loses
+  detections. Where the safe version of a class differs by the API it calls (the cryptographic classes
+  among them), the vulnerable cases stay as they were; where no check of a class can be half right, the
+  checks all guard another value.
+- **Safe cases drawn against vulnerable ones.** Each safe case is drawn with the same source, path and sink
+  as a vulnerable case of its class. What separates them is the check, not the route the value takes.
+- **Origin check and rate limit in the Node services** of the applications, and a CSRF token in the Spring
+  services for requests that carry cookies.
+- **`Contributing.md` and `Credits.md`.** How to report a defect, and how the reporter of a confirmed one
+  adds themselves to the credits with a pull request that a check verifies.
+
+### Changed
+
+- **Names.** The names a standalone case invents (variables, parameters, helpers, constants, types)
+  are drawn from one pool of neutral words, for vulnerable and safe cases alike.
+- **C log injection** no longer draws `syslog`: a common system logger escapes line breaks on receipt.
+- **The `Host` header** is no source of a class whose attack needs characters no host name holds, and
+  `Accept` is none of the Rails cases.
+- The Koa folders pin `@koa/router` 15.7.2. The legacy Koa folder keeps 12.0.2, the newest release of
+  its line, whose open advisories a dependency scanner reports.
+- **Dependencies with advisories published since 2026.12.15** move to their fixed releases: Tomcat embed
+  11.0.29 and 10.1.62 in the Spring folders and services, axios 1.21.0, parse5 8.1.1 and semver 7.8.6 in
+  the TypeScript folders and services, guzzle 8.5.5 in the PHP folders, sqlparse 0.6.1 in the Django
+  folders and services. Two stay: mysql2 3.24.4, which the Prisma command-line tool pins exactly and
+  which no service uses to reach a database, and Koa 3.2.1, whose one advisory is rated low.
+- `Usage.md` lists what a case expects from its environment to run.
+- `Scoring.md` says what the scorer already did: a SARIF result without a `kind` counts as a finding, as
+  SARIF 2.1.0 defines it, whatever its `level`. A tool that reports such results as remarks should export
+  them with the `kind` `informational`, or filter them out and publish that filter with its scores.
+
+### Corrections to 2026.12.15
+
+A published release is not edited. These are the defects found in 2026.12.15 after it was published, the
+cases each affected, and what this release changes.
+
+**Names and checks that gave the label away.** The Readme and `Usage.md` said that cases hold no
+label-bearing identifiers. That was wrong for 2026.12.15:
+- The variable `processed` stood in 4,784 of the 17,185 safe standalone cases and in no vulnerable one.
+  Counting every name found in at least 20 files of one side of a language and in none of the other, names
+  marked 9,225 safe cases (53.7%) and 374 vulnerable ones (2.2%).
+- Vulnerable cases carried no check at all, so the presence of one said "safe".
+- In Java log injection every safe case replaced line breaks, whatever its check was, and no vulnerable one
+  did.
+A tool that follows data flow is not affected. A tool or model that matches text could score on these marks
+without reading the flow, so compare such scores on 2026.12.15 with care.
+
+**Safe cases a crafted request got past.**
+- Rails open redirect: 7 safe cases (rails 3, rails-legacy 4) ended in `redirect_back_or_to` with
+  `allow_other_host: true`, which follows the request's `Referer` before it looks at the checked value.
+- Java LDAP injection: 6 safe cases put the value into a distinguished name and escaped the characters of
+  a filter only, so a comma passed.
+- PHP CSV injection: 5 safe cases wrote through `fputcsv` with its default backslash escape, which lets a
+  value close its field and open another that starts with `=`.
+- SQL injection through TypeORM: identifier quoting with `driver.escape()` wraps the name in double quotes
+  and doubles none inside it, so a value carrying a quote closes the identifier and the rest of it runs in
+  the `ORDER BY`. One standalone safe case (javascript/koa, BenchmarkTest00184) and six safe application
+  flows (express_ts-flask 1, express_ts-httplib 2, jakarta-nestjs 2, nestjs-spring 1) used it. The
+  identifier is now quoted with pg's `escapeIdentifier`.
+
+**Cases whose check never ran.**
+- Java unverified signature: 17 safe cases (spring 3, spring-legacy 3, spring-lts 3, jakarta 2,
+  jakarta-legacy 3, jakarta-lts 3) verified a token with jjwt while their folder declared only its API,
+  so the check threw for a valid and a forged token alike. The folders now declare the implementation.
+
+**Cases whose flaw, or whose sink, could not take effect.**
+- XPath injection: 329 cases evaluated the query over an empty or constant document: Go 27, JavaScript 23,
+  TypeScript 23, Ruby 46 and Python 210 (164 vulnerable, 165 safe). Another 187 queried the real document
+  and threw the answer away: Java 47 and Rust 140 (93 vulnerable, 94 safe). Every case now reads the users
+  document and answers from the result.
+- Java log injection on Jakarta: 23 cases (12 vulnerable, 11 safe) logged through SLF4J in folders with no
+  logging backend, so nothing was written. The folders now declare one.
+- C log injection through `syslog`: 19 cases (9 vulnerable, 10 safe), see above.
+- Log injection where the line break never arrived: 5 vulnerable Python cases, whose path joins the words
+  with spaces, and 7 vulnerable PHP cases (laravel 2, laravel-legacy 1, symfony 3, symfony-lts 1), which do
+  the same or read the name of an uploaded file, from which PHP drops it.
+- Ruby cases that normalized a header or the raw body to Unicode: 54 (27 vulnerable, 27 safe; rails 11,
+  rails-legacy 15, sinatra 16, sinatra-legacy 12). Rack hands both over as bytes, which `unicode_normalize`
+  refuses, so the request failed before the sink. The text is now decoded first.
+- Python TLS verification: 87 cases (41 vulnerable, 46 safe) called `urllib.request` and imported only
+  `urllib.parse`, so the call failed unless another module had loaded it.
+- Rails cases that read the `Accept` header: 76 (40 vulnerable, 36 safe). Rails answers 406 to a value that
+  is no media type, so most payloads never reached the case.
+- C++ and Bash cases that read the request path kept its leading slash. Where the case parses the value as
+  a number or holds it to an exact pattern, the request's value never reached the sink: the number read as
+  0, or the pattern refused it and the case stopped or fell back to a fixed value. C++ 22 (9 vulnerable,
+  13 safe), Bash 10 (safe).
+- Django SQL injection: 3 safe cases (django 1, django-legacy 2) held the value to sort keys of which none
+  names a column of `auth_user`, the table they sort, so every value the check allowed made the query fail.
+  Two of their three forms (`raw` and `RawSQL`) no longer draw that check.
+
+No label of the vulnerable cases above was reversed; the 19 safe standalone cases and the 6 safe application
+flows that could be exploited were labeled `safe` and should have been `vulnerable`. The Python path-parameter count of the 2026.12.15 changelog
+(31 cases) was checked again and is right.
+
+**Safe weak-cipher cases with a flaw outside their class.** Their labels stand: neither uses a broken
+cipher.
+- JavaScript and TypeScript: 11 safe cases (javascript express 2, express-legacy 1, koa 1, koa-legacy 1;
+  typescript express_ts 1, express_ts-legacy 1, nestjs 2, nestjs-legacy 2) decrypted AES-256-GCM without
+  pinning the length of the tag, so Node accepted a tag of 4 bytes from the request and the seal held
+  32 bits. The decryption now requires all 16 bytes.
+- PHP: 14 safe cases (laravel 4, laravel-legacy 3, symfony 2, symfony-legacy 3, symfony-lts 2) wrapped
+  the data key, then replied with a variable that only the vulnerable cases write, so the reply raised
+  an undefined-variable error (a server error under Laravel) and never sent the key. They now send the
+  key they wrapped.
+
+### What moves
+
+- The cases are a fresh draw: none repeats a case of 2026.12.15.
+- Expect lower detection from tools that stop at any check, and more false alarms from tools that ignored
+  checks before. A difference from a 2026.12.15 score is a difference of the cases, not of the tool.
+- The scorers and the scoring rules are those of 2026.12.15.
+
+### Verified
+
+- The release holds every rule on this draw: 34,370 standalone cases over 491 framework and class
+  pairs, each pair and each generation folder balanced exactly, every side over at least three sink
+  forms; 416 applications with 5,991 labeled flows (1,660 vulnerable, 4,331 safe), and in each graph,
+  generation, service and class each side draws every sink of the class as often as any other, give
+  or take one; no case repeats a case of 2026.12.15, and no two cases share their code.
+- Every vulnerable standalone case has a safe case of its class on the same source, path and sink
+  (17,185 of 17,185). Of the vulnerable cases, 2,676 run a check that can be bypassed, 6,602 a correct
+  check of another value and 7,907 none; in the classes where a check can be half right, that is
+  34.3%, 36.6% and 29.1%.
+- No name a case invents stands in five or more cases of one side of a class and in none of the other.
+- The release passed the language checks and strict TypeScript compilation.
+  The TypeScript services check passed all 292 units across 4 standalone folders and 288 services.
+- Every case in the four C and C++ standalone and standalone-legacy folders was built with
+  AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer and run on extreme inputs through its
+  arguments, standard input and request variables (3,920 cases), the C cases also through GCC's
+  `-fanalyzer`; every safe case ran without a sanitizer report. Of the 70 vulnerable cases of each
+  memory class, the same run flagged divide by zero and null dereference in all 70, use after free in
+  69, memory leak in 59, double free in 54, heap overflow and format string in 52, buffer overflow and
+  buffer over-read in 48, integer overflow in 47 and uninitialized variable in 22; a sanitizer reports
+  a flaw only on an input that drives it, so these are a floor, not the count of real flaws. The clang
+  18 static analyser reported all 70 vulnerable C++ uninitialized-variable cases and none of the 70
+  safe ones. GCC's analyser warned on four safe C cases, each at the same copy of a comma-separated
+  field whose length the end of the input bounds: a misreading of correct code, which stays.
+- The v3 scorers in `scripts/` and the published answer keys score the reference results for every
+  standalone folder at +100% with naming precision 1.0, and every application graph at J = 1.0, CWE
+  identification 1.0, chain score 1.0, planted-CWE recall 1.0, chain J 1.0 and front-door J 1.0, with
+  no finding left unclaimed.
+- One application ran successfully for each of the 12 graph and API generation pairs.
+- Six open-source scanners (bandit, gosec, Psalm, Semgrep, opengrep and Bearer) ran over the release.
+  Their findings on safe standalone cases that name another weakness than the case's class (13,861,
+  in 734 groups of scanner, rule, language and class) were screened: every group that fires only
+  or mostly on safe cases was read on its files, and the others sampled. They led to the two
+  weak-cipher corrections above; the rest is a tool's misreading of correct code, a lint, or the API a
+  class's safe cases call by design.
+- The sink call alone, per class (the leave-one-out Youden's J of a rule that reads only a case's
+  language and the call on its recorded line): in the applications, from -1.00 (double free) to -0.16
+  (deserialization), SQL injection -0.26 and command injection -0.36 among them; in the standalone
+  folders, the injection classes from -1.00 (LDAP, XPath and log injection) to -0.25 (SQL injection),
+  command injection -0.46, and above zero only where the API is the weakness: weak random 0.92, weak
+  cipher 0.33, weak hash 0.30 and deserialization 0.01.
+
 ## [2026.12.15] - 2026-12-15
 
 A new draw of the whole curated release, deeper and wider: eight weakness classes are added (six

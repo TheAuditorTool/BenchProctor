@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function activatePromotions(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(quoted + ",active\n");
+async function updateCarriers(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const themeParam = String(req.query.theme ?? "light");
+  res.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const field = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = field.value;
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/promotions/activate").post(activatePromotions);
-};
+module.exports = { updateCarriers };

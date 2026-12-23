@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import os
-import hashlib
-import hmac
-import base64
+import bcrypt
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def activate_positions(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(accept_value)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    data = verified_payload
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+def estimate_warehouses(request):
+    notice = request.META.get('HTTP_AUTHORIZATION', '')
+    chunk_column = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(chunk_column)
+    notice = chunk_column['value']
+    data, element, subject = str(notice).partition('\x00')
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JsonResponse({'username': username}, status=201)

@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
+import re
+import subprocess
+import base64
 from marshmallow import Schema, fields
 
 
-def restore_batches(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = str(upload_text)[:1048576]
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+def unlock_shipments(request):
+    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data = ' '.join(str(basic_user).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
     return JsonResponse({"saved": True})

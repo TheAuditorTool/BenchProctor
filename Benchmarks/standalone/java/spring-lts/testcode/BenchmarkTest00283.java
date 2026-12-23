@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,17 +29,16 @@ public class BenchmarkTest00283 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/facilities/close/draft", consumes="application/x-www-form-urlencoded")
-    public void storeCloseFacilities(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("draft") String draft, HttpServletResponse response) throws Exception {
+    @PostMapping(path="/milestones/list/draft", consumes="application/x-www-form-urlencoded")
+    public void storeListMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("draft") String draft, HttpServletResponse response) throws Exception {
         try (java.sql.PreparedStatement saveDraft = connection.prepareStatement("MERGE INTO kv_cache (k, value) KEY (k) VALUES (?, ?)")) {
-            saveDraft.setString(1, "draft:facilities/close");
+            saveDraft.setString(1, "draft:milestones/list");
             saveDraft.setString(2, draft);
             saveDraft.executeUpdate();
         }
         response.setStatus(204);
     }
 
-    private static String normalize(String v) { return v.strip(); }
     private static java.sql.Connection connection;
     static {
         try {
@@ -60,16 +60,14 @@ public class BenchmarkTest00283 {
         }
     }
 
-    @GetMapping("/facilities/close")
-    public void closeFacilities(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String storedDraft = dbReadColumn("SELECT value FROM kv_cache WHERE k = 'draft:facilities/close'");
-        String data = normalize(storedDraft);
-        record SchemaInput(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String value) {}
-        jakarta.validation.Validator schemaValidator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping({"/milestones/list", "/milestones/list/"})
+    public void listMilestones(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String storedDraft = dbReadColumn("SELECT value FROM kv_cache WHERE k = 'draft:milestones/list'");
+        String data = java.util.stream.Stream.of(storedDraft, "default").filter(field -> !field.isBlank()).findFirst().orElse("");
+        javax.crypto.Mac chunkPanel = javax.crypto.Mac.getInstance("HmacSHA256");
+        chunkPanel.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] digest = chunkPanel.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

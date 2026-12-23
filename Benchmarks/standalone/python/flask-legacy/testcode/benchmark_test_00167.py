@@ -1,14 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
+import random
+import string
 from flask import request, jsonify
-from pydantic import create_model
+import hashlib
+from app_runtime import db
 
 
-class ReviewProducts(MethodView):
-    def post(self):
-        referer_value = request.headers.get('Referer', '')
-        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-        data, _sep, _rest = str(referer_value).partition('\x00')
-        digest = hashlib.md5(str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+def review_rentals():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_rentals',)) or {'value': ''})['value']
+    block = 'json' if str(stored_value).lstrip().startswith('{') else 'text'
+    match block:
+        case 'json':
+            data = str(stored_value).strip()
+        case _:
+            data = str(stored_value)
+    fragment_line = list(string.ascii_letters + string.digits)
+    random.shuffle(fragment_line)
+    token = ''.join(fragment_line[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
+
+
+def store_review_rentals():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_rentals', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/rentals/review", view_func=review_rentals, methods=["POST"])
+    app.add_url_rule("/rentals/review/draft", view_func=store_review_rentals, methods=["POST"])

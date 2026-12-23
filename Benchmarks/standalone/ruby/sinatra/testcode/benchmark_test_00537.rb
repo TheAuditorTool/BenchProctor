@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "net/ldap"
 
-class TallyStores < Sinatra::Base
+class PublishTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,14 @@ class TallyStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/stores/tally") do
-    user_input = params[:q].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
+    data = user_input.gsub("\u0000", "")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

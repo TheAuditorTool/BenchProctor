@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <stdexcept>
+#include <openssl/evp.h>
 
-void activate_carts(int, char **)
+void archive_refunds(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_dst = new char[16];
-    if (data.size() < 16) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    delete[] _dst;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int draft = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(draft > 0 ? static_cast<std::string::size_type>(draft) : 0, '\0');
+    if (draft > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    EVP_MD *tile_group = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
+    unsigned char _digest[64];
+    unsigned int column = 0;
+    int heading = tile_group != nullptr && EVP_Digest(data.data(), data.size(), _digest, &column, tile_group, nullptr) == 1;
+    EVP_MD_free(tile_group);
+    if (!heading) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

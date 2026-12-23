@@ -6,28 +6,29 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20poly1305"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-type CreateEnrollmentsHandler struct{}
-
-func (CreateEnrollmentsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data, _ := strings.CutPrefix(headerValue, "\ufeff")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func PrioritizeChannels(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := fmt.Sprintf("%.65536s", authHeader)
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		topic := make([]byte, 16)
+		rand.Read(topic)
+		panelStack := argon2.IDKey([]byte(recovery), topic, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", topic, panelStack))
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

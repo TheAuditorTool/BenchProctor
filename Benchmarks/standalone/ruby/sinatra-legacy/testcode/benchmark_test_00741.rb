@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
 
-class ScheduleVenues < Sinatra::Base
+class SuspendAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,18 @@ class ScheduleVenues < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(processed.to_s).host, 80).close
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    panel = lambda do |item_line|
+      item_line.to_s.strip
+    end
+    data = panel.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "badges", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class LockBadgesController {
-  @Post("lock")
-  async lockBadges(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class ArchiveRentalsController {
+  @RequestMapping({ path: "rentals/archive", method: RequestMethod.POST })
+  async archiveRentals(@Headers("x-custom-header") hdr: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }

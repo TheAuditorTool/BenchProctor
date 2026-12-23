@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("segments")
+@Controller({ path: "timesheets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignSegmentsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async reassignSegments(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class MergeTimesheetsController {
+  @Post("merge")
+  async mergeTimesheets(@Body("field") field: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const outline = String(timezoneQuery ?? "UTC");
+    const segmentExtent = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(outline));
+    if (!segmentExtent.success) { throw new BadRequestException({error:"invalid"}); }
+    const phrase = segmentExtent.data;
+    res.set("X-Timezone", phrase);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignSegmentsController] })
-export class ReassignSegmentsModule {}

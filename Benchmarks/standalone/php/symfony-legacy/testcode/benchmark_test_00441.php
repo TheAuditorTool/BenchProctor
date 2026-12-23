@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/assets/review', methods: ['POST'])]
-class ReviewAssetsController
+class TrackProgramsController
 {
-    public function __invoke(Request $request)
+    public function trackPrograms(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $subject = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $subject['value'];
+        $peerField = (string) $request->headers->get('X-Attachment', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_attachment', $peerCheckedPath);
+        }
+        $subjectEntry = '/var/app/data/' . basename($data);
+        $piece = copy((string)$subjectEntry, '/var/app/archive/' . basename((string)$subjectEntry));
+        return new JsonResponse(['archived' => $piece], 200);
     }
 }

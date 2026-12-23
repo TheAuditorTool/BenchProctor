@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/vehicles/reconcile")]
-pub async fn reconcile_vehicles(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let data = multipart_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
-    let callback_host = callback.host_str().unwrap();
-    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
+#[actix_web::post("/inspections/confirm")]
+pub async fn confirm_inspections(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(extent) = query.get("direction").cloned() {
+        static ASSORTMENT_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ASSORTMENT_UNIT.is_match(&extent) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", extent));
+    }
+    let detail_lot = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = detail_lot.replace("\t", " ");
+    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

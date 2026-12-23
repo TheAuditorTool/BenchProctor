@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateRegistrationsController
+class ReservePickupsController
 {
-    public function duplicateRegistrations(Request $request)
+    public function reservePickups(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->header('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $whois = popen('whois -- ' . (string)$userInput, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return response()->json(['sort' => $peerField, 'record' => $record], 200);
     }
 }

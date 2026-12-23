@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
 
-class ShowShifts < Sinatra::Base
+class PausePromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +17,15 @@ class ShowShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shifts/show") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    payload_b64, signature = data.to_s.split(".", 2)
-    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(expected, signature.to_s)
-      halt 403, JSON.generate({ error: "invalid invite" })
+  post Mustermann.new("/promotions/pause") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[ls cat date whoami].include?(data.to_s)
+      halt 400, JSON.generate({ error: "forbidden" })
       return
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid invite" })
-      return
-    end
-    content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    IO.popen(["sh", "-c", data.to_s], &:read)
   end
 end

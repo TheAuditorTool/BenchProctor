@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,12 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListJobsController {
-  @RequestMapping({ path: "jobs/list", method: RequestMethod.POST })
-  async listJobs(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class ReserveOrdersController {
+  @Post()
+  async reserveOrders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const remark = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = remark.value;
+    const fingerprint = crypto.hash("blake2b512", String(data));
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [ReserveOrdersController] })
+export class ReserveOrdersModule {}

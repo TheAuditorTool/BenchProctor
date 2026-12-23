@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ssl
-import urllib.parse
-from flask import request, jsonify
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Blueprint, request, jsonify
+import os
+import hashlib
+from marshmallow import Schema, fields
 
 
-class ReconcilePeriods(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        data, _sep, _rest = str(accept_value).partition('\x00')
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
-        return jsonify({"result": "success"})
+bp = Blueprint("update_loans", __name__)
+
+
+@bp.post("/update", endpoint="loans_update")
+def update_loans():
+    row = request.args.get('id', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    data = '%s' % (row,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    title_leaf = padding.PKCS7(128).padder()
+    block = title_leaf.update(str(data).encode()) + title_leaf.finalize()
+    entry = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = entry.update(block) + entry.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

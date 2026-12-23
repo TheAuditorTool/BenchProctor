@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const transferTickets = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const lockVendors = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+  const page = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
+  let quotePage = "";
+  try { const item = new URL(String(page)); quotePage = item.protocol + "//" + item.hostname + ":" + (item.port || (item.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(quotePage)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Feed", page);
+  const row = String(userInput);
+  const remark = Object.freeze({ payload: row, size: Buffer.byteLength(row) });
+  if (remark.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = remark.payload;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.redirect(data);
 }
 
 const router = new Router();
-router.post("/transfer", transferTickets);
+router.post("/lock", lockVendors);
 module.exports = router;

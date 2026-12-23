@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
-import javax.xml.parsers.*;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -16,12 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00273 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,11 +29,13 @@ public class BenchmarkTest00273 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/teams/lock")
-    public void lockTeams(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        String data = java.util.stream.Stream.of(jsonValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @PostMapping(path="/shipments/confirm", consumes="multipart/form-data")
+    public void confirmShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = java.util.stream.Stream.of(field, "default").filter(chunkStack -> !chunkStack.isBlank()).findFirst().orElse("");
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

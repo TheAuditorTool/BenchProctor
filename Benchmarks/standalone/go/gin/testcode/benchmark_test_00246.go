@@ -2,35 +2,45 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeRosters(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data, _ := strings.CutPrefix(headerValue, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func PrioritizeKits(c *gin.Context) {
+	var remark struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&remark)
+	summaryLeaf := remark.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": summaryLeaf})
+	data := fmt.Sprintf("%.65536s", summaryLeaf)
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var field string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&field)
+		c.Header("X-Contract-Name", field)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := data
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + processed + "'")
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

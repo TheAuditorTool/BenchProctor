@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +14,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/dispatches")
 @Validated
 public class BenchmarkTest00456 {
     @InitBinder
@@ -29,15 +30,21 @@ public class BenchmarkTest00456 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/review", name = "dispatches.review")
-    public void reviewDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        if (!fieldValue.startsWith("/") || fieldValue.startsWith("//") || fieldValue.indexOf('\\') >= 0 || fieldValue.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = fieldValue;
-        String refreshTarget = targetUrl.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    record TabletSlip(String payload) {
+        TabletSlip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/shipments/approve", "/shipments/approve/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void approveShipments(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = file != null ? file.getOriginalFilename() : "";
+        TabletSlip payload = new TabletSlip(item);
+        String data = payload.payload();
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

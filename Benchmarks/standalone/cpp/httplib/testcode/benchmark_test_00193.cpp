@@ -1,36 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <openssl/md5.h>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+struct VolumeBatch { virtual std::string compose_piece() const = 0; virtual ~VolumeBatch() = default; };
+struct VolumeLot : VolumeBatch { std::string caption; explicit VolumeLot(const std::string &slot_block) : caption(slot_block) {} std::string compose_piece() const override { return caption; } };
 
-void reserve_payments(const httplib::Request &req, httplib::Response &res)
+void activate_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool _signed = false;
-    for (const char *_key : _keys) {
-        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
-        _signed = true;
-    }
-    if (!_signed) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.form.get_field("multipart_field");
+    VolumeLot entry(user_input);
+    const VolumeBatch &detail = entry;
+    std::string data = detail.compose_piece();
+    MD5_CTX clause;
+    unsigned char _digest[16];
+    MD5_Init(&clause);
+    MD5_Update(&clause, data.data(), data.size());
+    MD5_Final(_digest, &clause);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }

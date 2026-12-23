@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const prioritizeDeliveries = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.writeFileSync(checkedPath, "data");
+export const detailContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(req.query.language ?? "en");
+  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

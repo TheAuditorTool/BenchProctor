@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
 
-class LockPayoutsController < ApplicationController
+class UpdateCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,11 @@ class LockPayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_payouts
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cookie_value = CGI.escape(user_input.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+  def update_credits
+    user_input = (params[:variables] || {})[:input].to_s
+    detail = user_input.split(',')
+    data = detail.join(' ')
+    flash.notice = data.to_s
+    render json: { ok: true }
   end
 end

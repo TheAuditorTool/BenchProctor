@@ -6,17 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 #include <limits.h>
 
-void reconcile_registrations(int argc, char **argv)
+void duplicate_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t extent = 0, row_slip = 0;
+    for (const char *title = user_input; ; ) {
+        const char *remark = strchr(title, ',');
+        size_t paragraph = remark != NULL ? (size_t)(remark - title) : strlen(title);
+        while (paragraph > 0 && isspace((unsigned char)*title)) { ++title; --paragraph; }
+        while (paragraph > 0 && isspace((unsigned char)title[paragraph - 1])) --paragraph;
+        if (row_slip++ > 0 && extent < sizeof(data) - 1) data[extent++] = ',';
+        if (paragraph > sizeof(data) - 1 - extent) paragraph = sizeof(data) - 1 - extent;
+        memcpy(data + extent, title, paragraph);
+        extent += paragraph;
+        data[extent] = '\0';
+        if (remark == NULL) break;
+        title = remark + 1;
+    }
     long _parsed = strtol(data, NULL, 10);
     if (_parsed < INT_MIN || _parsed > INT_MAX) return;
     int _d = (int)_parsed;

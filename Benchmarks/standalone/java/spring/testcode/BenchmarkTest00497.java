@@ -28,16 +28,16 @@ public class BenchmarkTest00497 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rentals/rank", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/campaigns/transfer", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void rankRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void transferCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Sort", sideRequested);
         String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(rawData)); }
-        catch (NumberFormatException e) { data = rawData; }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String portion = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        request.getServletContext().setAttribute("siteBanner", portion);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

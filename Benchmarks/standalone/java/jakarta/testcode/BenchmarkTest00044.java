@@ -33,21 +33,17 @@ public class BenchmarkTest00044 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewCredits(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        FormData payload = new FormData(rawData);
-        String data = payload.payload();
-        byte[] contentFingerprint = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    public Response notifyBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        String data = java.util.Optional.ofNullable(paragraph).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> paragraph);
+        com.fasterxml.jackson.databind.JsonNode entrySheet = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode heading = entrySheet.get("coupon");
+        String item = heading.asText();
+        response.setHeader("X-Coupon", item);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
 const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const reviewTenants = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
+const approveVisits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
   const serviceDn = process.env.LDAP_BIND_DN;
   const bindSecret = "/run/secrets/ldap_bind_password";
   const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
@@ -16,9 +17,9 @@ const reviewTenants = async (ctx) => {
   const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
   if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
   const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + processed + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
   });
   ctx.body = { updated }; return;
 }
 
-module.exports = { reviewTenants };
+module.exports = approveVisits;

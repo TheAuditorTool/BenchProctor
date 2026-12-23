@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00080 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,21 +33,23 @@ public class BenchmarkTest00080 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00080.class);
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateContacts(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data;
-        if (jsonValue.length() > 65536) { data = jsonValue.substring(0, 65536); }
-        else { data = jsonValue; }
-        String processed = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String searchTerm = processed.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    public Response finalizeLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        byte[] pageStrip = new byte[element.length() / 2];
+        for (int snapshot = 0; snapshot < pageStrip.length; snapshot++) {
+            pageStrip[snapshot] = (byte) Integer.parseInt(element.substring(snapshot * 2, snapshot * 2 + 2), 16);
+        }
+        String data = new String(pageStrip, java.nio.charset.StandardCharsets.UTF_8);
+        String excerpt;
+        try (java.util.Scanner quote = new java.util.Scanner(data)) {
+            excerpt = quote.findInLine("TCK-[0-9]{6}");
+        }
+        String contentStrip = excerpt.substring(4);
+        response.setHeader("X-Ticket-Number", contentStrip);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

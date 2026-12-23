@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def activate_purchases():
-    ua_value = request.headers.get('User-Agent', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+bp = Blueprint("notify_estimates", __name__)
+
+
+@bp.post("/notify", endpoint="estimates_notify")
+def notify_estimates():
+    notice = request.form.get('multipart_field', '')
+    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
+    data = f'{notice!s}'
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

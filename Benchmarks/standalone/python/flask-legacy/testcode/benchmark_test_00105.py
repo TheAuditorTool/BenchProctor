@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("tally_itineraries", __name__)
-
-
-@bp.post("/itineraries/tally")
-def tally_itineraries():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = xml_value if xml_value else 'default'
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+class RestoreRegistrations(MethodView):
+    def post(self):
+        slot = request.get_data(as_text=True)
+        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+        data = ' '.join(str(slot).split())
+        segment_leaf = {'config.json', 'index.html', 'readme.md'}
+        if data not in segment_leaf:
+            return jsonify({'error': 'forbidden'}), 403
+        checked_path = '/var/app/data/' + data
+        os.unlink(checked_path)
+        return jsonify({"result": "success"})

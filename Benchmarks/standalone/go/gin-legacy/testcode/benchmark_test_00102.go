@@ -2,56 +2,37 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type NotifyFacilitiesHandler struct{}
+type SplitTermsHandler struct{}
 
-func (NotifyFacilitiesHandler) handle(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func (SplitTermsHandler) handle(c *gin.Context) {
+	locale := c.GetHeader("X-Locale")
+	if locale == "" {
+		locale = "en_US"
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var cell struct {
+		Variables map[string]string `json:"variables"`
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
+	json.NewDecoder(c.Request.Body).Decode(&cell)
+	chunkStrip := cell.Variables["input"]
+	_ = (&yaml.Node{}).Encode(chunkStrip)
+	data := chunkStrip
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

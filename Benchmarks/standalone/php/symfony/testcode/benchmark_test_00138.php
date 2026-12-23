@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CreateSeasonsController
+class CloseAppointmentsController
 {
-    public function createSeasons(Request $request)
+    #[Route(path: '/appointments/close', name: 'appointments_close', methods: ['POST'])]
+    public function closeAppointments(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $data = substr((string) $userInput, 0, 1048576);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
     }
 }

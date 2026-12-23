@@ -7,50 +7,77 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
+#include <sqlite3.h>
+#include <ctype.h>
+#include <crypt.h>
 
-void reserve_tenants(int argc, char **argv)
+void approve_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    const char *_sig_b64 = _dot + 1;
-    size_t _sig_b64_len = strlen(_sig_b64);
-    if (_sig_b64_len == 0 || _sig_b64_len > 1024) return;
-    FILE *_kf = fopen("/etc/app/keys/issuer.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_issuer == NULL) return;
-    unsigned char _sig[772];
-    int _sig_len = EVP_DecodeBlock(_sig, (const unsigned char *)_sig_b64, (int)_sig_b64_len);
-    for (size_t _p = _sig_b64_len; _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-    int _valid = _sig_len > 0 && EVP_DigestVerifyInit(_vctx, NULL, EVP_sha256(), NULL, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig, (size_t)_sig_len, (const unsigned char *)data, _payload_len) == 1;
-    EVP_MD_CTX_free(_vctx);
-    EVP_PKEY_free(_issuer);
-    if (!_valid) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    char _fields[260];
-    snprintf(_fields, sizeof(_fields), "&%s&", _claims);
-    if (strstr(_fields, "&iss=https://issuer.internal&") == NULL || strstr(_fields, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    size_t passage = 0, passage_line = 0;
+    for (const char *remark = user_input; ; ) {
+        const char *portion = strchr(remark, ',');
+        size_t chunk = portion != NULL ? (size_t)(portion - remark) : strlen(remark);
+        while (chunk > 0 && isspace((unsigned char)*remark)) { ++remark; --chunk; }
+        while (chunk > 0 && isspace((unsigned char)remark[chunk - 1])) --chunk;
+        if (passage_line++ > 0 && passage < sizeof(data) - 1) data[passage++] = ',';
+        if (chunk > sizeof(data) - 1 - passage) chunk = sizeof(data) - 1 - passage;
+        memcpy(data + passage, remark, chunk);
+        passage += chunk;
+        data[passage] = '\0';
+        if (portion == NULL) break;
+        remark = portion + 1;
+    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    void *_opt_work = NULL;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
+    if (_opt_hash != NULL) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    free(_opt_setting);
+    free(_opt_work);
+    char _pepper[128];
+    size_t _pn = 0;
+    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
+    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
+    if (_pn == 0) return;
+    unsigned char _peppered[32];
+    unsigned int _peppered_len = 0;
+    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
+    char _stored[192];
+    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "hmac_sha256$");
+    for (size_t _i = 0; _i < _peppered_len; ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _peppered[_i]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
 }

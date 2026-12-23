@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
+require "yaml"
 
-class ResumePeriods < Sinatra::Base
+class UpdateCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,13 @@ class ResumePeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/periods/resume" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

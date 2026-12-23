@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'positions_', path: '/positions')]
-class HoldPositionsController
+class CancelProjectsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdPositions(Request $request)
+    public function cancelProjects(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        putenv('TENANT_DISPLAY_NAME=' . (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $clause['value'];
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

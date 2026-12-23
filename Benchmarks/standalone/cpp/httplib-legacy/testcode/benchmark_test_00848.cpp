@@ -2,19 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
-#include <sys/random.h>
 #include "httplib.h"
 
-void notify_leads(const httplib::Request &req, httplib::Response &res)
+void estimate_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
+    std::string user_input = req.body;
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format=" << _opt_text << '\n';
+    char _dst[16];
+    size_t _n = data.size();
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

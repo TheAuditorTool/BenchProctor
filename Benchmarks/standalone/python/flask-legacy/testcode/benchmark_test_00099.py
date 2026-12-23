@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import request, jsonify
 import hashlib
-import jsonschema
-from app_runtime import db
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def duplicate_credits():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    match {'value': basic_user}:
-        case {'value': data}:
-            pass
-    token = os.urandom(32).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def tidy_stack(heading):
+    def arrange_strip():
+        return heading.strip()
+    return arrange_strip
 
-
-def init_app(app):
-    app.add_url_rule("/credits/duplicate", view_func=duplicate_credits, methods=["POST"])
+def list_portfolios():
+    heading_group = request.files['upload'].read().decode('utf-8', 'ignore')
+    heading_group = create_model('_RequestModel', value=(str | None, None))(value=heading_group).value
+    outline = tidy_stack(heading_group)
+    data = outline()
+    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

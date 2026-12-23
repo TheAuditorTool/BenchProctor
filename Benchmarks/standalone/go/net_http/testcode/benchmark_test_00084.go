@@ -2,25 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
+	"database/sql"
+	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
-func ReschedulePrograms(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type SplitTimesheetsHandler struct{}
+
+func (SplitTimesheetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	quote := strings.Split(authHeader, ",")
+	data := strings.Join(quote, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSplitTimesheets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /timesheets/split", SplitTimesheetsHandler{})
 }

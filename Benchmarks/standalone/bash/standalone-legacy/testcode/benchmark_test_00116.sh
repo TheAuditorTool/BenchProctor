@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_clinics() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  eval echo "~$user_input"
+restore_transfers() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  echo "$user_input" | xmllint --nonet - > /dev/null 2>&1
 }
 
-estimate_clinics "$@"
+restore_transfers "$@"

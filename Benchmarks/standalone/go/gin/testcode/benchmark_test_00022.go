@@ -2,37 +2,44 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"encoding/csv"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReviewListings(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func ReconcileOrders(c *gin.Context) {
+	var sentence struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&sentence); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	switch trimmed := strings.TrimSpace(xmlBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	titleCard := sentence.Payload
+	_, _ = bson.Marshal(bson.M{"value": titleCard})
+	data := strings.TrimFunc(titleCard, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	content := c.GetHeader("X-Order")
+	if content == "" {
+		content = "name"
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(content) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.Header("X-Order", content)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	c.JSON(200, gin.H{"code": "OK"})
 }

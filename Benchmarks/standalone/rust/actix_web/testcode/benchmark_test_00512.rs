@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn pin_packages() -> HttpResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:pin_packages'");
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: stored_value.len(), payload: stored_value.clone() });
-    return HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}));
-}
-
-pub async fn store_pin_packages(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:pin_packages", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
+pub async fn reserve_portfolios(req: HttpRequest) -> HttpResponse {
+    let heading = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let encoded = ammonia::clean(&heading);
+    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/packages/pin", actix_web::web::post().to(pin_packages));
-    cfg.route("/packages/pin/draft", actix_web::web::post().to(store_pin_packages));
+    cfg.route("/portfolios/reserve", actix_web::web::post().to(reserve_portfolios));
 }

@@ -3,10 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "securerandom"
 
-class MergeLeasesController < ApplicationController
+class LockBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,21 +12,23 @@ class MergeLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_leases
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    salt = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(salt)
-    hasher.update(data.to_s)
-    stored = salt + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+  def lock_balances
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = { payload: user_input.to_s }
+    data = note.fetch(:payload)
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    chunk_record = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless chunk_record.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { region: peer_field_value, exported: true }
   end
 end

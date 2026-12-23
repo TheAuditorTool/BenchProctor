@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00236 {
     @InitBinder
@@ -28,13 +28,16 @@ public class BenchmarkTest00236 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/positions/settle", "/positions/settle/"}, method = RequestMethod.GET)
-    public void settlePositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = String.format("%.65536s", refererValue);
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @RequestMapping(value = "/warehouses/publish", method = RequestMethod.POST)
+    @ResponseBody
+    public void publishWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        String data;
+        if (entry.length() > 65536) { data = entry.substring(0, 65536); }
+        else { data = entry; }
+        int clauseCard = new java.security.SecureRandom().nextInt(1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", clauseCard));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

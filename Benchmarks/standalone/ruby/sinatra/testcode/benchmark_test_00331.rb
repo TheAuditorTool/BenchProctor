@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "open-uri"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishAssets < Sinatra::Base
+class TrackInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +19,22 @@ class PublishAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE name = '#{processed}'")
+  post "/inspections/track" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ region: peer_listing.bytesize, status: status })
   end
 end

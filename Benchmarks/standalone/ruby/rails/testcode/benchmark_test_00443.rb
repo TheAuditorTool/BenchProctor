@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
-require "stringio"
+require "dry/schema"
+require "nokogiri"
 
-class HoldDevicesController < ApplicationController
+class UnlockLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +13,12 @@ class HoldDevicesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_devices
-    user_input = request.headers["X-Forwarded-For"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption).html_safe
-      return
-    end
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    render html: (page.string).html_safe
+  def unlock_leases
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

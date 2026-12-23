@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as nodeSerialize from "node-serialize";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class ExtendVisitsController {
-  @Post("extend")
-  async extendVisits(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const _record = JSON.parse(data);
-    nodeSerialize.serialize(_record);
-    return { created: true };
+export class ScheduleAllocationsController {
+  @Post("schedule")
+  async scheduleAllocations(@Body("field") field: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const extent = new Map([["value", String(userInput)]]);
+    const data = extent.get("value") ?? "";
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

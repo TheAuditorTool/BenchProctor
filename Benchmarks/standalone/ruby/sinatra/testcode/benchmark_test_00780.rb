@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "active_model"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PlanContracts < Sinatra::Base
+class ActivateArticles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +18,18 @@ class PlanContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/contracts/plan" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    _salt = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    block = { value: user_input.to_s }
+    data = block[:value]
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ exported: true })
   end
 end

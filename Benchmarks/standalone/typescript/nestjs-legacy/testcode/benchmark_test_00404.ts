@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,22 +20,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class EstimateAppointmentsController {
-  @Post(":id")
-  async estimateAppointments(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const tokenParts = String(data).split(".");
-    const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class SettleLeasesController {
+  @RequestMapping({ path: "leases/settle", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async settleLeases(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const outline = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!outline) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const listingSlip = String(data);
+    const entry = listingSlip.lastIndexOf(".");
+    const quote = entry > 0 ? listingSlip.slice(0, entry) : "";
+    const posting = Buffer.from(crypto.createHmac("sha256", outline).update(quote).digest("base64url"));
+    const slotGroup = Buffer.from(listingSlip.slice(entry + 1));
+    if (!quote || posting.length !== slotGroup.length || !crypto.timingSafeEqual(posting, slotGroup)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpec = jsYaml.load(String(quote), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
-
-@Module({ controllers: [EstimateAppointmentsController] })
-export class EstimateAppointmentsModule {}

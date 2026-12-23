@@ -1,26 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import json
-import jsonschema
+import urllib.request
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def pin_vehicles(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data, _sep, _rest = str(nested_value).partition('\x00')
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+class ScrollCard(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(ScrollCard))
+
+def restore_claims(request):
+    column = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    field_slip = {'value': '', 'mode': 'plain'} | {'value': column}
+    data = field_slip['value']
+    requested = request.GET.get('topic', 'status')
+    chunk = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = chunk.get(str(requested), 'https://status.pycdn.io/health')
     try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return JsonResponse({"saved": True})
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    subject = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(subject, timeout=10) as note:
+        note.read()
+    return JsonResponse({"saved": True, "topic": requested})

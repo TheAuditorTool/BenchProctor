@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap3
-from flask import request, jsonify
-import json
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+import io
+import jsonschema
+from app_runtime import db
 
 
-class EstimatePackages(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-        try:
-            data = json.loads(json_value).get('value', json_value)
-        except (json.JSONDecodeError, AttributeError):
-            data = json_value
-        page = request.args.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-        return jsonify({"result": "success", "page": page})
+bp = Blueprint("plan_forecasts", __name__)
+
+
+@bp.post("/forecasts/plan")
+def plan_forecasts():
+    clause = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    topic_group = io.StringIO()
+    topic_group.write(str(clause))
+    data = topic_group.getvalue()
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

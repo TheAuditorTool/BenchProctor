@@ -2,23 +2,37 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
+	"math"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
-func ClosePrescriptions(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
-	data := relayBuilder.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+type PriceLeadsHandler struct{}
+
+func (PriceLeadsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	paragraph := r.Host
+	var data string
+	if len(paragraph) > 0 {
+		data = paragraph
+	} else {
+		data = "default"
+	}
+	var clauseLot int
+	if _, err := fmt.Sscanf(data, "%d", &clauseLot); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	section := strconv.Itoa(max(0, min(clauseLot, 2147483647)))
+	requested, err := strconv.Atoi(section)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		http.Error(w, "invalid size", http.StatusBadRequest)
+		return
+	}
+	sample := int32(requested + 1)
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(sample)))
+}
+
+func registerPriceLeads(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /leads/price", PriceLeadsHandler{})
 }

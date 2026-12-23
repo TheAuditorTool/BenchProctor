@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
-require "nokogiri"
+require "base64"
 
-class SplitJobsController < ApplicationController
+class RescheduleEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,16 @@ class SplitJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_jobs
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def reschedule_events
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    render json: { name: doc.at_xpath("//name")&.text }
+    data = user_input.gsub("\u0000", "")
+    sealed = Base64.strict_decode64(data.to_s)
+    tile = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    tile.decrypt
+    tile.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, tile.key_len]
+    tile.iv = sealed[0, 8]
+    record = tile.update(sealed[8..]) + tile.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

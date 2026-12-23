@@ -5,22 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewSegmentsController
+class MergePricesController
 {
-    public function reviewSegments(Request $request)
+    public function mergePrices(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $ruleSources = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
-        $ruleSource = $ruleSources[(string)$processed] ?? 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $ruleSource . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $section = [];
+        foreach (explode(',', (string) $userInput) as $panelColumn) { $section[] = trim($panelColumn); }
+        $data = implode(',', $section);
+        $peerField = (string) $request->header('X-Title', '');
+        if ($peerField !== '') {
+            $peerProcessed = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $processed = (new \HTMLPurifier())->purify($data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <unordered_map>
+#include <cstdio>
+#include <ctime>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
+struct RescheduleBidsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void assign_bookings(const httplib::Request &req, httplib::Response &res)
+void RescheduleBidsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    const int detail = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(detail > 0 ? static_cast<std::string::size_type>(detail) : 0, '\0');
+    if (detail > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::tm section_panel = {};
+    const char *outline = strptime(data.c_str(), "%Y-%m-%d", &section_panel);
+    std::fputs(outline, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

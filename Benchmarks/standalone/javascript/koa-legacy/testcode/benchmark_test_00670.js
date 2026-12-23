@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
-const Router = require("@koa/router");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const stream = require("node:stream");
 
-const scheduleLoans = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const reconcileQuotes = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const cell = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(cell);
+  const userInput = cell.value;
+  const elementPage = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(elementPage))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", elementPage);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-const router = new Router();
-router.post("/loans/schedule", scheduleLoans);
-module.exports = router;
+module.exports = { reconcileQuotes };

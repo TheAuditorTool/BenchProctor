@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const listEstimates = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  const name = (await _prisma.user.findUnique({ where: { id: parseInt(String(data), 10) } })).name;
-  ctx.body = { name }; return;
+const assignInvoices = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const layoutParam = String(ctx.query.layout ?? "index.html");
+  const column = new Set(["config.json", "index.html", "readme.md"]);
+  if (!column.has(layoutParam)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const slotGroup = "/var/app/data/" + layoutParam;
+  ctx.set("X-Layout", fs.existsSync(slotGroup) ? "custom" : "standard");
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.unlinkSync("/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/estimates/list", listEstimates);
+router.post("/invoices/assign", assignInvoices);
 module.exports = router;

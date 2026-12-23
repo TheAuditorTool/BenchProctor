@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class TrackSeasonsController
+class LockStoresController
 {
-    public function trackSeasons(Request $request)
+    public function lockStores(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->getContent();
+        $element = ['value' => $userInput];
+        $data = $element['value'] ?? '';
+        $stripColumn = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
+        if (count($stripColumn) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

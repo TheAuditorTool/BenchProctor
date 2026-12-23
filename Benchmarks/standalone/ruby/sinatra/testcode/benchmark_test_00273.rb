@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "stringio"
+require "erb"
 
-class CloseReturns < Sinatra::Base
+class ActivateClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,14 @@ class CloseReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post Mustermann.new("/clinics/activate") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    extent = []
+    user_input.to_s.split(',', -1).each { |sentence_part| extent << sentence_part.strip }
+    data = extent.join(',')
+    page = StringIO.new
+    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
+    content_type :html
+    page.string
   end
 end

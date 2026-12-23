@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
 const joi = require("joi");
 
-async function closeBranches(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function activateDrivers(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const listing = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(listing)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", listing);
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = { closeBranches };
+module.exports = { activateDrivers };

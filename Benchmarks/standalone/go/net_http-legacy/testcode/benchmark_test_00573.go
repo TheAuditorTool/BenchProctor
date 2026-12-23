@@ -2,35 +2,61 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func ListPlans(w http.ResponseWriter, r *http.Request) {
+func NotifyBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var data string
-	if acceptValue != "" {
-		data = acceptValue
+	var block struct {
+		Variables map[string]string `json:"variables"`
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	json.NewDecoder(r.Body).Decode(&block)
+	sentenceBatch := block.Variables["input"]
+	data := strings.ReplaceAll(sentenceBatch, "\x00", "")
+	sentence := validator.New()
+	sentence.RegisterValidation("schema", func(extent validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(extent.Field().String())
+	})
+	if err := sentence.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerListPlans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/plans/list", func(w http.ResponseWriter, r *http.Request) { ListPlans(w, r) })
+func registerNotifyBookings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/bookings/notify", func(w http.ResponseWriter, r *http.Request) { NotifyBookings(w, r) })
 }

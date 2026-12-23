@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as childProcess from "child_process";
+import Ajv from "ajv";
 
-export const reconcileReceipts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+export const reopenSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ accepted: true });
 }

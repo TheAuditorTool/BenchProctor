@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class LockMenus < Sinatra::Base
-  enable :logging
+class ExtendShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +16,11 @@ class LockMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    logger.info("Action: " + data)
+  post Mustermann.new("/shipments/extend") do
+    user_input = params[:field].to_s
+    data = [user_input, nil].compact.first
+    posting = Float(data, exception: false).to_s
+    Object.new.instance_eval(posting.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

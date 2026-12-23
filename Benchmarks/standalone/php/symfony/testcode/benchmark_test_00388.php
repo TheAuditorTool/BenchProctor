@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class SummarizeBidsController
+class ApprovePortfoliosController
 {
-    #[Route(path: '/bids/summarize', name: 'bids_summarize', methods: ['POST'])]
-    public function summarizeBids(Request $request)
+    public function approvePortfolios(Request $request)
     {
         $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $parsedBool);
-        return new JsonResponse(["committed" => true]);
+        $data = str_replace("\0", '', $userInput);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

@@ -2,22 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
-#include <openssl/evp.h>
+#include <cstring>
 
-void summarize_segments(int, char **)
+void pin_events(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &_dlen, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_sep = std::strstr(data.c_str(), "://");
+    if (_sep == nullptr) return;
+    std::putchar(_sep[3]);
+    std::putchar('\n');
 }

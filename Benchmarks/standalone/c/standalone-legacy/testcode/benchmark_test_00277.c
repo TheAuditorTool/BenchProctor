@@ -6,29 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
 
-void hold_articles(int argc, char **argv)
+static void reshape_row(char **passage) { free(*passage); }
+
+void transfer_branches(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY _bf;
-    BF_set_key(&_bf, 16, _key);
-    unsigned char _padded[520];
-    memcpy(_padded, data, (size_t)_mlen);
-    int _coutl = _mlen + (8 - _mlen % 8);
-    memset(_padded + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
-    unsigned char _cout[520];
-    BF_cbc_encrypt(_padded, _cout, _coutl, &_bf, _civ, BF_ENCRYPT);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy __attribute__((cleanup(reshape_row))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    if (strchr(_p, ';') != NULL) goto chunk_field;
+    printf("%s\n", _p);
+    chunk_field:
+    free(_p);
 }

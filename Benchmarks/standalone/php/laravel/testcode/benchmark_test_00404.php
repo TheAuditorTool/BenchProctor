@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class TransferVisitsController
+class ReopenMenusController
 {
-    public function transferVisits(Request $request)
+    public function reopenMenus(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        session(['data' => (string) $data]);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->input('field', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $user = DB::selectOne('SELECT * FROM users ORDER BY ' . $data . ' LIMIT 1');
+        return response()->json(['user' => $user], 200);
     }
 }

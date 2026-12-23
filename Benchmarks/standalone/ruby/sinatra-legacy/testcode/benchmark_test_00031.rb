@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class TallyAppointments < Sinatra::Base
+class HoldRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +16,13 @@ class TallyAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/appointments/tally" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    limit = Integer(user_input.to_s, exception: false)
+    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ page_size: page_size })
   end
 end

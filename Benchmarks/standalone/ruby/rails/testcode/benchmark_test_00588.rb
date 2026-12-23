@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi/escape"
 
-class SuspendWorkordersController < ApplicationController
+class ScheduleUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +11,10 @@ class SuspendWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_workorders
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    processed = CGI.escapeHTML(data)
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+  def schedule_units
+    user_input = request.query_parameters[:q].to_s
+    strip = user_input.gsub("../", "")
+    File.write("/var/uploads/" + strip, "data")
+    render json: { status: "ok" }
   end
 end

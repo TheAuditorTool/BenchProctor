@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00052 {
     @InitBinder
@@ -28,27 +28,28 @@ public class BenchmarkTest00052 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/benefits/resume", "/benefits/resume/"})
-    public void resumeBenefits(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(userId);
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-            trustStore.load(trustIn, null);
+    @RequestMapping(value = "/units/batch", method = RequestMethod.GET)
+    @ResponseBody
+    public void batchUnits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String sectionSheet = page.indexOf(':') >= 0 ? page.substring(0, page.indexOf(':')) : page;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sectionSheet);
+        String data;
+        if (sectionSheet.length() > 65536) { data = sectionSheet.substring(0, 65536); }
+        else { data = sectionSheet; }
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { response.sendError(400); return; }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Opacity", sideBoundedVal);
         }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
-        javax.net.ssl.SSLContext verifiedTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        verifiedTls.init(null, tmf.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(verifiedTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        String sentence = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(sentence);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

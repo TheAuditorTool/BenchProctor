@@ -4,15 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SummarizeFacilitiesController
+class ConfirmRewardsController
 {
-    public function __invoke(Request $request)
+    public function confirmRewards(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Ratio', '0.5');
+        $row = (float)$peerField;
+        session(['last_ratio' => $row]);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

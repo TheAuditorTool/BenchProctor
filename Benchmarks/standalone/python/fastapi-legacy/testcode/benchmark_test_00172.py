@@ -1,17 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import html
-from fastapi.responses import HTMLResponse
-import jsonschema
+from fastapi import APIRouter, Request
+import io
+import xml.sax
+from pydantic import BaseModel
+import defusedxml.ElementTree
+from app_runtime import db
 
 
-async def schedule_claims(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = '%s' % (host_value,)
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
-    return HTMLResponse(page)
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+async def rate_forecasts(request: Request, req: UserInput):
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    json_value = req.payload
+    match {'value': json_value}:
+        case {'value': data}:
+            pass
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}
+
+
+router.add_api_route("/forecasts/rate", rate_forecasts, methods=["POST"])

@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-def pause_leases():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(tag_header), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-def init_app(app):
-    app.add_url_rule("/leases/pause", view_func=pause_leases, methods=["POST"])
+class ArchiveBenefits(MethodView):
+    def post(self):
+        requested = request.args.get('view', 'default')
+        referer_value = request.headers.get('Referer', '')
+        _request_doc = {'value': referer_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        referer_value = _request_doc['value']
+        reader = make_reader(referer_value)
+        data = reader()
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+        resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+        return resp

@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_warranties() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  data+="${user_input}"
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+update_allocations() {
+  user_input="$HTTP_COOKIE"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  local -a sheet=("printf" "%s" "$data")
+  "${sheet[@]}"
 }
 
-suspend_warranties "$@"
+update_allocations "$@"

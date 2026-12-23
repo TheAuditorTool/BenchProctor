@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <regex>
 
-void price_fulfillments(int, char **)
+struct LedgerRecord { virtual std::string condense_strip() const = 0; virtual ~LedgerRecord() = default; };
+struct BulletinTile : LedgerRecord { std::string topic; explicit BulletinTile(const std::string &s) : topic(s) {} std::string condense_strip() const override { return topic; } };
+
+void review_products(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    BulletinTile entry_page(user_input);
+    const LedgerRecord &portion = entry_page;
+    std::string data = portion.condense_strip();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string passage = data;
+    std::string _loc = passage;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
 }

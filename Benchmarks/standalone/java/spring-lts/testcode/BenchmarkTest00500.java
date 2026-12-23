@@ -28,14 +28,23 @@ public class BenchmarkTest00500 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/coupons/cancel", "/coupons/cancel/"}, method = RequestMethod.GET)
-    public void cancelCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", headerValue));
-        String data = options.get("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @GetMapping("/agreements/notify")
+    public void notifyAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Assignee");
+        if (sideRequested != null) {
+            java.util.List<Process> panel = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            panel.get(panel.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String pieceLot = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(pieceLot);
+        String data = java.util.Optional.ofNullable(pieceLot).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> pieceLot);
+        java.util.Set<String> field = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!field.contains(data)) { response.sendError(403); return; }
+        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            lookupIn.println(data);
+        }
+        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-import io
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import json
+from app_runtime import db
 
 
-def submit_prescriptions(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = auth_header if auth_header else 'default'
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
+def update_appointments(request):
+    notice = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_appointments',)) or {'value': ''})['value']
+    data = str(notice).replace('\x00', '')
+    note_sheet = json.loads(str(data)).get('profile')
+    if note_sheet is None:
+        return JsonResponse({'error': 'no profile'}, status=400)
+    name = note_sheet['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)
 
 
-urlpatterns = [
-    path("prescriptions/submit", submit_prescriptions, name="prescriptions-submit"),
-]
+def store_update_appointments(request):
+    fragment = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_appointments', fragment))
+    return JsonResponse({'saved': True}, status=200)

@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class SummarizeTrips < Sinatra::Base
+class PinDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class SummarizeTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trips/summarize/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Marshal.load(data)
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

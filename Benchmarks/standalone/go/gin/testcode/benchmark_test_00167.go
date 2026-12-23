@@ -2,28 +2,26 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockTerms(c *gin.Context) {
-	pathValue := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+func ReassignUnits(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	rawBody := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": rawBody})
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(rawBody))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

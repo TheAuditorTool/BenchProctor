@@ -2,34 +2,73 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
-	"html/template"
+	"encoding/pem"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 )
 
-type ScheduleAllocationsHandler struct{}
-
-func (ScheduleAllocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ReopenVenues(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("Authorization")
+	passageExtent := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(passageExtent, r) {
+			return -1
+		}
+		return r
+	}, text)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	panel, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	snapshot, _ := pem.Decode(panel)
+	if snapshot == nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	element, err := x509.ParsePKIXPublicKey(snapshot.Bytes)
+	fragmentTile, listing := element.(*rsa.PublicKey)
+	if err != nil || !listing {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	slot, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	cell := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(fragmentTile, crypto.SHA256, cell[:], slot); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerScheduleAllocations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /allocations/schedule", ScheduleAllocationsHandler{})
+func registerReopenVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /venues/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenVenues(w, r) })
 }

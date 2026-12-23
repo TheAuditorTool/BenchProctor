@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_invoices() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  _hash=`printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+merge_milestones() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  if column=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$column"
+  else
+    data="${user_input}"
+  fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-reconcile_invoices "$@"
+merge_milestones "$@"

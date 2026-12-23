@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const prioritizeAddresses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:prioritizeAddresses"])).rows[0]?.value ?? "");
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+const reassignReviews = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ accepted: true });
 }
 
-export const storePrioritizeAddresses = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:prioritizeAddresses", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignReviews(req, res).catch(next); });
+export default router;

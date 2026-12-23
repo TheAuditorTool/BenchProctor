@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import json
-from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def reopen_suppliers(request: Request, req: UserInput):
-    json_value = req.payload
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
-
-
-router.add_api_route("/suppliers/reopen", reopen_suppliers, methods=["POST"])
+@router.api_route("/collections/notify", methods=["POST"])
+async def notify_collections(request: Request, field: str = Form('')):
+    listing = field
+    data = '{}'.format(listing)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -2,30 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowPeriods(w http.ResponseWriter, r *http.Request) {
+type ReviewTenantsHandler struct{}
+
+func (ReviewTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := strings.ReplaceAll(originValue, "\x00", "")
-	upstreamBase, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data := fmt.Sprintf("%.65536s", fieldValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerShowPeriods(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/periods/show", func(w http.ResponseWriter, r *http.Request) { ShowPeriods(w, r) })
+func registerReviewTenants(serveMux *http.ServeMux) {
+	serveMux.Handle("/tenants/review", ReviewTenantsHandler{})
 }

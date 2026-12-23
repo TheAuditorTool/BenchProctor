@@ -4,8 +4,9 @@
 #include <cstdlib>
 #include <unistd.h>
 
-void split_dispatches(int, char **)
+void reschedule_projects(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -15,10 +16,8 @@ void split_dispatches(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    std::string::size_type memo = user_input.size();
+    while (memo > 0 && (user_input[memo - 1] == ' ' || user_input[memo - 1] == '\t')) --memo;
+    std::string data = user_input.substr(0, memo);
+    std::cerr << "login attempt user=" << data << std::endl;
 }

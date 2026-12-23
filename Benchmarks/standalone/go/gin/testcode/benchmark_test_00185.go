@@ -2,23 +2,33 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseRentals(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	data := strings.ReplaceAll(acceptValue, "\x00", "")
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func ResumePledges(c *gin.Context) {
+	segment := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(segment)
+	extentColumn := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(extentColumn, r) {
+			return -1
+		}
+		return r
+	}, segment)
+	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", parsedBool, sessionID)
-	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

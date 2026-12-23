@@ -5,34 +5,33 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleStores(w http.ResponseWriter, r *http.Request) {
+type PinPaymentsHandler struct{}
+
+func (PinPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	part := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(part)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
 		}
 		return r
-	}
-	data := strings.Map(toPlainSpace, fieldValue)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	}, part)
+	var u User
+	if err := gormDB.Where("id = ?", data).First(&u).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSettleStores(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/stores/settle", func(w http.ResponseWriter, r *http.Request) { SettleStores(w, r) })
+func registerPinPayments(serveMux *http.ServeMux) {
+	serveMux.Handle("/payments/pin", PinPaymentsHandler{})
 }

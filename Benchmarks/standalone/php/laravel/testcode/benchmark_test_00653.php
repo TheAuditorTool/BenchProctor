@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class CreatePricesController
+class PricePaymentsController
 {
-    public function __invoke(Request $request)
+    public function pricePayments(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$processed . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $digest = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

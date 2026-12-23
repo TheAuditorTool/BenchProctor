@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/locations/create")]
-pub async fn create_locations(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn merge_inspections(body: web::Bytes) -> HttpResponse {
+    let draft = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
+    let mut slot_sheet = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    slot_sheet.extend([("value", draft.clone())]);
+    let data = slot_sheet["value"].clone();
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

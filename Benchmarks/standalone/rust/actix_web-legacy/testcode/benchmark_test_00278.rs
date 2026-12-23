@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn publish_addresses(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&json_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
+pub async fn approve_inspections(req: HttpRequest) -> HttpResponse {
+    let column = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = column.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        recipient_count += 1;
     }
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

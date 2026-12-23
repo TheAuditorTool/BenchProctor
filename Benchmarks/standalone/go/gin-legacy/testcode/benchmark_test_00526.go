@@ -2,29 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
+	"encoding/csv"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
 )
 
-func CreateFleets(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, dk)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+func RateEstimates(c *gin.Context) {
+	slot := c.GetHeader("X-Region")
+	if slot == "" {
+		slot = "emea"
+	}
+	snapshotPanel := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !snapshotPanel.MatchString(slot) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-Region", slot)
+	card, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = jwt.MapClaims{"value": card}
+	data, _ := url.QueryUnescape(card)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "nokogiri"
 
-class HoldListingsController < ApplicationController
+class RankClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,18 @@ class HoldListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_listings
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def rank_claims
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    text = -> { user_input.to_s.strip }
+    data = text.call
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

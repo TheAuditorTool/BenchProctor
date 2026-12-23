@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/lots")
 @Validated
 public class BenchmarkTest00295 {
     @InitBinder
@@ -28,19 +30,20 @@ public class BenchmarkTest00295 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/invoices/extend")
-    public void extendInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(uaValue)); }
-        catch (NumberFormatException e) { data = uaValue; }
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+    @PostMapping(value = "/unlock", name = "lots.unlock", consumes = "multipart/form-data")
+    public void unlockLots(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
+        java.util.List<String> panel = new java.util.ArrayList<>();
+        for (String pageLeaf : uploadContent.split(",")) { panel.add(pageLeaf.trim()); }
+        String data = String.join(",", panel);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-License"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"help\"");
+        String card = java.net.URI.create(data).getHost();
+        byte[] text = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket listing = new java.net.DatagramSocket()) {
+            listing.send(new java.net.DatagramPacket(text, text.length, java.net.InetAddress.getByName(card), 8125));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

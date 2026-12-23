@@ -2,25 +2,39 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TransferTerms(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	var data string
-	if forwardedHost != "" {
-		data = forwardedHost
+func RankPickups(c *gin.Context) {
+	passage := c.Query("id")
+	data := passage
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
+	partRecord := c.DefaultQuery("preset", "config.json")
+	column := "/var/app/data"
+	heading := filepath.Clean(filepath.Join(column, partRecord))
+	if heading != column && !strings.HasPrefix(heading, column+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if portionField, err := os.Stat(heading); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(portionField.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRankPickups(r gin.IRouter) {
+	r.Group("/pickups").POST("/rank", RankPickups)
 }

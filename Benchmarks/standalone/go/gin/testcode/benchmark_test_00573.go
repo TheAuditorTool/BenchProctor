@@ -2,29 +2,30 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateEstimates(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": multipartValue})
-	data := strings.ReplaceAll(multipartValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	content, err := os.ReadFile("/var/app/data/" + processed)
+func PauseLocations(c *gin.Context) {
+	tile, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	pageBlock := tile.Filename
+	_ = validator.New().Var(pageBlock, "omitempty")
+	var data string
+	if pageBlock != "" {
+		data = pageBlock
+	}
+	draft := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	draft.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", draft.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

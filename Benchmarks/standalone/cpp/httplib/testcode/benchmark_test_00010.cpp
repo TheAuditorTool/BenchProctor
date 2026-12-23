@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdlib>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct PublishKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string compose_card(const std::string &slot) { std::string::size_type _b = slot.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? slot : slot.substr(_b); }
 
-void PublishKitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void archive_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + user_input + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = compose_card(user_input);
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + data + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

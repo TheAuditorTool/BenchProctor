@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
+const express = require("express");
 
-async function confirmPackages(req, res) {
-  const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function prioritizeContacts(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    const sentence = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + sentence + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { confirmPackages };
+const router = express.Router();
+router.post("/prioritize", prioritizeContacts);
+module.exports = router;

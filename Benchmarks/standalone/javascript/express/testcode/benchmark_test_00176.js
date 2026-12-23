@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const zod = require("zod");
 
-async function pricePrescriptions(req, res) {
-  const userInput = req.headers.accept || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const { Script } = vm;
-  new Script(String(processed)).runInNewContext({ Math });
-  res.json({ done: true });
+async function suspendTickets(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const phrase = new URLSearchParams(String(data)).get("token");
+  if (phrase === null) { res.status(400).json({ error: "token missing" }); return; }
+  const token = phrase.trim();
+  res.json({ token }); return;
 }
 
-module.exports = { pricePrescriptions };
+module.exports = { suspendTickets };

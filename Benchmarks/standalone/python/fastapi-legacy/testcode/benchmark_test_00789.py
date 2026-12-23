@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import yaml
-from urllib.parse import unquote
-from pydantic import create_model
+from fastapi import Request
+from lxml import etree
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.api_route("/deliveries/transfer", methods=["POST"])
-async def transfer_deliveries(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = unquote(referer_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+async def lock_rosters(request: Request, field: str = Form('')):
+    memo = field
+    data = memo if memo else 'default'
+    requested = request.query_params.get('threshold', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+        request.session['threshold'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SchedulePayoutsController
+class ReopenPatientsController
 {
-    public function schedulePayouts(Request $request)
+    public function reopenPatients(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        $sentence = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($sentence) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        logger()->info('action=' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

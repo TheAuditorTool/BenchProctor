@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/drivers")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00546 {
 
@@ -36,16 +34,17 @@ public class BenchmarkTest00546 {
     }
 
     @POST
-    @Path("/assign")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignDrivers(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uploadName.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response reconcileCourses(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        java.util.Map<String, String> stripBlock = java.util.Map.of("value", piece);
+        String data = stripBlock.getOrDefault("value", "");
+        int requested = Integer.parseInt(data);
+        int allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

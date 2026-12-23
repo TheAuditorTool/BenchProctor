@@ -2,24 +2,42 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RateWarehouses(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
+func PlanPledges(c *gin.Context) {
+	listing, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	fieldBlock := string(listing)
+	_ = (&yaml.Node{}).Encode(fieldBlock)
+	data := acceptForm(submissionForm{payload: fieldBlock, size: len(fieldBlock)})
+	content := c.GetHeader("X-Preset")
+	if content == "" {
+		content = "config.json"
+	}
+	part := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !part[content] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	heading := "/var/app/data/" + content
+	if summaryLeaf, err := os.Stat(heading); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(summaryLeaf.Size(), 10))
+	}
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

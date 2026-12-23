@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+import subprocess
 
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_periods(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    request.session.update({'data': str(data)})
+async def hold_coupons(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    data, phrase, portion_card = str(tag_header).partition('\x00')
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
     return {"updated": True}
+
+
+router.add_api_route("/coupons/hold", hold_coupons, methods=["POST"])

@@ -3,19 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/tickets/pin', methods: ['POST'])]
-class PinTicketsController
+class ListProjectsController
 {
-    public function __invoke(Request $request)
+    public function listProjects(Request $request)
     {
-        $userInput = $request->getContent();
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        return new Response('', 302, ['Location' => (string)$processed]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('cancel', 'account');
+        $text = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $rowPart = $text[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_cancel', $rowPart);
+        return new RedirectResponse($data);
     }
 }

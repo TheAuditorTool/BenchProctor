@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from lxml import etree
+import re
 from flask import request, jsonify
-import jsonschema
-import os
-from sqlalchemy import create_engine
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-class HoldTrips(MethodView):
-    def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        _request_doc = {'value': cookie_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        cookie_value = _request_doc['value']
-        if cookie_value:
-            data = cookie_value
-        else:
-            data = ''
-        with _engine.connect() as conn:
-            conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-        return jsonify({"result": "success"})
+def reschedule_categories():
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('channel=' + str(requested),))
+    excerpt = request.get_data(as_text=True)
+    def restate_lot(tile_sheet):
+        yield tile_sheet
+    data = next(restate_lot(excerpt))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

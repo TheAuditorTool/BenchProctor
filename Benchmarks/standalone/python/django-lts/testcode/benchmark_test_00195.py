@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
 import json
-from django.contrib.auth.models import User
 
 
-def review_guests(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = '%s' % str(json_value)
-    User.objects.extra(where=['id = %s'], params=[data]).first()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("guests/review", review_guests, name="guests-review"),
-]
+class ReviewPortfolios(View):
+    def post(self, request):
+        sample = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        data = str(sample).replace('\x00', '')
+        requested = request.GET.get('ratio', '0.5')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True, "ratio": requested})

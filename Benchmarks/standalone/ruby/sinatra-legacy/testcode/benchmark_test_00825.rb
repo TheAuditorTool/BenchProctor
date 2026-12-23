@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class UpdateGrants < Sinatra::Base
+class ApproveRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +16,14 @@ class UpdateGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    sealed = Base64.strict_decode64(data.to_s)
-    enc_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    mac_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    raise ArgumentError, "bad record" unless OpenSSL.fixed_length_secure_compare(OpenSSL::HMAC.digest("SHA256", mac_key, sealed[0...-32]), sealed[-32, 32])
-    cbc = OpenSSL::Cipher::AES.new(256, :CBC)
-    cbc.decrypt
-    cbc.key = enc_key
-    cbc.iv = sealed[0, 16]
-    record = cbc.update(sealed[16...-32]) + cbc.final
+  post Mustermann.new("/rosters/approve") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    remark = -> { user_input.to_s.strip }
+    data = remark.call
+    hasher = OpenSSL::Digest.new("BLAKE2b512")
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ digest: digest })
   end
 end

@@ -2,33 +2,21 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
 )
 
-type SummarizeDevicesHandler struct{}
-
-func (SummarizeDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
-	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	otpValue := otpRNG.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerSummarizeDevices(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /devices/summarize", SummarizeDevicesHandler{})
+func SubmitEnrollments(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": part})
+	var segmentExtent bytes.Buffer
+	segmentExtent.WriteString(part)
+	data := segmentExtent.String()
+	contentSum := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

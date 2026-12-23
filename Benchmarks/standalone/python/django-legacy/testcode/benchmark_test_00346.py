@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import subprocess
+import html
+from django.http import HttpResponse
 import jsonschema
 
 
-def summarize_reservations(request):
-    user_id = request.GET.get('id', '')
-    _request_doc = {'value': user_id}
+def prioritize_prices(request, path_param):
+    memo = path_param
+    _request_doc = {'value': memo}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    subprocess.check_output(['ls', '-l', '--', data])
-    return JsonResponse({"saved": True})
+    memo = _request_doc['value']
+    heading_entry = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(memo), quote=True) + '">'
+    return HttpResponse(heading_entry, content_type='text/html')

@@ -6,39 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
 
-struct c_payload { const char *value; };
-
-void update_refunds(int argc, char **argv)
+void approve_pickups(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", arg);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("view=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
 }

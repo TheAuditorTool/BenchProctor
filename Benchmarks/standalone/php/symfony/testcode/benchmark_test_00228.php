@@ -5,25 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ReserveCampaignsController
+class FinalizePrescriptionsController
 {
-    #[Route(path: '/campaigns/reserve', name: 'campaigns_reserve', methods: ['POST'])]
-    public function reserveCampaigns(Request $request)
+    #[Route(path: '/prescriptions/finalize', name: 'prescriptions_finalize', methods: ['POST'])]
+    public function finalizePrescriptions(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $processed);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        $part = " \t";
+        $data = implode("\n", array_map(function (string $paragraphRow) use ($part): string { return rtrim($paragraphRow, $part); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('template', 'index.html');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        $slot = '/var/app/data/' . basename($data);
+        $heading = rename('/var/app/uploads/incoming.tmp', (string)$slot);
+        return new JsonResponse(['template' => is_file($peerCheckedPath), 'moved' => $heading], 200);
     }
 }

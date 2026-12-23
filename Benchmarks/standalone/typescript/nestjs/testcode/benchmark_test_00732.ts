@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as path from "path";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,20 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warehouses", scope: Scope.DEFAULT })
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class SettleWarehousesController {
-  @Post("settle")
-  async settleWarehouses(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
+export class PublishInspectionsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishInspections(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(12);
-    fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+    const summary: string[] = [];
+    for (const chunkPage of String(userInput).split(',')) { if (chunkPage !== '') { summary.push(chunkPage); } }
+    const data: string = summary.join(',');
+    const strip = path.resolve("/var/app/data", data);
+    if (!strip.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", strip);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PublishInspectionsController] })
+export class PublishInspectionsModule {}

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { DataSource } from "typeorm";
+import * as nunjucks from "nunjucks";
+import Ajv from "ajv";
 
-export const detailTransfers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
+export const scheduleShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const note = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+  const userInput = note.value;
   const data = userInput != null ? userInput : '';
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-  res.json({ accepted: true });
+  const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+  res.send(page);
 }

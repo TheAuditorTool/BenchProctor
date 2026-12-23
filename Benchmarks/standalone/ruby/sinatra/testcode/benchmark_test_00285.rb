@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "erb"
+require "redis"
 
-class ConfirmGrants < Sinatra::Base
+class PinPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +19,16 @@ class ConfirmGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/grants/confirm" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = normalize.call(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ status: "ok" })
   end
 end

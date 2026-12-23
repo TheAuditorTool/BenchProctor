@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import socket
+from fastapi import Request
 import urllib.parse
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/contracts/activate", methods=["POST"])
-async def activate_contracts(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return {"updated": True}
+async def resume_credits(request: Request):
+    portion = ((await request.form()).getlist('tags') or [''])[0]
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = ' '.join(str(portion).split())
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

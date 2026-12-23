@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class ExtendClaimsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendClaims(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class PriceCoursesController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async priceCourses(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(sheet))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", sheet);
+    const contentRecord: string = String(userInput);
+    const element: string[] = [];
+    let page = 0;
+    while (page < contentRecord.length) { element.push(contentRecord.slice(page, page + 4096)); page += 4096; }
+    const data: string = element.join('');
+    const fragment = parseFloat(String(data));
+    req.app.locals.announcement = String(fragment);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ExtendClaimsController] })
-export class ExtendClaimsModule {}
+@Module({ controllers: [PriceCoursesController] })
+export class PriceCoursesModule {}

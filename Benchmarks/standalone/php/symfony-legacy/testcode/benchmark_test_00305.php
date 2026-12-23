@@ -4,21 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ArchiveAppointmentsController
+class UpdateBadgesController
 {
-    public function archiveAppointments(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
         }
-        return new JsonResponse(['name' => $name], 200);
+        $passage = random_bytes(16);
+        $digest = bin2hex($passage) . ':' . hash('sha256', $passage . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

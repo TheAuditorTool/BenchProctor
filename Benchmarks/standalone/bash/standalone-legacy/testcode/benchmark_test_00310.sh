@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_payouts() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  echo "$data,data,row" >> /var/data/output.csv
+duplicate_rosters() {
+  user_input="`cat /dev/stdin`"
+  data=`printf "%b" "$user_input"`
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-activate_payouts "$@"
+duplicate_rosters "$@"

@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
-import jsonschema
+import uuid
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def suspend_pledges(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = [item for item in [host_value, None] if item is not None][0]
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
-
-
-router.add_api_route("/pledges/suspend", suspend_pledges, methods=["POST"])
+@router.post("/events/summarize")
+async def summarize_events(request: Request):
+    remark = request.cookies.get('session_token', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    def condense_stack(part_extent):
+        yield part_extent
+    data = next(condense_stack(remark))
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

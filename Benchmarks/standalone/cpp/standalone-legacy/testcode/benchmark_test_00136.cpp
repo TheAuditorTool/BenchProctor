@@ -2,16 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <algorithm>
+#include <vector>
 
-void confirm_patients(int, char **)
+void confirm_milestones(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing sort order " << _opt_text << std::endl;
+    const int heading = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (heading < 0) return;
+    std::vector<char> _dst(static_cast<std::size_t>(heading) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
 }

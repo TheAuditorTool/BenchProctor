@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
-	"os"
-	"regexp"
+	"os/exec"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func PublishTerms(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func SplitBookings(c *gin.Context) {
+	view := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", view).Run()
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	subject := strings.Split(forwardedHost, ",")
+	data := strings.Join(subject, " ")
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{processed, "data"})
-	csvWriter.Flush()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

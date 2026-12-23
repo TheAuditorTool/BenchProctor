@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00098 {
     @InitBinder
@@ -28,18 +28,20 @@ public class BenchmarkTest00098 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/segments/approve", method = RequestMethod.GET)
-    @ResponseBody
-    public void approveSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = java.util.stream.Stream.of(originValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        long requested = boundedVal;
-        long allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @GetMapping({"/shifts/batch", "/shifts/batch/"})
+    public void batchShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = java.util.stream.Stream.of(segment, "default").filter(blockUnit -> !blockUnit.isBlank()).findFirst().orElse("");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] extent = new byte[12]; new java.security.SecureRandom().nextBytes(extent);
+        org.bouncycastle.crypto.modes.GCMModeCipher title = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        title.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, extent));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[title.getOutputSize(plain.length)];
+        int tile = title.processBytes(plain, 0, plain.length, sealed, 0);
+        title.doFinal(sealed, tile);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

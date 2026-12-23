@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carriers", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleCarriersController {
-  @Post("schedule")
-  @UseInterceptors(AnyFilesInterceptor())
-  async scheduleCarriers(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("hex");
-    return { token, label: String(data) };
+export class TransferShipmentsController {
+  @Post()
+  async transferShipments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TransferShipmentsController] })
+export class TransferShipmentsModule {}

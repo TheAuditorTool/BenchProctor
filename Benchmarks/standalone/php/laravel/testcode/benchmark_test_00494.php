@@ -3,21 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class NotifyCoursesController
+class UnlockGrantsController
 {
-    public function notifyCourses()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:NotifyCourses'])?->value ?? '';
-        $data = str_replace("\0", '', $userInput);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:NotifyCourses', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query('cancel', '/account');
+        $strip = (string) $peerField;
+        if (!str_starts_with($strip, '/') || str_starts_with($strip, '//') || str_contains($strip, '\\') || preg_match('/[\x00-\x20]/', $strip)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_cancel' => $strip]);
+        $tileSlip = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $portion = $tileSlip[(string) $userInput] ?? '/';
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$portion);
+        return $response;
     }
 }

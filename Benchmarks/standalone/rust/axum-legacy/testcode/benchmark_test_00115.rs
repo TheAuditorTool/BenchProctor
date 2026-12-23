@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use tokio::net::TcpStream;
 
-pub async fn suspend_promotions(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let (data, had_bom) = match path_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (path_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+pub async fn suspend_segments(body: Bytes) -> impl IntoResponse {
+    let column = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &column });
+    static PRESET_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PRESET_RECORD.captures(&column).and_then(|passage_unit| passage_unit.get(1)).map(|detail| detail.as_str().to_string()).unwrap_or_default();
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
+    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

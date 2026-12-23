@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UpdatePickupsController
+class PinPaymentsController
 {
-    public function __invoke(Request $request)
+    public function pinPayments(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $content = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $content['value'];
+        $partStack = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$partStack . PHP_EOL);
+        fclose($stderr);
+        return response()->json(['ok' => 1]);
     }
 }

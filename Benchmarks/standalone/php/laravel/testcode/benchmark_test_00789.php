@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitFleetsController
+class DetailDispatchesController
 {
-    public function splitFleets(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $subject = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $subject->value();
+        $peerField = (string) $request->header('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        libxml_set_external_entity_loader(static fn (?string $blockStack, string $clause, array $remark) => null);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

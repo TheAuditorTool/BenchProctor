@@ -2,37 +2,32 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-type LockTicketsHandler struct{}
-
-func (LockTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TransferVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	caption, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(caption)
+	columnGroup := strings.NewReplacer("\x00", "").Replace
+	data := columnGroup(caption)
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerLockTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("/tickets/lock", LockTicketsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "parcels", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyParcelsController {
-  @Post("tally")
-  async tallyParcels(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    return { created: true };
+export class RestoreTasksController {
+  @RequestMapping({ path: "tasks/restore", method: RequestMethod.POST })
+  async restoreTasks(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const quantity = parseInt(String(userInput), 10);
+    const totalCents = quantity * 1999;
+    if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }

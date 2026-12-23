@@ -6,29 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-void schedule_customers(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void tally_branches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("sort order: %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t note;
+    if (pthread_key_create(&note, NULL) == 0) {
+        if (pthread_setspecific(note, user_input) == 0) data = (const char *)pthread_getspecific(note);
+        pthread_key_delete(note);
     }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0' && _k < 15; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    char *notice_extent = _name;
+    _name = NULL;
+    struct c_entry _entry = { notice_extent };
+    printf("%s\n", _entry.label);
+    free(notice_extent);
 }

@@ -28,15 +28,13 @@ public class BenchmarkTest00341 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/carts/publish", "/carts/publish/"}, method = RequestMethod.GET)
-    public void publishCarts(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        String data = cookieValue.replace("\u0000", "");
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet, new java.security.SecureRandom());
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
+    @GetMapping("/contacts/confirm")
+    public void confirmContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = card.replace("\u0000", "");
+        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

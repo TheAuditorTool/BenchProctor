@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <algorithm>
 #include "httplib.h"
 
-void close_vouchers(const httplib::Request &req, httplib::Response &res)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void resume_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    std::unique_ptr<char[]> note(_note);
+    _note = nullptr;
+    cpp_store_note(note.release());
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

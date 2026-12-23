@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const reviewGrants = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
+const closeOrders = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const passage = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(passage))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", passage);
+  const recordEntry = String(userInput);
+  let data;
+  switch (recordEntry.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = recordEntry.normalize('NFC'); break;
+    default: data = recordEntry; break;
+  }
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewGrants };
+const router = new Router();
+router.post("/orders/close/:id", closeOrders);
+module.exports = router;

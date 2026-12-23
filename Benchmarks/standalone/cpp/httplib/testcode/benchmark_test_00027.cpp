@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
 #include "httplib.h"
 
-void batch_budgets(const httplib::Request &req, httplib::Response &res)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void transfer_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = cpp_own(user_input);
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>", "text/html");
 }
 
-void register_batch_budgets(httplib::Server &svr)
+void register_transfer_grants(httplib::Server &svr)
 {
-    svr.Post("/budgets/batch", [](const httplib::Request &req, httplib::Response &res) { batch_budgets(req, res); });
+    svr.Post("/grants/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_grants(req, res); });
 }

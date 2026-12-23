@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from pydantic import create_model
+import io
+import xml.sax
+import defusedxml.sax
+import defusedxml.ElementTree
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def extend_collections(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': referer_value}
-    data = options['value']
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+async def reserve_segments(request: Request):
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['filters'] = requested
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    subject = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = subject['value']
+    parser = defusedxml.sax.make_parser()
+    parser.forbid_dtd = True
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}
 
 
-router.add_api_route("/collections/extend", extend_collections, methods=["POST"])
+router.add_api_route("/segments/reserve", reserve_segments, methods=["POST"])

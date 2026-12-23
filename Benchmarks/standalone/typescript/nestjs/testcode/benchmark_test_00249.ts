@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trips")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceTripsController {
-  @Post("price")
-  @UsePipes(new ValidationPipe())
-  async priceTrips(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class ListJobsController {
+  @RequestMapping({ path: "jobs/list", method: RequestMethod.POST })
+  async listJobs(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    process.stderr.write("user action: " + String(processed) + "\n");
+    const data = decodeURIComponent(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const streamIv = crypto.randomBytes(12);
+    const phrase = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
+    stream.pipeline(stream.Readable.from([String(data)]), phrase, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, phrase.getAuthTag()])); });
     return { created: true };
   }
 }

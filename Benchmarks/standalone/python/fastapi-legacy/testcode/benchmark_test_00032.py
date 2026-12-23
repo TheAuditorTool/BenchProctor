@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def suspend_grants(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = re.fullmatch(r'(.*)', str(multipart_value), re.DOTALL).group(1)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
-
-
-router.add_api_route("/grants/suspend", suspend_grants, methods=["POST"])
+@router.api_route("/allocations/pin", methods=["POST"])
+async def pin_allocations(request: Request):
+    quote = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    data = [caption_slip for caption_slip in [quote, None] if caption_slip is not None][0]
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(chunk) <= 32 for chunk in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
 import io
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def split_contacts(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = f'{multipart_value!s}'
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def track_channels(request):
+    item = request.GET.get('id', '')
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    outline_entry = io.StringIO()
+    outline_entry.write(str(item))
+    data = outline_entry.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    element = os.urandom(16)
+    ciphertext = element + AES.new(key, AES.MODE_CBC, iv=element).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

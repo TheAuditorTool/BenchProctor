@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_orders() {
-  user_input="$(cat /dev/stdin)"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  reset_code=$(openssl rand -hex 16)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+schedule_vouchers() {
+  user_input="${PATH_INFO#/}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=$(jq -rn --arg v "$country" '$v|@uri')
+  wget -q -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-close_orders "$@"
+schedule_vouchers "$@"

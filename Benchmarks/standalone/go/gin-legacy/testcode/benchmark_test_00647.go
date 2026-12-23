@@ -3,27 +3,23 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenPledges(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+func ReopenDeliveries(c *gin.Context) {
+	draft, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": draft}
+	data := strings.ReplaceAll(draft, "\x00", "")
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+multipartValue+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReopenDeliveries(r gin.IRouter) {
+	r.Group("/deliveries").POST("/reopen", ReopenDeliveries)
 }

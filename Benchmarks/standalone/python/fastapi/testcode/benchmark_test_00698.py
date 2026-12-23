@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-from pydantic import BaseModel
-import urllib.parse
-import jsonschema
-import contextvars
+import secrets
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_workorders(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    _request_value.set(json_value)
-    data = _request_value.get()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+async def activate_channels(request: Request):
+    remark = request.headers.get('x-forwarded-host', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    token = '%032x' % secrets.randbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(remark), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/channels/activate", activate_channels, methods=["POST"])

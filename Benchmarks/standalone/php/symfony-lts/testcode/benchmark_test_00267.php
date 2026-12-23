@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class ApproveCarriersController
+class ArchiveDepartmentsController
 {
-    public function approveCarriers(Request $request)
+    #[Route(path: '/departments/archive', name: 'departments_archive', methods: ['POST'])]
+    public function archiveDepartments(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        file_get_contents((string)$processed, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $request->getSession()->set('last_unit', $peerListing !== false);
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

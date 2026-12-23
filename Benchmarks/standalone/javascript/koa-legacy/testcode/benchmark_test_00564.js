@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const rankPositions = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  ctx.body = { ack: true };
+const suspendPeriods = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const note = String(ctx.query.channel ?? "web");
+  const chunkGroup = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: subject, value: summary } = chunkGroup.validate(note);
+  if (subject) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", summary);
+  const topic = String(userInput).split(',').filter((entryColumn) => entryColumn.length > 0);
+  const data = topic.join(' ');
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-const router = new Router();
-router.post("/rank", rankPositions);
-module.exports = router;
+module.exports = { suspendPeriods };

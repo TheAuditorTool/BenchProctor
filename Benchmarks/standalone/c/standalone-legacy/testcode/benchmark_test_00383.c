@@ -7,18 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void tally_partners(int argc, char **argv)
+void transfer_assets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    free(_cleanup_ptr);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char passage[32];
+    snprintf(passage, sizeof(passage), "[REDACTED:%zu]", strlen(_opt));
+    printf("showing view %s\n", passage);
+    char *summary_row = NULL;
+    double detail = strtod(data, &summary_row);
+    if (summary_row == data) return;
+    char field[32];
+    snprintf(field, sizeof(field), "%g", detail);
+    const char *block = field;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", block); fclose(_log); }
 }

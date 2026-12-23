@@ -2,37 +2,50 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/binary"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"io/ioutil"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func AssignFacilities(w http.ResponseWriter, r *http.Request) {
+func RankDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(xmlBody)
-	data := draftBuf.String()
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	combineColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(combineColumn, jsonValue)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

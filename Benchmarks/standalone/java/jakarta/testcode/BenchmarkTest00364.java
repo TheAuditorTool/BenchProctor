@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00364 {
 
@@ -34,14 +35,20 @@ public class BenchmarkTest00364 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/proposals/estimate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileLeases(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = pathValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response estimateProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data;
+        if (item.length() > 65536) { data = item.substring(0, 65536); }
+        else { data = item; }
+        java.util.Map<String, String> postingBatch = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String row = postingBatch.get(data);
+        if (row != null) {
+            boolean notice = row.startsWith("https://");
+            response.setHeader("X-Region-Secure", String.valueOf(notice));
+        } else { return Response.status(404).entity("unknown region").build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from app_runtime import db
+import os
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def prioritize_warranties():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_warranties',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    eval(str(data))
+bp = Blueprint("reconcile_pickups", __name__)
+
+
+@bp.post("/pickups/reconcile")
+def reconcile_pickups():
+    excerpt = (request.get_json(silent=True) or {}).get('payload', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    parts = []
+    for token in str(excerpt).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
     return jsonify({"result": "success"})
-
-
-def store_prioritize_warranties():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_warranties', draft))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/warranties/prioritize", view_func=prioritize_warranties, methods=["POST"])
-    app.add_url_rule("/warranties/prioritize/draft", view_func=store_prioritize_warranties, methods=["POST"])

@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <cstring>
 
-void list_clinics(int, char **)
+struct ContactRecord { const char *name; const char *email; };
+
+void publish_vouchers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    std::string::size_type notice = user_input.size();
+    while (notice > 0 && (user_input[notice - 1] == ' ' || user_input[notice - 1] == '\t')) --notice;
+    std::string data = user_input.substr(0, notice);
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
 }

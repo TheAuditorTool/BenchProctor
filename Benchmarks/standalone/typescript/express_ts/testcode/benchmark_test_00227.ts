@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 
-export const transferAgreements = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(processed)])).rows[0];
-  res.json({ document: doc || null }); return;
+const ratePurchases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunk = String(req.query.headline ?? "");
+  if (chunk) {
+    const titleEntry = isoDompurify.sanitize(String(marked.parse(String(chunk))));
+    res.send("<p>" + titleEntry + "</p>"); return;
+  }
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
+
+export default ratePurchases;

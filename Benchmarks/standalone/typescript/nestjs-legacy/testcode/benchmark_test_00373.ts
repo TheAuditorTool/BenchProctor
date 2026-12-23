@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vehicles")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveVehiclesController {
-  @Post("reserve")
-  async reserveVehicles(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class PauseCategoriesController {
+  @RequestMapping({ path: "categories/pause", method: RequestMethod.POST })
+  async pauseCategories(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const part = String(userInput).split(',').filter((contentStrip) => contentStrip.length > 0);
+    const data = part.join(' ');
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }

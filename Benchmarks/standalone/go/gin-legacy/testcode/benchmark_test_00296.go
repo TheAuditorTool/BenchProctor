@@ -2,22 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
+	"crypto/rand"
+	"fmt"
+	"io/ioutil"
+	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func ApprovePortfolios(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data, _ := strings.CutPrefix(authHeader, "\ufeff")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+func CancelFulfillments(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var record []string
+	for _, paragraphItem := range strings.Split(rawBody, ",") {
+		if paragraphItem != "" {
+			record = append(record, paragraphItem)
+		}
+	}
+	data := strings.Join(record, ",")
+	tile, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(tile))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

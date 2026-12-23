@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <regex>
 
-void finalize_agreements(int, char **)
+static std::string prepare_part(const std::string &section) { std::string::size_type excerpt_entry = section.find_first_not_of(" \t\r\n"); return excerpt_entry == std::string::npos ? section : section.substr(excerpt_entry); }
+
+void rate_shipments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::istringstream _terms(user_input);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    std::string data = prepare_part(user_input);
+    std::string memo = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string topic = std::string("/var/app/data/") + memo;
+    std::rename("/var/app/staging/upload.part", topic.c_str());
 }

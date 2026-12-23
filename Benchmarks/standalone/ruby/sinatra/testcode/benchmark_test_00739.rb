@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ScheduleVehicles < Sinatra::Base
+class CancelRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +20,15 @@ class ScheduleVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vehicles/schedule" do
-    user_input = DB[:kv_cache].where(k: "draft:schedule_vehicles").get(:value).to_s
-    data = [user_input, nil].compact.first
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    unless user_input =~ /\A[\w\s'.-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + user_input + "'").all
     content_type :json
-    JSON.generate({ logged: true })
-  end
-
-  post "/vehicles/schedule/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:schedule_vehicles", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

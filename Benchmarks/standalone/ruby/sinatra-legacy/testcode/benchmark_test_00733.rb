@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SettleTransfers < Sinatra::Base
-  enable :sessions
+class FinalizeForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +17,14 @@ class SettleTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/settle") do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    resource = DB[:resources].where(id: data.to_s.to_i, owner: session[:user].to_s).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+  post "/forecasts/finalize" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    portion = { "value" => user_input }
+    data = portion.fetch("value", "")
+    draft_unit = Float(data, exception: false).to_s
+    Object.new.instance_eval(draft_unit.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

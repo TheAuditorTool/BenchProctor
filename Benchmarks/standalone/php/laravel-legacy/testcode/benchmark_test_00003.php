@@ -4,22 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReopenContractsController
+class DetailParcelsController
 {
-    public function reopenContracts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
-        if ($jwtKey === '') { abort(503, 'token verification unavailable'); }
-        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

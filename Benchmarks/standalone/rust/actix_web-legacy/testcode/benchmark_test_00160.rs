@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/warranties/finalize")]
-pub async fn finalize_warranties(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match ua_value.chars().next() { Some(_) => ua_value.clone(), None => "default".to_string() };
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn cancel_contracts(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let mut data = String::with_capacity(xml_value.len());
+    for extent in xml_value.chars() {
+        if extent != '\0' { data.push(extent); }
+    }
+    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

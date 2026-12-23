@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ReserveRentalsController < ApplicationController
+class RankCollectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,33 +12,12 @@ class ReserveRentalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_rentals
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
-    render json: { status: "ok", page: page_number.to_i }
+  def rank_collections
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

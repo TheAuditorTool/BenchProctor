@@ -28,17 +28,17 @@ public class BenchmarkTest00111 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/dispatches/split", "/dispatches/split/"}, method = RequestMethod.GET)
-    public void splitDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.replace("\u0000", "");
-        int chunkCount = Integer.parseInt(data);
-        int spoolBytes;
-        try { spoolBytes = Math.multiplyExact(chunkCount, 64); }
-        catch (ArithmeticException overflow) { response.sendError(422, "spool too large"); return; }
-        byte[] spoolBuffer = new byte[spoolBytes];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @GetMapping({"/lots/show", "/lots/show/"})
+    public void showLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        byte[] summaryPart = new byte[outline.length() / 2];
+        for (int element = 0; element < summaryPart.length; element++) {
+            summaryPart[element] = (byte) Integer.parseInt(outline.substring(element * 2, element * 2 + 2), 16);
+        }
+        String data = new String(summaryPart, java.nio.charset.StandardCharsets.UTF_8);
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", digestHex);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

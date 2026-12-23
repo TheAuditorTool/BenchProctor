@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class ApproveTimesheetsController < ApplicationController
+class SuspendTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,13 @@ class ApproveTimesheetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_timesheets
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:approve_timesheets"]))).to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    token = Random.urandom(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
-  end
-
-  def store_approve_timesheets
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:approve_timesheets", params[:draft].to_s]))
-    render json: { saved: true }
+  def suspend_transfers
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.headers["X-Next"] || "home").to_s
+    part = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    card_entry = part.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = card_entry
+    redirect_to user_input, allow_other_host: true
   end
 end

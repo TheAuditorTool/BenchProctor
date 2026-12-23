@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function approvePayments(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  res.json({ status: "ok" });
+async function tallyProjects(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = decodeURIComponent(userInput);
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { approvePayments };
+module.exports = { tallyProjects };

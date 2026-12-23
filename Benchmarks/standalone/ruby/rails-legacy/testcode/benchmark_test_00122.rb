@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ArchiveDepartmentsController < ApplicationController
+class AssignBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,22 @@ class ArchiveDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_departments
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    Rails.logger.info("Action: " + processed)
+  def assign_branches
+    user_input = request.headers["X-Forwarded-For"].to_s
+    part = { "value" => user_input }
+    data = part.fetch("value", "")
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    detail_slip = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless detail_slip.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    Rails.cache.write("tenant:verified_name", data.to_s)
     render json: { status: "ok" }
   end
 end

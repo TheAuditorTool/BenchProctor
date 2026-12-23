@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-from fastapi import Form
+import json
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/campaigns/resume")
-async def resume_campaigns(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = f'{field_value!s}'
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/hold")
+async def hold_appointments(request: Request):
+    memo = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data, cell_part, sentence = str(memo).partition('\x00')
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

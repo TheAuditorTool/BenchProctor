@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from fastapi.responses import JSONResponse
+import csv
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_menus(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '%s' % str(tag_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+@router.api_route("/devices/settle", methods=["POST"])
+async def settle_devices(request: Request):
+    passage = request.headers.get('x-forwarded-host', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = '%s' % (passage,)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

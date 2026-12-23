@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
 
-async function rankVendors(req, res) {
-  const requestValue = req.params.id || "";
+async function splitPayouts(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  const caption = String(userInput);
+  let data;
+  switch (caption.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = caption.normalize('NFC'); break;
+    default: data = caption; break;
+  }
+  const rowItem = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(rowItem), { redirect: "manual" });
   res.json({ done: true });
 }
 
-module.exports = { rankVendors };
+module.exports = (app) => {
+  app.route("/payouts/split").post((req, res, next) => splitPayouts(req, res).catch(next));
+};

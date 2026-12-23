@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn estimate_positions(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
+pub async fn detail_clinics(headers: HeaderMap) -> impl IntoResponse {
+    let posting = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
     use std::fmt::Write;
     let mut data = String::new();
-    write!(&mut data, "{}", upload_name).ok();
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let Some(seat_limit) = plan_limits.get(data.as_str()).copied() else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    let _ = seat_limit;
+    write!(&mut data, "{}", posting).ok();
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/clinics/detail", axum::routing::post(detail_clinics))
 }

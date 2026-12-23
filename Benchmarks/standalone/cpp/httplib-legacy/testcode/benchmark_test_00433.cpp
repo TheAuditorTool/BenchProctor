@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void extend_drivers(const httplib::Request &req, httplib::Response &res)
+void schedule_batches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string _path = std::string("/var/app/data/") + user_input;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex tile("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string posting_field = data.size() <= 256 && std::regex_match(data, tile) ? data : std::string("default");
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + posting_field + "\">" + posting_field + "</div>", "text/html");
 }

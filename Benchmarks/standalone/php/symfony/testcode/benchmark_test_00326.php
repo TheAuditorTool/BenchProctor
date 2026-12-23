@@ -4,17 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/prices/resume', methods: ['POST'])]
-class ResumePricesController
+class LockRefundsController
 {
-    public function __invoke(Request $request)
+    public function lockRefunds(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        ['value' => $data] = ['value' => $userInput];
+        $part = ltrim((string) $data, '/');
+        $content = file_get_contents('/var/app/data/' . (string)$part);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

@@ -2,43 +2,52 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RateMilestones(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, hostValue)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+func EstimateWorkorders(c *gin.Context) {
+	pathValue := c.Param("id")
+	var data string
+	switch section := strings.TrimSpace(pathValue); {
+	case section == "":
+		data = ""
+	case len(section) > 65536:
+		data = section[:65536]
+	default:
+		data = section
 	}
-	recordID, err := strconv.Atoi(data)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	segmentLine, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
-}
-
-func registerRateMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/rate", RateMilestones)
+	row, err := cipher.NewGCM(segmentLine)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(sealed) < row.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut, err := row.Open(nil, sealed[:row.NonceSize()], sealed[row.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

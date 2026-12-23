@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DetailFacilitiesController
+class SummarizeReviewsController
 {
-    public function __invoke(Request $request)
+    public function summarizeReviews(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $hashCtx = sodium_crypto_generichash_init();
-        sodium_crypto_generichash_update($hashCtx, (string)$data);
-        $digest = sodium_bin2hex(sodium_crypto_generichash_final($hashCtx));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

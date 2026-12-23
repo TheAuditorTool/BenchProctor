@@ -2,39 +2,39 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
 	"net/http"
+	"net/url"
 	"regexp"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleJobs(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func NotifyClinics(c *gin.Context) {
+	passage := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": passage}
+	parsedURL, err := url.Parse(passage)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(passage, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	processed := data
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", processed, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	http.RedirectHandler(passage, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerNotifyClinics(r gin.IRouter) {
+	r.Group("/clinics").POST("/notify", NotifyClinics)
 }

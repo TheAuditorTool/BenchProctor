@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_refunds() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+publish_proposals() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-resume_refunds "$@"
+publish_proposals "$@"

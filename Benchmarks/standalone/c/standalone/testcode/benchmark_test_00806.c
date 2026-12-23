@@ -6,23 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void assign_locations(int argc, char **argv)
+static void derive_extent(char **tile) { free(*tile); }
+
+void detail_locations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(derive_extent))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+        free(_item);
+    }
 }

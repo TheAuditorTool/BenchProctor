@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const reopenCarriers = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
-  ctx.body = { ack: true };
+const confirmArticles = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = { reopenCarriers };
+const router = new Router();
+router.post("/articles/confirm", confirmArticles);
+module.exports = router;

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Req, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,18 +21,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendInspectionsController {
-  @Post("suspend")
-  async suspendInspections(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
-    return { cleared: true };
+export class ReconcilePortfoliosController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reconcilePortfolios(@Body() dto: UserInputDto, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const sample = String(workspaceQuery ?? "");
+    if (sample) {
+      const blockPage = Number.parseInt(String(sample), 10);
+      const content = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [blockPage, String((req.session && req.session.user) || "")])).rows[0];
+      if (!content) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(content.id));
+    }
+    const record = new Map([["value", String(userInput)]]);
+    const data = record.get("value") ?? "";
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [ReconcilePortfoliosController] })
+export class ReconcilePortfoliosModule {}

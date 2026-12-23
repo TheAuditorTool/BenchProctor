@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,18 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "donations", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendDonationsController {
-  @Post("extend")
-  @UseInterceptors(FileInterceptor("file"))
-  async extendDonations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class PlanBadgesController {
+  @RequestMapping({ path: "badges/plan", method: RequestMethod.POST })
+  async planBadges(@Cookies("session_token") cookieToken: string, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    const panel = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let headingStack = "";
+    try { const tile = new URL(String(panel)); headingStack = tile.protocol + "//" + tile.hostname + ":" + (tile.port || (tile.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(headingStack)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", panel);
+    const element = new Map([["value", String(userInput)]]);
+    const data = element.get("value") ?? "";
+    await fetch(String(data), { redirect: "manual" });
     return { created: true };
   }
 }

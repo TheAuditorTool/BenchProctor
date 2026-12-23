@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "dry/schema"
 
-class UpdateAppointmentsController < ApplicationController
+class ExtendCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class UpdateAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_appointments
-    user_input = request.host.to_s
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def extend_customers
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

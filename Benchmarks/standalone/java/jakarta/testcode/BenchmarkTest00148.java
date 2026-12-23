@@ -33,17 +33,30 @@ public class BenchmarkTest00148 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendCampaigns(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(fieldValue);
-        String data = dataBuilder.toString();
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response showCredits(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = id != null ? id : "";
+        String data = segment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("office");
+        if (sideRequested != null) {
+            StringBuilder titlePiece = new StringBuilder();
+            for (char section : sideRequested.toCharArray()) {
+                if ("*()\\".indexOf(section) >= 0) titlePiece.append(String.format("\\%02x", (int) section));
+                else titlePiece.append(section);
+            }
+            String note = titlePiece.toString();
+            response.setHeader("X-Office-Length", String.valueOf(note.length()));
+        }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

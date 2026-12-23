@@ -2,21 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
-	"gopkg.in/yaml.v3"
 )
 
-func ScheduleAllocations(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var data string
-	if basicUser != "" {
-		data = basicUser
+type SubmitTermsHandler struct{}
+
+func (SubmitTermsHandler) handle(c *gin.Context) {
+	var portion struct {
+		Variables map[string]string `json:"variables"`
 	}
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	json.NewDecoder(c.Request.Body).Decode(&portion)
+	cardPage := portion.Variables["input"]
+	data, _ := strings.CutPrefix(cardPage, "\ufeff")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

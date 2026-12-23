@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jwt
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from app_runtime import db_conn
 
 
-async def reschedule_guests(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/inspections/price")
+async def price_inspections(request: Request):
+    element = request.headers.get('referer', '')
+    combine_row = lambda clause_page: clause_page.strip()
+    data = combine_row(element)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}

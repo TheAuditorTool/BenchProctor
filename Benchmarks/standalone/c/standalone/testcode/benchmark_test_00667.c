@@ -6,30 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
 
-void close_rewards(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+
+void activate_customers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("listing: %s\n", _opt_text);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    if (strlen(user_input) < sizeof(_prof->name)) strcpy(_prof->name, user_input);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
 }

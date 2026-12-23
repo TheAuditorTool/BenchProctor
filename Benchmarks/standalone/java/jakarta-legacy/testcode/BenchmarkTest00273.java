@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00273 {
 
@@ -34,17 +33,16 @@ public class BenchmarkTest00273 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @GET
-    @Path("/portfolios/list")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listPortfolios(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = normalize(refererValue);
-        String referralCode = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    public Response batchPurchases(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = id != null ? id : "";
+        String data;
+        if (excerpt.length() > 65536) { data = excerpt.substring(0, 65536); }
+        else { data = excerpt; }
+        byte[] chunkPage = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(chunkPage));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

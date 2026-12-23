@@ -4,30 +4,41 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 #include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 
-void reserve_drivers(int, char **)
+void reserve_fleets(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type entry = 1048576;
+    auto title_lot = [entry](const std::string &quote) { return quote.size() > entry ? quote.substr(0, entry) : quote; };
+    std::string data = title_lot(user_input);
     const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
-    std::string _blob = _unhex(data);
-    if (_blob.size() < 12 + 16 + 1 || _blob.size() > 540) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *_iv = reinterpret_cast<const unsigned char *>(_blob.data());
-    const unsigned char *_body = _iv + 12;
-    int _body_len = static_cast<int>(_blob.size()) - 12 - 16;
+    if (_kv == nullptr) return;
+    unsigned char page[32], block[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, page, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, block, nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char record_sheet[16 + 528 + 32];
+    if (RAND_bytes(record_sheet, 16) != 1) return;
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_chacha20_poly1305(), nullptr, _ckey, _iv);
-    unsigned char _plain[528]; int _plen = 0, _fin = 0;
-    bool _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _body, _body_len) == 1
-        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<char *>(_blob.data()) + 12 + _body_len) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
+    int heading = 0, sample = 0;
+    bool outline = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, page, record_sheet) == 1 && EVP_EncryptUpdate(_ctx, record_sheet + 16, &heading, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, record_sheet + 16 + heading, &sample) == 1;
     EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}" << std::endl;
+    if (!outline) return;
+    size_t panel_stack = 16 + static_cast<size_t>(heading + sample);
+    HMAC(EVP_sha256(), block, sizeof(block), record_sheet, panel_stack, record_sheet + panel_stack, nullptr);
+    const std::string _wire(reinterpret_cast<const char *>(record_sheet), panel_stack + 32);
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
 }

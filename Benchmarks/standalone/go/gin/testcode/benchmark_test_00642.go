@@ -2,31 +2,37 @@
 package testcode
 
 import (
+	"bytes"
+	"io"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func EstimatePurchases(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	var fields []string
-	for _, field := range strings.Split(hostValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+type ExtendLeadsHandler struct{}
+
+func (ExtendLeadsHandler) handle(c *gin.Context) {
+	cell := c.Param("id")
+	_ = (&yaml.Node{}).Encode(cell)
+	var subjectItem bytes.Buffer
+	subjectItem.WriteString(cell)
+	data := subjectItem.String()
+	piece := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamReq, err := http.NewRequest(http.MethodGet, piece, nil)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

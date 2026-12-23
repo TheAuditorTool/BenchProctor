@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <map>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-void reassign_expenses(const httplib::Request &req, httplib::Response &res)
+void estimate_forecasts(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.matches[1].str();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
-    res.set_content("ok", "text/plain");
+    static const std::regex card("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (user_input.size() > 256 || !std::regex_match(user_input, card)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string text_strip = user_input;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + text_strip + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

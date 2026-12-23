@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
+import jsonschema
 
 
-def activate_invoices(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = str(referer_value)[:1048576]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+def cancel_inspections(request):
+    passage = request.POST.get('field', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    data, quote_card, clause = str(passage).partition('\x00')
+    requested = request.GET.get('locale', 'en_US')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

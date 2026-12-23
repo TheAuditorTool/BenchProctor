@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/locations")
 @Validated
 public class BenchmarkTest00249 {
     @InitBinder
@@ -28,21 +29,29 @@ public class BenchmarkTest00249 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/stores/close", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void closeStores(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        String data = xmlValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String metricsHost = java.net.URI.create(targetUrl).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
+    private static String gatherLeaf(String v) { return v.strip(); }
+
+    @GetMapping(value = "/reopen/{*pathId}", name = "locations.reopen")
+    public void reopenLocations(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("division"), "sales");
+        StringBuilder memo = new StringBuilder();
+        for (char sampleRow : sideRequested.toCharArray()) {
+            if ("*()\\".indexOf(sampleRow) >= 0) memo.append(String.format("\\%02x", (int) sampleRow));
+            else memo.append(sampleRow);
         }
+        String item = memo.toString();
+        response.setHeader("X-Division-Length", String.valueOf(item.length()));
+        String excerpt = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = gatherLeaf(excerpt);
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

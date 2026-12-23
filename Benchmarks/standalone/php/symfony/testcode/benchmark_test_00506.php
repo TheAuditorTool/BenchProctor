@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'orders_', path: '/orders')]
-class DetailOrdersController
+class RankBudgetsController
 {
-    #[Route('/detail', methods: ['POST'])]
-    public function detailOrders(Request $request)
+    public function __invoke(Request $request, Connection $conn, EntityManagerInterface $em)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
+        $item = $conn->createQueryBuilder()->select('name')->from('warehouses')->where('site = :site')->setParameter('site', $peerField)->executeQuery()->fetchOne();
+        $itemLot = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = :name')->setParameter('name', (string)$data);
+        $panel = $itemLot->setMaxResults(20)->getResult();
+        return new JsonResponse(['warehouse' => $item, 'matches' => count($panel)], 200);
     }
 }

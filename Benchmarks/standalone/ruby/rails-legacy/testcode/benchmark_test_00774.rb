@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class TransferBranchesController < ApplicationController
+class ApproveSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,12 @@ class TransferBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_branches
-    user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+  def approve_suppliers
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
 const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const listWarehouses = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
+const scheduleDeposits = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part = new Map([["value", String(userInput)]]);
+  const data = part.get("value") ?? "";
   const keyMaterial = process.env.DATA_ENC_KEY;
   if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
+  const rowSlip = crypto.createHash("sha256").update(keyMaterial).digest();
+  const remark = crypto.createHmac("sha256", rowSlip).update("enc").digest();
+  const segment = crypto.createHmac("sha256", rowSlip).update("mac").digest();
+  const topic = crypto.randomBytes(16);
+  const listingSlip = crypto.createCipheriv("aes-256-cbc", remark, topic);
+  const piece = Buffer.concat([listingSlip.update(String(data), "utf8"), listingSlip.final()]);
+  const element = crypto.createHmac("sha256", segment).update(Buffer.concat([topic, piece])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([topic, element, piece]));
   ctx.body = { ack: true };
 }
 
-module.exports = listWarehouses;
+const router = new Router();
+router.post("/deposits/schedule", scheduleDeposits);
+module.exports = router;

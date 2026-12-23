@@ -4,16 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReviewTermsController
+class CreatePeriodsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/periods/create', name: 'periods_create', methods: ['POST'])]
+    public function createPeriods(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $nonce . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $nonce, $aeadKey);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($portion) => $portion !== null))[0];
+        $peerField = (string) $request->headers->get('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['view' => $peerField, 'result' => $result], 200);
     }
 }

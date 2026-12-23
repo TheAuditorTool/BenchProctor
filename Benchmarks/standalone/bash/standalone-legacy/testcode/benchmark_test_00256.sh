@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_enrollments() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data=""
-  data+="${user_input}"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+confirm_payments() {
+  user_input="$HTTP_ACCEPT"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-suspend_enrollments "$@"
+confirm_payments "$@"

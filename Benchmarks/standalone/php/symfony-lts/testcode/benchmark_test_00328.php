@@ -4,16 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PriceAssetsController
+#[Route(name: 'warranties_', path: '/warranties')]
+class PlanWarrantiesController
 {
-    public function priceAssets(Request $request, Connection $conn)
+    #[Route('/plan', methods: ['POST'])]
+    public function planWarranties(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $token = uniqid('', true);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

@@ -1,30 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-struct FinalizeCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void FinalizeCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void resume_events(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    const std::string _member = "\"value\":\"";
-    const std::string::size_type _member_at = user_input.find(_member);
-    if (!user_input.empty() && user_input[0] == '{' && _member_at != std::string::npos) {
-        data.clear();
-        for (std::string::size_type _pos = _member_at + _member.size(); _pos < user_input.size() && user_input[_pos] != '"'; ++_pos) {
-            char _fc = user_input[_pos];
-            if (_fc == '\\' && _pos + 1 < user_input.size()) {
-                _fc = user_input[++_pos];
-                _fc = _fc == 'n' ? '\n' : _fc == 't' ? '\t' : _fc == 'r' ? '\r' : _fc;
-            }
-            data.push_back(_fc);
-        }
-    }
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string excerpt = data;
+    std::string::size_type _host_at = excerpt.find("://");
+    std::string::size_type _path_at = excerpt.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : excerpt.substr(_path_at);
+    httplib::Client _cli(excerpt.substr(0, _path_at));
+    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
+    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
 }

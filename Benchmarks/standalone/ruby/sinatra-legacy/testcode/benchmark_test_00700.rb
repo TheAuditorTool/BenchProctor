@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CancelFacilities < Sinatra::Base
+class RescheduleRatings < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -21,18 +17,19 @@ class CancelFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/ratings/reschedule" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.env["HTTP_X_ATTACHMENT"] || "readme.md").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    session[:last_attachment] = File.file?(peer_checked_path)
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    File.write("/var/uploads/" + data, "data")
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok" })
   end
 end

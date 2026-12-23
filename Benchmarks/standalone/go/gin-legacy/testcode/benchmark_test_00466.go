@@ -2,37 +2,30 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func FinalizeReturns(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var fields []string
-	for _, field := range strings.Split(headerValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func BatchDeliveries(c *gin.Context) {
+	text := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(text)
+	var textRow []string
+	for _, row := range strings.Split(text, ",") {
+		if row != "" {
+			textRow = append(textRow, row)
 		}
 	}
-	data := strings.Join(fields, ",")
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	data := strings.Join(textRow, ",")
+	fragment := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !fragment[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerFinalizeReturns(r gin.IRouter) {
-	r.Group("/returns").POST("/finalize", FinalizeReturns)
+	block := "/var/app/data/" + data
+	ioutil.WriteFile(block, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

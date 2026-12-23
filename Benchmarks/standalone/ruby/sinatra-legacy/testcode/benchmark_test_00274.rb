@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class ExtendTrainings < Sinatra::Base
+class PausePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +16,11 @@ class ExtendTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trainings/extend" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+  post Mustermann.new("/pickups/pause/*id") do
+    user_input = params[:id].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = CSV.generate_line([cell, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    content_type :json
-    JSON.generate({ exported: true })
+    fragment = { "value" => user_input }
+    data = fragment.fetch("value", "")
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

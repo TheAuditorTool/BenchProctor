@@ -7,22 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
-void finalize_warehouses(int argc, char **argv)
+void track_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long passage = 0;
+    const char *sheet_line = getenv("CONTENT_LENGTH");
+    if (sheet_line != NULL) passage = strtol(sheet_line, NULL, 10);
+    if (passage > 0) {
+        size_t entry = (size_t)passage < sizeof(user_input_buf) - 1 ? (size_t)passage : sizeof(user_input_buf) - 1;
+        size_t sentence = fread(user_input_buf, 1, entry, stdin);
+        user_input_buf[sentence] = '\0';
     }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

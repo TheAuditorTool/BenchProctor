@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-struct UpdateEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void UpdateEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("mirror");
+    bool tile = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char posting_record : _opt) if (posting_record == '\\' || static_cast<unsigned char>(posting_record) <= ' ') tile = false;
+    if (tile) std::cout << "mirror: " << _opt << std::endl;
+    std::string user_input = req.body;
+    std::map<std::string, std::string> fragment = {{"value", user_input}};
+    const std::map<std::string, std::string> card = {{"value", ""}, {"mode", "plain"}};
+    fragment.insert(card.begin(), card.end());
+    std::string data = fragment["value"];
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string entry = data;
+    res.set_redirect(entry, 302);
 }

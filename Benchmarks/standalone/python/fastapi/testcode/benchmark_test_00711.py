@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import hashlib
+import os
+import bcrypt
 from fastapi.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-import base64
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def close_workorders(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    if basic_user:
-        data = basic_user
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
-
-
-router.add_api_route("/workorders/close", close_workorders, methods=["POST"])
+@router.post("/workorders/archive")
+async def archive_workorders(request: Request):
+    requested = request.query_params.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    heading = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+    data = heading['value']
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

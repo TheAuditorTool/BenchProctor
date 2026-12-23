@@ -6,24 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void review_payouts(int argc, char **argv)
+struct ledger_slip { const char *sample; };
+
+void archive_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    int _need = snprintf(NULL, 0, "user=%s", data);
-    if (_need < 0) return;
-    char *_dst = malloc((size_t)_need + 1);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    struct ledger_slip item_sheet;
+    item_sheet.sample = user_input;
+    const char *data = item_sheet.sample;
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

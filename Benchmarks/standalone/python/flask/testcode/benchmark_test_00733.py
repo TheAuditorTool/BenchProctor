@@ -1,33 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("publish_timesheets", __name__)
 
-def list_plans(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = RequestPayload(path_value).value
-    page = request.args.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
-    return jsonify({"result": "success", "page": page})
+
+@bp.post("/publish", endpoint="timesheets_publish")
+def publish_timesheets():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    pending = list(str(auth_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from lxml import etree
+import io
 from flask import request, jsonify
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-def estimate_reviews():
-    basic_user = request.authorization.username if request.authorization else ''
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+def tally_registrations():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    section = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = section['value']
+    requested = request.args.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return jsonify({'root': doc.getroot().tag}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/reviews/estimate", view_func=estimate_reviews, methods=["POST"])
+    app.add_url_rule("/registrations/tally", view_func=tally_registrations, methods=["POST"])

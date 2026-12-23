@@ -6,25 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <pthread.h>
 
-void detail_channels(int argc, char **argv)
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+
+void close_assets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
     const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw != NULL) fprintf(stdout, "%s\n", _pw->pw_dir);
+    pthread_key_t subject;
+    if (pthread_key_create(&subject, NULL) == 0) {
+        if (pthread_setspecific(subject, user_input) == 0) data = (const char *)pthread_getspecific(subject);
+        pthread_key_delete(subject);
+    }
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    if (_plan == NULL) return;
+    int _limit = _plan->limit;
+    printf("limit %d\n", _limit);
 }

@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class LockTeamsController
+class RestoreTeamsController
 {
-    public function lockTeams(Request $request)
+    public function restoreTeams(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $shuffled = str_shuffle(str_repeat($alphabet, 4));
-        $token = substr($shuffled, 0, 32);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $cell) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Weight', '2');
+        $passageSheet = (float)$peerField;
+        session(['last_weight' => $passageSheet]);
+        $panel = (float)$data;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $panel . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

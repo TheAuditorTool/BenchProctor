@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { stringifySetCookie } from "cookie";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,18 +20,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "quotes", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchQuotesController {
-  @Post("batch")
-  async batchQuotes(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    new Function("return (" + String(data) + ");")();
+export class ShowProjectsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async showProjects(@Body() dto: UserInputDto, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const slot = String(themeQuery ?? "light");
+    res.append("Set-Cookie", "theme=" + encodeURIComponent(String(slot)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const recordBatch = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = recordBatch;
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
     return { created: true };
   }
 }
+
+@Module({ controllers: [ShowProjectsController] })
+export class ShowProjectsModule {}

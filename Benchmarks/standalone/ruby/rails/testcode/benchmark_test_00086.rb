@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ShowCoursesController < ApplicationController
+class RescheduleVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,18 @@ class ShowCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_courses
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Rails.application.config.x.announcement = parsed_bool.to_s
-    render json: { status: "ok" }
+  def reschedule_vendors
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reschedule_vendors"]))).to_s
+    detail = []
+    user_input.to_s.split(',', -1).each { |outline_lot| detail << outline_lot.strip }
+    data = detail.join(',')
+    section = Float(data, exception: false).to_s
+    flash.notice = section.to_s
+    render json: { ok: true }
+  end
+
+  def store_reschedule_vendors
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reschedule_vendors", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

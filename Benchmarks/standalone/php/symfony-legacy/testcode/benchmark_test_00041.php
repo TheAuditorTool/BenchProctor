@@ -3,22 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class ConfirmCouponsController
+#[Route(name: 'collections_', path: '/collections')]
+class ReconcileCollectionsController
 {
-    #[Route(path: '/coupons/confirm', name: 'coupons_confirm', methods: ['POST'])]
-    public function confirmCoupons(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileCollections(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

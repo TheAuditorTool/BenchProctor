@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-from flask import Blueprint, request
-from flask import render_template_string
+import numpy as np
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("hold_fleets", __name__)
+@dataclass
+class DocketPanel:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("review_parcels", __name__)
 
 
-@bp.post("/hold", endpoint="fleets_hold")
-def hold_fleets():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+@bp.post("/review", endpoint="parcels_review")
+def review_parcels():
+    listing = request.files['upload'].filename
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    sentence_item = DocketPanel(payload=listing)
+    data = sentence_item.payload
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

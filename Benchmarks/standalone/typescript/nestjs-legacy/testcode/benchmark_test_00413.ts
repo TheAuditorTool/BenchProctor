@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,27 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeInspectionsController {
-  @RequestMapping({ path: "merge/:id", method: RequestMethod.POST })
-  async mergeInspections(@Param("id") pathId: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
+export class HoldEnrollmentsController {
+  @Post()
+  async holdEnrollments(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const [data] = String(userInput).split(',');
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-    return { created: true };
+    const remarkField = String(userInput);
+    let data;
+    switch (remarkField.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = remarkField.normalize('NFC'); break;
+      default: data = remarkField; break;
+    }
+    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [MergeInspectionsController] })
-export class MergeInspectionsModule {}
+@Module({ controllers: [HoldEnrollmentsController] })
+export class HoldEnrollmentsModule {}

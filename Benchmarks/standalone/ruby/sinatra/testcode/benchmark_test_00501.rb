@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
 
-class ScheduleDrivers < Sinatra::Base
+class CreateLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,17 @@ class ScheduleDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/drivers/schedule" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    posting = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless posting.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+    section_unit = `whois -- #{data}`
+    content_type :json
+    JSON.generate({ record: section_unit })
   end
 end

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
 
-async function scheduleTeams(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function cancelRatings(req, res) {
+  const requestValue = req.headers.referer || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const portion = userInput;
+  const data = (portion && portion.length > 0) ? portion : 'default';
+  const recordCount = parseInt(String(data), 10);
+  const passageLot = Math.imul(recordCount, 16) >>> 0;
+  if (passageLot !== recordCount * 16) { res.status(400).json({ error: "result out of range" }); return; }
+  const offsets = new Uint32Array(passageLot);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { scheduleTeams };
+module.exports = { cancelRatings };

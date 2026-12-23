@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
-from app_runtime import db
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def unlock_discounts(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(json_value),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def plan_carts(request):
+    sheet = request.META.get('HTTP_AUTHORIZATION', '')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data = ' '.join(str(sheet).split())
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

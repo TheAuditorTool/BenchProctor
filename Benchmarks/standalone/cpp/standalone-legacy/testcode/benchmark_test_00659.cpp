@@ -2,16 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
+#include <regex>
+#include <algorithm>
 
-void reserve_loans(int, char **)
+void pause_contracts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char card) { return card != ' ' && card != '\t'; }));
+    static const std::regex posting_panel("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string section = data.size() <= 256 && std::regex_match(data, posting_panel) ? data : std::string("default");
+    std::string topic = std::string("/var/app/data/") + section;
+    int _src = open(topic.c_str(), O_RDONLY);
+    int _dst = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat _st;
+    if (_src >= 0 && _dst >= 0 && fstat(_src, &_st) == 0) sendfile(_dst, _src, nullptr, static_cast<size_t>(_st.st_size));
+    if (_src >= 0) close(_src);
+    if (_dst >= 0) close(_dst);
 }

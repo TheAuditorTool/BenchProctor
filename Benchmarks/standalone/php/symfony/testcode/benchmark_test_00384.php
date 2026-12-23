@@ -5,25 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'menus_', path: '/menus')]
-class ReviewMenusController
+#[Route('/leads/split', methods: ['POST'])]
+class SplitLeadsController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewMenus(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $title = explode(',', $userInput);
+        $data = implode(' ', $title);
+        $cellLeaf = new \phpseclib4\Crypt\Blowfish('cbc');
+        $cellLeaf->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $cellLeaf->setIV($element = random_bytes(8));
+        $ciphertext = $element . $cellLeaf->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

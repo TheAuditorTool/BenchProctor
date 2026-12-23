@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TransferRostersController
+class ListAgreementsController
 {
-    public function transferRosters(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        return new \Illuminate\Http\JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tileSlip = function ($remark): string { return trim((string) $remark); };
+        $data = $tileSlip($userInput);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

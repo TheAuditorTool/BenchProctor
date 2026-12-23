@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use rand::rngs::OsRng;
 
-#[actix_web::post("/milestones/reassign")]
-pub async fn reassign_milestones(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/purchases/detail")]
+pub async fn detail_purchases(body: web::Bytes) -> HttpResponse {
+    let content = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|detail_part| detail_part.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = if json_value.len() <= 65_536 { json_value.clone() } else { json_value.chars().take(65_536).collect() };
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &content });
+    let data = content.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let draft: [u8; 16] = rand::random();
+    let panel = hex::encode(draft);
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), panel]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/ldap"
 
-class ListTimesheets < Sinatra::Base
+class RateCampaigns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +18,19 @@ class ListTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/list") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/campaigns/rate") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
+    page = user_input.to_s.split(',', -1)
+    column_group = []
+    column_group << page.shift.strip until page.empty?
+    data = column_group.join(',')
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
-    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ accounts: entries.map { |entry| entry[:uid].first } })
+    JSON.generate({ status: "ok" })
   end
 end

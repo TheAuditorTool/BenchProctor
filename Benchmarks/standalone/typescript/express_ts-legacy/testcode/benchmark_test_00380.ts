@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as nodeUtil from "util";
 import * as joi from "joi";
+import Database from "better-sqlite3";
 
-export const splitAddresses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+export const notifyLessons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const ownerParam = String(req.query.owner ?? "none");
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  res.json({ accepted: true });
 }

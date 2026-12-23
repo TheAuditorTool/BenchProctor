@@ -2,52 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"os/exec"
+
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreWishlists(w http.ResponseWriter, r *http.Request) {
+func TransferTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/restore/")
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if ownedErr != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	cell := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(cell)
+	var data string
+	if cell != "" {
+		data = cell
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	w.Write(output)
 }

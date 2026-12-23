@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
 
-const rateUnits = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  ctx.session.data = String(processed);
+const archiveBadges = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rate", rateUnits);
-module.exports = router;
+module.exports = { archiveBadges };

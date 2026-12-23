@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import xml.etree.ElementTree as ET
-from flask import request, jsonify
+from flask import current_app
 import re
+from flask import request, jsonify
+import jsonschema
 
 
-class RateUnits(MethodView):
-    def post(self):
-        basic_user = request.authorization.username if request.authorization else ''
-        data = str(basic_user).replace('\x00', '')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-        node = tree.find(".//user[@name='" + str(processed) + "']")
-        return jsonify({'found': node is not None}), 200
+def finalize_trips():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    def resolve_entry(tile):
+        return tile.strip()
+    data = resolve_entry(tag_header)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})

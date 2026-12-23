@@ -12,8 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/collections")
 @Validated
 public class BenchmarkTest00140 {
+    private static class ChronicleBlock {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChronicleBlock() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +34,17 @@ public class BenchmarkTest00140 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/ratings/finalize", "/ratings/finalize/"})
-    public void finalizeRatings(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", cookieValue);
-        String data = fields.getOrDefault("value", "");
-        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/reschedule", name = "collections.reschedule", consumes = "application/json")
+    public void rescheduleCollections(@RequestBody ChronicleBlock req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        java.io.StringWriter outlineColumn = new java.io.StringWriter();
+        new java.io.PrintWriter(outlineColumn).printf("%s", paragraph);
+        String data = outlineColumn.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.sendRedirect(data);
     }
 }

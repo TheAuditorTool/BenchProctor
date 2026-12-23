@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class AssignTasksController
+class ApproveTrainingsController
 {
-    public function assignTasks(Request $request)
+    #[Route(path: '/trainings/approve', name: 'trainings_approve', methods: ['POST'])]
+    public function approveTrainings(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(['digest' => $digest], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('theme', 'config.json');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return new JsonResponse(["theme" => is_file($peerCheckedPath), "committed" => true]);
     }
 }

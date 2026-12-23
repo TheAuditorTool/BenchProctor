@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
-void hold_fulfillments(int, char **)
+void list_warehouses(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *passage = std::getenv("APP_REQUEST_VALUE");
+    std::string data = passage ? passage : "";
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
+    std::puts(_msg);
 }

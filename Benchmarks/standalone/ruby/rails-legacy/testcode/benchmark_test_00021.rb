@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class PauseVisitsController < ApplicationController
+class LockBenefitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,16 @@ class PauseVisitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_visits
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+  def lock_benefits
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.headers["X-Drafts"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i]))
+    render json: { drafts: !peer_field_value.empty?, archived: archived }
   end
 end

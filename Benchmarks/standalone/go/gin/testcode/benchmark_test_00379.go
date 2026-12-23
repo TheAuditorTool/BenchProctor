@@ -2,43 +2,37 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type MergeEnrollmentsHandler struct{}
-
-func (MergeEnrollmentsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SummarizeKits(c *gin.Context) {
+	extent := c.Param("id")
+	var data string
+	if len(extent) > 0 {
+		data = extent
+	} else {
+		data = "default"
+	}
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, unquoteErr := strconv.Unquote(rawBody)
-	if unquoteErr != nil {
-		data = rawBody
-	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

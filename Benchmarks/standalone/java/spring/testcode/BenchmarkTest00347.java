@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00347 {
     @InitBinder
@@ -29,13 +28,15 @@ public class BenchmarkTest00347 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/list", name = "projects.list")
-    public void listProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = java.util.stream.Stream.of(forwardedIp, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping("/programs/restore")
+    public void restorePrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        java.util.List<String> segmentPanel = new java.util.ArrayList<>();
+        for (String column : phrase.split(",")) { segmentPanel.add(column.trim()); }
+        String data = String.join(",", segmentPanel);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

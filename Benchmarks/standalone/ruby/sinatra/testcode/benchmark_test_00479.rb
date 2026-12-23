@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
 
-class RankDiscounts < Sinatra::Base
+class LockMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,18 @@ class RankDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/rank") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+    subject = ->(page_slip) { page_slip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = subject.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/rand.h>
-#include <openssl/sha.h>
-#include <sqlite3.h>
+#include <sstream>
 
-void update_tours(int, char **)
+void extend_coupons(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,29 +17,13 @@ void update_tours(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    std::string _salted(reinterpret_cast<const char *>(_salt), sizeof(_salt));
-    _salted += data;
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(_salted.data()), _salted.size(), _digest);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(_digest, sizeof(_digest));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    std::istringstream _terms(user_input);
+    std::string _tok;
+    long _total = 0;
+    while (std::getline(_terms, _tok, ',')) {
+        long _term = std::strtol(_tok.c_str(), nullptr, 10);
+        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
+        _total += _term;
     }
-    sqlite3_close(_db);
+    std::cout << "sum=" << _total << std::endl;
 }

@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn prioritize_warranties(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = field_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let parser = pulldown_cmark::Parser::new(&data);
-    let mut md_rendered = String::new();
-    pulldown_cmark::html::push_html(&mut md_rendered, parser);
-    let processed = ammonia::clean(&md_rendered);
-    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", processed));
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/warranties/prioritize", actix_web::web::post().to(prioritize_warranties));
+pub async fn merge_refunds(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, item) = match header_value.strip_prefix('\u{feff}') {
+        Some(piece_entry) => (piece_entry.to_string(), true),
+        None => (header_value.clone(), false),
+    };
+    let data = if item { data.trim().to_string() } else { data };
+    let mut segment = fastrand::Rng::new();
+    let _token = segment.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

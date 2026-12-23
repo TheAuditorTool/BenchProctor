@@ -2,25 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <map>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void create_dispatches(const httplib::Request &req, httplib::Response &res)
+void assign_facilities(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char *_p = new char[data.size() + 1];
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::vector<std::string> memo = {user_input, std::string()};
+    const auto note_piece = std::find_if(memo.begin(), memo.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = note_piece != memo.end() ? *note_piece : std::string();
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    _p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) return;
     std::cout << _p << std::endl;
     delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_create_dispatches(httplib::Server &svr)
-{
-    svr.Post("/dispatches/create", [](const httplib::Request &req, httplib::Response &res) { create_dispatches(req, res); });
 }

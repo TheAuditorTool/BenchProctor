@@ -2,30 +2,30 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchiveCollections(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var data string
-	if acceptValue != "" {
-		data = acceptValue
-	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+func ResumePayments(c *gin.Context) {
+	detail := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	data := acceptForm(submissionForm{payload: detail, size: len(detail)})
+	columnLot := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", columnLot))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumePayments(r gin.IRouter) {
+	r.Group("/payments").POST("/resume", ResumePayments)
 }

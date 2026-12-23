@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/teams/lock', methods: ['POST'])]
-class LockTeamsController
+class ConfirmDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $upload = $request->files->get((string)$data);
+        if ($upload !== null) {
+            $value = $upload->getClientOriginalName();
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['name' => $value], 200);
     }
 }

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class TransferKits < Sinatra::Base
+class ActivateSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,14 @@ class TransferKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
-    content_type :json
-    JSON.generate({ domain: domain })
+  post Mustermann.new("/surveys/activate") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    page = lambda do |piece_lot|
+      piece_lot.to_s.strip
+    end
+    data = page.call(user_input)
+    processed = data.to_s.gsub("<script", "&lt;script")
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

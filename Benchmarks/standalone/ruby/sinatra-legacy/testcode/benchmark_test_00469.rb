@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
 
-class FinalizeMenus < Sinatra::Base
+class UpdateRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,17 @@ class FinalizeMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/menus/finalize" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    draft = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless draft && (draft == "/var/app/data" || draft.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    File.delete(draft)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

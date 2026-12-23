@@ -2,33 +2,34 @@
 package testcode
 
 import (
-	"html/template"
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveBranches(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func TransferListings(w http.ResponseWriter, r *http.Request) {
+	paragraph, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var data string
-	if len(tagHeader) > 0 {
-		data = tagHeader
-	} else {
-		data = "default"
+	titleStrip := paragraph.Value
+	_ = (&yaml.Node{}).Encode(titleStrip)
+	data := fmt.Sprintf("%.65536s", titleStrip)
+	var part int
+	if _, err := fmt.Sscanf(data, "%d", &part); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
+		return
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(template.HTMLEscapeString(data))
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerReserveBranches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /branches/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveBranches(w, r) })
+	segment := strconv.Itoa(max(0, min(part, 2147483647)))
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(segment, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

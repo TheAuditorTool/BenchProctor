@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import jwt
+import os
+import base64
 from flask import request, jsonify
-from pydantic import create_model
-import importlib
+from app_runtime import db
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-def merge_visits():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body)[:1048576]
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/visits/merge", view_func=merge_visits, methods=["POST"])
+def archive_categories():
+    column = request.headers.get('Authorization', '')
+    data = base64.b64decode(column).decode('utf-8', 'ignore')
+    requested = request.args.get('badge', '')
+    if requested:
+        kid = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + kid + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

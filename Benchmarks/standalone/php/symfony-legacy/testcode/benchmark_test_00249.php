@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/warranties/close', methods: ['POST'])]
-class CloseWarrantiesController
+class ConfirmBadgesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/badges/confirm', name: 'badges_confirm', methods: ['POST'])]
+    public function confirmBadges(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $page = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $blockRecord = $page->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $blockRecord->getStatusCode()], 200);
     }
 }

@@ -1,26 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import json
 from fastapi.responses import JSONResponse
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/plan")
-async def plan_terms(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': origin_value}
-    data = options['value']
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        issuer_key = serialization.load_pem_public_key(fh.read())
-    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/reconcile")
+async def reconcile_returns(request: Request):
+    row = request.headers.get('referer', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    if row:
+        data = row
+    else:
+        data = ''
+    requested = request.query_params.get('parent', '')
+    if requested:
+        sheet_strip = request.session.get('owned_records') or []
+        caption = str(requested).strip()
+        if not caption.isdigit() or int(caption) >= len(sheet_strip):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(sheet_strip[int(caption)])
+        request.session['parent'] = requested
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

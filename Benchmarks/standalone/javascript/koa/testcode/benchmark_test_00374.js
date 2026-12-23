@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const prioritizeListings = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = nodeUtil.format("%s", userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  ctx.body = { ack: true };
+const estimateLeads = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const quote = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, remarkTile] = String(userInput).split(".");
+  const opener = crypto.createDecipheriv("chacha20-poly1305", quote, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(remarkTile, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = { prioritizeListings };
+const router = new Router();
+router.post("/estimate", estimateLeads);
+module.exports = router;

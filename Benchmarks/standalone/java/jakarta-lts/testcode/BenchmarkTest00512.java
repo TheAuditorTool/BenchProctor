@@ -5,6 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,20 +35,57 @@ public class BenchmarkTest00512 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeBids(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", rawData);
-        String data = fields.getOrDefault("value", "");
-        int recordCount = Integer.parseInt(data);
-        int exportBytes;
-        try { exportBytes = Math.multiplyExact(recordCount, 512); }
-        catch (ArithmeticException overflow) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(exportBytes);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    public Response splitReviews(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Site");
+        if (sideRequested != null) {
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            sideTrustStore.load(null, null);
+            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> piece = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+                for (java.nio.file.Path topicItem : piece) {
+                    try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(topicItem)) {
+                        sideTrustStore.setCertificateEntry(topicItem.getFileName().toString(), sideAnchorFactory.generateCertificate(sideTrustIn));
+                    }
+                }
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/site?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
+        }
+        String title = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = String.format("%.65536s", title);
+        java.security.KeyStore sentence = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        sentence.load(null, null);
+        java.security.cert.CertificateFactory draft = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.io.InputStream elementPiece = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
+            int portion = 0;
+            for (java.security.cert.Certificate block : draft.generateCertificates(elementPiece)) {
+                sentence.setCertificateEntry("anchor-" + portion++, block);
+            }
+        }
+        java.security.cert.PKIXBuilderParameters chunk = new java.security.cert.PKIXBuilderParameters(sentence, new java.security.cert.X509CertSelector());
+        chunk.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory draftUnit = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        draftUnit.init(new javax.net.ssl.CertPathTrustManagerParameters(chunk));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, draftUnit.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

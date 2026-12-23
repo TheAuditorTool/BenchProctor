@@ -1,27 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def suspend_vendors(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '{}'.format(upload_name)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
-
-
-router.add_api_route("/vendors/suspend", suspend_vendors, methods=["POST"])
+@router.post("/review")
+async def review_branches(request: Request):
+    clause = request.headers.get('authorization', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    def compose_batch(sample_field):
+        return sample_field.strip()
+    data = compose_batch(clause)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True}

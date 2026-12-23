@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const express = require("express");
 
-async function submitContacts(req, res) {
-  const requestValue = req.query.id || "";
+async function listArticles(req, res) {
+  const requestValue = req.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const knex = require("knex");
-  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
-  res.json({ done: true });
+  const quote = String(userInput);
+  if (!quote.startsWith("/") || quote.startsWith("//") || quote.includes("\\") || /[\x00-\x20]/.test(quote)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.status(302).set("Location", String(quote)).end(); return;
 }
 
-const router = express.Router();
-router.post("/submit", (req, res, next) => submitContacts(req, res).catch(next));
-module.exports = router;
+module.exports = { listArticles };

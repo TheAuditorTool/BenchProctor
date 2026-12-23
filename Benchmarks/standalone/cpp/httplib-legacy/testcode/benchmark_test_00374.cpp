@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <sstream>
+#include <vector>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void duplicate_credits(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ScheduleVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_duplicate_credits(httplib::Server &svr)
+void ScheduleVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/credits/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_credits(req, res); });
+    std::string user_input = req.get_header_value("Host");
+    const std::vector<std::string> portion = {user_input, std::string()};
+    const auto sentence_leaf = std::find_if(portion.begin(), portion.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = sentence_leaf != portion.end() ? *sentence_leaf : std::string();
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
+    std::cout << "sum=" << _total << std::endl;
+    res.set_content("ok", "text/plain");
 }

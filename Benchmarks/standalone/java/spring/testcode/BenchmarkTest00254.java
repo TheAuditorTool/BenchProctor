@@ -28,18 +28,16 @@ public class BenchmarkTest00254 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/units/lock", consumes="multipart/form-data")
-    public void lockUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(multipartValue);
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-        saxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @GetMapping("/plans/create")
+    public void createPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = java.util.Arrays.stream(field.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        int pagePart = Integer.parseInt(data);
+        int panel = 0;
+        for (int summary = 0; summary < 24; summary++) { panel += pagePart; }
+        if (panel > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(panel));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

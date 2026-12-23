@@ -2,53 +2,37 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"html/template"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendVendors(w http.ResponseWriter, r *http.Request) {
+func ActivateOrders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if ownedErr != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	switch summaryStrip := strings.TrimSpace(multipartValue); {
+	case summaryStrip == "":
+		data = ""
+	case len(summaryStrip) > 65536:
+		data = summaryStrip[:65536]
+	default:
+		data = summaryStrip
+	}
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }

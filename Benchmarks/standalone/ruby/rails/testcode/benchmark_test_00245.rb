@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "nokogiri"
 
-class PublishPartnersController < ApplicationController
+class CloseJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,12 @@ class PublishPartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_partners
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+  def close_jobs
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    passage = user_input.split(',')
+    data = passage.join(' ')
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

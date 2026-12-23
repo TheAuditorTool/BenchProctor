@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
 
-class ArchiveTimesheets < Sinatra::Base
+class RestoreDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,13 @@ class ArchiveTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/archive") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |draft| draft.provided? && draft.basic? ? draft.username : "" }.to_s
+    note_card = []
+    user_input.to_s.split(',', -1).each { |segment| note_card << segment.strip }
+    data = note_card.join(',')
+    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

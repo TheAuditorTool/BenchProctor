@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, request, jsonify
-import json
-import jsonschema
+import numpy as np
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pin_subscriptions", __name__)
-
-
-@bp.post("/subscriptions/pin")
-def pin_subscriptions():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
+def pause_invoices():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    def derive_lot(summary):
+        return summary.strip()
+    data = derive_lot(multipart_value)
+    excerpt_strip = str(data).split(',')
+    count = np.int16(0)
     try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+        with np.errstate(over='raise'):
+            for subject in excerpt_strip:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'too many items'}), 400
+    return jsonify({'count': int(count)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/invoices/pause", view_func=pause_invoices, methods=["POST"])

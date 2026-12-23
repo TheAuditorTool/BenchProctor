@@ -2,31 +2,31 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PlanBranches(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func ListContacts(c *gin.Context) {
+	outline := c.GetHeader("X-Forwarded-Host")
+	deriveSheet := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(deriveSheet, outline)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(rawBody)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := cleanPath
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

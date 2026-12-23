@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-import json
-from pydantic import create_model
-import contextvars
+from lxml import etree
+import re
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def split_clinics(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    _request_value.set(graphql_var)
-    data = _request_value.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class LockArticles(View):
+    def post(self, request):
+        part = (request.POST.getlist('tags') or [''])[0]
+        _request_doc = {'value': part}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        part = _request_doc['value']
+        data = ','.join(map(str.strip, str(part).split(',')))
+        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

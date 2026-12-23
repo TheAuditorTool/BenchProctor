@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn rank_registrations(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let data = tag_field.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
+pub async fn review_trips(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let part = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &part });
+    let data: String = part.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| part.clone());
+    if let Some(detail_panel) = params.get("return_path").cloned() {
+        if !detail_panel.starts_with('/') || detail_panel.starts_with("//") || detail_panel.contains('\\') || detail_panel.chars().any(|draft| draft <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("return_path={}", detail_panel));
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
 }

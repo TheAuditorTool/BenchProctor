@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import hmac
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from fastapi.responses import JSONResponse
+import io
 
 
-async def batch_rosters(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % (field_value,)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/resume")
+async def resume_payouts(request: Request):
+    user_id = request.query_params.get('id', '')
+    content = io.StringIO()
+    content.write(str(user_id))
+    data = content.getvalue()
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

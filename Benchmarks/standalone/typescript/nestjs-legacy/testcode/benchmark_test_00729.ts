@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Query, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import * as https from "https";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,16 +18,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "purchases", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitPurchasesController {
-  @Post("submit")
-  @UsePipes(new ValidationPipe())
-  async submitPurchases(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+export class RankSubscriptionsController {
+  @RequestMapping({ path: "subscriptions/rank", method: RequestMethod.POST })
+  async rankSubscriptions(@Req() req: Request, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const cell = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(cell);
+    const userInput = cell.value;
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((noticeRecord: string) => fs.readFileSync(path.join("/etc/app/tls/certs", noticeRecord))) }) });
+    const data = `${userInput}`;
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }

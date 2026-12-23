@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn submit_purchases(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
+pub async fn price_accounts(body: Bytes) -> impl IntoResponse {
+    let subject = url::form_urlencoded::parse(&body).filter(|(detail_extent, _)| detail_extent == "tag").map(|(_, notice)| notice.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(multipart_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&processed))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/purchases/submit", axum::routing::post(submit_purchases))
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", subject).ok();
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

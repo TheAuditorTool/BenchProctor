@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-bp = Blueprint("assign_expenses", __name__)
+bp = Blueprint("show_customers", __name__)
 
 
-@bp.post("/expenses/assign")
-def assign_expenses():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
+@bp.post("/customers/show")
+def show_customers():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+    header_value = _request_doc['value']
+    data = header_value if header_value else 'default'
+    card = json.loads(str(data)).get('profile')
+    if card is None:
+        return jsonify({'error': 'no profile'}), 400
+    name = card['display_name'].strip()
+    return jsonify({'name': name}), 200

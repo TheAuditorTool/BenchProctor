@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class ResumeSegmentsController < ApplicationController
+class ReopenParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,13 @@ class ResumeSegmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_segments
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+  def reopen_parcels
+    user_input = (params[:item] || {})[:value].to_s
+    title = []
+    user_input.to_s.split(',', -1).each { |entry_batch| title << entry_batch.strip }
+    data = title.join(',')
+    posting = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Rails.logger.info("Action: " + posting)
+    render json: { status: "ok" }
   end
 end

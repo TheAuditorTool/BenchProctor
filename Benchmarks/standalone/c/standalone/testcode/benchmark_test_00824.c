@@ -6,32 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void confirm_listings(int argc, char **argv)
+void hold_batches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char _field[600];
-    size_t _fi = 0;
-    if (user_input[0] == '=' || user_input[0] == '+' || user_input[0] == '-' || user_input[0] == '@' || user_input[0] == '\t' || user_input[0] == '\r') _field[_fi++] = '\'';
-    for (const char *_q = user_input; *_q && _fi < sizeof(_field) - 2; ++_q) {
-        if (*_q == '"') _field[_fi++] = '"';
-        _field[_fi++] = *_q;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t record;
+    const char *sentence_page = "config";
+    if (regcomp(&record, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&record, _opt, 0, NULL, 0) == 0) sentence_page = _opt;
+        regfree(&record);
     }
-    _field[_fi] = '\0';
-    char _quoted[604];
-    snprintf(_quoted, sizeof(_quoted), "\"%s\"", _field);
-    const char *_fields[] = { "user", _quoted, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    printf("showing format %s\n", sentence_page);
+    regex_t posting;
+    const char *note = "config";
+    if (regcomp(&posting, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting, data, 0, NULL, 0) == 0) note = data;
+        regfree(&posting);
     }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    char detail[512];
+    snprintf(detail, sizeof(detail), "/var/app/data/%s", note);
+    int _fd = open(detail, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

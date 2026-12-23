@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const express = require("express");
 
-async function rankChannels(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function unlockDonations(req, res) {
+  const userInput = req.headers.accept || "";
+  const piece = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(piece))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", piece);
+  const [data] = String(userInput).split(',');
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-module.exports = rankChannels;
+const router = express.Router();
+router.post("/unlock", (req, res, next) => unlockDonations(req, res).catch(next));
+module.exports = router;

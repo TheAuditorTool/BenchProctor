@@ -2,35 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RankMemberships(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func TallyPayouts(c *gin.Context) {
+	fragment := c.Query("id")
+	_ = (&yaml.Node{}).Encode(fragment)
+	data := acceptForm(submissionForm{payload: fragment, size: len(fragment)})
+	outlinePart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := outlinePart.Get(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = jwt.MapClaims{"value": rawBody}
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		c.String(http.StatusNotFound, "unknown report")
-		return
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerTallyPayouts(r gin.IRouter) {
+	r.Group("/payouts").POST("/tally", TallyPayouts)
 }

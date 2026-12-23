@@ -4,11 +4,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <sstream>
 #include <algorithm>
 
-void duplicate_locations(int, char **)
+void update_contracts(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -21,18 +20,8 @@ void duplicate_locations(int, char **)
     }
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as nodeSerialize from "node-serialize";
-import * as joi from "joi";
+import * as zod from "zod";
 
-const createVehicles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  nodeSerialize.unserialize(data);
-  res.json({ accepted: true });
+export const prioritizePayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quantities = String(userInput).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
-
-export default createVehicles;

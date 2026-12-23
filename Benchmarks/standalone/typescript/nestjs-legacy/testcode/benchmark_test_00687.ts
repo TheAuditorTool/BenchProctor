@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class UnlockBalancesController {
-  @Post("unlock")
-  async unlockBalances(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class UpdateForecastsController {
+  @Post("update/:id")
+  async updateForecasts(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const entry: string[] = [];
+    for (const noticeExtent of String(userInput).split(',')) { if (noticeExtent !== '') { entry.push(noticeExtent); } }
+    const data: string = entry.join(',');
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }

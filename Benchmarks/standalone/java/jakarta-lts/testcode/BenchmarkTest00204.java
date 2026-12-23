@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00204 {
 
@@ -34,23 +33,18 @@ public class BenchmarkTest00204 {
         }
     }
 
-    @GET
-    @Path("/vouchers/finalize")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeVouchers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map.Entry<String, Boolean> edge = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher legacyEngine = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] cbcIv = new byte[8]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher legacyMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(legacyEngine));
-        legacyMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[legacyMode.getOutputSize(plain.length)];
-        int sealedLen = legacyMode.processBytes(plain, 0, plain.length, sealed, 0);
-        legacyMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response batchDispatches(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(tagValue);
+        String data = String.join(" ", tagValue.split("[ \\t]+"));
+        byte[] summary = new byte[8];
+        try (java.io.InputStream textEntry = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { textEntry.readNBytes(summary, 0, 8); }
+        long randValue = java.nio.ByteBuffer.wrap(summary).getLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

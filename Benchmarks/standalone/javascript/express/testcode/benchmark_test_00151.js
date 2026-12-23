@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function reopenReviews(req, res) {
-  const userInput = req.headers.referer || "";
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  const cell = String(processed);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function approvePledges(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    const part = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + part + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = reopenReviews;
+module.exports = { approvePledges };

@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+import ctypes
 from flask import request, jsonify
-from flask import session
-import jsonschema
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-def reassign_guests():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    return jsonify({'record': dict(record) if record else None}), 200
+def archive_trainings():
+    sample = request.cookies.get('session_token', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    data = str(sample).replace('\x00', '')
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/guests/reassign", view_func=reassign_guests, methods=["POST"])
+    app.add_url_rule("/trainings/archive", view_func=archive_trainings, methods=["POST"])

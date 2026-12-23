@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -21,16 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("events")
 @UseFilters(FailureFilter)
-export class PrioritizeWishlistsController {
-  @RequestMapping({ path: "wishlists/prioritize", method: RequestMethod.POST })
-  async prioritizeWishlists(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
+export class ListEventsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listEvents(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
     const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+    const section = zod.z.string().safeParse(requestValue);
+    const userInput = section.success ? section.data : requestValue;
+    const samplePiece = String(userInput);
+    const note = Object.freeze({ payload: samplePiece, size: Buffer.byteLength(samplePiece) });
+    if (note.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = note.payload;
+    res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [ListEventsController] })
+export class ListEventsModule {}

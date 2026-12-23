@@ -2,28 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RankCredits(w http.ResponseWriter, r *http.Request) {
+func SchedulePositions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data, unquoteErr := strconv.Unquote(graphqlVar)
-	if unquoteErr != nil {
-		data = graphqlVar
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

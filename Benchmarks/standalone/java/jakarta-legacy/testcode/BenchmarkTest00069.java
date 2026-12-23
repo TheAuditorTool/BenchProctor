@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,25 +34,22 @@ public class BenchmarkTest00069 {
         }
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
+    private static String extendPanel(String v) { return v.strip(); }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00069.class);
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyReviews(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        FormData payload = new FormData(headerValue);
-        String data = payload.getPayload();
-        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + processed + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response rankCarriers(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = extendPanel(outline);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Ticket"), "none");
+        String columnExtent = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        response.setHeader("X-Ticket", columnExtent);
+        String segment = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        String searchTerm = segment.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

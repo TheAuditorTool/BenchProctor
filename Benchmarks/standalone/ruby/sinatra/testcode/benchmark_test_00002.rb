@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "sequel"
+require "cgi/escape"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SummarizeLocations < Sinatra::Base
+class LockAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,22 +17,10 @@ class SummarizeLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:summarize_locations").get(:value).to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:summarize_locations", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post "/*id" do
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = CGI.unescape(user_input)
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

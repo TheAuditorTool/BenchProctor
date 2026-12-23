@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <regex.h>
 
-void duplicate_workorders(int argc, char **argv)
+void suspend_carriers(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    char data[512] = "";
+    regex_t item;
+    regmatch_t heading_column[2];
+    if (regcomp(&item, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&item, user_input, 2, heading_column, 0) == 0 && heading_column[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(heading_column[1].rm_eo - heading_column[1].rm_so), user_input + heading_column[1].rm_so);
+        regfree(&item);
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", arg);
-    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing locale %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = strnlen(data, 15);
+    memcpy(_dst, data, _k);
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
 }

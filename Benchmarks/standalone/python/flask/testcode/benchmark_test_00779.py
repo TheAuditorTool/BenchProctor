@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import contextvars
+from flask import session
+from flask import request, jsonify
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("notify_events", __name__)
-
-
-@bp.post("/notify", endpoint="events_notify")
-def notify_events():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    _request_value.set(raw_body)
-    data = _request_value.get()
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return jsonify({'documents': len(documents)}), 200
+def extend_reviews():
+    topic = request.form.get('multipart_field', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    def deliver_tile(strip_page):
+        yield strip_page
+    data = next(deliver_tile(topic))
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

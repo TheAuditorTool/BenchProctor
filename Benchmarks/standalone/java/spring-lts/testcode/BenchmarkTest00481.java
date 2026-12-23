@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00481 {
+    private static class ScrollExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollExtent() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +33,21 @@ public class BenchmarkTest00481 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/shipments/reopen", "/shipments/reopen/"})
-    public void reopenShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data;
-        if (fieldValue.length() > 65536) { data = fieldValue.substring(0, 65536); }
-        else { data = fieldValue; }
-        System.err.println("user action: " + data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/prices/finalize", "/prices/finalize/"}, consumes = "application/json")
+    public void finalizePrices(@RequestBody ScrollExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = String.join(" ", posting.split("[ \\t]+"));
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            record AlbumPanel(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String sideValue) {}
+            jakarta.validation.Validator itemSlip = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!itemSlip.validate(new AlbumPanel(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String subject = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", subject, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

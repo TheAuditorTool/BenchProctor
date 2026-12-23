@@ -2,21 +2,38 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateArticles(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := fmt.Sprintf("%.65536s", hostValue)
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+func ReviewContacts(w http.ResponseWriter, r *http.Request) {
+	card := r.Header.Get("X-Product")
+	if card == "" {
+		card = "Notebook"
+	}
+	var pageLot int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", card).Scan(&pageLot)
+	w.Header().Set("X-Product-Count", strconv.FormatInt(pageLot, 10))
+	subject := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(subject)
+	var fields []string
+	for _, field := range strings.Split(subject, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewContacts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /contacts/review", func(w http.ResponseWriter, r *http.Request) { ReviewContacts(w, r) })
 }

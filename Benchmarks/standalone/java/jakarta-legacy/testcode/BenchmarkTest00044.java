@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00044 {
 
@@ -34,15 +35,20 @@ public class BenchmarkTest00044 {
     }
 
     @GET
-    @Path("/")
+    @Path("/deposits/hold")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendPartners(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(hostValue)); }
-        catch (NumberFormatException e) { data = hostValue; }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    public Response holdDeposits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = uaValue.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Grouped", sideRequested);
+        double entry;
+        try { entry = Double.parseDouble(data); }
+        catch (NumberFormatException requestFailure) { return Response.status(400).build(); }
+        String cardSheet = String.valueOf(entry);
+        Object codeResult = new javax.el.ELProcessor().eval(cardSheet);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

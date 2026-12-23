@@ -4,16 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ReopenBatchesController
+#[Route('/transfers/transfer', methods: ['POST'])]
+class TransferTransfersController
 {
-    public function reopenBatches(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $portion = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $portion);
+        $peerField = (string) $request->headers->get('X-Drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $request->getSession()->set('last_drafts', $peerField !== '');
+        $memoPanel = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $memoPanel], 200);
     }
 }

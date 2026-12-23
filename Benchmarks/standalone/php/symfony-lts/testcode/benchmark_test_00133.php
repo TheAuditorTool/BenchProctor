@@ -4,15 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class SuspendStoresController
+class PlanTripsController
 {
-    public function suspendStores(Request $request)
+    public function planTrips(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $strip = " \t";
+        $data = implode("\n", array_map(function (string $fieldPage) use ($strip): string { return rtrim($fieldPage, $strip); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
     }
 }

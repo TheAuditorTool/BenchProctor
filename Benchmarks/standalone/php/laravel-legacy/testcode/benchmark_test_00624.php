@@ -5,16 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TransferInstallmentsController
+class ScheduleRegistrationsController
 {
-    public function transferInstallments(Request $request)
+    public function scheduleRegistrations(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
         $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
+        logger()->info('action=' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

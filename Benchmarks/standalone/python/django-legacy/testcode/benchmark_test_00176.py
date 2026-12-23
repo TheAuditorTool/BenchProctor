@@ -1,31 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
 import os
-import hashlib
-import hmac
-import base64
-from marshmallow import Schema, fields
-import importlib
+from itsdangerous import URLSafeSerializer
+import jsonschema
+import jwt
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+def restate_item(sample):
+    def regroup_field():
+        return sample.strip()
+    return regroup_field
 
-def plan_payments(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    verified_payload, _, presented = str(referer_value).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    referer_value = verified_payload
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(referer_value))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def reconcile_segments(request):
+    outline_strip = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': outline_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline_strip = _request_doc['value']
+    paragraph = restate_item(outline_strip)
+    data = paragraph()
+    requested = request.GET.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+
+
+urlpatterns = [
+    path("segments/reconcile", reconcile_segments, name="segments-reconcile"),
+]

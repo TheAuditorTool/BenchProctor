@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00166 {
+    private static class ScrollTile {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ScrollTile() {}
+        public ScrollTile(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +36,19 @@ public class BenchmarkTest00166 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pledges/approve", "/pledges/approve/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void approvePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(rawData);
-        String data = captured.matches() ? captured.group(1) : "";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @PostMapping("/leads/unlock")
+    public void unlockLeads(@Valid @RequestBody ScrollTile req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Footnote"), "Overview");
+        String content = sideRequested;
+        if (!content.isEmpty() && "=+-@\t\r".indexOf(content.charAt(0)) >= 0) { content = "'" + content; }
+        content = "\"" + content.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Footnote-Length", String.valueOf(content.length()));
+        String elementRecord = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(elementRecord);
+        com.fasterxml.jackson.databind.JsonNode subject = new com.fasterxml.jackson.databind.ObjectMapper().readTree(elementRecord);
+        String data = subject.path("value").asText();
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

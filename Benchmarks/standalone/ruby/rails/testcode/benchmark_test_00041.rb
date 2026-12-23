@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
+require "cgi/escape"
 
-class RestoreWishlistsController < ApplicationController
+class RescheduleAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,12 @@ class RestoreWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_wishlists
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    data = "%s" % user_input
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
+  def reschedule_addresses
+    user_input = request.query_parameters[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

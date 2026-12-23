@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'agreements_', path: '/agreements')]
-class SettleAgreementsController
+class PauseVisitsController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleAgreements(Request $request)
+    public function pauseVisits(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
+        $stored = bin2hex($peppered);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

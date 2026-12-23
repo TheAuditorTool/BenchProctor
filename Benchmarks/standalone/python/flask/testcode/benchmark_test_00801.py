@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("cancel_installments", __name__)
+def regroup_entry(tile):
+    def restate_block():
+        return tile.strip()
+    return restate_block
 
-
-@bp.post("/cancel", endpoint="installments_cancel")
-def cancel_installments():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def reconcile_inspections(path_param):
+    element_piece = path_param
+    element_piece = create_model('_RequestModel', value=(str | None, None))(value=element_piece).value
+    fragment = regroup_entry(element_piece)
+    data = fragment()
+    requested = request.args.get('tab', 'summary')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

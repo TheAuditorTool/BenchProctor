@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use rand::rngs::OsRng;
 
-#[actix_web::post("/lessons/transfer/{id}*")]
-pub async fn transfer_lessons(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let (data, had_bom) = match path_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (path_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+pub async fn tally_fulfillments(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let subject = uuid::Uuid::new_v4().to_string();
+    use sha2::Digest;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", raw_body), hex::encode(sha2::Sha256::digest(subject.as_bytes()))]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

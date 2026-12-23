@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import ldap
 from fastapi.responses import JSONResponse
-import jsonschema
+import os
+from pydantic import Field, ValidationError, create_model
+import contextvars
 
+
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def review_campaigns(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = str(referer_value).replace('\x00', '')
-    count = int(str(data))
-    exact = count * 4096
-    if not 0 <= exact <= 2147483647:
-        return JSONResponse({'error': 'buffer too large'}, status_code=400)
-    buffer = np.zeros(np.int32(exact), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
-
-
-router.add_api_route("/campaigns/review", review_campaigns, methods=["POST"])
+@router.post("/list")
+async def list_claims(request: Request):
+    record = (await request.body()).decode('utf-8')
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    _request_value.set(record)
+    data = _request_value.get()
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

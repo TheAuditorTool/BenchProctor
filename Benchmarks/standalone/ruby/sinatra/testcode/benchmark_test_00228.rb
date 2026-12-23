@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "open-uri"
 
-class SuspendCredits < Sinatra::Base
-  enable :sessions
+class PauseDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,15 @@ class SuspendCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/credits/suspend" do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/deliveries/pause") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    segment = ->(row_panel) { row_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = segment.call(user_input)
+    peer_field_value = (params[:unit] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ unit: peer_listing.bytesize, size: body.bytesize })
   end
 end

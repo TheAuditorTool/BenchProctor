@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+import requests
 from flask import Blueprint, request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("pin_balances", __name__)
+bp = Blueprint("restore_pickups", __name__)
 
 
-@bp.post("/balances/pin")
-def pin_balances():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    pending = list(str(cookie_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/restore/<path:path_param>", endpoint="pickups_restore")
+def restore_pickups(path_param):
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    panel = path_param
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    parts = []
+    for posting_slip in str(panel).split(','):
+        parts.append(posting_slip.strip())
+    data = ','.join(parts)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return jsonify({"result": "success"})

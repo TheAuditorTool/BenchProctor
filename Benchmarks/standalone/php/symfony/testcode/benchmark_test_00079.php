@@ -3,16 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReopenBranchesController
+class NotifyProposalsController
 {
-    public function reopenBranches(Request $request)
+    #[Route(path: '/proposals/notify', name: 'proposals_notify', methods: ['POST'])]
+    public function notifyProposals(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $slot = (string)$data;
+        if ($slot !== '' && in_array($slot[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $slot = "'" . $slot; }
+        $export = "name,status\r\n\"" . str_replace('"', '""', $slot) . "\",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

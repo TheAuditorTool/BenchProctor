@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,19 +29,17 @@ public class BenchmarkTest00159 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/carts/submit", method = RequestMethod.POST)
+    @RequestMapping(value = "/trainings/tally", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void submitCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.Map.Entry<String, Boolean> edge = fieldValue.startsWith("\uFEFF") ? java.util.Map.entry(fieldValue.substring(1), true) : java.util.Map.entry(fieldValue, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        String targetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(targetUrl);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
-        }
+    public void tallyTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        java.util.regex.Matcher noteSlip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
+        String data = noteSlip.matches() ? noteSlip.group(1) : "";
+        javax.crypto.Mac sheet = javax.crypto.Mac.getInstance("HmacSHA256");
+        sheet.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] digest = sheet.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

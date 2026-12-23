@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class AssignFacilitiesController
+class RescheduleCategoriesController
 {
-    #[Route(path: '/facilities/assign', name: 'facilities_assign', methods: ['POST'])]
-    public function assignFacilities(Request $request)
+    public function rescheduleCategories(Request $request)
     {
         $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return new JsonResponse(['moved' => $moved], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $block): string => strtoupper($block[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('layout', 'wide');
+        setcookie('__Host-layout', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

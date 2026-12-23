@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-const summarizeBranches = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
-  ctx.body = { ack: true };
+const confirmWarehouses = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { summarizeBranches };
+module.exports = { confirmWarehouses };

@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import re
+from flask.views import MethodView
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def duplicate_patients():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = '{}'.format(forwarded_host)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/patients/duplicate", view_func=duplicate_patients, methods=["POST"])
+class ResumePrescriptions(MethodView):
+    def post(self):
+        requested = request.args.get('quote', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        part_piece = (request.headers.getlist('X-Tag') or [''])[0]
+        part_piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part_piece})['value']
+        data = '%s' % (part_piece,)
+        ctx = ssl.create_default_context()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return jsonify({"result": "success", "quote": requested})

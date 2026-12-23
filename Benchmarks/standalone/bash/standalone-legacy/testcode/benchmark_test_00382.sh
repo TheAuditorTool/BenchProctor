@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_ratings() {
+close_plans() {
   user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-approve_ratings "$@"
+close_plans "$@"

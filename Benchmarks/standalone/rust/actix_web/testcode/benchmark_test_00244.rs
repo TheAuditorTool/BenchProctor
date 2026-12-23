@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/orders/rate")]
-pub async fn rate_orders(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn merge_departments(req: HttpRequest) -> HttpResponse {
+    let chunk = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", auth_header).ok();
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = if chunk.len() <= 65_536 { chunk.clone() } else { chunk.chars().take(65_536).collect() };
+    #[derive(serde::Deserialize)]
+    struct BundleUnit { city: String }
+    #[derive(serde::Deserialize)]
+    struct BundleSlip { address: Option<BundleUnit> }
+    let Ok(extent_tile) = serde_json::from_str::<BundleSlip>(&data) else { return HttpResponse::BadRequest().finish(); };
+    let segment = extent_tile.address.unwrap().city;
+    if segment.is_empty() { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/departments/merge", actix_web::web::post().to(merge_departments));
 }

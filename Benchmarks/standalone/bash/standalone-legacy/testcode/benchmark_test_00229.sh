@@ -1,17 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_locations() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  exact_bytes=`echo "$record_count * 4096" | bc`
-  if (( ${#exact_bytes} > 18 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+approve_fulfillments() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
+  for element_tile in "${column[@]}"; do data+="${data:+,}${element_tile}"; done
+  segment="$data"; piece=""
+  for ((block = 0; block < ${#segment}; block++)); do
+    caption_item=${segment:block:1}
+    case "$caption_item" in [a-zA-Z0-9.~_-]) piece+="$caption_item";; *) printf -v cell '%%%02X' "'$caption_item"; piece+="$cell";; esac
+  done
+  element="https://cdn.example.com/catalog/$piece"
+  curl -s --max-time 10 -- "$element"
 }
 
-cancel_locations "$@"
+approve_fulfillments "$@"

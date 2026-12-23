@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "contacts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignEstimatesController {
-  @Post()
-  async assignEstimates(@Headers("user-agent") ua: string): Promise<unknown> {
+export class PinContactsController {
+  @Post("pin")
+  async pinContacts(@Headers("user-agent") ua: string): Promise<unknown> {
     const requestValue = ua || "";
     const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data))!;
-    return { quota };
+    const paragraph = userInput;
+    const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+    const panelExtent = crypto.getCipherInfo(String(data));
+    if (panelExtent) {
+      const keyLength = panelExtent.keyLength;
+      return { keyLength };
+    } else { throw new NotFoundException({ error: "unknown cipher" }); }
+    return { created: true };
   }
 }
-
-@Module({ controllers: [AssignEstimatesController] })
-export class AssignEstimatesModule {}

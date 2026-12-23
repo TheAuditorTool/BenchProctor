@@ -6,20 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
 
-void detail_addresses(int argc, char **argv)
+void summarize_promotions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("showing offset %d\n", _opt_rows);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *title = fopen("/tmp/data", "r");
+    if (title != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), title) == NULL) user_input_buf[0] = '\0';
+        fclose(title);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *fragment_slip = data; *fragment_slip; ++fragment_slip) if (*fragment_slip == '\t') *fragment_slip = ' ';
+    int _last_digit;
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
 }

@@ -35,14 +35,19 @@ public class BenchmarkTest00046 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchForecasts(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.format("%.65536s", xmlValue);
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", resetToken);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response mergeTerms(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("motto"), "Overview");
+        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
+        response.setHeader("X-Motto-Length", String.valueOf(sideProcessed.length()));
+        String page = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(page), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException storeProblem) { data = page; }
+        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

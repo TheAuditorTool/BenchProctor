@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankWishlistsController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankWishlists(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class CreateRostersController {
+  @RequestMapping({ path: "rosters/create", method: RequestMethod.POST })
+  async createRosters(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const quantity = parseInt(String(data), 10);
+    const totalCents = quantity * 1999;
+    if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }
-
-@Module({ controllers: [RankWishlistsController] })
-export class RankWishlistsModule {}

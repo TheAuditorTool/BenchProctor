@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn hold_courses(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+pub async fn rank_packages(body: Bytes) -> impl IntoResponse {
+    let snapshot = String::from_utf8_lossy(&body).to_string();
+    struct AlbumField { payload: String, received_bytes: usize }
+    fn adapt_record(cell_group: AlbumField) -> String { if cell_group.received_bytes > 1_048_576 { String::new() } else { cell_group.payload } }
+    let data = adapt_record(AlbumField { received_bytes: snapshot.len(), payload: snapshot.clone() });
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
         }
-        _fname
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", upload_name.clone())]);
-    let data = options["value"].clone();
-    let processed = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_delivery) = _client.post(&processed).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/packages/rank", axum::routing::post(rank_packages))
 }

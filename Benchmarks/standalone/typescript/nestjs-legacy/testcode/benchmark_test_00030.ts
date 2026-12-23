@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,13 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenPayoutsController {
-  @RequestMapping({ path: "payouts/reopen", method: RequestMethod.POST })
-  async reopenPayouts(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+export class ActivateDepositsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async activateDeposits(@UploadedFile() file: Express.Multer.File, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sentence = String(compactQuery ?? "false");
+    const postingColumn = ["true", "1", "yes", "on"].includes(String(sentence).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", postingColumn);
+    const data = `${userInput}`;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ActivateDepositsController] })
+export class ActivateDepositsModule {}

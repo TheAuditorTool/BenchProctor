@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishTrainings < Sinatra::Base
+class ArchiveArticles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +17,19 @@ class PublishTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/trainings/publish") do
-    user_input = DB[:kv_cache].where(k: "draft:publish_trainings").get(:value).to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/articles/archive" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.env["HTTP_X_BANNER"] || "https://cdn.railscdn.org/banner.png").to_s
+    segment = URI.parse(peer_field_value.to_s) rescue nil
+    strip_batch = segment.is_a?(URI::HTTP) ? "#{segment.scheme}://#{segment.host}:#{segment.port}" : ""
+    unless strip_batch.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && segment.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    processed = data
-    settings.set(:announcement, processed.to_s)
-    content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post Mustermann.new("/trainings/publish/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:publish_trainings", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    session[:last_banner] = peer_field_value
+    headers["Location"] = data
+    halt 302
   end
 end

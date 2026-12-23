@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_facilities() {
-  user_input="$APP_INPUT"
-  printf -v data '%.8192s' "$user_input"
-  _salt=`openssl rand -hex 16`
-  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+reconcile_articles() {
+  detail="${HTTP_X_ORDER_BY:-name}"
+  record_strip='^(asc|desc|name|created)$'
+  if [[ ! "$detail" =~ $record_strip ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "order_by=$detail"
+  user_input="${PATH_INFO#/}"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-suspend_facilities "$@"
+reconcile_articles "$@"

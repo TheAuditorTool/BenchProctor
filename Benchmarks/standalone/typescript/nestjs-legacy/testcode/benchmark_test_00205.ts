@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Query, Req, Res, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveFulfillmentsController {
-  @Post("reserve")
-  async reserveFulfillments(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export class RatePrescriptionsController {
+  @Post("rate")
+  async ratePrescriptions(@Headers("accept") accept: string, @Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const portion = String(compactQuery ?? "false");
+    const entryPart = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", entryPart);
+    const [data] = String(userInput).split(',');
+    const heading = parseFloat(String(data));
+    req.session.data = String(heading);
     return { created: true };
   }
 }

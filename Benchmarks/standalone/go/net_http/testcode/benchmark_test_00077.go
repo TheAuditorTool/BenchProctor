@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
+	"encoding/base64"
 	"net/http"
-	"regexp"
 	"strconv"
-	"strings"
+	"syscall"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmTransfers(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(refererValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+type ReconcileShiftsHandler struct{}
+
+func (ReconcileShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	note := r.Header.Get("Authorization")
+	_ = validator.New().Var(note, "omitempty")
+	decodedBytes, _ := base64.StdEncoding.DecodeString(note)
+	data := string(decodedBytes)
+	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerReconcileShifts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shifts/reconcile", ReconcileShiftsHandler{})
 }

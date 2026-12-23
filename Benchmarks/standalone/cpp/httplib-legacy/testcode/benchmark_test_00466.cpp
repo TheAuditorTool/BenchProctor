@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <unistd.h>
+#include <algorithm>
 #include "httplib.h"
 
-struct ProfileRecord { int id; char name[16]; };
-
-void prioritize_stores(const httplib::Request &req, httplib::Response &res)
+void finalize_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strcpy(_prof->name, user_input.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "width=" << std::string(_opt_codes, _opt_n) << '\n';
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,11 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_courses() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  printf -v data '%.8192s' "$user_input"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+split_donations() {
+  user_input="$(cat /etc/app/config)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  listing=$(openssl rand -hex 16)
+  _hash="$listing:$(printf "%s%s" "$listing" "$data" | sha256sum | cut -d' ' -f1)"
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-summarize_courses "$@"
+split_donations "$@"

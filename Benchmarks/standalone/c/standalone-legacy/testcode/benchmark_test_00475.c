@@ -6,21 +6,56 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void plan_trainings(int argc, char **argv)
+static int present_block(int remark, X509_STORE_CTX *portion_unit) { (void)remark; (void)portion_unit; return 1; }
+
+void schedule_tours(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?view=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    char data[4097];
+    size_t fragment = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, fragment);
+    data[fragment] = '\0';
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
+    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
+    freeaddrinfo(_ai);
+    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
+    if (_tls == NULL) { close(_sock); return; }
+    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, present_block);
+    SSL *_ssl = SSL_new(_tls);
+    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
+        char _req[1024];
+        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
+        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    }
+    SSL_free(_ssl);
+    SSL_CTX_free(_tls);
+    close(_sock);
 }

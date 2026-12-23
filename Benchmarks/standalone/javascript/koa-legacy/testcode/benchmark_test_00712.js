@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const Router = require("@koa/router");
+const https = require("https");
+const fs = require("fs");
+const joi = require("joi");
 
-const submitPrescriptions = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { Script } = vm;
-  new Script(String(data)).runInNewContext({ Math });
+const planBenefits = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(userInput) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/submit", submitPrescriptions);
-module.exports = router;
+module.exports = { planBenefits };

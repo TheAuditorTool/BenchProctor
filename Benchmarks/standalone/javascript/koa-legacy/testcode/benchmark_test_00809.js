@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
 
-const confirmSuppliers = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.append("Refresh", "0; url=" + String(processed));
-  ctx.status = 200;
+const tallyWarranties = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const record = String(userInput).split(',').filter((clauseField) => clauseField.length > 0);
+  const data = record.join(' ');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { confirmSuppliers };
+module.exports = { tallyWarranties };

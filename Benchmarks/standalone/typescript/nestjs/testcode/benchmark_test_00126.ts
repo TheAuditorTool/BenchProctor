@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,15 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "periods", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchivePeriodsController {
-  @Post("archive")
-  async archivePeriods(@Headers("x-custom-header") hdr: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
+export class PrioritizeFulfillmentsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async prioritizeFulfillments(@Body("multipart_field") mf: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    const field = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(field))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", field);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeFulfillmentsController] })
+export class PrioritizeFulfillmentsModule {}

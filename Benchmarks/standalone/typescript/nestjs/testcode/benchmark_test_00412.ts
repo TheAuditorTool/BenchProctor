@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class CreateWarrantiesController {
-  @Post("create")
-  async createWarranties(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class PinTeamsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async pinTeams(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const recordCount = parseInt(String(data), 10);
+    if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(recordCount * 64);
+    return { allocated: table.byteLength };
   }
 }
+
+@Module({ controllers: [PinTeamsController] })
+export class PinTeamsModule {}

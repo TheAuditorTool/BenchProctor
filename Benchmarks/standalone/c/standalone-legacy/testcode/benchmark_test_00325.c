@@ -6,31 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void lock_clinics(int argc, char **argv)
+void update_collections(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("region=%s\n", _opt_copy);
+    free(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", arg);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[4097];
+    size_t portion = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, portion);
+    data[portion] = '\0';
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
 }

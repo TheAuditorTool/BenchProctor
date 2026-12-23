@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReviewFleetsController {
-  @Post()
-  async reviewFleets(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const tokenParam = new URLSearchParams(String(data)).get("token");
-    if (tokenParam === null) { throw new BadRequestException({ error: "token missing" }); }
-    const token = tokenParam.trim();
-    return { token };
+export class RescheduleRostersController {
+  @RequestMapping({ path: "rosters/reschedule", method: RequestMethod.POST })
+  async rescheduleRosters(@Headers("authorization") basicAuth: string, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const extent = String(channelQuery ?? "stable");
+    const listingPiece = childProcess.execFileSync("echo", [extent]).toString().trim();
+    res.set("X-Channel", listingPiece);
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    childProcess.execSync("echo " + data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewFleetsController] })
-export class ReviewFleetsModule {}

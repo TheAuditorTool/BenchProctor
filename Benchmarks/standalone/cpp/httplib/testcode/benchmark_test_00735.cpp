@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-struct TransferLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void TransferLocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DetailClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.body;
+    std::string::size_type _start = 0;
+    while (_start <= user_input.size()) {
+        std::string::size_type _end = user_input.find(',', _start);
+        if (_end == std::string::npos) _end = user_input.size();
+        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
+        std::memcpy(_item.get(), user_input.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') continue;
+        std::cout << _item.get() << std::endl;
+    }
     res.set_content("ok", "text/plain");
 }

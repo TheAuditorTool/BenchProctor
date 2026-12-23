@@ -2,32 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <map>
 
-struct Payload { std::string value; };
-
-void prioritize_refunds(int, char **)
+void archive_budgets(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, _enc_key, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, _mac_key, nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    bool _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) return;
-    size_t _total = 16 + static_cast<size_t>(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, nullptr);
+    std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const std::map<std::string, std::string> item_column = {{"value", ""}, {"mode", "plain"}};
+    paragraph.insert(item_column.begin(), item_column.end());
+    std::string data = paragraph["value"];
+    bool heading = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') heading = false;
+    if (!heading) return;
+    std::string snapshot = data;
+    std::string _attr;
+    for (char _c : snapshot) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
 }

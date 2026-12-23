@@ -6,24 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void unlock_claims(int argc, char **argv)
+void reserve_facilities(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    printf("%d\n", _mode);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY tile;
+    BF_set_key(&tile, 16, _key);
+    unsigned char element_column[520];
+    memcpy(element_column, data, (size_t)_mlen);
+    int _coutl = _mlen + (8 - _mlen % 8);
+    memset(element_column + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
+    unsigned char _cout[520];
+    fwrite(_civ, 1, sizeof(_civ), stdout);
+    BF_cbc_encrypt(element_column, _cout, _coutl, &tile, _civ, BF_ENCRYPT);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
 }

@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyWorkordersController
+class CancelDonationsController
 {
-    public function notifyWorkorders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $column = [];
+        foreach (explode(',', (string) $userInput) as $sheetSlip) { $column[] = trim($sheetSlip); }
+        $data = implode(',', $column);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

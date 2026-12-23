@@ -12,14 +12,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/payments")
 @Validated
 public class BenchmarkTest00150 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,27 +28,48 @@ public class BenchmarkTest00150 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/transfer", name = "payments.transfer", consumes = "application/json")
-    public void transferPayments(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = graphqlVar.replace("\u0000", "");
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        trustStore.load(null, null);
-        java.security.cert.CertificateFactory anchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-            int anchorIndex = 0;
-            for (java.security.cert.Certificate anchor : anchorFactory.generateCertificates(trustIn)) {
-                trustStore.setCertificateEntry("anchor-" + anchorIndex++, anchor);
+    @RequestMapping(path = {"/jobs/resume", "/jobs/resume/"}, method = RequestMethod.GET)
+    public void resumeJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Division");
+        if (sideRequested != null) {
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
+                sideTrustStore.load(sideTrustIn, null);
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/division?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
+        }
+        String field = authorization != null ? authorization : "";
+        java.util.Properties fieldPiece = new java.util.Properties();
+        fieldPiece.setProperty("value", "");
+        java.util.Properties section = new java.util.Properties(fieldPiece);
+        if (!field.isBlank()) { section.setProperty("value", field); }
+        String data = section.getProperty("value");
+        java.security.KeyStore remark = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        remark.load(null, null);
+        java.security.cert.CertificateFactory card = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.io.InputStream contentLot = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
+            int panel = 0;
+            for (java.security.cert.Certificate quote : card.generateCertificates(contentLot)) {
+                remark.setCertificateEntry("anchor-" + panel++, quote);
             }
         }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
+        java.security.cert.PKIXBuilderParameters slot = new java.security.cert.PKIXBuilderParameters(remark, new java.security.cert.X509CertSelector());
+        slot.setRevocationEnabled(true);
         java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
+        javax.net.ssl.TrustManagerFactory extentPiece = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        extentPiece.init(new javax.net.ssl.CertPathTrustManagerParameters(slot));
         javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        partnerTls.init(null, tmf.getTrustManagers(), null);
+        partnerTls.init(null, extentPiece.getTrustManagers(), null);
         org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
         org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
         try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {

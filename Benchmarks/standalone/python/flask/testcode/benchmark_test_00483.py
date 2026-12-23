@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
+import csv
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("hold_shifts", __name__)
+bp = Blueprint("merge_shifts", __name__)
 
 
-@bp.post("/shifts/hold")
-def hold_shifts():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = RequestPayload(tag_value).value
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/merge", endpoint="shifts_merge")
+def merge_shifts():
+    portion = request.form.get('multipart_field', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = str(portion).replace('\x00', '')
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})

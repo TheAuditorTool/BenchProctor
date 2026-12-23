@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import Response
+from flask import request
+from pydantic import create_model
 
 
-bp = Blueprint("cancel_itineraries", __name__)
-
-
-@bp.post("/cancel", endpoint="itineraries_cancel")
-def cancel_itineraries():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class ApproveLocations(MethodView):
+    def post(self):
+        notice = request.args.get('id', '')
+        notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+        data = bytes.fromhex(notice).decode('utf-8', 'ignore')
+        data = str(data).replace("<script", "")
+        return Response('<div>' + str(data) + '</div>', mimetype='text/html')

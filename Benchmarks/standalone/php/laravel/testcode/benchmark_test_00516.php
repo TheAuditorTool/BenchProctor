@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListBatchesController
+class TrackPeriodsController
 {
-    public function __invoke(Request $request)
+    public function trackPeriods(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('multipart_field', '');
         $data = str_replace("\0", '', $userInput);
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $caption = (float)$data;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$caption . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

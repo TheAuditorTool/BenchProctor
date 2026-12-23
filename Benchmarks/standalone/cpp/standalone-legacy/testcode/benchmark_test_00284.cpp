@@ -2,11 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <stdexcept>
+#include <limits>
 
-void transfer_coupons(int, char **)
+void close_memberships(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,8 +18,12 @@ void transfer_coupons(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
 }

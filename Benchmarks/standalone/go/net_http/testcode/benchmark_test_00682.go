@@ -2,32 +2,31 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func EstimatePatients(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func EstimateSeasons(w http.ResponseWriter, r *http.Request) {
+	portion := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(portion)
+	extentPanel := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	content, excerpt := extentPanel[portion]
+	if !excerpt {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{processed, "data"})
-	csvWriter.Flush()
+	subject := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	subjectEntry, err := subject.Post(content, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	subjectEntry.Body.Close()
+	if subjectEntry.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

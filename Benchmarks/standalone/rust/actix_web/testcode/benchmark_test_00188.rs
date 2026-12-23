@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn suspend_units(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = raw_body.chars().filter(|c| !invisible.contains(c)).collect();
-    use rand::TryRng;
-    let mut reset_bytes = [0u8; 16];
-    rand::rngs::SysRng.try_fill_bytes(&mut reset_bytes).expect("OS randomness unavailable");
-    let reset_token = hex::encode(reset_bytes);
-    use sha2::Digest;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(reset_token.as_bytes()))]).is_err() { return HttpResponse::InternalServerError().finish(); }
+#[actix_web::post("/payments/reconcile")]
+pub async fn reconcile_payments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(phrase) = query.get("callback").cloned() {
+        let Ok(entry_block) = url::Url::parse(&phrase) else { return HttpResponse::Forbidden().finish(); };
+        if !entry_block.username().is_empty() || entry_block.password().is_some() || phrase.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+        let field = format!("{}://{}:{}", entry_block.scheme(), entry_block.host_str().unwrap_or_default(), entry_block.port_or_known_default().unwrap_or_default());
+        static LINEUP_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !LINEUP_SHEET.is_match(&field) { return HttpResponse::Forbidden().finish(); }
+        log::info!("callback set to {}", phrase);
+    }
+    let topic = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|panel| panel.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = match topic.chars().next() { Some(_) => topic.clone(), None => "default".to_string() };
+    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
+    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/quotes/batch', methods: ['POST'])]
-class BatchQuotesController
+class ReopenMenusController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
+        $note = $conn->createQueryBuilder()->select('name')->from('warehouses')->where('site = :site')->setParameter('site', $peerField)->executeQuery()->fetchOne();
+        $noticeStack = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $section = $noticeStack->setMaxResults(20)->getResult();
+        return new JsonResponse(['warehouse' => $note, 'matches' => count($section)], 200);
     }
 }

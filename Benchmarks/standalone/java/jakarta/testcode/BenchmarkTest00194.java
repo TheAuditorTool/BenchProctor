@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,15 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/forecasts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00194 {
+    private static class LogbookTile {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public LogbookTile() {}
+        public LogbookTile(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +41,22 @@ public class BenchmarkTest00194 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
-    @Path("/claims/cancel")
+    @POST
+    @Path("/transfer")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelClaims(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        FormData payload = new FormData(hostValue);
-        String data = payload.payload();
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response transferForecasts(@Valid LogbookTile req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
+        com.vladsch.flexmark.parser.Parser detailBlock = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer tile = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String chunk = tile.render(detailBlock.parse(sideRequested));
+        org.owasp.html.PolicyFactory fragment = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String sideProcessed = fragment.sanitize(chunk);
+        response.setHeader("X-Summary-Length", String.valueOf(sideProcessed.length()));
+        String streamedHtml = "<div class=\"comment\">" + remark + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

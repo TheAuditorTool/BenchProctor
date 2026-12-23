@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "visits", scope: Scope.DEFAULT })
+@Controller("wishlists")
 @UseFilters(FailureFilter)
-export class ShowVisitsController {
-  @Post("show")
-  async showVisits(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showVisits"])).rows[0]?.value ?? "");
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
-  }
-
-  @Post("show/draft")
-  async storeShowVisits(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showVisits", String(draft ?? "")]);
-    return { saved: true };
+export class ReopenWishlistsController {
+  @Post("reopen")
+  async reopenWishlists(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const block = userInput;
+    const data = (block && block.length > 0) ? block : 'default';
+    crypto.createHash("md5").update(data).digest("hex");
+    return { created: true };
   }
 }

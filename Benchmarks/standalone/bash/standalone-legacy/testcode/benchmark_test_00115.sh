@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_categories() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data="${user_input//$'\t'/ }"
-  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+merge_seasons() {
+  user_input="$HTTP_ACCEPT"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  paragraph='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-suspend_categories "$@"
+merge_seasons "$@"

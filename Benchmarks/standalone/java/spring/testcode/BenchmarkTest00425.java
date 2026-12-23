@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00425 {
+    private static class RosterItem {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RosterItem() {}
+        public RosterItem(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,13 +35,15 @@ public class BenchmarkTest00425 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/prescriptions/activate", "/prescriptions/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void activatePrescriptions(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        String data = java.util.Arrays.stream(uploadName.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        request.getServletContext().setAttribute("siteBanner", processed);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping("/warranties/merge")
+    public void mergeWarranties(@Valid @RequestBody RosterItem req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        java.util.Map<String, String> paragraphRow = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String slot = paragraphRow.get(outline);
+        if (slot == null) { response.sendError(400, "unknown destination"); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String phrase = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(slot) + "\">";
+        response.getWriter().print(phrase);
     }
 }

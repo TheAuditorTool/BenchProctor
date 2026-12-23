@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn merge_purchases(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = forwarded_ip.chars().filter(|c| !invisible.contains(c)).collect();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
+pub async fn resume_wishlists(headers: HeaderMap) -> impl IntoResponse {
+    let tile = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let mut data = String::with_capacity(tile.len());
+    for segment_sheet in tile.chars() {
+        if segment_sheet != '\0' { data.push(segment_sheet); }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

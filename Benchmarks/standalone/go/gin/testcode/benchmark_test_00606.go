@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func CreateDiscounts(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		c.String(http.StatusNotFound, "unknown report")
-		return
+type DetailRatingsHandler struct{}
+
+func (DetailRatingsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	data := fieldValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
-
-func registerCreateDiscounts(r gin.IRouter) {
-	r.Group("/discounts").POST("/create", CreateDiscounts)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

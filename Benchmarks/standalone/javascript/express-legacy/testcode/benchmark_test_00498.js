@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
+const joi = require("joi");
 
-async function reserveAddresses(req, res) {
-  const userInput = req.query.id || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
-  res.json({ done: true });
+async function reopenLessons(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const phrase = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = phrase.value;
+  const lodash = require("lodash");
+  const excerptLine = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...excerptLine]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { reserveAddresses };
+module.exports = { reopenLessons };

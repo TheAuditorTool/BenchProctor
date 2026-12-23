@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import jwt
+from lxml import etree
+import io
+import json
 from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def reassign_contacts(request, path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    reader = make_reader(path_value)
-    data = reader()
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class BatchPackages(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        posting = etree.ElementTree(file=io.BytesIO(str(json_value).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+        return JsonResponse({'root': posting.getroot().tag}, status=200)

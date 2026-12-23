@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const unlockSeasons = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  new Function("return (" + String(data) + ");")();
+const priceLeads = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const sheet = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+  const userInput = sheet.value;
+  const data = userInput != null ? userInput : '';
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { unlockSeasons };
+const router = new Router();
+router.post("/price", priceLeads);
+module.exports = router;

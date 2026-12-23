@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import os
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
 import secrets
-from pydantic import create_model
+import jsonschema
 from app_runtime import db
 
 
-def plan_collections():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
+bp = Blueprint("prioritize_warranties", __name__)
+
+
+@bp.post("/prioritize", endpoint="warranties_prioritize")
+def prioritize_warranties():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = '%s' % (auth_header,)
     salt = os.urandom(16)
     derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
     username = 'member-' + secrets.token_hex(4)

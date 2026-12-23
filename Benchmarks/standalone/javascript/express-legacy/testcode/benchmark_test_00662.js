@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const joi = require("joi");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function mergePositions(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ done: true });
+async function extendLessons(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const row = String(userInput);
+  let data;
+  switch (row.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = row.normalize('NFC'); break;
+    default: data = row; break;
+  }
+  const fingerprint = crypto.hash("sha256", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { mergePositions };
+module.exports = { extendLessons };

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,22 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class ResumeAppointmentsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async resumeAppointments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class CreatePortfoliosController {
+  @Post("create")
+  async createPortfolios(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.appendFileSync("report.csv", processed + ",ok\n");
-    return { status: "ok" };
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const sample = crypto.randomBytes(12);
+    const captionBlock = crypto.createCipheriv("aes-256-gcm", blockKey, sample);
+    stream.Readable.from([String(userInput)]).pipe(captionBlock).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([sample, captionBlock.getAuthTag()])));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ResumeAppointmentsController] })
-export class ResumeAppointmentsModule {}

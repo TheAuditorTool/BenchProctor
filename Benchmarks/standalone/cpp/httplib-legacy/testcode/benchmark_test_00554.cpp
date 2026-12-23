@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
+#include <cstdlib>
+#include <algorithm>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct PrioritizeLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void finalize_customers(const httplib::Request &req, httplib::Response &res)
+void PrioritizeLocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = cpp_own(user_input);
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "width=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_finalize_customers(httplib::Server &svr)
-{
-    svr.Post("/customers/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_customers(req, res); });
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class DuplicateCarriersController {
-  @Post()
-  async duplicateCarriers(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.spawnSync("sh", { input: "ls -l " + allowedBin, encoding: "utf8" });
+export class ConfirmDiscountsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async confirmDiscounts(@UploadedFile() file: Express.Multer.File, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }
 
-@Module({ controllers: [DuplicateCarriersController] })
-export class DuplicateCarriersModule {}
+@Module({ controllers: [ConfirmDiscountsController] })
+export class ConfirmDiscountsModule {}

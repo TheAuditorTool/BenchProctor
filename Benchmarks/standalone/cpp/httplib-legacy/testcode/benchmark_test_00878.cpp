@@ -1,31 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void reopen_badges(const httplib::Request &req, httplib::Response &res)
+void rate_categories(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input = req.get_param_value("id");
+    std::fprintf(stderr, user_input.c_str());
+    std::fputc('\n', stderr);
+    res.set_content("ok", "text/plain");
 }
 
-void register_reopen_badges(httplib::Server &svr)
+void register_rate_categories(httplib::Server &svr)
 {
-    svr.Post("/badges/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_badges(req, res); });
+    svr.Post("/categories/rate", [](const httplib::Request &req, httplib::Response &res) { rate_categories(req, res); });
 }

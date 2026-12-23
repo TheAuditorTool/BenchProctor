@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn update_warehouses(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data: String = graphql_var.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| graphql_var.clone());
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+pub async fn reassign_kits(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let text = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = cookie_value.chars().filter(|c| !text.contains(c)).collect();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !_probe.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

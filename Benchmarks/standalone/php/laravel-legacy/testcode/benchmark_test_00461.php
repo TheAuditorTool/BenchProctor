@@ -4,22 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateTeamsController
+class ResumeBalancesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        libxml_clear_errors();
-        $reader = new \XMLReader();
-        $reader->XML((string)$userInput, null, LIBXML_NONET);
-        $name = '';
-        $declared = false;
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $declared = true; break; }
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        if ($declared || libxml_get_last_error() !== false) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = "{$userInput}";
+        $phrase = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($phrase === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $blockGroup = (string) $data;
+        $remark = strrpos($blockGroup, '.');
+        $row = $remark ? substr($blockGroup, 0, $remark) : '';
+        $tile = rtrim(strtr(base64_encode(hash_hmac('sha256', $row, $phrase, true)), '+/', '-_'), '=');
+        if ($row === '' || !hash_equals($tile, rtrim(substr($blockGroup, $remark + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($row, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

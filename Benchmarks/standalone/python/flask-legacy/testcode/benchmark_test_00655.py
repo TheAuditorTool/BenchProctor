@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, jsonify
-import re
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
+from flask import request, jsonify
+import jsonschema
+import contextvars
 
 
-bp = Blueprint("suspend_positions", __name__)
+roster_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@bp.post("/suspend/<path:path_param>", endpoint="positions_suspend")
-def suspend_positions(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success"})
+def track_jobs():
+    panel = request.get_data(as_text=True)
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    roster_group.set(panel)
+    data = roster_group.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    element_stack = os.urandom(16)
+    ciphertext = element_stack + AES.new(key, AES.MODE_CBC, iv=element_stack).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return jsonify({'length': len(ciphertext)}), 200

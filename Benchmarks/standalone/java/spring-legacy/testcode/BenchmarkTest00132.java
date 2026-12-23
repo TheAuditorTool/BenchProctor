@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/portfolios")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00132 {
     @InitBinder
@@ -29,17 +28,12 @@ public class BenchmarkTest00132 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/resume", name = "portfolios.resume")
-    public void resumePortfolios(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", forwardedIp);
-        String data = sw.toString();
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/promotions/update", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void updatePromotions(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = listing.replace("\u0000", "");
+        response.sendRedirect(data);
     }
 }

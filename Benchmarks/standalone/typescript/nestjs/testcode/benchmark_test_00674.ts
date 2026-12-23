@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller({ path: "donations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmBalancesController {
-  @Post("confirm")
-  async confirmBalances(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.compileFunction(String(processed))();
+export class ScheduleDonationsController {
+  @Post("schedule")
+  async scheduleDonations(@Body("field") field: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const phrase = String(timezoneQuery ?? "UTC");
+    const chunkPanel = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(phrase));
+    if (!chunkPanel.success) { throw new BadRequestException({error:"invalid"}); }
+    const element = chunkPanel.data;
+    res.set("X-Timezone", element);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }

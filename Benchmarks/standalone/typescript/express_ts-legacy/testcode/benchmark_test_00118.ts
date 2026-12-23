@@ -2,20 +2,20 @@
 import { Request, Response } from "express";
 import * as childProcess from "child_process";
 import * as joi from "joi";
-import Ajv from "ajv";
+import { NextFunction, Router } from "express";
 
-export const pinEstimates = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const [data] = String(userInput).split(',');
-  childProcess.execSync("echo " + data);
+const splitDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memo = String(req.query.zoom ?? "1");
+  const fragmentEntry = parseFloat(String(memo));
+  res.set("X-Zoom", String(fragmentEntry));
+  const fragment = String(userInput).split(',').filter((piece) => piece.length > 0);
+  const data = fragment.join(' ');
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/split", (req: Request, res: Response, next: NextFunction): void => { splitDonations(req, res).catch(next); });
+export default router;

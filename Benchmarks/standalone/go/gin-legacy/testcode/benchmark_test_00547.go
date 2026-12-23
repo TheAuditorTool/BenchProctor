@@ -2,32 +2,46 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type BatchExpensesHandler struct{}
-
-func (BatchExpensesHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = jwt.MapClaims{"value": multipartValue}
-	var data string
-	switch trimmed := strings.TrimSpace(multipartValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func CreatePayouts(c *gin.Context) {
+	topic := c.Request.Header.Values("X-Tag")
+	var segmentStack string
+	if len(topic) > 0 {
+		segmentStack = topic[0]
 	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = (&yaml.Node{}).Encode(segmentStack)
+	data := strings.TrimFunc(segmentStack, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

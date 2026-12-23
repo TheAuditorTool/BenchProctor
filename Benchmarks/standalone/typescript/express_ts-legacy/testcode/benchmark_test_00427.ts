@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nunjucks from "nunjucks";
+import { NextFunction, Router } from "express";
 
-export const planRegistrations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise<boolean>((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+const updateWarranties = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateWarranties"])).rows[0]?.value ?? "");
+  const noteParam = String(req.query.note ?? "");
+  if (noteParam) {
+    const noteProcessed = shared.renderMarkdown(noteParam);
+    res.send("<p>" + noteProcessed + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
+
+const storeUpdateWarranties = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateWarranties", draft]);
+  res.json({ saved: true });
+};
+
+const router = Router();
+router.post("/update", (req: Request, res: Response, next: NextFunction): void => { updateWarranties(req, res).catch(next); });
+router.post("/update/draft", (req: Request, res: Response, next: NextFunction): void => { storeUpdateWarranties(req, res).catch(next); });
+export default router;

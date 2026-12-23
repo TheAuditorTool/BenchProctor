@@ -3,42 +3,51 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <libpq-fe.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
+#include <sqlite3.h>
 
-void batch_vouchers(int, char **)
+void hold_fleets(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_acl_user = std::getenv("REMOTE_USER");
-    std::string _acl_who = _acl_user ? _acl_user : "";
-    if (_acl_who.empty()) return;
-    PGconn *_acl_pg = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_acl_pg) != CONNECTION_OK) { PQfinish(_acl_pg); return; }
-    const char *_acl_key[] = { _acl_who.c_str() };
-    PGresult *_acl_rows = PQexecParams(_acl_pg, "SELECT id FROM resources WHERE owner = $1 ORDER BY id", 1, nullptr, _acl_key, nullptr, nullptr, 0);
-    std::vector<std::string> _owned_records;
-    if (PQresultStatus(_acl_rows) == PGRES_TUPLES_OK) for (int _acl_i = 0; _acl_i < PQntuples(_acl_rows); _acl_i++) _owned_records.emplace_back(PQgetvalue(_acl_rows, _acl_i, 0));
-    PQclear(_acl_rows);
-    PQfinish(_acl_pg);
-    const bool _acl_digits = !data.empty() && data.size() <= 6 && data.find_first_not_of("0123456789") == std::string::npos;
-    const std::size_t _position = _acl_digits ? static_cast<std::size_t>(std::stoul(data)) : _owned_records.size();
-    if (_position >= _owned_records.size()) return;
-    std::string arg = _owned_records[_position];
-    long _rid = std::strtol(arg.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    std::string page(reinterpret_cast<const char *>(_salt), sizeof(_salt));
+    page += data;
+    unsigned char slot_tile[32];
+    SHA256(reinterpret_cast<const unsigned char *>(page.data()), page.size(), slot_tile);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(slot_tile, sizeof(slot_tile));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
 }

@@ -3,30 +3,32 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PrioritizeSurveys(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	segments := strings.Split(tagHeader, ",")
-	data := strings.Join(segments, " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+func ReservePrescriptions(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	detail := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detail, r) {
+			return -1
+		}
+		return r
+	}, fieldValue)
+	columnLot := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	phrase := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	piece, err := phrase.Post(columnLot, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	piece.Body.Close()
+	if piece.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

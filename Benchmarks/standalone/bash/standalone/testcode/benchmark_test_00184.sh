@@ -1,16 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_expenses() {
-  user_input="$DOTENV_VAR"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+pin_agreements() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-publish_expenses "$@"
+pin_agreements "$@"

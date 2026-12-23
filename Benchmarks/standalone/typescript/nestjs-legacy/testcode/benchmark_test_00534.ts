@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,20 +20,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("channels")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleChannelsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleChannels(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class SettleContactsController {
+  @RequestMapping({ path: "contacts/settle", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async settleContacts(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     function normalize(value: string): string { return value.normalize("NFC"); }
     const data: string = normalize(userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const sample = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", sample, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
-
-@Module({ controllers: [RescheduleChannelsController] })
-export class RescheduleChannelsModule {}

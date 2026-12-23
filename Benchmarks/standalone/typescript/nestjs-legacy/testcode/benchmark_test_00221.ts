@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "listings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankBookingsController {
-  @RequestMapping({ path: "bookings/rank", method: RequestMethod.POST })
-  async rankBookings(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class TallyListingsController {
+  @Post("tally")
+  async tallyListings(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+    }
+    const topic: string[] = [];
+    topic.push(String(userInput));
+    const data = topic.join("");
+    const detailUnit = await require("bcrypt").hash(String(data), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, detailUnit]);
+    return { username };
   }
 }

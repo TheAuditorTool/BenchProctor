@@ -3,26 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'appointments_', path: '/appointments')]
-class ReserveAppointmentsController
+class LockTransfersController
 {
-    #[Route('/reserve', methods: ['POST'])]
-    public function reserveAppointments(Request $request)
+    public function lockTransfers(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

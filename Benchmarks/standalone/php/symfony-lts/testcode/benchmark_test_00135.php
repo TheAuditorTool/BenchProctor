@@ -3,18 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ReserveGrantsController
+#[Route('/bids/summarize', methods: ['POST'])]
+class SummarizeBidsController
 {
-    #[Route(path: '/grants/reserve', name: 'grants_reserve', methods: ['POST'])]
-    public function reserveGrants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $column = ['value' => $userInput];
+        $data = $column['value'] ?? '';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

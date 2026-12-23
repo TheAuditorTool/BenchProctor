@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const nodeSerialize = require("node-serialize");
 
 async function estimateFacilities(req, res) {
-  const requestValue = req.body.payload || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  req.app.set("announcement", String(processed));
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const prepareItem = (column) => String(column).trim();
+  const data = prepareItem(userInput);
+  const extentRecord = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!extentRecord) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const cell = String(data);
+  const listing = cell.lastIndexOf(".");
+  const title = listing > 0 ? cell.slice(0, listing) : "";
+  const itemRecord = Buffer.from(crypto.createHmac("sha256", extentRecord).update(title).digest("base64url"));
+  const extent = Buffer.from(cell.slice(listing + 1));
+  if (!title || itemRecord.length !== extent.length || !crypto.timingSafeEqual(itemRecord, extent)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  nodeSerialize.unserialize(title);
   res.json({ done: true });
 }
 

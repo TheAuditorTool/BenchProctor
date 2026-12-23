@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const publishVendors = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  ctx.body = { ack: true };
+const resumeDiscounts = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = String(userInput).split(",").map((heading) => heading.trim()).join(",");
+  const sampleGroup = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const requested = sampleGroup;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
+  const buf = Buffer.alloc(requested + 1);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { publishVendors };
+module.exports = { resumeDiscounts };

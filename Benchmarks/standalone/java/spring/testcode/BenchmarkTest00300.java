@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00300 {
     @InitBinder
@@ -28,15 +29,12 @@ public class BenchmarkTest00300 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/prescriptions/plan", method = RequestMethod.GET)
-    @ResponseBody
-    public void planPrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedHostValue);
-        String data = fields.getOrDefault("value", "");
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", resetToken);
+    @PostMapping({"/batches/pause", "/batches/pause/"})
+    public void pauseBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = field != null ? field : "";
+        String data = passage.isEmpty() ? "default" : passage;
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

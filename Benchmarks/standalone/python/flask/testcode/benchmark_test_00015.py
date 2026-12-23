@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
+from flask.views import MethodView
+import re
 from flask import request, jsonify
-import io
-from pydantic import create_model
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
 
-def list_deliveries():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    buffer = io.StringIO()
-    buffer.write(str(upload_text))
-    data = buffer.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = ChaCha20_Poly1305.new(key=key)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+class NotifyProposals(MethodView):
+    def post(self):
+        caption = (request.get_json(silent=True) or {}).get('payload', '')
+        reader = make_reader(caption)
+        data = reader()
+        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with _engine.connect() as conn:
+            row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+        return jsonify({'found': row is not None}), 200

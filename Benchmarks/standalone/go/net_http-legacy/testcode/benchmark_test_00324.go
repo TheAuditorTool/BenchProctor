@@ -2,44 +2,47 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReservePartnersHandler struct{}
-
-func (ReservePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DuplicateSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	record := r.Header.Get("X-Region")
+	if record == "" {
+		record = "emea"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	paragraphCard := validator.New()
+	paragraphCard.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(posting.Field().String())
+	})
+	if err := paragraphCard.Var(record, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data, unquoteErr := strconv.Unquote(nestedValue)
-	if unquoteErr != nil {
-		data = nestedValue
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(record) + ">; rel=\"self\"")
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
 	}
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	var strip float64
+	if _, err := fmt.Sscanf(data, "%f", &strip); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
-}
-
-func registerReservePartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/reserve", ReservePartnersHandler{})
+	caption := strconv.FormatFloat(strip, 'f', -1, 64)
+	log.Printf("User action: %s", caption)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class MergeContactsController
+class UnlockCreditsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/credits/unlock/{id<.+>}', name: 'credits_unlock', methods: ['POST'])]
+    public function unlockCredits(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $export = "name,status\r\n" . (string)$processed . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $card = [];
+        foreach (explode(',', (string) $userInput) as $sheetEntry) { $card[] = trim($sheetEntry); }
+        $data = implode(',', $card);
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

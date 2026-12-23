@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-from django.contrib.auth.models import User
+import requests
 
 
-def reschedule_tasks(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+def pause_claims(request):
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    element = request.META.get('HTTP_ACCEPT', '')
+    rework_group = lambda item_stack: item_stack.strip()
+    data = rework_group(element)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    return JsonResponse({"saved": True, "base": requested})

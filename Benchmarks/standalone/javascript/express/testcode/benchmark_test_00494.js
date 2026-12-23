@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-async function holdKits(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function scheduleBenefits(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const ownerParam = String(req.query.owner ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  res.json({ done: true });
 }
 
-module.exports = { holdKits };
+module.exports = { scheduleBenefits };

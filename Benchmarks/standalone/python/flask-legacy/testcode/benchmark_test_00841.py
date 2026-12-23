@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import html
-from flask import Blueprint, request
+import requests
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 import jsonschema
 
 
-bp = Blueprint("duplicate_donations", __name__)
-
-
-@bp.post("/donations/duplicate")
-def duplicate_donations():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
+def track_estimates():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    processed = html.escape(data)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
-    return page.getvalue(), 200, {'Content-Type': 'text/html'}
+    origin_value = _request_doc['value']
+    caption = []
+    for content_field in str(origin_value).split(','):
+        caption.append(content_field.strip())
+    data = ','.join(caption)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/estimates/track", view_func=track_estimates, methods=["POST"])

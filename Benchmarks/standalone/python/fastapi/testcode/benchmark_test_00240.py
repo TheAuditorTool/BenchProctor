@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from app_runtime import db_conn
 
 
-async def resume_vendors(request: Request):
-    host_value = request.headers.get('host', '')
-    data = '{}'.format(host_value)
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([cell])
+router = APIRouter()
+
+
+async def restore_packages(request: Request):
+    requested = request.query_params.get('per_page', '25')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    request.session['per_page'] = requested
+    header_value = request.headers.get('x-custom-header', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}
+
+
+router.add_api_route("/packages/restore", restore_packages, methods=["POST"])

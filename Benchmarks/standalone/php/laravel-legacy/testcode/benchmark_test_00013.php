@@ -3,15 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RankDevicesController
+class BatchChannelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $passage = [];
+        $passage[] = (string) $userInput;
+        $data = implode('', $passage);
+        $quantity = (int) $data;
+        $remarkRecord = (float) $quantity * 1999;
+        if (abs($remarkRecord) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $remarkRecord;
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

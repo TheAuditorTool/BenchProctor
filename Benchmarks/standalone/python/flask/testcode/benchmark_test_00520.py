@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA3_256
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import ctypes
+from flask import request, jsonify
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("submit_balances", __name__)
-
-
-@bp.post("/balances/submit")
-def submit_balances():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    reader = make_reader(referer_value)
-    data = reader()
-    digest = SHA3_256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def pin_timesheets():
+    page = (request.get_json(silent=True) or {}).get('payload', '')
+    row_piece = list(str(page).split(','))
+    subject = []
+    while row_piece:
+        subject.append(row_piece.pop(0).strip())
+    data = ','.join(subject)
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    count = int(data)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

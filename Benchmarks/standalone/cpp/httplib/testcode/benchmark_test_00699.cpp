@@ -2,24 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <map>
 #include "httplib.h"
 
-void cancel_inspections(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
 
-void register_cancel_inspections(httplib::Server &svr)
+void extend_articles(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/inspections/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_inspections(req, res); });
+    std::string user_input = req.matches[1].str();
+    std::map<std::string, std::string> topic = {{"value", user_input}};
+    const std::map<std::string, std::string> draft_strip = {{"value", ""}, {"mode", "plain"}};
+    topic.insert(draft_strip.begin(), draft_strip.end());
+    std::string data = topic["value"];
+    int _port = 8080;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+    res.set_content("ok", "text/plain");
 }

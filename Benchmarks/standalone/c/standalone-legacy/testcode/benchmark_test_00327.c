@@ -6,15 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void resume_forecasts(int argc, char **argv)
+void cancel_products(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char *_dst = malloc(strlen(user_input) + 1);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; user_input[_k] != '\0'; _k++) _dst[_k] = user_input[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "info";
+    if (regcomp(&_opt_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
 }

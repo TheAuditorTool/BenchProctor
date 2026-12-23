@@ -6,12 +6,14 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <limits.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex.h>
 
-void notify_carriers(int argc, char **argv)
+void pause_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     long _clen = 0;
@@ -24,24 +26,24 @@ void notify_carriers(int argc, char **argv)
     }
     const char *user_input = user_input_buf;
     char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    regex_t heading;
+    regmatch_t note_page[2];
+    if (regcomp(&heading, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&heading, user_input, 2, note_page, 0) == 0 && note_page[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(note_page[1].rm_eo - note_page[1].rm_so), user_input + note_page[1].rm_so);
+        regfree(&heading);
     }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    static const struct { const char *remark; const char *draft; } notice[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *title_block = NULL;
+    for (size_t phrase = 0; phrase < sizeof(notice) / sizeof(notice[0]); ++phrase) if (strcmp(data, notice[phrase].remark) == 0) title_block = notice[phrase].draft;
+    if (title_block == NULL) return;
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(title_block, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

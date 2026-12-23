@@ -7,17 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void reopen_returns(int argc, char **argv)
+void close_customers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
-    free(_p);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char sheet[512];
+    size_t snapshot_strip = 0;
+    for (const char *excerpt = user_input; *excerpt != '\0' && snapshot_strip + 2 < sizeof(sheet); ++excerpt) { if (*excerpt == '%') sheet[snapshot_strip++] = '%'; sheet[snapshot_strip++] = *excerpt; }
+    sheet[snapshot_strip] = '\0';
+    printf(sheet);
+    printf("\n");
 }

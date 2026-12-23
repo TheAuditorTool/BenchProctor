@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function reconcileVendors(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileVendors"])).rows[0]?.value ?? "");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ done: true });
+async function splitBalances(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const listing = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!listing) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const phraseLot = String(data);
+  const sentence = phraseLot.lastIndexOf(".");
+  const column = sentence > 0 ? phraseLot.slice(0, sentence) : "";
+  const tileLot = Buffer.from(crypto.createHmac("sha256", listing).update(column).digest("base64url"));
+  const note = Buffer.from(phraseLot.slice(sentence + 1));
+  if (!column || tileLot.length !== note.length || !crypto.timingSafeEqual(tileLot, note)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(column), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-async function storeReconcileVendors(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileVendors", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { reconcileVendors, storeReconcileVendors };
+module.exports = { splitBalances };

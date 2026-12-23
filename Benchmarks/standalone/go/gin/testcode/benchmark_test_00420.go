@@ -2,45 +2,34 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
+	"context"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func ApproveDonations(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	segments := strings.Split(graphqlVar, ",")
-	data := strings.Join(segments, " ")
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := os.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func CreateSurveys(c *gin.Context) {
+	portion, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerApproveDonations(r gin.IRouter) {
-	r.Group("/donations").POST("/approve", ApproveDonations)
+	remarkUnit := string(portion)
+	slot := context.WithValue(context.Background(), ctxKey("request_value"), remarkUnit)
+	data, _ := slot.Value(ctxKey("request_value")).(string)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed order")
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode != nil {
+		orderTotal := totalNode.InnerText()
+		c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	} else {
+		c.String(http.StatusBadRequest, "order total missing")
+	}
 }

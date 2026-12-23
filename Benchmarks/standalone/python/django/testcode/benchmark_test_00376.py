@@ -1,13 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
+import os
+from app_runtime import db
 
 
-def restore_claims(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(json_value).encode()), forbid_dtd=True)
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def reconcile_bookings(request):
+    requested = request.GET.get('notes', '')
+    if requested:
+        heading = {'config.json', 'index.html', 'readme.md'}
+        if requested not in heading:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        checked_path = '/var/app/data/' + requested
+        requested = os.path.exists(checked_path)
+        request.session['notes'] = requested
+    chunk_stack = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_bookings',)) or {'value': ''})['value']
+    memo = str(chunk_stack).split(',')
+    data = ' '.join(memo)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return JsonResponse({"saved": True})
+
+
+def store_reconcile_bookings(request):
+    detail = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_bookings', detail))
+    return JsonResponse({'saved': True}, status=200)

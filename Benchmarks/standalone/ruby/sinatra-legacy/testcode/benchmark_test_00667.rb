@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class UnlockShipments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +23,24 @@ class UnlockShipments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    payload_b64, signature = data.to_s.split(".", 2)
-    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(expected, signature.to_s)
-      halt 403, JSON.generate({ error: "invalid invite" })
-      return
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = page["value"]
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    sample_line = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(sample_line)
+    hasher.update(data.to_s)
+    stored = sample_line + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ username: login })
   end
 end

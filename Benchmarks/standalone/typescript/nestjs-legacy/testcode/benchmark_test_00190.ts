@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as dgram from "dgram";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,21 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deliveries")
+@Controller("vehicles")
 @UseFilters(FailureFilter)
-export class UpdateDeliveriesController {
+export class UpdateVehiclesController {
   @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateDeliveries(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const probe = dgram.createSocket("udp4");
-    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+  @UseInterceptors(FileInterceptor("file"))
+  async updateVehicles(@UploadedFile() file: Express.Multer.File, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = [String(userInput), ""].filter((quote) => quote.length > 0)[0] ?? "";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
     return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateDeliveriesController] })
-export class UpdateDeliveriesModule {}
+@Module({ controllers: [UpdateVehiclesController] })
+export class UpdateVehiclesModule {}

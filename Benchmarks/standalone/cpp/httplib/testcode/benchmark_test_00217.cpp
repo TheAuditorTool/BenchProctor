@@ -2,27 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex>
 #include "httplib.h"
 
-void confirm_discounts(const httplib::Request &req, httplib::Response &res)
+static std::string recast_panel(const std::string &excerpt) { std::string::size_type _b = excerpt.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? excerpt : excerpt.substr(_b); }
+
+void reserve_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _ckey, _civ, 1, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.body;
+    std::string data = recast_panel(user_input);
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex part_group("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, part_group) ? _opt : std::string("default");
+    std::cout << "format=" << _opt_kept << '\n';
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

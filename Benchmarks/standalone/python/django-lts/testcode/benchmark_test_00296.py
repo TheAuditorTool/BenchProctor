@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
+from django.contrib import messages
+import re
 import json
-from pydantic import create_model
+import jsonschema
 
 
-def split_credits(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = str(basic_user).replace('\x00', '')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def batch_departments(request):
+    sample = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = str(sample).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

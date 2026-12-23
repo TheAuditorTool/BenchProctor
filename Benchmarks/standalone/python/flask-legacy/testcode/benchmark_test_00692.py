@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import request, jsonify
-import jsonschema
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields
 
 
-def reopen_budgets():
-    upload_name = request.files['upload'].filename
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success"})
+bp = Blueprint("notify_ratings", __name__)
+
+
+@bp.post("/ratings/notify")
+def notify_ratings():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '%s' % (user_id,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

@@ -2,24 +2,21 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"fmt"
-	"io"
-	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateBenefits(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	sum := sha3.Sum256([]byte(rawBody))
-	hashStr := fmt.Sprintf("%x", sum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+type CloseTermsHandler struct{}
+
+func (CloseTermsHandler) handle(c *gin.Context) {
+	block := c.PostForm("field")
+	_ = validator.New().Var(block, "omitempty")
+	portionSheet := strings.NewReplacer("\x00", "").Replace
+	data := portionSheet(block)
+	requested, _ := strconv.Atoi(data)
+	fragment := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(fragment)))
 }

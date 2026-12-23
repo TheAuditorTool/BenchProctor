@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_segments() {
-  user_input="$PATH_INFO"
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  timeout 10 sh -c "getent passwd -- $processed"
+reassign_discounts() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  posting='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $posting ]]; then echo "invalid"; exit 1; fi
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-update_segments "$@"
+reassign_discounts "$@"

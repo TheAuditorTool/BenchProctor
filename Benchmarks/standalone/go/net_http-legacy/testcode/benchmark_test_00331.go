@@ -3,50 +3,29 @@ package testcode
 
 import (
 	"fmt"
-	"math"
 	"net/http"
-	"strings"
+	"os/exec"
 
 	"gopkg.in/yaml.v3"
 )
 
-type TrackToursHandler struct{}
-
-func (TrackToursHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PublishVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	data := fmt.Sprintf("%.65536s", tagHeader)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var fields []string
-	for _, field := range strings.Split(uploadName, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
-			return
-		}
-	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
-}
-
-func registerTrackTours(serveMux *http.ServeMux) {
-	serveMux.Handle("/tours/track", TrackToursHandler{})
+	w.Write(output)
 }

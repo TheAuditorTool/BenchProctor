@@ -7,24 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void list_grants(int argc, char **argv)
+void submit_wishlists(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    char section[256];
+    section[0] = '\0';
+    FILE *posting_batch = fopen("/tmp/data", "r");
+    if (posting_batch != NULL) {
+        if (fgets(section, sizeof(section), posting_batch) == NULL) section[0] = '\0';
+        fclose(posting_batch);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    printf("%s\n", _p);
-    free(_p);
+    section[strcspn(section, "\n")] = '\0';
+    const char *user_input = section;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_sep = strstr(data, "://");
+    putchar(_sep != NULL ? _sep[3] : '?');
+    putchar('\n');
 }

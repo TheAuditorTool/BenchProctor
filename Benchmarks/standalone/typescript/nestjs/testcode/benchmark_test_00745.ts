@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class ArchiveAgreementsController {
-  @RequestMapping({ path: "agreements/archive", method: RequestMethod.POST })
-  async archiveAgreements(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class TallyArticlesController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyArticles(@Headers("referer") referer: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const subject = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(subject);
+    const userInput = subject.value;
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const summaryStack = String(userInput).split(',').filter((section) => section.length > 0);
+    const data = summaryStack.join(' ');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TallyArticlesController] })
+export class TallyArticlesModule {}

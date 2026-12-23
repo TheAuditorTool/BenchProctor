@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "csv"
+require "net/ldap"
 
-class ShowDevices < Sinatra::Base
+class ResumeProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,27 @@ class ShowDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+  post Mustermann.new("/proposals/resume") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    draft = -> { user_input.to_s.strip }
+    data = draft.call
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    item_piece = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless item_piece.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ tag: peer_field_value, updated: updated })
   end
 end

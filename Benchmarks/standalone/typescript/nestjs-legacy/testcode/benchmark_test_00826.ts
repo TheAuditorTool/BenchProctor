@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,18 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "events", scope: Scope.DEFAULT })
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class ApproveEventsController {
-  @Post("approve")
-  async approveEvents(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.app.set("announcement", String(processed));
-    return { created: true };
+export class SuspendCampaignsController {
+  @Post("suspend")
+  async suspendCampaigns(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
+    return { name: value };
   }
 }

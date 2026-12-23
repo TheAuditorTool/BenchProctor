@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Query, Req, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,22 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("jobs")
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyJobsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  async notifyJobs(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+export class PauseReservationsController {
+  @Post("pause")
+  @UseInterceptors(FileInterceptor("file"))
+  async pauseReservations(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const rangeParam = String(rangeQuery ?? "own");
+    if (rangeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", rangeParam === "all" ? "all" : "own");
+    const data = `${userInput}`;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [NotifyJobsController] })
-export class NotifyJobsModule {}

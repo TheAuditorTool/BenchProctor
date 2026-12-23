@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Param, Post, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanPortfoliosController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async planPortfolios(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class NotifyKitsController {
+  @Post(":id")
+  async notifyKits(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }
 
-@Module({ controllers: [PlanPortfoliosController] })
-export class PlanPortfoliosModule {}
+@Module({ controllers: [NotifyKitsController] })
+export class NotifyKitsModule {}

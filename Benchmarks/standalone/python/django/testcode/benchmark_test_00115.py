@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import HttpResponse
-from django.template import Template, Context
-import json
+import jsonschema
 
 
-def detail_reservations(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = json_value if json_value else 'default'
-    page = Template('<div>{{ value }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def estimate_payouts(request):
+    part = request.POST.get('field', '')
+    note_row = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(note_row)
+    part = note_row['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(part)
+    data = str(data).replace("<script", "")
+    slot = HttpResponse(content_type='text/html')
+    slot.write('<div>' + str(data) + '</div>')
+    return slot

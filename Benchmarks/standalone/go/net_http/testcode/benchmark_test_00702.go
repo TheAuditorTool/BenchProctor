@@ -2,35 +2,49 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xmlquery"
 )
 
-func ApprovePositions(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fmt.Sprintf("%.65536s", fieldValue)
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+func PriceWarehouses(w http.ResponseWriter, r *http.Request) {
+	element := r.URL.Query().Get("region")
+	if element == "" {
+		element = "emea"
+	}
+	sheetLine := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !sheetLine.MatchString(element) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerApprovePositions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /positions/approve", func(w http.ResponseWriter, r *http.Request) { ApprovePositions(w, r) })
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(element) + ">; rel=\"self\"")
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

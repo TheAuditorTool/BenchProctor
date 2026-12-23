@@ -1,18 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
+import ldap3
+import re
+from flask import Blueprint, request, jsonify
+from flask import session
+import os
 import jsonschema
-from app_runtime import db
 
 
-class ResumeAssets(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        _request_doc = {'value': json_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        json_value = _request_doc['value']
-        data = json.loads(json_value).get('value', '')
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+class BulletinRecord:
+    def __init__(self, listing):
+        self._raw = listing
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("reassign_warehouses", __name__)
+
+
+@bp.post("/warehouses/reassign")
+def reassign_warehouses():
+    requested = request.args.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['view'] = requested
+    memo_part = request.get_data(as_text=True)
+    _request_doc = {'value': memo_part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo_part = _request_doc['value']
+    data = BulletinRecord(memo_part).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

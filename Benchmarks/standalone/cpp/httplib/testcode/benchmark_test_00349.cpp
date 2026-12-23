@@ -2,36 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
 #include "httplib.h"
 
-void lock_deliveries(const httplib::Request &req, httplib::Response &res)
+struct VolumeBlock { virtual std::string convert_sheet() const = 0; virtual ~VolumeBlock() = default; };
+struct PamphletGroup : VolumeBlock { std::string snapshot; explicit PamphletGroup(const std::string &segment_field) : snapshot(segment_field) {} std::string convert_sheet() const override { return snapshot; } };
+
+void restore_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    const std::string _bound = ";" + _claims + ";";
-    if (_bound.find(";iss=https://issuer.internal;") == std::string::npos || _bound.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex row("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string card = _opt.size() <= 256 && std::regex_match(_opt, row) ? _opt : std::string("default");
+    std::cout << "showing view " << card << std::endl;
+    std::string user_input = req.form.get_file("file").filename;
+    PamphletGroup portion(user_input);
+    const VolumeBlock &quote_unit = portion;
+    std::string data = quote_unit.convert_sheet();
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string title = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", title.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
 }
 
-void register_lock_deliveries(httplib::Server &svr)
+void register_restore_registrations(httplib::Server &svr)
 {
-    svr.Post("/deliveries/lock", [](const httplib::Request &req, httplib::Response &res) { lock_deliveries(req, res); });
+    svr.Post("/registrations/restore", [](const httplib::Request &req, httplib::Response &res) { restore_registrations(req, res); });
 }

@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+from flask.views import MethodView
+import bcrypt
 from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def review_promotions():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+class FinalizeAppointments(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        def adapt_group(outline):
+            yield outline
+        data = next(adapt_group(auth_header))
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

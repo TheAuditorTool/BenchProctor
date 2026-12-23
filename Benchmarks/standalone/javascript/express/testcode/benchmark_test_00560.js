@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const https = require("https");
-const fs = require("fs");
+const joi = require("joi");
 
-async function confirmFleets(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmFleets"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+async function extendCategories(req, res) {
+  const requestValue = req.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const posting = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const listingColumn = posting.get(String(data));
+  if (listingColumn === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.writeHead(302, { Location: String(listingColumn) }).end(); return;
 }
 
-async function storeConfirmFleets(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmFleets", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { confirmFleets, storeConfirmFleets };
+module.exports = { extendCategories };

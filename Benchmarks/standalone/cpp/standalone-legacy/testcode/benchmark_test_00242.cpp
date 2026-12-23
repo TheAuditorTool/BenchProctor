@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
+#include <cstdio>
+#include <cstring>
 
-void close_lots(int, char **)
+void settle_quotes(int, char **)
 {
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
+    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[16];
+    size_t posting_panel = data.size();
+    if (posting_panel >= sizeof(_dst)) posting_panel = sizeof(_dst) - 1;
+    std::memcpy(_dst, data.c_str(), posting_panel);
+    _dst[posting_panel] = '\0';
+    std::cout << _dst << std::endl;
 }

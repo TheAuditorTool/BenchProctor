@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_listings(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", auth_header.clone())]);
-    let data = options["value"].clone();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let _ = mac.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+#[actix_web::post("/tours/schedule")]
+pub async fn schedule_tours(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct LedgerExtent { payload: String, received_bytes: usize }
+    fn resolve_stack(posting_panel: LedgerExtent) -> String { if posting_panel.received_bytes > 1_048_576 { String::new() } else { posting_panel.payload } }
+    let data = resolve_stack(LedgerExtent { received_bytes: sentence.len(), payload: sentence.clone() });
+    static BLUEPRINT_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !BLUEPRINT_LOT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
 
-class NotifyBids < Sinatra::Base
+class UpdateTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +17,13 @@ class NotifyBids < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sheet = ->(notice_piece) { notice_piece.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sheet.call(user_input)
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
     end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    content_type :json
-    JSON.generate({ found: !account.nil? })
   end
 end

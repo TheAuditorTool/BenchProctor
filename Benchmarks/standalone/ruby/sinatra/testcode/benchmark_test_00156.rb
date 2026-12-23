@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UnlockAgreements < Sinatra::Base
+class TallyPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +17,15 @@ class UnlockAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/agreements/unlock" do
-    user_input = DB[:kv_cache].where(k: "draft:unlock_agreements").get(:value).to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
-    content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/agreements/unlock/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:unlock_agreements", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post Mustermann.new("/positions/tally") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    block = -> { user_input.to_s.strip }
+    data = block.call
+    slot_batch = data.to_s
+    slot_batch = "'" + slot_batch if slot_batch.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [slot_batch, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

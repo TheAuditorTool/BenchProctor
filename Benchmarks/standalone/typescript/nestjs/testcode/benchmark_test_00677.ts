@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ActivateBranchesController {
-  @Post()
-  async activateBranches(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    console.info("user action: " + String(processed));
+export class RatePurchasesController {
+  @RequestMapping({ path: "purchases/rate", method: RequestMethod.POST })
+  async ratePurchases(@Headers("accept") accept: string, @Query("section") sectionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const slot = String(sectionQuery ?? "general");
+    const snapshotPiece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(slot));
+    res.set("X-Section", snapshotPiece);
+    const title = userInput;
+    const data = (title && title.length > 0) ? title : 'default';
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const panel = dgram.createSocket("udp4");
+    panel.send("ping", 514, new URL(String(data)).hostname, () => panel.close());
     return { created: true };
   }
 }
-
-@Module({ controllers: [ActivateBranchesController] })
-export class ActivateBranchesModule {}

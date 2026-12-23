@@ -1,20 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Blueprint, request, jsonify
-import socket
-import urllib.parse
-from pydantic import create_model
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("settle_segments", __name__)
+almanac_strip = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/segments/settle")
-def settle_segments():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '{}'.format(json_value)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    s = socket.create_connection((urllib.parse.urlparse(str(processed)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("resume_appointments", __name__)
+
+
+@bp.post("/resume", endpoint="appointments_resume")
+def resume_appointments():
+    section = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+    data = '%s' % (section,)
+    with Session(almanac_strip) as slot_column:
+        quote = slot_column.scalars(select(User).where(User.name == str(data))).first()
+    topic = getattr(quote, 'name', '').lower()
+    return jsonify({'contact': topic}), 200

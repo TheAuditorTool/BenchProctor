@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class PublishPaymentsController
+class RateCoursesController
 {
-    public function publishPayments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $clause);
+        $data = $clause[1];
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

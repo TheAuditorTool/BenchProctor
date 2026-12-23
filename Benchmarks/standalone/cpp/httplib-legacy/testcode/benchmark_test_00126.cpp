@@ -1,43 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <sstream>
+#include <curl/curl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct ReconcileWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReassignCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ReconcileWishlistsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReassignCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::string _sig_b64 = data.substr(_dot + 1);
-    std::FILE *_kf = std::fopen("/etc/app/keys/issuer.pub", "r");
-    if (!_kf) { res.status = 503; res.set_content("issuer key unavailable", "text/plain"); return; }
-    EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_issuer) { res.status = 503; res.set_content("issuer key unavailable", "text/plain"); return; }
-    std::vector<unsigned char> _sig(_sig_b64.size() + 1);
-    int _sig_len = EVP_DecodeBlock(_sig.data(), reinterpret_cast<const unsigned char *>(_sig_b64.data()), static_cast<int>(_sig_b64.size()));
-    for (std::string::size_type _p = _sig_b64.size(); _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-    bool _valid = _sig_len > 0 && EVP_DigestVerifyInit(_vctx, nullptr, EVP_sha256(), nullptr, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig.data(), static_cast<size_t>(_sig_len), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1;
-    EVP_MD_CTX_free(_vctx);
-    EVP_PKEY_free(_issuer);
-    if (!_valid) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    const std::string _bound = ";" + _claims + ";";
-    if (_bound.find(";iss=https://issuer.internal;") == std::string::npos || _bound.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.form.get_file("upload").content;
+    std::ostringstream part;
+    part << user_input;
+    std::string data = part.str();
+    const std::string _opt = req.get_param_value("view");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
 }

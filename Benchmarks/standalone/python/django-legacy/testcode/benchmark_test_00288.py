@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import os
-import hashlib
+from pydantic import create_model
 from app_runtime import db
 
 
-class EstimatePartners(View):
-    def post(self, request):
-        ua_value = request.META.get('HTTP_USER_AGENT', '')
-        def values(item):
-            yield item
-        data = next(values(ua_value))
-        token = '%032x' % int.from_bytes(os.urandom(16), 'big')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def split_events(request):
+    memo = request.body.decode('utf-8')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = str(memo)[:1048576]
+    requested = request.GET.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['scope'] = requested
+    entry_unit = request.session.get('owned_records') or []
+    chunk = str(data).strip()
+    if not chunk.isdigit() or int(chunk) >= len(entry_unit):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(entry_unit[int(chunk)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)
+
+
+urlpatterns = [
+    path("events/split", split_events, name="events-split"),
+]

@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-from dataclasses import dataclass
 from pydantic import create_model
+import contextvars
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+theme_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-def prioritize_devices(request, path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    form = FormData(payload=path_value)
-    data = form.payload
-    quantities = [int(q) for q in str(data).split(',')]
-    exact = sum(quantities)
-    if not -2147483648 <= exact <= 2147483647:
-        return JsonResponse({'error': 'total too large'}, status=400)
-    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
-    return JsonResponse({'total': int(total)}, status=200)
-
-
-urlpatterns = [
-    path("devices/prioritize/<path:path_param>", prioritize_devices, name="devices-prioritize"),
-]
+def finalize_agreements(request, path_param):
+    title = path_param
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    theme_stack.set(title)
+    data = theme_stack.get()
+    requested = request.GET.get('locale', 'en_US')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['__Secure-session'] = str(data)
+    resp.cookies['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

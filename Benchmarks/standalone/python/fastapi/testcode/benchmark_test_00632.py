@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-import jsonschema
-import contextvars
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from fastapi.responses import JSONResponse
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def reopen_kits(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    _request_value.set(tag_header)
-    data = _request_value.get()
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+async def merge_vehicles(request: Request):
+    fragment = request.headers.get('x-forwarded-for', '')
+    data = f'{fragment!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    part_extent = os.urandom(12)
+    ciphertext = part_extent + AESGCM(key).encrypt(part_extent, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-router.add_api_route("/kits/reopen", reopen_kits, methods=["POST"])
+router.add_api_route("/vehicles/merge", merge_vehicles, methods=["POST"])

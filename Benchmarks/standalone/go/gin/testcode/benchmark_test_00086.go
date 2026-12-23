@@ -2,27 +2,30 @@
 package testcode
 
 import (
+	"math"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func LockCarts(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_, _ = bson.Marshal(bson.M{"value": basicUser})
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func PinSuppliers(c *gin.Context) {
+	sheet := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(sheet)
+	data := strings.ReplaceAll(sheet, "\x00", "")
+	const summaryPanel = 50
+	var fragment uint64
+	for range strings.Split(data, ",") {
+		fragment++
+		if fragment > math.MaxUint8 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
 		}
-		return r
 	}
-	data := strings.Map(toPlainSpace, basicUser)
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
+	if fragment > summaryPanel {
+		c.String(http.StatusBadRequest, "too many recipients")
+		return
 	}
-	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + cell + ",active\r\n"))
+	c.JSON(http.StatusOK, map[string]uint64{"queued": fragment})
 }

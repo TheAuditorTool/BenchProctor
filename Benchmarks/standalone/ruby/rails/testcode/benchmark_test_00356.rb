@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class CloseItinerariesController < ApplicationController
+class ExtendDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,12 @@ class CloseItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_itineraries
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    session[:data] = processed.to_s
+  def extend_discounts
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Host-layout"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

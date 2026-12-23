@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function submitBenefits(req, res) {
-  const userInput = req.query.id || "";
-  const [data] = String(userInput).split(',');
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function approveBadges(req, res) {
+  const userInput = req.headers.accept || "";
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  Object.assign(req.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/benefits/submit").post((req, res, next) => submitBenefits(req, res).catch(next));
-};
+module.exports = { approveBadges };

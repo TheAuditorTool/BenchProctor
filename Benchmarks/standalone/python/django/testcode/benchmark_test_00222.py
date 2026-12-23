@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import requests
-import jsonschema
+from django.views import View
+from django.http import HttpResponse
+import json
+from marshmallow import Schema, fields
 
 
-def reserve_warranties(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = str(referer_value)[:1048576]
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.head(str(processed), allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+class RestoreWarranties(View):
+    def post(self, request):
+        tile = request.META.get('HTTP_REFERER', '')
+        tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+        try:
+            data = json.loads(tile).get('value', tile)
+        except (json.JSONDecodeError, AttributeError):
+            data = tile
+        tile_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        data = tile_extent.get(str(data), '/')
+        return HttpResponse(status=302, headers={'Location': str(data)})

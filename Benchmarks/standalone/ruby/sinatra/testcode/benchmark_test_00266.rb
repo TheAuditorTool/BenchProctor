@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
+require "dry/schema"
 
-class DuplicatePlans < Sinatra::Base
+class UpdateInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,11 @@ class DuplicatePlans < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ text: text })
+    JSON.generate({ status: "ok" })
   end
 end

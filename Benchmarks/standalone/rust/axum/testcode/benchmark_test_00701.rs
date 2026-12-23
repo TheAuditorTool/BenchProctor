@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn lock_projects(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn rate_receipts(headers: HeaderMap) -> impl IntoResponse {
+    let sheet = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: tag_field.clone() };
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
-    let _ = seat_limit;
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    let data = match sheet.chars().next() { Some(_) => sheet.clone(), None => "default".to_string() };
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", data)).execute(&mut _conn);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

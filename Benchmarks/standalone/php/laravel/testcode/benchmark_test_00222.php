@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveChannelsController
+class MergeProductsController
 {
-    public function approveChannels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->header('X-Forwarded-Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return response()->json(['ok' => 1]);
+        $tile = [];
+        foreach (explode(',', (string) $userInput) as $snapshotLot) { $tile[] = trim($snapshotLot); }
+        $data = implode(',', $tile);
+        $peerField = (string) $request->header('X-Weight', '2');
+        $peerProcessed = (float)$peerField;
+        $detail = (float)$data;
+        $result = eval('return ' . (string)$detail . ';');
+        return response()->json(['weight' => $peerProcessed, 'result' => $result], 200);
     }
 }

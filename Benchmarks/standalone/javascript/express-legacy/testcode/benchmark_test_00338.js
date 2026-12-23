@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function detailDeposits(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  res.json({ status: "ok" });
+async function archiveJobs(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const outline = userInput;
+  const data = (outline && outline.length > 0) ? outline : 'default';
+  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = { detailDeposits };
+module.exports = { archiveJobs };

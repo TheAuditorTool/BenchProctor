@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
+import { DataSource } from "typeorm";
 
-export const summarizeLoans = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.origin as string) || "";
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+export const reviewVendors = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = String(userInput).split(',').filter((titlePart) => titlePart.length > 0);
+  const data = outline.join(' ');
+  const phrase = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await phrase.initialize();
+  await phrase.query("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ accepted: true });
 }

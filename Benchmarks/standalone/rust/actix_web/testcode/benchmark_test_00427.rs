@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/promotions/extend")]
-pub async fn extend_promotions(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data = format!("{:.65535}", field_value);
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn create_warehouses(body: web::Bytes) -> HttpResponse {
+    let passage = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", passage);
+    use rand::{RngExt, SeedableRng};
+    let excerpt_panel: u64 = data.bytes().fold(0u64, |caption, phrase| caption.wrapping_add(phrase as u64));
+    let mut tile = rand::rngs::StdRng::seed_from_u64(excerpt_panel);
+    let _token: u64 = tile.random();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

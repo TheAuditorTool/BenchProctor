@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "securerandom"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PrioritizeTransfers < Sinatra::Base
+class DetailWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +17,15 @@ class PrioritizeTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: _salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post Mustermann.new("/wishlists/detail") do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

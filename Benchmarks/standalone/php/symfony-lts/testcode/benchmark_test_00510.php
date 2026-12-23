@@ -3,22 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class AssignSubscriptionsController
+#[Route(name: 'carts_', path: '/carts')]
+class PauseCartsController
 {
-    public function assignSubscriptions(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseCarts(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$processed, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($page, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Host', '');
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        return new JsonResponse(["region" => $peerListing !== false, "committed" => true]);
     }
 }

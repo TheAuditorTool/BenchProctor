@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-import io
-from django.http import HttpResponse
+from django.http import JsonResponse
+import os
+import re
 
 
-def extend_locations(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
-
-
-urlpatterns = [
-    path("locations/extend", extend_locations, name="locations-extend"),
-]
+def track_teams(request):
+    note = request.META.get('HTTP_REFERER', '')
+    def rework_block(piece_column):
+        return piece_column.strip()
+    data = rework_block(note)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.popen('ls -l -- ' + str(data)).read()
+    return JsonResponse({"saved": True})

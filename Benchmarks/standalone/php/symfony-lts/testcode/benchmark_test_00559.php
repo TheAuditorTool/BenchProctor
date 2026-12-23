@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class ArchiveReturnsController
+class TrackLoansController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/loans/track/{id<.+>}', name: 'loans_track', methods: ['POST'])]
+    public function trackLoans(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $piece): string => strtoupper($piece[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Currency-Order', 'code');
+        $recordExtent = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['currencies' => $recordExtent, 'rows' => $rows], 200);
     }
 }

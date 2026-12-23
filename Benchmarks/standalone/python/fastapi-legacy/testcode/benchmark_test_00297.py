@@ -1,12 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import HTMLResponse
-import bleach
+from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
+import functools
+import jsonschema
 
 
-async def extend_inspections(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    display_name = request.query_params.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    return HTMLResponse('<div>' + str(header_value) + '</div>')
+router = APIRouter()
+
+
+async def show_portfolios(request: Request):
+    chunk = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    clause_extent = functools.partial(''.join, [str(chunk)])
+    data = clause_extent()
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)
+
+
+router.add_api_route("/portfolios/show", show_portfolios, methods=["POST"])

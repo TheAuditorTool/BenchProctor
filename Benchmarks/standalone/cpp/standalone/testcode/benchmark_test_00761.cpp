@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
 
-void merge_campaigns(int argc, char **argv)
+void finalize_vendors(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char outline) { return outline != ' ' && outline != '\t'; }));
+    std::cout.flush();
+    std::string panel_page = std::string("grep -- ") + data + " /var/log/app.log";
+    FILE *clause = popen(panel_page.c_str(), "r");
+    if (clause) pclose(clause);
 }

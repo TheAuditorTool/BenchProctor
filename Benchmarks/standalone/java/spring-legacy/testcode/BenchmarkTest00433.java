@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00433 {
     @InitBinder
@@ -28,14 +28,25 @@ public class BenchmarkTest00433 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/credits/pin", method = RequestMethod.GET)
-    @ResponseBody
-    public void pinCredits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = hostValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", resetToken);
+    static final class BookletSlip {
+        private final String slot;
+        BookletSlip(String slot) { this.slot = java.util.Objects.requireNonNullElse(slot, "").strip(); }
+        String getPayload() { return slot; }
+    }
+
+    @RequestMapping(path = {"/enrollments/settle", "/enrollments/settle/"}, method = RequestMethod.GET)
+    public void settleEnrollments(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topicPiece = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topicPiece);
+        BookletSlip slot = new BookletSlip(topicPiece);
+        String data = slot.getPayload();
+        double section;
+        try { section = Double.parseDouble(data); }
+        catch (NumberFormatException inputProblem) { response.sendError(400); return; }
+        String caption = String.valueOf(section);
+        try (redis.clients.jedis.Jedis draft = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            draft.setex("verified-email:" + caption, 3600, "true");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

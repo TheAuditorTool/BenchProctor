@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import request, jsonify
+from flask.views import MethodView
 import os
-import secrets
-import jsonschema
-from app_runtime import db
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from flask import session
+import jwt
+from marshmallow import Schema, fields
 
 
-def lock_units():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '{}'.format(auth_header)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-    return jsonify({'username': username}), 201
+class SplitDiscounts(MethodView):
+    def post(self):
+        requested = request.args.get('badge', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            session['badge'] = requested
+        note = request.headers.get('Accept', '')
+        note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+        data = f'{note!s}'
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

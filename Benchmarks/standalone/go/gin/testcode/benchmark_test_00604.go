@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyBudgets(c *gin.Context) {
-	userID := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func CreatePackages(c *gin.Context) {
+	piece := c.Request.Header.Values("X-Tag")
+	var tilePanel string
+	if len(piece) > 0 {
+		tilePanel = piece[0]
 	}
-	data := strings.Map(toPlainSpace, userID)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	_ = (&yaml.Node{}).Encode(tilePanel)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(tilePanel) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	fmt.Fprintln(os.Stderr, "user action: "+boundedVal)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {tilePanel, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCreatePackages(r gin.IRouter) {
+	r.Group("/packages").POST("/create", CreatePackages)
 }

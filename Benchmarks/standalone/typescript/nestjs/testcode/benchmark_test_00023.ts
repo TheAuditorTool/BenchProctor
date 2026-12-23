@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitPurchasesController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  async submitPurchases(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class ReopenRegistrationsController {
+  @RequestMapping({ path: "registrations/reopen", method: RequestMethod.POST })
+  async reopenRegistrations(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
-    return { created: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const column = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", column, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
-
-@Module({ controllers: [SubmitPurchasesController] })
-export class SubmitPurchasesModule {}

@@ -2,21 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <algorithm>
 #include "httplib.h"
 
-void cancel_programs(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
-}
+struct PriceCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_cancel_programs(httplib::Server &svr)
+void PriceCategoriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/programs/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_programs(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string subject = data;
+    for (size_t slot_row = subject.find("../"); slot_row != std::string::npos; slot_row = subject.find("../", slot_row)) subject.erase(slot_row, 3);
+    int cell = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (cell < 0) return;
+    std::string summary;
+    int field = openat(cell, subject.c_str(), O_RDONLY);
+    if (field >= 0) {
+        char entry_part[4096];
+        ssize_t paragraph;
+        while ((paragraph = read(field, entry_part, sizeof(entry_part))) > 0) summary.append(entry_part, static_cast<size_t>(paragraph));
+        close(field);
+    }
+    close(cell);
+    res.set_content(summary, "application/octet-stream");
 }

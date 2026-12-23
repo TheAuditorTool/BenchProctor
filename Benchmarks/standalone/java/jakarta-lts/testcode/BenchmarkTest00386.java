@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/transfers")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00386 {
 
@@ -33,25 +34,17 @@ public class BenchmarkTest00386 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/summarize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileWarranties(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data;
-        switch (fieldValue.isEmpty() ? '\0' : fieldValue.charAt(0)) {
-            case '\uFEFF': data = fieldValue.substring(1); break;
-            case ' ': case '\t': data = fieldValue.strip(); break;
-            default: data = fieldValue; break;
-        }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response summarizeTransfers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = host != null ? host : "";
+        java.util.Map.Entry<String, Boolean> snapshotBlock = summary.startsWith("\uFEFF") ? java.util.Map.entry(summary.substring(1), true) : java.util.Map.entry(summary, false);
+        String data = snapshotBlock.getValue() ? snapshotBlock.getKey().strip() : snapshotBlock.getKey();
+        java.util.Map<String, String> quote = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String element = quote.get(data);
+        boolean excerpt = element.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(excerpt));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,18 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller({ path: "vehicles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReopenGuestsController {
-  @Post("reopen")
-  async reopenGuests(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+export class TrackVehiclesController {
+  @Post("track")
+  async trackVehicles(@Query("id") id: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = id || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    req.app.locals.announcement = String(data);
+    const remark = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(remark)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", remark);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const noticeSlip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
+    if (!noticeSlip.success) { throw new BadRequestException({error:"invalid"}); }
+    const section = noticeSlip.data;
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + section + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }

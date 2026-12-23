@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn cancel_badges(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = if graphql_var.len() <= 65_536 { graphql_var.clone() } else { graphql_var.chars().take(65_536).collect() };
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    crate::shared::ldap_search(&format!("uid={}", processed));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn activate_visits(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let page = {
+        let mut part_panel = String::new();
+        while let Some(Ok(slot)) = payload.next().await {
+            if let Some(clause) = slot.content_disposition().and_then(|phrase| phrase.get_filename()) { part_panel = clause.to_string(); break; }
+        }
+        part_panel
+    };
+    let row_extent = std::collections::HashMap::from([("value", page.clone())]);
+    let data = row_extent.get("value").cloned().unwrap_or_default();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

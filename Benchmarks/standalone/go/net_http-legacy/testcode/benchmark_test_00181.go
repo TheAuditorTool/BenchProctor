@@ -2,33 +2,30 @@
 package testcode
 
 import (
-	"math"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowCustomers(w http.ResponseWriter, r *http.Request) {
+func RescheduleGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/customers/show/")
-	_ = jwt.MapClaims{"value": pathValue}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pathValue)[1]
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	item := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": item}
+	data := strings.ReplaceAll(item, "\x00", "")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	lineTotal := uint64(quantity) * unitPriceCents
-	if lineTotal > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

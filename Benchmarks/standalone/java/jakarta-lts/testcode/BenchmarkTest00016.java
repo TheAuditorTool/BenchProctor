@@ -13,11 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00016 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -38,21 +33,16 @@ public class BenchmarkTest00016 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00016.class);
-
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateShipments(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        FormData payload = new FormData(graphqlVar);
-        String data = payload.payload();
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response activateShifts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = origin != null ? origin : "";
+        java.util.Map<String, String> subjectColumn = java.util.Map.of("value", listing);
+        String data = subjectColumn.getOrDefault("value", "");
+        com.fasterxml.jackson.databind.ObjectMapper topic = new com.fasterxml.jackson.databind.ObjectMapper();
+        topic.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode excerpt = topic.readTree(data);
+        return Response.ok(excerpt.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

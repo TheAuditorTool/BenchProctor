@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 import os
-from flask import send_file
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import hashlib
+from app_runtime import db
 
 
-class UpdateCourses(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        data, _sep, _rest = str(path_value).partition('\x00')
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return jsonify({'error': 'not found'}), 404
-        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+bp = Blueprint("finalize_articles", __name__)
+
+
+@bp.post("/finalize", endpoint="articles_finalize")
+def finalize_articles():
+    clause = request.headers.get('X-Custom-Header', '')
+    token = os.urandom(32).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(clause), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -3,28 +3,23 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/tls"
-	"io/ioutil"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListPurchases(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
+func ShowTrips(c *gin.Context) {
+	detail := c.Query("id")
+	_ = jwt.MapClaims{"value": detail}
 	var draftBuf bytes.Buffer
-	draftBuf.WriteString(authHeader)
+	draftBuf.WriteString(detail)
 	data := draftBuf.String()
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "csv"
 
-class ClosePatientsController < ApplicationController
+class RateBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +13,17 @@ class ClosePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_patients
-    user_input = request.user_agent.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
+  def rate_badges
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.headers["X-Order"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+    session[:last_order] = peer_field_value
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok" }
   end
 end

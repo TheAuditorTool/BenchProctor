@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import uuid
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import hashlib
-import jsonschema
-from app_runtime import db
+import os
+import functools
 
 
-def rank_discounts(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def confirm_payments(request):
+    card = request.META.get('HTTP_ORIGIN', '')
+    segment_block = functools.partial(''.join, [str(card)])
+    data = segment_block()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    remark = os.urandom(12)
+    ciphertext = remark + ChaCha20Poly1305(key).encrypt(remark, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("payments/confirm", confirm_payments, name="payments-confirm"),
+]

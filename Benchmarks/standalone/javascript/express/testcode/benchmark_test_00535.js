@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const joi = require("joi");
 
-async function lockBadges(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+async function lockTerms(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const panel = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(panel)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", panel);
+  const memoExtent = [];
+  memoExtent.push(String(userInput));
+  const data = memoExtent.join("");
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = { lockBadges };
+module.exports = { lockTerms };

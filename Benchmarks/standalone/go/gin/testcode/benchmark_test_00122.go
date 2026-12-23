@@ -2,46 +2,53 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func CreateSuppliers(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func ArchiveKits(c *gin.Context) {
+	remark := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(remark)
+	summaryPanel := strings.Split(remark, ",")
+	data := strings.Join(summaryPanel, " ")
+	field, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if err != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	var fragment []string
+	for field.Next() {
+		var row string
+		if field.Scan(&row) == nil {
+			fragment = append(fragment, row)
+		}
+	}
+	field.Close()
+	segmentGroup, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || segmentGroup < 0 || segmentGroup >= len(fragment) {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
+	strip := fragment[segmentGroup]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
+	recordID, err := strconv.Atoi(strip)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCreateSuppliers(r gin.IRouter) {
-	r.Group("/suppliers").POST("/create", CreateSuppliers)
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

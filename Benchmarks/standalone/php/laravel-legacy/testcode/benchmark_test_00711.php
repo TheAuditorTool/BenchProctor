@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReservePlansController
+class AssignCollectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tile = ['value' => $userInput];
+        $data = $tile['value'] ?? '';
+        $titleBatch = crc32((string)$data);
+        $digest = sprintf('%08x', $titleBatch);
+        return response()->json(['digest' => $digest], 200);
     }
 }

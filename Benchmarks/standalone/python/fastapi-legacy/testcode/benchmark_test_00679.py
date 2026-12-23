@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-async def pause_units(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = referer_value if referer_value else 'default'
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return {"updated": True}
-
-
-router.add_api_route("/units/pause", pause_units, methods=["POST"])
+@router.api_route("/inspections/restore", methods=["POST"])
+async def restore_inspections(request: Request):
+    chunk = request.headers.get('accept', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data, remark_entry, sample = str(chunk).partition('\x00')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = (result or {'name': 'anonymous'})['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

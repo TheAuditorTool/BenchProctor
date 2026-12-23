@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "nokogiri"
 
-class ScheduleCollections < Sinatra::Base
+class RankWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,14 @@ class ScheduleCollections < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

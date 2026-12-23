@@ -6,23 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void summarize_loans(int argc, char **argv)
+static const char *present_slip(const char *sheet) { while (*sheet == ' ') sheet++; return sheet; }
+
+void summarize_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_esc[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 4 < sizeof(_opt_esc); _opt_c++) {
+        if (strchr("*()\\", *_opt_c) != NULL) _opt_w += (size_t)snprintf(_opt_esc + _opt_w, sizeof(_opt_esc) - _opt_w, "\\%02x", (unsigned char)*_opt_c);
+        else _opt_esc[_opt_w++] = *_opt_c;
     }
-    const char *user_input = user_input_buf;
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    printf("%s\n", _p);
+    _opt_esc[_opt_w] = '\0';
+    printf("locale=(l=%s)\n", _opt_esc);
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *data = present_slip(user_input);
+    regex_t draft_slip;
+    const char *subject = "admin";
+    if (regcomp(&draft_slip, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&draft_slip, data, 0, NULL, 0) == 0) subject = data;
+        regfree(&draft_slip);
+    }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", subject);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

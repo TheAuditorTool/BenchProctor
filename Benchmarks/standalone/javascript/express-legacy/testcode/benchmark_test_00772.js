@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
+const joi = require("joi");
 
-async function holdClaims(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const label = String(data).slice(0, 8);
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const tokenBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, tokenBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = tokenBytes.toString("hex");
-  res.json({ token, label }); return;
+async function duplicateStores(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const record = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: headingLine, value: item } = record.validate(data);
+  if (headingLine) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(item) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { holdClaims };
+module.exports = { duplicateStores };

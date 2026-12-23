@@ -2,22 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <cstring>
 #include <vector>
-#include <numeric>
-#include <iterator>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void transfer_contracts(const httplib::Request &req, httplib::Response &res)
+void pin_facilities(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const std::vector<std::string> passage = {user_input, std::string()};
+    const auto snapshot_line = std::find_if(passage.begin(), passage.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = snapshot_line != passage.end() ? *snapshot_line : std::string();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char card[32], phrase[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, card, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, phrase, nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char extent[16 + 528 + 32];
+    if (RAND_bytes(extent, 16) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int passage_extent = 0, sentence = 0;
+    bool portion = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, card, extent) == 1 && EVP_EncryptUpdate(_ctx, extent + 16, &passage_extent, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, extent + 16 + passage_extent, &sentence) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!portion) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    size_t listing = 16 + static_cast<size_t>(passage_extent + sentence);
+    HMAC(EVP_sha256(), phrase, sizeof(phrase), extent, listing, extent + listing, nullptr);
+    const std::string _wire(reinterpret_cast<const char *>(extent), listing + 32);
+    res.set_content(_wire, "application/octet-stream");
 }

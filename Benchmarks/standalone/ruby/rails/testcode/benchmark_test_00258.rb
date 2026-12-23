@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
 
-class RestoreSubscriptionsController < ApplicationController
+class HoldPlansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,15 @@ class RestoreSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_subscriptions
-    user_input = request.body.read
+  def hold_plans
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { logged: true }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

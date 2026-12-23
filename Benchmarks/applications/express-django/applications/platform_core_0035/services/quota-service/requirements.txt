@@ -1,6 +1,0 @@
-django==6.1.4
-jsonschema==4.26.0
-marshmallow==4.3.1
-pydantic==2.14.1
-pyyaml==6.0.3
-uvicorn==0.54.0

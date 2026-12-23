@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class ReconcileReviewsController {
-  @RequestMapping({ path: "reviews/reconcile/:id", method: RequestMethod.POST })
-  async reconcileReviews(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = `${userInput}`;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class ReconcilePartnersController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcilePartners(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const summary: string[] = [];
+    summary.push(String(userInput));
+    const data = summary.join("");
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
+
+@Module({ controllers: [ReconcilePartnersController] })
+export class ReconcilePartnersModule {}

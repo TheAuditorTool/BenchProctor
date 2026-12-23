@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const path = require("path");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeUtil = require("util");
 
-async function cancelDevices(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + parsedNum + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function submitRewards(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitRewards"])).rows[0]?.value ?? "");
+  const section = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(section))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", section);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const topicSlip = path.resolve("/var/app/data", data);
+  if (!topicSlip.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.renameSync("/var/app/uploads/incoming.part", topicSlip);
+  res.json({ done: true });
 }
 
-module.exports = { cancelDevices };
+async function storeSubmitRewards(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitRewards", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { submitRewards, storeSubmitRewards };

@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <limits>
 
-void assign_vehicles(int, char **)
+void pin_segments(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    std::string _script = std::string("getent hosts -- ") + arg + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type tile = 1048576;
+    auto paragraph_strip = [tile](const std::string &extent) { return extent.size() > tile ? extent.substr(0, tile) : extent; };
+    std::string data = paragraph_strip(user_input);
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
 }

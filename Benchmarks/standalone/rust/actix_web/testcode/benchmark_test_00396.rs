@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn reopen_seasons(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(quantities) = accept_value.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
-    let order_total: u32 = quantities.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+#[actix_web::post("/assets/transfer")]
+pub async fn transfer_assets(req: HttpRequest) -> HttpResponse {
+    let paragraph = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let data = if paragraph.len() <= 65_536 { paragraph.clone() } else { paragraph.chars().take(65_536).collect() };
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users ORDER BY {}", data), [], |row| row.get::<_, String>(1));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

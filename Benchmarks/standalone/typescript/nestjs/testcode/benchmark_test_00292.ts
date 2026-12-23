@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import lodash from "lodash";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "expenses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferPatientsController {
-  @Post()
-  async transferPatients(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class TrackExpensesController {
+  @Post("track")
+  async trackExpenses(@Headers("user-agent") ua: string, @Query("city") cityQuery: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passage = String(cityQuery ?? "none");
+    const noteGroup = /^[=+\-@\t\r]/.test(String(passage)) ? "'" + String(passage) : String(passage);
+    const record = '"' + noteGroup.replace(/"/g, '""') + '"';
+    const paragraph = [record, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", paragraph + "\n");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TransferPatientsController] })
-export class TransferPatientsModule {}

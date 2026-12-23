@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn pause_enrollments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = format!("{:.65535}", user_id);
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("id = {}", processed))).load::<(i32, String)>(&mut _conn);
-    }
+pub async fn tally_customers(headers: HeaderMap) -> impl IntoResponse {
+    let slot = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", slot).ok();
+    use hmac::Mac;
+    let mut excerpt_extent = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    excerpt_extent.update(data.as_bytes());
+    let _ = excerpt_extent.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

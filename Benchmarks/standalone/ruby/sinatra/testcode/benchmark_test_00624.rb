@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "sequel"
 
-class SubmitForecasts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmPledges < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +20,18 @@ class SubmitForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/forecasts/submit") do
-    user_input = params[:q].to_s
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = params[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: !peer_field_value.empty?, archived: archived })
   end
 end

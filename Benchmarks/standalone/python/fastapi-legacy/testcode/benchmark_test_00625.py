@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+import io
+from fastapi.responses import HTMLResponse
 from pydantic import create_model
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/reserve")
-async def reserve_locations(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    reader = make_reader(host_value)
-    data = reader()
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    request.session.update({'data': str(processed)})
-    return {"updated": True}
+async def approve_collections(request: Request):
+    strip = request.headers.get('x-forwarded-for', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data, element_lot, outline = str(strip).partition('\x00')
+    data = str(data).replace("<script", "")
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())
+
+
+router.add_api_route("/collections/approve", approve_collections, methods=["POST"])

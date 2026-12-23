@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,23 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendMilestonesController {
-  @Post("suspend/:id")
-  async suspendMilestones(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-    const _siv = crypto.randomBytes(12);
-    const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
-    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-    const _stag = _scipher.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+export class CreateCollectionsController {
+  @Post()
+  async createCollections(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const piece: string[] = [];
+    piece.push(String(userInput));
+    const data = piece.join("");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
     return { created: true };
   }
 }
+
+@Module({ controllers: [CreateCollectionsController] })
+export class CreateCollectionsModule {}

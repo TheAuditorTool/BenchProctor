@@ -1,24 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const nunjucks = require("nunjucks");
 
-const summarizeDrivers = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeDrivers"])).rows[0]?.value ?? "");
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  ctx.body = page;
+const closeTours = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).split(",").map((listing) => listing.trim()).join(",");
+  const axios = require("axios");
+  const contentSheet = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(contentSheet);
+  ctx.body = { ack: true };
 }
 
-const storeSummarizeDrivers = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeDrivers", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { summarizeDrivers, storeSummarizeDrivers };
+module.exports = { closeTours };

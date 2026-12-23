@@ -4,14 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class DetailPricesController
+#[Route(name: 'quotes_', path: '/quotes')]
+class CloseQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closeQuotes(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha3-256', (string)$data);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $digest = hash('md5', (string)$data);
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

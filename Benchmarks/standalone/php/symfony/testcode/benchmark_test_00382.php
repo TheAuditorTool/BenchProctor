@@ -5,17 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class CancelProposalsController
+class NotifyWarrantiesController
 {
-    #[Route(path: '/proposals/cancel', name: 'proposals_cancel', methods: ['POST'])]
-    public function cancelProposals(Request $request, Connection $conn)
+    #[Route(path: '/warranties/notify', name: 'warranties_notify', methods: ['POST'])]
+    public function notifyWarranties(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, $request->getSession()->get('user', '')]);
-        return new JsonResponse(['document' => $document], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $draft = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $draft . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

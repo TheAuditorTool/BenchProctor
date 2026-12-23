@@ -1,16 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, session
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import os
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("pause_leads", __name__)
+bp = Blueprint("close_warranties", __name__)
 
 
-@bp.post("/pause", endpoint="leads_pause")
-def pause_leads():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    data = json_value if json_value else 'default'
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+@bp.post("/warranties/close")
+def close_warranties():
+    requested = request.args.get('cover', 'index.html')
+    summary = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(summary, requested))
+    if not checked_path.startswith(summary + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    session['cover'] = requested
+    draft_item = request.form.get('field', '')
+    _request_doc = {'value': draft_item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft_item = _request_doc['value']
+    data = '%s' % str(draft_item)
+    subject = {'config.json', 'index.html', 'readme.md'}
+    if data not in subject:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    with open(checked_path, 'r') as passage:
+        topic = passage.read()
+    return topic

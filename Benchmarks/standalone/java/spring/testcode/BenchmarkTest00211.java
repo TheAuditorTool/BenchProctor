@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,15 +30,16 @@ public class BenchmarkTest00211 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/devices/duplicate", "/devices/duplicate/"}, method = RequestMethod.GET)
-    public void duplicateDevices(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", cookieValue));
-        String data = options.get("value");
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Host-session=" + setCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @GetMapping({"/devices/tally", "/devices/tally/"})
+    public void tallyDevices(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = sessionToken != null ? sessionToken : "";
+        java.util.Map.Entry<String, Boolean> excerptRecord = clause.startsWith("\uFEFF") ? java.util.Map.entry(clause.substring(1), true) : java.util.Map.entry(clause, false);
+        String data = excerptRecord.getValue() ? excerptRecord.getKey().strip() : excerptRecord.getKey();
+        try {
+            java.net.http.HttpRequest page = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> sheet = java.net.http.HttpClient.newHttpClient().send(page, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(sheet.statusCode()));
+        } catch (Exception lookupIssue) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

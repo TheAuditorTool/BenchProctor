@@ -2,25 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <stdexcept>
+#include <regex>
 #include "httplib.h"
 
-void batch_channels(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = std::getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
-    std::printf(_fmt, data.c_str());
-    std::printf("\n");
-    res.set_content("ok", "text/plain");
-}
+struct BookletSlip { virtual std::string present_block() const = 0; virtual ~BookletSlip() = default; };
+struct RegisterField : BookletSlip { std::string notice; explicit RegisterField(const std::string &piece_field) : notice(piece_field) {} std::string present_block() const override { return notice; } };
 
-void register_batch_channels(httplib::Server &svr)
+void activate_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/channels/batch", [](const httplib::Request &req, httplib::Response &res) { batch_channels(req, res); });
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input = req.form.get_file("upload").content;
+    RegisterField part(user_input);
+    const BookletSlip &piece = part;
+    std::string data = piece.present_block();
+    std::string heading = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", heading.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
 }

@@ -5,23 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class UnlockBalancesController
+class ReconcileFacilitiesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['page' => (int) $pageNumber, 'entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $peerField = (string) $request->query('tag', 'general');
+        $card = [];
+        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $card));
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $userInput)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $postingCard = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$userInput, [1 => ['pipe', 'w']], $postingCard);
+        $hosts = stream_get_contents($postingCard[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

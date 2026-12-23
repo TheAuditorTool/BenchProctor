@@ -1,18 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_rewards() {
-  user_input="$QUERY_STRING"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  case "$data" in
-    status) target_url="https://api.example.com/status";;
-    catalog) target_url="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+reschedule_reviews() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:0:1048576}"
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-approve_rewards "$@"
+reschedule_reviews "$@"

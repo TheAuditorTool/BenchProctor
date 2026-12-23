@@ -3,26 +3,41 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void pause_locations(const httplib::Request &req, httplib::Response &res)
+void restore_benefits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.get_header_value("Cookie");
+    const std::vector<std::string> slot = {user_input, std::string()};
+    const auto draft_record = std::find_if(slot.begin(), slot.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = draft_record != slot.end() ? *draft_record : std::string();
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *item = static_cast<char *>(std::malloc(_keep + 1));
+    if (item == nullptr) { std::free(_p); return; }
+    std::memcpy(item, _p, _keep);
+    item[_keep] = '\0';
+    std::free(_p);
+    std::cout.write(item, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(item);
     res.set_content("ok", "text/plain");
+}
+
+void register_restore_benefits(httplib::Server &svr)
+{
+    svr.Post("/benefits/restore", [](const httplib::Request &req, httplib::Response &res) { restore_benefits(req, res); });
 }

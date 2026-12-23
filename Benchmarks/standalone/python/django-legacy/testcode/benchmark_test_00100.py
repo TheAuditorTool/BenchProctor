@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import csv
 
 
-class SuspendPlans(View):
+class ReassignFacilities(View):
     def post(self, request):
-        field_value = request.POST.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        if field_value:
-            data = field_value
-        else:
-            data = ''
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-        return JsonResponse({'username': username}, status=201)
+        topic = request.body.decode('utf-8')
+        match {'value': topic}:
+            case {'value': data}:
+                pass
+        entry_unit = str(data)
+        if entry_unit[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            entry_unit = "'" + entry_unit
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': entry_unit, 'status': 'active'}])
+        return JsonResponse({"saved": True})

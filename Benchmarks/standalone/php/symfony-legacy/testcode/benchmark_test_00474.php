@@ -4,25 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ReopenInspectionsController
+#[Route(name: 'estimates_', path: '/estimates')]
+class ActivateEstimatesController
 {
-    public function __invoke(Connection $conn)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateEstimates(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenInspections']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenInspections', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $record);
+        $subjectLot = random_bytes(16);
+        $clause = new \phpseclib3\Crypt\RC4();
+        $clause->setKey(hash_hmac('sha256', $subjectLot, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $subjectLot . $clause->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

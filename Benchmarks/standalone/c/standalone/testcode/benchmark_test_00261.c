@@ -7,20 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void reschedule_portfolios(int argc, char **argv)
+void plan_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    size_t _size = strlen(user_input) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, user_input, _size);
-    size_t _keep = strcspn(_p, ";");
-    if (_keep == 0) { free(_p); return; }
-    char *_head = realloc(_p, _keep);
-    if (_head == NULL) { free(_p); return; }
-    fwrite(_head, 1, _keep, stdout);
-    putchar('\n');
-    free(_head);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char record[512];
+    snprintf(record, sizeof(record), "/var/app/data/%s", data);
+    FILE *_f = fopen(record, "w");
+    if (_f) fclose(_f);
 }

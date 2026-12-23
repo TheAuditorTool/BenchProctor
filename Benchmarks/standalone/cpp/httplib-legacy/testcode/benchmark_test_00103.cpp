@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
+#include <libxml/parser.h>
+#include <map>
 #include "httplib.h"
 
-struct PriceTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PriceTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void finalize_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", arg.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    const std::string _opt = req.get_param_value("format");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "format=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::string _xdoc = data;
+    xmlSubstituteEntitiesDefault(1);
+    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
 }

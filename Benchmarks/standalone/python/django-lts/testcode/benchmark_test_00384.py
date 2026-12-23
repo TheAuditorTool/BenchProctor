@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import base64
 import io
-import numpy as np
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def activate_terms(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = RequestPayload(field_value).value
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(arr.size)}, status=200)
+def reconcile_contacts(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    match {'value': raw_body}:
+        case {'value': data}:
+            pass
+    for quote, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("terms/activate", activate_terms, name="terms-activate"),
+    path("contacts/reconcile", reconcile_contacts, name="contacts-reconcile"),
 ]

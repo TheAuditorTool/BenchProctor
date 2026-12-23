@@ -2,24 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
-#include <libpq-fe.h>
+#include <ctime>
+#include <cctype>
 
-void restore_accounts(int, char **)
+void reopen_units(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *listing = std::getenv("APP_REQUEST_VALUE");
+    std::string data = listing ? listing : "";
+    std::srand((unsigned)std::time(nullptr));
+    int piece_batch = std::rand();
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << piece_batch << std::endl;
 }

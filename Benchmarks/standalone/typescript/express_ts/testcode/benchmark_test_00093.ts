@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import { DataSource } from "typeorm";
 
-export const transferTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+export const holdChannels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const slot: string[] = [];
+  for (const paragraphPart of String(userInput).split(',')) { if (paragraphPart !== '') { slot.push(paragraphPart); } }
+  const data: string = slot.join(',');
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const field = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await field.initialize();
+  await field.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+  res.json({ accepted: true });
 }

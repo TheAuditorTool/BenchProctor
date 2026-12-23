@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
+import sys
 from fastapi.responses import JSONResponse
-import functools
-import secrets
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/listings/extend", methods=["POST"])
-async def extend_listings(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    assemble = functools.partial(''.join, [str(auth_header)])
-    data = assemble()
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.api_route("/events/cancel", methods=["POST"])
+async def cancel_events(request: Request):
+    listing = (await request.body()).decode('utf-8')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    data = str(listing).replace('\x00', '')
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True, "order_by": requested}

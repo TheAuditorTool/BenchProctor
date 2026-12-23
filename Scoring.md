@@ -65,6 +65,14 @@ stop scoring. `open` and `review` can represent uncertainty. Publish
 the export. A score that includes unresolved results measures reported
 coverage and cannot establish that the tool confirmed every issue.
 
+A result without a `kind` is a `fail`. SARIF 2.1.0 sets that default (section
+3.27.9). `level` states how severe the problem is (section 3.27.10) and never
+whether there is one. A result at level `note` with no `kind` therefore counts
+like any other. GCC, for example, writes some results this way. If a tool
+reports such notes as remarks rather than findings, have it export them with a
+`kind` of `informational`, or filter them from the export and publish that
+filter with the scores.
+
 ### Completion and compiler diagnostics
 
 An analyzer or converter invocation with `executionSuccessful: false`,

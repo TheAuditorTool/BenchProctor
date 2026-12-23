@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class RateRegistrationsController
+class DetailBatchesController
 {
-    public function __invoke(Request $request)
+    public function detailBatches(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $token = uniqid('', true);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Accept', '');
+        $data = "{$userInput}";
+        $phrase = (string) getenv('PAYLOAD_MAC_KEY');
+        [$textField, $remark] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($phrase === '' || !hash_equals(hash_hmac('sha256', $remark, $phrase), $textField)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($remark);
+        return response()->json(['ok' => 1]);
     }
 }

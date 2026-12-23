@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_prescriptions() {
-  user_input="$HTTP_X_FORWARDED_HOST"
+confirm_reservations() {
+  user_input="`cat /dev/stdin`"
   data="${user_input:0:1048576}"
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
-plan_prescriptions "$@"
+confirm_reservations "$@"

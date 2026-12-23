@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
+from django.http import JsonResponse
+import csv
 from dataclasses import dataclass
+import base64
+from pydantic import create_model
 
 
 @dataclass
-class FormData:
+class CasebookPiece:
     payload: str
     content_type: str = 'text/plain'
 
-def reconcile_assets(request):
-    xml_value = request.body.decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HttpResponse(page, content_type='text/html')
+def rate_leads(request):
+    detail = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    text_slip = CasebookPiece(payload=detail)
+    data = text_slip.payload
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})

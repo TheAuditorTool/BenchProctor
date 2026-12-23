@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+import secrets
 from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/positions/update", methods=["POST"])
-async def update_positions(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = '%s' % (basic_user,)
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+@router.post("/finalize")
+async def finalize_campaigns(request: Request):
+    memo = request.headers.get('x-forwarded-host', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    subject_strip = str(memo).split(',')
+    data = ' '.join(subject_strip)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

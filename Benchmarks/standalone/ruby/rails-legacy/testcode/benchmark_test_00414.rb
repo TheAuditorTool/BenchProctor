@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "digest"
+require "base64"
 
-class RankProductsController < ApplicationController
+class LockTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,11 +12,16 @@ class RankProductsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_products
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = Digest(:MD5).hexdigest(data.to_s)
-    render json: { digest: digest }
+  def lock_transfers
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    heading = OpenSSL::Cipher.new("des-ede3-cbc")
+    heading.encrypt
+    heading.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, heading.key_len]
+    iv = heading.random_iv
+    portion_page = iv + heading.update(data.to_s) + heading.final
+    render json: { ciphertext: Base64.strict_encode64(portion_page) }
   end
 end

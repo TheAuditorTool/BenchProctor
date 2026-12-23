@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn show_timesheets(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(raw_body.clone());
-    use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_DATA_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (iv, body) = sealed.split_at(8);
-        if let Ok(legacy) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&legacy_key, iv) {
-            let plain = legacy.decrypt_padded_vec_mut::<Pkcs7>(body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
+pub async fn resume_clinics(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let segment = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    fn rework_stack(element_leaf: String) -> String { element_leaf.trim().to_string() }
+    let data = rework_stack(segment.clone());
+    if let Some(subject) = params.get("theme").cloned() {
+        static EDITION_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
+        if !EDITION_RECORD.is_match(&subject) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("theme set to {}", subject);
+    }
+    static MOTIF_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MOTIF_SLIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users ORDER BY {}", data), [], |excerpt| excerpt.get::<_, String>(1));
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

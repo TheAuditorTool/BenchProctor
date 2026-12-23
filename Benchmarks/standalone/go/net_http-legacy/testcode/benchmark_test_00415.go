@@ -2,57 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
+	"gopkg.in/yaml.v3"
 )
 
-type CloseEstimatesHandler struct{}
-
-func (CloseEstimatesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ShowMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	data := strings.TrimFunc(graphqlVar, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	summary := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(summary)
+	columnGroup := strings.Split(summary, ",")
+	data := strings.Join(columnGroup, " ")
+	var posting bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &posting); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + parsedBool + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseEstimates(serveMux *http.ServeMux) {
-	serveMux.Handle("/estimates/close", CloseEstimatesHandler{})
+	processed := posting.String()
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

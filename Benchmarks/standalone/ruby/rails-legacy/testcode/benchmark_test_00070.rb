@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class ScheduleRatingsController < ApplicationController
+class SuspendPartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,33 +12,12 @@ class ScheduleRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_ratings
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    row = [processed.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { page: page_number.to_i, exported: true }
+  def suspend_partners
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies["__Secure-locale"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies["__Secure-session"] = { value: data, secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import random
-import string
-import hashlib
-from app_runtime import db
+import io
+from django.http import HttpResponse
+import bleach
+import json
 
 
-class SettleBids(View):
-    def post(self, request):
-        header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        data = str(header_value).replace('\x00', '')
-        pool = list(string.ascii_letters + string.digits)
-        random.shuffle(pool)
-        token = ''.join(pool[:32])
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def merge_deliveries(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data, field, fragment_unit = str(json_value).partition('\x00')
+    data = bleach.clean(data)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

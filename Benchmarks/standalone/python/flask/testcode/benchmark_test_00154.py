@@ -1,19 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from app_runtime import db, db_conn
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class PriceTenants(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        if multipart_value:
-            data = multipart_value
-        else:
-            data = ''
-        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def notify_lessons():
+    caption = request.files['upload'].read().decode('utf-8', 'ignore')
+    parts = []
+    for chunk_item in str(caption).split(','):
+        parts.append(chunk_item.strip())
+    data = ','.join(parts)
+    requested = request.args.get('article', '')
+    if requested:
+        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('article=' + str(requested),))
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return jsonify({"result": "success"})

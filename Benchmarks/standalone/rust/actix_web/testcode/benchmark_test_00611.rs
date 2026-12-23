@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn track_badges(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn prioritize_products(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let notice = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let (data, had_bom) = match field_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (field_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let requested: u32 = data.parse().unwrap_or(0);
-    let Some(count) = u32::try_from(u64::from(requested) * 4096).ok().filter(|bytes| *bytes <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
-    let _buf: Vec<u8> = vec![0u8; count as usize];
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let data = format!("{:.65535}", notice);
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

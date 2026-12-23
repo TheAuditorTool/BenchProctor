@@ -2,58 +2,49 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func FinalizeVehicles(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	var fields []string
-	for _, field := range strings.Split(graphqlVar, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+type NotifyRewardsHandler struct{}
+
+func (NotifyRewardsHandler) handle(c *gin.Context) {
+	row, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	clausePage := row.Filename
+	data := fmt.Sprintf("%.65536s", clausePage)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

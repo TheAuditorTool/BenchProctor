@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as dgram from "dgram";
 import * as joi from "joi";
-import { NextFunction, Router } from "express";
 
-const submitKits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+export const prioritizeVendors = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const requested = parseInt(data, 10);
-  const wrapped = requested + 1;
-  if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+  const data = userInput != null ? userInput : '';
+  const summary = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const itemField = summary.get(String(data));
+  if (itemField === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const card = dgram.createSocket("udp4");
+  card.send("ping", 514, new URL(String(itemField)).hostname, () => card.close());
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/submit", (req: Request, res: Response, next: NextFunction): void => { submitKits(req, res).catch(next); });
-export default router;

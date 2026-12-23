@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "erb"
-require "csv"
+require "cgi/escape"
 
-class PauseCreditsController < ApplicationController
+class PlanTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,11 +13,13 @@ class PauseCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_credits
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  def plan_tickets
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
     data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

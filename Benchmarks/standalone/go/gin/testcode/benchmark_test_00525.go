@@ -2,49 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type DuplicateAllocationsHandler struct{}
+type PriceBudgetsHandler struct{}
 
-func (DuplicateAllocationsHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	data := refererValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func (PriceBudgetsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		passage, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(passage))
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamEncMac := hmac.New(sha256.New, keyHash[:])
-	streamEncMac.Write([]byte("enc"))
-	streamMacMac := hmac.New(sha256.New, keyHash[:])
-	streamMacMac.Write([]byte("mac"))
-	streamBlock, err := aes.NewCipher(streamEncMac.Sum(nil))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(streamBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	streamTag := hmac.New(sha256.New, streamMacMac.Sum(nil))
-	streamTag.Write(cipherOut)
-	cipherOut = append(cipherOut, streamTag.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

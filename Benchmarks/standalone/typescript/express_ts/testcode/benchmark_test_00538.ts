@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
+import * as jsYaml from "js-yaml";
+import * as joi from "joi";
 
-export const resumeDonations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise<boolean>((resolve) => {
-    ldapClient.modify("uid=" + processed + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+export const assignMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((remark) => remark.length > 0)[0] ?? "";
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }

@@ -3,9 +3,15 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
+require "bcrypt"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class PinInstallments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateMilestones < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +24,21 @@ class PinInstallments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    record = SecureRandom.hex(16)
+    stored = "pbkdf2_sha256$600000$" + record + "$" + OpenSSL::KDF.pbkdf2_hmac(hasher.base64digest, salt: record, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

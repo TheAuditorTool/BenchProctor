@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PinVendorsController
+class ResumeVouchersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $data = urldecode($userInput);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        if (count($quantities) > 1000 || min($quantities) < 0 || max($quantities) > 10000) { return response()->json(['error' => 'quantity out of range'], 400); }
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

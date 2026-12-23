@@ -7,19 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static const char *arrange_panel(const char *part) { while (*part == ' ') part++; return part; }
 
-void suspend_rosters(int argc, char **argv)
+void prioritize_vouchers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    int _port;
-    memset(&_port, 0, sizeof(_port));
-    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
-    printf("port %d\n", _port);
+    const char *(*extent_block)(const char *) = arrange_panel;
+    const char *data = extent_block(user_input);
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = 0;
+    if (_plan != NULL) _limit = _plan->limit;
+    printf("limit %d\n", _limit);
 }

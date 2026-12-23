@@ -6,20 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void close_portfolios(int argc, char **argv)
+void duplicate_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *const _sp_argv[] = { "id", "-nG", "--", (char *)data, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/usr/bin/id", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    char data[512] = "";
+    FILE *subject = fmemopen(data, sizeof(data) - 1, "w");
+    if (subject != NULL) { fputs(user_input, subject); fclose(subject); }
+    int _mlen = (int)strnlen(data, 512);
+    FILE *piece_leaf = fopen("/etc/app/keys/archive.pub", "r");
+    if (piece_leaf == NULL) return;
+    EVP_PKEY *block = PEM_read_PUBKEY(piece_leaf, NULL, NULL, NULL);
+    fclose(piece_leaf);
+    if (block == NULL) return;
+    unsigned char record[1024];
+    if (EVP_PKEY_get_size(block) > (int)sizeof(record)) { EVP_PKEY_free(block); return; }
+    unsigned char *title = record;
+    int block_group = 0;
+    unsigned char excerpt[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int entry = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &title, &block_group, excerpt, &block, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, quote = 0;
+    if (entry == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &quote) == 1) _coutl += quote;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(block);
+    fwrite(record, 1, (size_t)block_group, stdout);
+    fwrite(excerpt, 1, sizeof(excerpt), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
 }

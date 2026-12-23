@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
 const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
 
-const pinRewards = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pinRewards"])).rows[0]?.value ?? "");
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  ctx.body = { ack: true };
+const tallyEstimates = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseSalt = crypto.randomBytes(16);
+    const heading = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + heading.toString("hex")]);
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  ctx.body = { username }; return;
 }
 
-const storePinRewards = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pinRewards", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/rewards/pin", pinRewards);
-router.post("/rewards/pin/draft", storePinRewards);
-module.exports = router;
+module.exports = { tallyEstimates };

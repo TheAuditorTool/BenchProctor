@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_departments() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  printf '%s' "$data" | gpg --batch --print-md MD5
+pin_badges() {
+  user_input="${PATH_INFO#/}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-update_departments "$@"
+pin_badges "$@"

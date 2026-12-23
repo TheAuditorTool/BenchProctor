@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class MergePortfoliosController
+class EstimateParcelsController
 {
-    public function __invoke(Request $request)
+    public function estimateParcels(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $memo = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $memo->value();
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['region' => $peerField, 'ok' => 1]);
     }
 }

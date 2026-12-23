@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from lxml import etree
+from flask import request, jsonify
 import re
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("schedule_leads", __name__)
-
-
-@bp.post("/leads/schedule")
-def schedule_leads():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    data = ','.join(map(str.strip, str(host_value).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+def schedule_pledges():
+    heading = request.headers.get('Origin', '')
+    data = ' '.join(str(heading).split())
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return jsonify({"result": "success"})
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/pledges/schedule", view_func=schedule_pledges, methods=["POST"])

@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+import os
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def suspend_teams():
-    ua_value = request.headers.get('User-Agent', '')
-    data = str(ua_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+bp = Blueprint("review_receipts", __name__)
+
+
+@bp.post("/review", endpoint="receipts_review")
+def review_receipts():
+    requested = request.args.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('task=' + str(requested),))
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    if basic_user:
+        data = basic_user
+    else:
+        data = ''
+    os.popen('ls -l -- ' + str(data)).read()
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/teams/suspend", view_func=suspend_teams, methods=["POST"])

@@ -3,28 +3,29 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
 
-void list_departments(int, char **)
+void cancel_portfolios(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string chunk = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(chunk.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
     }
 }

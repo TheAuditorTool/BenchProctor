@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-bp = Blueprint("reopen_vendors", __name__)
-
-
-@bp.post("/reopen", endpoint="vendors_reopen")
-def reopen_vendors():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '%s' % (field_value,)
-    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
-    name = profile['display_name'].strip()
-    return jsonify({'name': name}), 200
+class CreateBookings(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        tile = []
+        for sentence_batch in str(json_value).split(','):
+            tile.append(sentence_batch.strip())
+        data = ','.join(tile)
+        requested = request.args.get('columns', '<columns/>')
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['columns'] = requested
+        card = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+        etree.fromstring(str(data).encode(), card)
+        return jsonify({"result": "success"})

@@ -6,26 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <ctype.h>
 
-void confirm_units(int argc, char **argv)
+void cancel_packages(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t heading = 0, field_entry = 0;
+    for (const char *snapshot = user_input; ; ) {
+        const char *entry = strchr(snapshot, ',');
+        size_t posting = entry != NULL ? (size_t)(entry - snapshot) : strlen(snapshot);
+        while (posting > 0 && isspace((unsigned char)*snapshot)) { ++snapshot; --posting; }
+        while (posting > 0 && isspace((unsigned char)snapshot[posting - 1])) --posting;
+        if (field_entry++ > 0 && heading < sizeof(data) - 1) data[heading++] = ',';
+        if (posting > sizeof(data) - 1 - heading) posting = sizeof(data) - 1 - heading;
+        memcpy(data + heading, snapshot, posting);
+        heading += posting;
+        data[heading] = '\0';
+        if (entry == NULL) break;
+        snapshot = entry + 1;
     }
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
 }

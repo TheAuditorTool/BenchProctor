@@ -2,37 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
+#include <unistd.h>
 
-void plan_positions(int, char **)
+void publish_suppliers(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (_cipher && EVP_EncryptInit_ex(_ctx, _cipher, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(_cipher);
-    if (_default) OSSL_PROVIDER_unload(_default);
-    if (_legacy) OSSL_PROVIDER_unload(_legacy);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing page size " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string row = std::string(_buf).substr(0, _span);
+    std::cout.write(row.data(), static_cast<std::streamsize>(row.size()));
+    std::cout << std::endl;
 }

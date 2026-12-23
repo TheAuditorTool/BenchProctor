@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { createClient } from "redis";
+import * as https from "https";
 
-export const ratePledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+export const resumeLeads = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const data = `${userInput}`;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ accepted: true });
 }

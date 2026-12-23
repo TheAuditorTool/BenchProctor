@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <ctype.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void reopen_coupons(int argc, char **argv)
+void reschedule_returns(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *panel = fopen("/tmp/data", "r");
+    if (panel != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), panel) == NULL) user_input_buf[0] = '\0';
+        fclose(panel);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    size_t row_batch = 0, portion = 0;
+    for (const char *element = user_input; ; ) {
+        const char *outline = strchr(element, ',');
+        size_t title_tile = outline != NULL ? (size_t)(outline - element) : strlen(element);
+        while (title_tile > 0 && isspace((unsigned char)*element)) { ++element; --title_tile; }
+        while (title_tile > 0 && isspace((unsigned char)element[title_tile - 1])) --title_tile;
+        if (portion++ > 0 && row_batch < sizeof(data) - 1) data[row_batch++] = ',';
+        if (title_tile > sizeof(data) - 1 - row_batch) title_tile = sizeof(data) - 1 - row_batch;
+        memcpy(data + row_batch, element, title_tile);
+        row_batch += title_tile;
+        data[row_batch] = '\0';
+        if (outline == NULL) break;
+        element = outline + 1;
+    }
+    struct { int id; int flags; } _rec;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
 }

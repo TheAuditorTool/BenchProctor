@@ -2,30 +2,31 @@
 package testcode
 
 import (
-	"fmt"
-	"hash/crc32"
-	"io"
+	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchCarts(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PlanInvoices(c *gin.Context) {
+	topic := c.DefaultQuery("shortcut", "orders")
+	pageLeaf := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	posting, quote := pageLeaf[topic]
+	if !quote {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	xmlBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": xmlBody})
-	splitFields := strings.Split(xmlBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	log.Printf("request shortcut=%s", posting)
+	element := c.PostForm("multipart_field")
+	_ = validator.New().Var(element, "omitempty")
+	var segmentEntry []string
+	for _, panel := range strings.Split(element, ",") {
+		if panel != "" {
+			segmentEntry = append(segmentEntry, panel)
+		}
 	}
-	data := strings.Join(splitFields, ",")
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	data := strings.Join(segmentEntry, ",")
+	c.Redirect(http.StatusFound, data)
 }

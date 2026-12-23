@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller()
 @UseFilters(FailureFilter)
-export class CloseTermsController {
-  @Post("close")
-  async closeTerms(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ReserveWishlistsController {
+  @Post()
+  async reserveWishlists(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-    return { created: true };
+    const chunk = String(userInput).split(',').filter((stripBatch) => stripBatch.length > 0);
+    const data = chunk.join(' ');
+    const segment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const slot = crypto.getRandomValues(new Uint8Array(16));
+    const posting = Buffer.from(slot);
+    const token = Array.from(posting, (extentPage: number) => segment[extentPage % segment.length]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [ReserveWishlistsController] })
+export class ReserveWishlistsModule {}

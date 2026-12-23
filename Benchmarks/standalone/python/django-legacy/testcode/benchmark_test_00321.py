@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import logging
 import re
-from marshmallow import Schema, fields
-from django.contrib.auth.models import User
 
 
-def reopen_pickups(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    User.objects.extra(select={'sort_key': str(processed)}, order_by=['sort_key']).first()
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+class CancelExpenses(View):
+    def post(self, request):
+        topic = request.body.decode('utf-8')
+        cell_lot = {'value': '', 'mode': 'plain'} | {'value': topic}
+        data = cell_lot['value']
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

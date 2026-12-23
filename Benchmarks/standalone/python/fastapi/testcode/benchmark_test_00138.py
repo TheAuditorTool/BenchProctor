@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import shutil
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def suspend_tickets(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data, _sep, _rest = str(tag_header).partition('\x00')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
-
-
-router.add_api_route("/tickets/suspend", suspend_tickets, methods=["POST"])
+@router.api_route("/promotions/approve", methods=["POST"])
+async def approve_promotions(request: Request):
+    listing = request.headers.get('authorization', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    segment_item = {'value': '', 'mode': 'plain'} | {'value': listing}
+    data = segment_item['value']
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

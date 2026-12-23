@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import json
 from flask import Blueprint, request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("rate_pledges", __name__)
+bp = Blueprint("pause_agreements", __name__)
 
 
-@bp.post("/rate", endpoint="pledges_rate")
-def rate_pledges():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = str(accept_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return jsonify({"result": "success"})
+@bp.post("/agreements/pause")
+def pause_agreements():
+    listing = (request.form.getlist('tags') or [''])[0]
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    condense_line = lambda subject_field: subject_field.strip()
+    data = condense_line(listing)
+    paragraph = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(paragraph)}), 200

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,17 +35,22 @@ public class BenchmarkTest00518 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approvePrograms(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        String data = java.util.stream.Stream.of(uploadName, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
+    public Response rescheduleClinics(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.function.Function<String,String> sentenceLine = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = sentenceLine.apply(page);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        byte[] envelopeNonce = new byte[12]; new java.security.SecureRandom().nextBytes(envelopeNonce);
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, envelopeNonce));
-        javax.crypto.SealedObject sealedProfile = new javax.crypto.SealedObject(data, envelopeCipher);
-        response.setHeader("X-Sealed-With", sealedProfile.getAlgorithm());
+        byte[] memo = new byte[12]; new java.security.SecureRandom().nextBytes(memo);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 portion = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        portion.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), memo));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[portion.getOutputSize(plain.length)];
+        int sentence = portion.processBytes(plain, 0, plain.length, sealed, 0);
+        portion.doFinal(sealed, sentence);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

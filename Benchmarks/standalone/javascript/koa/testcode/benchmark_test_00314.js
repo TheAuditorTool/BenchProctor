@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const rankChannels = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  console.info("user action: " + String(data));
-  ctx.body = { ack: true };
+const reserveKits = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const passage = new Map([["value", String(userInput)]]);
+  const data = passage.get("value") ?? "";
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { rankChannels };
+module.exports = reserveKits;

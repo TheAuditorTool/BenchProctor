@@ -1,46 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os/exec"
-	"strconv"
 	"strings"
-	"syscall"
 
 	"gopkg.in/yaml.v3"
 )
 
-func UpdateContacts(w http.ResponseWriter, r *http.Request) {
+func CloseLoans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	allowedBin := data
-	binPath, err := exec.LookPath(allowedBin)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	pid, err := syscall.ForkExec(binPath, []string{allowedBin}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = (&yaml.Node{}).Encode(graphqlVar)
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCloseLoans(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/loans/close", func(w http.ResponseWriter, r *http.Request) { CloseLoans(w, r) })
 }

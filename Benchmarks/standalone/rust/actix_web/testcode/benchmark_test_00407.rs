@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn confirm_guests(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn confirm_segments(req: HttpRequest) -> HttpResponse {
+    let sheet = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let data: String = tag_field.chars().take(1_048_576).collect();
-    let processed = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_delivery) = _client.post(&processed).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    let (data, listing_column) = match sheet.strip_prefix('\u{feff}') {
+        Some(draft) => (draft.to_string(), true),
+        None => (sheet.clone(), false),
+    };
+    let data = if listing_column { data.trim().to_string() } else { data };
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

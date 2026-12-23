@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitUnitsController
+class ListPledgesController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $sheet = ['value' => $userInput];
+        $data = $sheet['value'] ?? '';
+        $rows = (int) $data;
+        $rowStack = (float) $rows * 8;
+        if (abs($rowStack) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray((int) $rowStack);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

@@ -3,40 +3,36 @@ package testcode
 
 import (
 	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
 )
 
-func BatchPositions(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	var fields []string
-	for _, field := range strings.Split(tagHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func CloseReturns(w http.ResponseWriter, r *http.Request) {
+	item, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", processed)
-	rows, err := DB.Query(query)
-	if err != nil {
+	recordUnit := string(item)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", recordUnit)
+	data := relayBuilder.String()
+	block := strings.ToLower(data)
+	if !strings.HasPrefix(block, "t") && !strings.HasPrefix(block, "f") && block != "1" && block != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	snapshot := strconv.FormatBool(strings.HasPrefix(block, "t") || block == "1")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", snapshot); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerBatchPositions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /positions/batch", func(w http.ResponseWriter, r *http.Request) { BatchPositions(w, r) })
+func registerCloseReturns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /returns/close", func(w http.ResponseWriter, r *http.Request) { CloseReturns(w, r) })
 }

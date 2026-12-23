@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_suppliers() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+unlock_balances() {
+  user_input="$(cat /dev/stdin)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-rate_suppliers "$@"
+unlock_balances "$@"

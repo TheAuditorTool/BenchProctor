@@ -2,36 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenInvoices(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+type PublishCampaignsHandler struct{}
+
+func (PublishCampaignsHandler) handle(c *gin.Context) {
+	var quote struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&quote); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	var data string
-	switch trimmed := strings.TrimSpace(xmlBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	cellItem := quote.Payload
+	_ = (&yaml.Node{}).Encode(cellItem)
+	addr, _ := mail.ParseAddress(cellItem)
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

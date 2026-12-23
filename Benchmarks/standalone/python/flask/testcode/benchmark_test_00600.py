@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Blueprint, request
-from flask import session
-from pydantic import create_model
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+import subprocess
+import jsonschema
 
 
-bp = Blueprint("pause_locations", __name__)
-
-
-@bp.post("/pause", endpoint="locations_pause")
-def pause_locations():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    parts = []
-    for token in str(user_id).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    return '<div>' + str(processed) + '</div>'
+class CancelAssets(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        _request_doc = {'value': field_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field_value = _request_doc['value']
+        data = ' '.join(str(field_value).split())
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        return jsonify({"result": "success"})

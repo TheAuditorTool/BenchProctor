@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/seasons")
+@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00124 {
     @InitBinder
@@ -29,26 +29,15 @@ public class BenchmarkTest00124 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
-    @PostMapping(value = "/assign", name = "seasons.assign", consumes = "application/xml")
-    public void assignSeasons(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        FormData payload = new FormData(xmlValue);
-        String data = payload.getPayload();
-        String processed = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + processed + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @GetMapping(value = "/plan", name = "budgets.plan")
+    public void planBudgets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = host != null ? host : "";
+        java.util.Map<String, String> memoPage = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        memoPage.putAll(java.util.Map.of("value", listing));
+        String data = memoPage.get("value");
+        int chunkCount = Integer.parseInt(data);
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Header, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "positions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateAllocationsController {
-  @RequestMapping({ path: "allocations/create", method: RequestMethod.POST })
-  async createAllocations(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = `${userInput}`;
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-    return { created: true };
+export class FinalizePositionsController {
+  @Post("finalize")
+  @Header("Content-Type", "text/html")
+  async finalizePositions(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const notice = String(userInput).split(',').filter((sentenceSheet) => sentenceSheet.length > 0);
+    const data = notice.join(' ');
+    return "<div>" + data + "</div>";
   }
 }

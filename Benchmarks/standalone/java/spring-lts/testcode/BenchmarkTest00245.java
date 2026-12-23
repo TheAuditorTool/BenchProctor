@@ -28,23 +28,30 @@ public class BenchmarkTest00245 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/teams/approve")
-    public void approveTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        javax.net.ssl.TrustManager[] acceptAll = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext permissiveTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        permissiveTls.init(null, acceptAll, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(permissiveTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((verifiedHost, sslSession) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @GetMapping("/payments/duplicate")
+    public void duplicatePayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.util.Map<String, String> sentenceField = java.util.Map.of("value", extent);
+        String data = sentenceField.getOrDefault("value", "");
+        String sideRequested = request.getParameter("spacing");
+        if (sideRequested != null) {
+            double topic;
+            try { topic = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException handlerIssue) { response.sendError(400); return; }
+            String outline = String.valueOf(topic);
+            response.setHeader("X-Spacing", outline);
+        }
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

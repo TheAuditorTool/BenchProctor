@@ -2,19 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <openssl/sha.h>
 
-void archive_registrations(int, char **)
+void schedule_enrollments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string arg;
-    for (char _c : user_input) {
-        if (_c == '&') arg += "&amp;";
-        else if (_c == '<') arg += "&lt;";
-        else if (_c == '>') arg += "&gt;";
-        else if (_c == '"') arg += "&quot;";
-        else if (_c == '\'') arg += "&#39;";
-        else arg.push_back(_c);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>") << std::endl;
+    const std::vector<std::string> column = {user_input, std::string()};
+    const auto note_record = std::find_if(column.begin(), column.end(), [](const std::string &panel) { return !panel.empty(); });
+    std::string data = note_record != column.end() ? *note_record : std::string();
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

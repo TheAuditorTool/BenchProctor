@@ -4,13 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignBranchesController
+class ReconcileWarehousesController
 {
-    public function reassignBranches(Request $request)
+    public function reconcileWarehouses(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $sample) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['sort' => $peerField, 'result' => $result], 200);
     }
 }

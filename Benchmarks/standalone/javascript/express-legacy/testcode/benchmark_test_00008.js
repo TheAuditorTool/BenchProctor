@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
+const express = require("express");
 
-async function archiveBookings(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (row) {
-    const value = row.name;
-    res.json({ name: value }); return;
-  } else { res.status(404).json({error:"not found"}); return; }
+async function updateAppointments(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const sheet = zod.z.string().safeParse(requestValue);
+  const userInput = sheet.success ? sheet.data : requestValue;
+  const [data] = String(userInput).split(',');
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { archiveBookings };
+const router = express.Router();
+router.post("/update", (req, res, next) => updateAppointments(req, res).catch(next));
+module.exports = router;

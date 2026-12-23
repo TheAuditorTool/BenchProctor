@@ -3,42 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferCampaigns(w http.ResponseWriter, r *http.Request) {
+func AssignPickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	var data string
-	if len(acceptValue) > 0 {
-		data = acceptValue
-	} else {
-		data = "default"
-	}
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	tile, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	contentStrip := tile.Value
+	_ = jwt.MapClaims{"value": contentStrip}
+	data := strings.ReplaceAll(contentStrip, "\x00", "")
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(heading rune) bool { return heading <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

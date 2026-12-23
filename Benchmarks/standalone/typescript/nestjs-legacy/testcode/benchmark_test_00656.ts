@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "wishlists", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseTripsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async pauseTrips(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    if (row) {
-      const value = (row as any).name;
-      return { name: value };
-    } else { throw new NotFoundException({error:"not found"}); }
+export class TransferWishlistsController {
+  @Post("transfer")
+  async transferWishlists(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
     return { created: true };
   }
 }
-
-@Module({ controllers: [PauseTripsController] })
-export class PauseTripsModule {}

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "erb"
 
-class ResumeCollections < Sinatra::Base
+class SubmitReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,12 @@ class ResumeCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    data = Base64.decode64(user_input)
-    JSON.parse(data, create_additions: true)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post Mustermann.new("/returns/submit") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    content_type :html
+    page
   end
 end

@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-from sqlalchemy import create_engine
+from fastapi import Request
+import requests
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-router = APIRouter()
-
-
-@router.api_route("/itineraries/rate", methods=["POST"])
-async def rate_itineraries(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+async def cancel_vendors(request: Request):
+    record = (request.headers.getlist('x-tag') or [''])[0]
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    def lay_sheet(item_column):
+        return item_column.strip()
+    data = lay_sheet(record)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return {"updated": True}

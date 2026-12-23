@@ -2,47 +2,28 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func SuspendReservations(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	var data string
-	if forwardedHost != "" {
-		data = forwardedHost
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(targetUrl)
+func CloseFulfillments(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(listing, "omitempty")
+	data := acceptForm(submissionForm{payload: listing, size: len(listing)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	postingPiece, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	outline := make([]byte, postingPiece.NonceSize())
+	rand.Read(outline)
+	cipherOut := postingPiece.Seal(outline, outline, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

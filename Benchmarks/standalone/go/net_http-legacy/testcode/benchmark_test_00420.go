@@ -2,51 +2,43 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseForecasts(w http.ResponseWriter, r *http.Request) {
+type PriceVenuesHandler struct{}
+
+func (PriceVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	clause := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": clause}
+	data, err := strconv.Unquote(clause)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		data = clause
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		http.Error(w, "shipping address missing", http.StatusBadRequest)
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("/venues/price", PriceVenuesHandler{})
 }

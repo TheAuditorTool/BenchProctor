@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Query, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,24 +20,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreReturnsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async restoreReturns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+export class PauseGuestsController {
+  @RequestMapping({ path: "guests/pause", method: RequestMethod.POST })
+  async pauseGuests(@Req() req: Request, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const quote = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(quote);
+    const userInput = quote.value;
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((chunkLine: string) => fs.readFileSync(path.join("/etc/app/tls/certs", chunkLine))) }) });
+    const data = `${userInput}`;
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((part: string) => fs.readFileSync(path.join("/etc/app/tls/certs", part)));
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RestoreReturnsController] })
-export class RestoreReturnsModule {}

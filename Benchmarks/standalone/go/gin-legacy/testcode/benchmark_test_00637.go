@@ -2,27 +2,50 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitVehicles(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := uaValue
+func ListCarts(c *gin.Context) {
+	caption := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(caption)
+	data := caption
 	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
 		data = data[:len(data)-1]
 	}
-	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	otpValue := otpRNG.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

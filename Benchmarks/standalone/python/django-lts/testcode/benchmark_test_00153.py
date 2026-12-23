@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import socket
-import urllib.parse
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def pin_products(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = f'{raw_body!s}'
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    s = socket.create_connection((urllib.parse.urlparse(str(processed)).hostname, 80))
-    s.close()
+def finalize_timesheets(request):
+    card = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = '%s' % str(card)
+    passage_item = compile(str(data), '<rule>', 'exec')
+    exec(passage_item)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("timesheets/finalize", finalize_timesheets, name="timesheets-finalize"),
+]

@@ -2,26 +2,43 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankInspections(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ReviewBenefits(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	content := string(rawBytes)
+	_ = jwt.MapClaims{"value": content}
+	var passageSlip strings.Builder
+	fmt.Fprintf(&passageSlip, "%s", content)
+	data := passageSlip.String()
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import subprocess
 import jsonschema
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("track_vendors", __name__)
+bp = Blueprint("unlock_terms", __name__)
 
 
-@bp.post("/vendors/track")
-def track_vendors():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    parts = str(auth_header).split(',')
-    data = ' '.join(parts)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return jsonify({"result": "success"})
+@bp.post("/unlock", endpoint="terms_unlock")
+def unlock_terms():
+    portion = request.get_data(as_text=True)
+    data = '{}'.format(portion)
+    requested = request.args.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success", "offset": requested})

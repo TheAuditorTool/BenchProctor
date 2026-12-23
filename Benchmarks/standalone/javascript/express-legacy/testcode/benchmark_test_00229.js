@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-async function reviewVisits(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fingerprint = crypto.hash("sha256", String(data));
-  res.json({ fingerprint }); return;
+async function transferTimesheets(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const reshapeRecord = (remark) => String(remark).trim();
+  const data = reshapeRecord(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = reviewVisits;
+module.exports = { transferTimesheets };

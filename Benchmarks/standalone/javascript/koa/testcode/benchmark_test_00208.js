@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const splitVisits = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = `${userInput}`;
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const cell = String(processed);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const extendListings = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const sheet = String(ctx.query.ratio ?? "0.5");
+  const fieldGroup = parseFloat(String(sheet));
+  ctx.set("X-Ratio", String(fieldGroup));
+  const strip = [];
+  for (const note of String(userInput).split(',')) { if (note !== '') { strip.push(note); } }
+  const data = strip.join(',');
+  const extent = parseFloat(String(data));
+  ctx.session.data = String(extent);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/split", splitVisits);
+router.post("/extend", extendListings);
 module.exports = router;

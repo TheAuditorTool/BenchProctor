@@ -2,28 +2,38 @@
 package testcode
 
 import (
-	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateReturns(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+type UpdateItinerariesHandler struct{}
+
+func (UpdateItinerariesHandler) handle(c *gin.Context) {
+	section := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(section)
+	data, _ := url.QueryUnescape(section)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slotStack, err := aes.NewCipher(keyHash[:])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	page, err := cipher.NewGCM(slotStack)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	row := make([]byte, page.NonceSize())
+	rand.Read(row)
+	cipherOut := page.Seal(row, row, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

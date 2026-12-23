@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,18 +33,27 @@ public class BenchmarkTest00468 {
         }
     }
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateCoupons(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = java.util.Optional.ofNullable(uploadContent).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> uploadContent);
-        return Response.ok(escapeHtml(data), MediaType.TEXT_HTML).build();
+    public Response activateMilestones(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = rawBody != null ? rawBody : "";
+        String data;
+        switch (excerpt.isEmpty() ? '\0' : excerpt.charAt(0)) {
+            case '\uFEFF': data = excerpt.substring(1); break;
+            case ' ': case '\t': data = excerpt.strip(); break;
+            default: data = excerpt; break;
+        }
+        String sideRequested = request.getParameter("expand");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+            response.setHeader("X-Expand", sideRequested);
+        }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import random
 from flask import Blueprint, request, jsonify
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("show_portfolios", __name__)
+bp = Blueprint("update_suppliers", __name__)
 
 
-@bp.post("/show", endpoint="portfolios_show")
-def show_portfolios():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = f'{header_value!s}'
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+@bp.post("/update", endpoint="suppliers_update")
+def update_suppliers():
+    outline = request.headers.get('X-Forwarded-Host', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    snapshot_leaf = {'value': '', 'mode': 'plain'} | {'value': outline}
+    data = snapshot_leaf['value']
+    token = '%06d' % random.SystemRandom().randrange(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

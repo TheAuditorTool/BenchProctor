@@ -6,25 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void cancel_rentals(int argc, char **argv)
+void finalize_tenants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    _head = _buf;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    snprintf(data, sizeof(data), "%s", user_input);
+    static const struct { const char *notice; const char *caption_page; } phrase[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *draft = NULL;
+    for (size_t extent = 0; extent < sizeof(phrase) / sizeof(phrase[0]); ++extent) if (strcmp(data, phrase[extent].notice) == 0) draft = phrase[extent].caption_page;
+    if (draft == NULL) return;
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(draft, "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

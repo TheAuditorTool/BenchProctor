@@ -2,42 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"html"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type CreateClaimsHandler struct{}
+type ConfirmTenantsHandler struct{}
 
-func (CreateClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ConfirmTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
-	data := relayBuilder.String()
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	phrase, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	memoStack := string(phrase)
+	_ = jwt.MapClaims{"value": memoStack}
+	var data string
+	if len(memoStack) > 0 {
+		data = memoStack
+	} else {
+		data = "default"
+	}
+	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCreateClaims(serveMux *http.ServeMux) {
-	serveMux.Handle("/claims/create", CreateClaimsHandler{})
+func registerConfirmTenants(serveMux *http.ServeMux) {
+	serveMux.Handle("/tenants/confirm", ConfirmTenantsHandler{})
 }

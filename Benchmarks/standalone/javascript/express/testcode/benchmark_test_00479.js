@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function notifyPeriods(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  net.connect(80, new URL(String(processed)).hostname);
-  res.json({ done: true });
+async function suspendChannels(req, res) {
+  const requestValue = req.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listing = String(userInput).split(',').filter((sentencePage) => sentencePage.length > 0);
+  const data = listing.join(' ');
+  const memo = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => memo[crypto.randomInt(memo.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { notifyPeriods };
+module.exports = { suspendChannels };

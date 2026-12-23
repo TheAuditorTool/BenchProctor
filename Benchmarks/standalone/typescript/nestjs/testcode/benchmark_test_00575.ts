@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class ReservePurchasesController {
-  @Post("reserve")
-  @UseInterceptors(AnyFilesInterceptor())
-  async reservePurchases(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+export class RankWorkordersController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankWorkorders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const checkedPath = path.normalize(data);
+    fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
+
+@Module({ controllers: [RankWorkordersController] })
+export class RankWorkordersModule {}

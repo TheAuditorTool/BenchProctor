@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <regex>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct SuspendVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void plan_credits(const httplib::Request &req, httplib::Response &res)
+void SuspendVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.get_header_value("Accept");
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    int _port;
-    std::memset(&_port, 0, sizeof(_port));
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "return address: " << _opt << std::endl;
+    bool block = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') block = false;
+    if (!block) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string column_row = data;
+    std::string _loc = column_row;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
-}
-
-void register_plan_credits(httplib::Server &svr)
-{
-    svr.Post("/credits/plan", [](const httplib::Request &req, httplib::Response &res) { plan_credits(req, res); });
 }

@@ -2,37 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveBids(w http.ResponseWriter, r *http.Request) {
+func PinInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	content := r.Header.Get("Origin")
+	_ = (&yaml.Node{}).Encode(content)
+	var data string
+	if content != "" {
+		data = content
 	}
-	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

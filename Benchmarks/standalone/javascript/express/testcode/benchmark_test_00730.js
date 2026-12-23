@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 
-async function rateLoans(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function reassignItineraries(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + parsedId + "'"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = { rateLoans };
+module.exports = (app) => {
+  app.route("/itineraries/reassign").post(reassignItineraries);
+};

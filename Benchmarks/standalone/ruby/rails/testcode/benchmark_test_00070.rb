@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "nokogiri"
+require "dry/schema"
 
-class BatchLeasesController < ApplicationController
+class SettleLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +12,16 @@ class BatchLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_leases
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = Base64.decode64(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    declared = false
-    values = reader.each_with_object([]) do |node, found|
-      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      found << node.value if node.value?
+  def settle_lots
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    if declared
-      render json: { error: "document type declarations are refused" }, status: 400
-      return
-    end
-    render json: { values: values }
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

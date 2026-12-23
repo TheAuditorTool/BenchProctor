@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-import re
+import io
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/departments/extend", methods=["POST"])
-async def extend_departments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
+@router.api_route("/proposals/review", methods=["POST"])
+async def review_proposals(request: Request):
+    draft = request.headers.get('referer', '')
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return {"updated": True}
+    draft = _request_doc['value']
+    panel_group = io.StringIO()
+    panel_group.write(str(draft))
+    data = panel_group.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    column = os.urandom(8)
+    ciphertext = column + DES3.new(key[:24], DES3.MODE_CBC, iv=column).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

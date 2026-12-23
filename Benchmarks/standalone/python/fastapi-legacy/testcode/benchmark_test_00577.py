@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
+from fastapi import Request
+import ldap3
+import re
 from fastapi.responses import JSONResponse
+import os
+from pydantic import create_model
 
 
-router = APIRouter()
+class ScrollLot:
+    def __init__(self, note):
+        self._raw = note
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@router.post("/categories/cancel")
-async def cancel_categories(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = '%s' % (multipart_value,)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+async def resume_donations(request: Request):
+    fragment_slip = (await request.body()).decode('utf-8')
+    fragment_slip = create_model('_RequestModel', value=(str | None, None))(value=fragment_slip).value
+    data = ScrollLot(fragment_slip).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

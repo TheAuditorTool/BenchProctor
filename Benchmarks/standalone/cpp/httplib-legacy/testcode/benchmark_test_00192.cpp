@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstring>
 #include "httplib.h"
 
-void summarize_programs(const httplib::Request &req, httplib::Response &res)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct EstimateLotsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void EstimateLotsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &_dlen, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "sort order=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input = req.get_param_value("id");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

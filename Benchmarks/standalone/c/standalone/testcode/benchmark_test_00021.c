@@ -7,19 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
-void list_fulfillments(int argc, char **argv)
+void activate_facilities(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char block[600];
+    size_t phrase_line = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') block[phrase_line++] = '\'';
+    for (const char *field = _opt; *field && phrase_line < sizeof(block) - 2; ++field) {
+        if (*field == '"') block[phrase_line++] = '"';
+        block[phrase_line++] = *field;
+    }
+    block[phrase_line] = '\0';
+    printf("listing,\"%s\"\n", block);
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    int _vals[8];
-    int _vals_set = 0;
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    if (_idx == 0) { _vals[0] = (int)strlen(data); _vals_set = 1; }
-    if (_vals_set) printf("v=%d\n", _vals[_idx]);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

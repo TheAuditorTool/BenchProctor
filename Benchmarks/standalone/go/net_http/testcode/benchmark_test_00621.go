@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
+	"github.com/antchfx/xmlquery"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignTasks(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	var fields []string
-	for _, field := range strings.Split(acceptValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func MergeParcels(w http.ResponseWriter, r *http.Request) {
+	summary := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": summary})
+	orderDoc, err := xmlquery.Parse(strings.NewReader(summary))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		http.Error(w, "order total missing", http.StatusBadRequest)
+		return
+	}
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

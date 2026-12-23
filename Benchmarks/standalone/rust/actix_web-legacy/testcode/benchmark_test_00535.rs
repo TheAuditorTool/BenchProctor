@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::net::TcpStream;
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn reschedule_assets(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let data = tag_header.replace("\t", " ");
-    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+pub async fn reopen_contacts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let title = {
+        let mut sentence_card = String::new();
+        if let Some(Ok(mut draft)) = payload.next().await {
+            let mut phrase: Vec<u8> = Vec::new();
+            while let Some(Ok(remark)) = draft.next().await {
+                phrase.extend_from_slice(&remark);
+            }
+            sentence_card = String::from_utf8_lossy(&phrase).to_string();
+        }
+        sentence_card
+    };
+    let data = title.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

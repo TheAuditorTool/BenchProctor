@@ -7,21 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct portfolio_group { const char *memo; };
+static const char *condense_lot(const struct portfolio_group *sheet_extent) { const char *draft = sheet_extent->memo; while (*draft == ' ') draft++; return draft; }
 
-void plan_refunds(int argc, char **argv)
+void lock_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("view: %s\n", _opt_text);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const char *_fields[] = { "user", data, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    if (*user_input == '/') user_input++;
+    struct portfolio_group subject = { user_input };
+    const char *data = condense_lot(&subject);
+    char _dst[32] = "greeting: ";
+    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
+    printf("%s\n", _dst);
 }

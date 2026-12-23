@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-async function reserveChannels(req, res) {
+async function splitChannels(req, res) {
   const requestValue = req.body?.multipart_field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+  const userInput = joi.string().validate(requestValue).value;
+  function deriveStack(outline) { return String(outline).normalize("NFC"); }
+  const data = deriveStack(userInput);
+  const noteSheet = JSON.parse(data);
+  nodeSerialize.serialize(noteSheet);
+  res.json({ done: true });
 }
 
-module.exports = { reserveChannels };
+module.exports = (app) => {
+  app.route("/channels/split").post(splitChannels);
+};

@@ -4,28 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/parcels/review', methods: ['POST'])]
-class ReviewParcelsController
+class ArchiveBalancesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/balances/archive', name: 'balances_archive', methods: ['POST'])]
+    public function archiveBalances(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$headerPart] = explode('.', $jwt);
-        $header = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($headerPart));
-        $verifier = new \Firebase\JWT\Key($issuerKey, (string) ($header->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $record = explode(',', $userInput);
+        $data = implode(' ', $record);
+        $postingPanel = (string)$data;
+        if ($postingPanel !== '' && in_array($postingPanel[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $postingPanel = "'" . $postingPanel; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$postingPanel, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

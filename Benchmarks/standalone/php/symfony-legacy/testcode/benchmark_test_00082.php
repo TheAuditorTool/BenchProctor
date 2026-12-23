@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
 
-class PriceSegmentsController
+class SuspendSurveysController
 {
-    #[Route(path: '/segments/price/{id<.+>}', name: 'segments_price', methods: ['POST'])]
-    public function priceSegments(Request $request)
+    public function suspendSurveys(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Banner', 'https://cdn.shopcdn.io/banner.png');
+        $posting = parse_url((string) $peerField) ?: [];
+        $segmentBatch = strtolower($posting['scheme'] ?? '');
+        $quote = sprintf('%s://%s:%d', $segmentBatch, $posting['host'] ?? '', $posting['port'] ?? ($segmentBatch === 'https' ? 443 : 80));
+        if (isset($posting['user']) || isset($posting['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $quote)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_banner', $peerField);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

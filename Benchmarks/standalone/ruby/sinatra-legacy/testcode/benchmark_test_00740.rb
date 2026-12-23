@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "net/http"
 
-class ReconcileLots < Sinatra::Base
+class ReopenTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,13 @@ class ReconcileLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/teams/reopen" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

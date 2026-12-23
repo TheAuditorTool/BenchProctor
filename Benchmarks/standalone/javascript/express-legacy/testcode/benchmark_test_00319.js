@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const vm = require("node:vm");
 
-async function pinRewards(req, res) {
+async function priceAccounts(req, res) {
   const userInput = req.headers.accept || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const phrase = String(req.query.ratio ?? "0.5");
+  const contentEntry = parseFloat(String(phrase));
+  res.set("X-Ratio", String(contentEntry));
+  function settleBlock(heading) { return String(heading).normalize("NFC"); }
+  const data = settleBlock(userInput);
+  vm.compileFunction(String(data))();
+  res.json({ done: true });
 }
 
-module.exports = pinRewards;
+module.exports = { priceAccounts };

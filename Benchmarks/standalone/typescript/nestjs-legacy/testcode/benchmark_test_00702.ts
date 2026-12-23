@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("assets")
 @UseFilters(FailureFilter)
-export class ActivateDeliveriesController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async activateDeliveries(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Logger.log("user action: " + String(processed), "AuditTrail");
+export class SummarizeAssetsController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeAssets(@Headers("authorization") auth: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const data = Buffer.from(userInput, "hex").toString();
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
     return { created: true };
   }
 }
 
-@Module({ controllers: [ActivateDeliveriesController] })
-export class ActivateDeliveriesModule {}
+@Module({ controllers: [SummarizeAssetsController] })
+export class SummarizeAssetsModule {}

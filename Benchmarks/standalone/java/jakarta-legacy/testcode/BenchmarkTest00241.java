@@ -33,20 +33,37 @@ public class BenchmarkTest00241 {
         }
     }
 
-    @GET
+    static final class VolumeUnit {
+        private final String remark;
+        VolumeUnit(String remark) { this.remark = java.util.Objects.requireNonNullElse(remark, "").strip(); }
+        String getPayload() { return remark; }
+    }
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallySubscriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        String data = headerValue.substring(0, Math.min(headerValue.length(), 1048576));
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(boundedVal);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    public Response rankMilestones(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            class VolumeStack {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String subjectEntry;
+                VolumeStack(String subjectEntry) { this.subjectEntry = subjectEntry; }
+            }
+            javax.validation.Validator portion = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!portion.validate(new VolumeStack(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Section", sideRequested);
         }
+        String chunk = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        VolumeUnit remark = new VolumeUnit(chunk);
+        String data = remark.getPayload();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

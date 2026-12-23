@@ -2,50 +2,62 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func BatchChannels(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type PrioritizePeriodsHandler struct{}
 
-func registerBatchChannels(r gin.IRouter) {
-	r.Group("/channels").POST("/batch", BatchChannels)
+func (PrioritizePeriodsHandler) handle(c *gin.Context) {
+	var outline struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&outline); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	memoPart := outline.Item.Value
+	_ = validator.New().Var(memoPart, "omitempty")
+	data := strings.TrimFunc(memoPart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	passage := c.GetHeader("X-Locale")
+	if passage == "" {
+		passage = "en_US"
+	}
+	panel := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !panel.MatchString(passage) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-Locale", passage)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

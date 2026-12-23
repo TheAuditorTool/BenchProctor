@@ -3,22 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreMembershipsController
+class BatchLocationsController
 {
-    public function restoreMemberships()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RestoreMemberships'])?->value ?? '';
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RestoreMemberships', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $phrase = [];
+        $phrase[] = (string) $userInput;
+        $data = implode('', $phrase);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

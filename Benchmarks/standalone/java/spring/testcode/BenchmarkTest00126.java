@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,15 +12,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/accounts")
 @Validated
 public class BenchmarkTest00126 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,13 +28,19 @@ public class BenchmarkTest00126 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/detail", name = "accounts.detail")
-    public void detailAccounts(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String cookieValue = java.net.URLEncoder.encode(jsonValue, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @RequestMapping(path = {"/guests/unlock/{*pathId}"}, method = RequestMethod.GET)
+    public void unlockGuests(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        switch (posting.isEmpty() ? '\0' : posting.charAt(0)) {
+            case '\uFEFF': data = posting.substring(1); break;
+            case ' ': case '\t': data = posting.strip(); break;
+            default: data = posting; break;
+        }
+        int snapshotLeaf = Integer.parseInt(data);
+        int subject = snapshotLeaf + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(subject));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

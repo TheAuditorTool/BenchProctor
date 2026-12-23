@@ -3,24 +3,20 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-void assign_discounts(const httplib::Request &req, httplib::Response &res)
+void rate_rosters(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_param_value("id");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "offset: " << _opt_rows << std::endl;
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

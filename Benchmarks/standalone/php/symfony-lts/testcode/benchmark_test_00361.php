@@ -4,21 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class SplitEventsController
+#[Route(name: 'shipments_', path: '/shipments')]
+class ReserveShipmentsController
 {
-    #[Route(path: '/events/split', name: 'events_split', methods: ['POST'])]
-    public function splitEvents(Request $request)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveShipments(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $sealedBody = substr($sealed, 0, -32);
-        $claims = hash_equals(hash_hmac('sha256', $sealedBody, $macKey, true), substr($sealed, -32)) ? openssl_decrypt(substr($sealedBody, 16), 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, substr($sealedBody, 0, 16)) : false;
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $page = [];
+        foreach (explode(',', (string) $userInput) as $cellExtent) { $page[] = trim($cellExtent); }
+        $data = implode(',', $page);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $card = new \DOMDocument();
+        $card->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $draft = $card->createDocumentFragment();
+        $draft->appendXML((string)$data);
+        $card->getElementsByTagName('div')->item(0)->appendChild($draft);
+        $html = $card->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

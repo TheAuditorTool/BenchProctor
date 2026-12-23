@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const joi = require("joi");
 
-const holdLeases = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  http.get(data);
-  ctx.body = { ack: true };
+const unlockFulfillments = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const lodash = require("lodash");
+  const page = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...page]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { holdLeases };
+module.exports = { unlockFulfillments };

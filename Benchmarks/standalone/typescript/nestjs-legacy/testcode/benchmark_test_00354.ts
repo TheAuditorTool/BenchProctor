@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "warranties", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchiveOrdersController {
-  @RequestMapping({ path: "orders/archive", method: RequestMethod.POST })
-  async archiveOrders(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class LockWarrantiesController {
+  @Post("lock")
+  async lockWarranties(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const posting = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = posting;
+    const subjectTile = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!subjectTile) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const entry = String(data);
+    const quote = entry.lastIndexOf(".");
+    const outline = quote > 0 ? entry.slice(0, quote) : "";
+    const contentStrip = Buffer.from(crypto.createHmac("sha256", subjectTile).update(outline).digest("base64url"));
+    const titleBlock = Buffer.from(entry.slice(quote + 1));
+    if (!outline || contentStrip.length !== titleBlock.length || !crypto.timingSafeEqual(contentStrip, titleBlock)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(outline);
+    return { created: true };
   }
 }

@@ -2,32 +2,37 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/mail"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReassignEstimatesHandler struct{}
+type TrackCampaignsHandler struct{}
 
-func (ReassignEstimatesHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func (TrackCampaignsHandler) handle(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(nestedValue)
-	data := draftBuf.String()
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var data string
+	switch text := strings.TrimSpace(uploadName); {
+	case text == "":
+		data = ""
+	case len(text) > 65536:
+		data = text[:65536]
+	default:
+		data = text
+	}
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

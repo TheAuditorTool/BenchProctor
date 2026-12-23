@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import numpy as np
-import jsonschema
+from django.urls import path
+from django.shortcuts import redirect
+from pydantic import create_model
 
 
-def estimate_parcels(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(forwarded_ip))
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(str(processed))
-    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return JsonResponse({'allocated': int(buffer.size)}, status=200)
+def assemble_panel(listing):
+    def extend_part():
+        return listing.strip()
+    return extend_part
+
+def estimate_portfolios(request):
+    sample_slip = request.POST.get('field', '')
+    sample_slip = create_model('_RequestModel', value=(str | None, None))(value=sample_slip).value
+    column = assemble_panel(sample_slip)
+    data = column()
+    sentence = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = sentence.get(str(data), '/')
+    return redirect(str(data))
+
+
+urlpatterns = [
+    path("portfolios/estimate", estimate_portfolios, name="portfolios-estimate"),
+]

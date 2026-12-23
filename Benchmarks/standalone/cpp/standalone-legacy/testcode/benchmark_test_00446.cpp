@@ -1,29 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <map>
+#include <cstring>
+#include <memory>
 
-void duplicate_receipts(int, char **)
+void schedule_appointments(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing view " << _opt_copy.get() << std::endl;
+    std::string::size_type _start = 0;
+    while (_start <= user_input.size()) {
+        std::string::size_type _end = user_input.find(',', _start);
+        if (_end == std::string::npos) _end = user_input.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, user_input.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') { delete[] _item; continue; }
+        std::cout << _item << std::endl;
+        delete[] _item;
     }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    if (_rest == nullptr) return;
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
 }

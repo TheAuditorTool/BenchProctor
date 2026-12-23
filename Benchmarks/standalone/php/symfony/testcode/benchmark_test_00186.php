@@ -3,20 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ShowRentalsController
+class PinLotsController
 {
-    public function showRentals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $bio = new \Twig\Markup((string)$data, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Accept', '');
+        $element = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $element->payload;
+        $peerField = (string) $request->query->get('verbose', 'no');
+        $entryPage = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $posting = $request->getSession();
+        $posting->replace(array_merge($posting->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["verbose" => $entryPage, "committed" => true]);
     }
 }

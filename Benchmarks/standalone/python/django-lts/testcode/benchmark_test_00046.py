@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.views import View
+from django.http import JsonResponse
+import re
 import io
-from pydantic import create_model
+import jsonschema
 
 
-def finalize_proposals(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    buffer = io.StringIO()
-    buffer.write(str(accept_value))
-    data = buffer.getvalue()
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+class SplitMenus(View):
+    def post(self, request, path_param):
+        notice = path_param
+        _request_doc = {'value': notice}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        notice = _request_doc['value']
+        section_field = io.StringIO()
+        section_field.write(str(notice))
+        data = section_field.getvalue()
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True})

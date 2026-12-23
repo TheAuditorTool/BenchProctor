@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,23 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("parcels")
+@Controller({ path: "prices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinParcelsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinParcels(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class RestorePricesController {
+  @Post("restore")
+  async restorePrices(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(userInput).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+    const data = userInput != null ? userInput : '';
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PinParcelsController] })
-export class PinParcelsModule {}

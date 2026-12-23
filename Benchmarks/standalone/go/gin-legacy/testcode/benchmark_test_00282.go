@@ -2,19 +2,18 @@
 package testcode
 
 import (
-	"net/http"
-	"strings"
+	"bytes"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TallyOrders(c *gin.Context) {
-	hostValue := c.Request.Host
-	data := hostValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+type HoldPackagesHandler struct{}
+
+func (HoldPackagesHandler) handle(c *gin.Context) {
+	heading := c.GetHeader("X-Forwarded-Host")
+	var remarkLine bytes.Buffer
+	remarkLine.WriteString(heading)
+	data := remarkLine.String()
+	trustedSettings.Store("partner_callback_host", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

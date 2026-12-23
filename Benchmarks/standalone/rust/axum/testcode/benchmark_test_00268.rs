@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn pin_drivers(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: user_id.clone() };
-    let processed = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_delivery) = _client.post(&processed).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+pub async fn activate_tours(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sentence = path_id.clone();
+    let panel_part = std::collections::HashMap::from([("value", sentence.clone())]);
+    let data = panel_part.get("value").cloned().unwrap_or_default();
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

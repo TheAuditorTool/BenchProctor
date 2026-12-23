@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'quotes_', path: '/quotes')]
-class TallyQuotesController
+class TransferProjectsController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyQuotes(Request $request)
+    public function transferProjects(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
     }
 }

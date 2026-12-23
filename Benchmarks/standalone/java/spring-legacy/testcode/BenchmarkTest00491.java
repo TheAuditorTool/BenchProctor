@@ -11,14 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/tours")
 @Validated
 public class BenchmarkTest00491 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,13 +29,16 @@ public class BenchmarkTest00491 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/portfolios/finalize", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void finalizePortfolios(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(graphqlVar);
-        String data = root.path("value").asText();
-        response.sendRedirect(data);
+    @PostMapping(value = "/hold", name = "tours.hold")
+    public void holdTours(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        java.util.Map.Entry<String, Boolean> columnField = listing.startsWith("\uFEFF") ? java.util.Map.entry(listing.substring(1), true) : java.util.Map.entry(listing, false);
+        String data = columnField.getValue() ? columnField.getKey().strip() : columnField.getKey();
+        int chunkCount = Integer.parseInt(data);
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

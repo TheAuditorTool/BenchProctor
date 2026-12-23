@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "timesheets", scope: Scope.DEFAULT })
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class PrioritizeTimesheetsController {
-  @Post("prioritize")
-  @UseInterceptors(FileInterceptor("file"))
-  async prioritizeTimesheets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+export class TallyPeriodsController {
+  @Post("tally")
+  async tallyPeriods(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const strip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = strip.value;
+    const fieldTile = fs.openSync("/dev/urandom", "r");
+    const content = Buffer.alloc(12);
+    fs.readSync(fieldTile, content, 0, 12, null);
+    fs.closeSync(fieldTile);
+    const token = content.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

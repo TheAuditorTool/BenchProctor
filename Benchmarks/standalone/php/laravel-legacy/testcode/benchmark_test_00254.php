@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveCouponsController
+class PrioritizeBadgesController
 {
-    public function __invoke(Request $request)
+    public function prioritizeBadges(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $passage = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $passage['value'];
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $paragraphLeaf = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        logger()->info('action=' . (string)$paragraphLeaf);
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

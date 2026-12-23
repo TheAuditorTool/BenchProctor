@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import os
+import urllib.parse
+from http.cookies import Morsel
+from marshmallow import Schema, fields
 
 
-def pin_kits(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = [item for item in [accept_value, None] if item is not None][0]
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = full_path
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("kits/pin", pin_kits, name="kits-pin"),
-]
+class ConfirmVisits(View):
+    def post(self, request):
+        passage = request.COOKIES.get('session_token', '')
+        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+        data = ' '.join(str(passage).split())
+        requested = request.GET.get('theme', 'light')
+        piece_sheet = Morsel()
+        piece_sheet.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+        piece_sheet['httponly'] = True
+        piece_sheet['samesite'] = 'Strict'
+        piece_sheet['path'] = '/'
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+        resp['Set-Cookie'] = piece_sheet.OutputString()
+        return resp

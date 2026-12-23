@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const unlockPromotions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const unlockCarriers = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = userInput != null ? userInput : '';
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  console.info("user action: " + String(processed));
-  ctx.body = { ack: true };
+  const combineBlock = (sheet) => String(sheet).trim();
+  const data = combineBlock(userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = { unlockPromotions };
+const router = new Router();
+router.post("/unlock", unlockCarriers);
+module.exports = router;

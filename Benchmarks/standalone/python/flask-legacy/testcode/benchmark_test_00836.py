@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import ldap
+import jsonschema
+from flask import request, jsonify
 import os
-from flask import Blueprint, request
-from pydantic import create_model
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("activate_projects", __name__)
-
-
-@bp.post("/activate", endpoint="projects_activate")
-def activate_projects():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = str(multipart_value).replace('\x00', '')
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return content
+class RescheduleCarriers(MethodView):
+    def post(self):
+        requested = request.args.get('limit', '20')
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        listing = request.headers.get('Authorization', '')
+        _request_doc = {'value': listing}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        listing = _request_doc['value']
+        data = [excerpt_slip for excerpt_slip in [listing, None] if excerpt_slip is not None][0]
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return jsonify({"result": "success", "limit": requested})

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/fulfillments")
+@RequestMapping("/leads")
 @Validated
 public class BenchmarkTest00161 {
     @InitBinder
@@ -30,15 +29,13 @@ public class BenchmarkTest00161 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/rank", name = "fulfillments.rank")
-    public void rankFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        byte[] serBytes = java.util.Base64.getDecoder().decode(forwardedHostValue);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    @GetMapping(value = "/update/{*pathId}", name = "leads.update")
+    public void updateLeads(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        String data = java.util.stream.Stream.of(heading, "default").filter(detailEntry -> !detailEntry.isBlank()).findFirst().orElse("");
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

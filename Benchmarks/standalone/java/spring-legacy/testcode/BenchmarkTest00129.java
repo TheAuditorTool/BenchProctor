@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/loans")
 @Validated
 public class BenchmarkTest00129 {
     @InitBinder
@@ -28,16 +29,14 @@ public class BenchmarkTest00129 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/donations/batch", "/donations/batch/"}, method = RequestMethod.GET)
-    public void batchDonations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        String data = hostValue.substring(0, Math.min(hostValue.length(), 1048576));
-        javax.crypto.Mac streamMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        streamMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        java.io.InputStream macIn = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        streamMac.update(macIn.readAllBytes());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamMac.doFinal()));
+    @GetMapping(value = "/unlock", name = "loans.unlock")
+    public void unlockLoans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        StringBuilder listing = new StringBuilder();
+        listing.append(acceptValue);
+        String data = listing.toString();
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00399 {
     @InitBinder
@@ -30,22 +29,20 @@ public class BenchmarkTest00399 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/customers/detail", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void detailCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = multipartValue.substring(0, Math.min(multipartValue.length(), 1048576));
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        com.fasterxml.jackson.databind.JsonNode jwtHeader = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[0]));
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(jwtHeader.path("kid").asText()).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        io.jsonwebtoken.Jwts.parser().verifyWith(issuerKey).build().parseSignedClaims(data);
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    @RequestMapping(path = {"/quotes/confirm", "/quotes/confirm/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void confirmQuotes(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = memo.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

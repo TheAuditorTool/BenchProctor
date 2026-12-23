@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const joi = require("joi");
+const express = require("express");
 
-async function rescheduleJobs(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  console.info("user action: " + String(processed));
-  res.json({ done: true });
+async function reopenAddresses(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = (app) => {
-  app.route("/jobs/reschedule").post((req, res, next) => rescheduleJobs(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/reopen", (req, res, next) => reopenAddresses(req, res).catch(next));
+module.exports = router;

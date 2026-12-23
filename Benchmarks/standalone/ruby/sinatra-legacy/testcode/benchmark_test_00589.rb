@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ReassignCarts < Sinatra::Base
+class PinFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,18 @@ class ReassignCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post Mustermann.new("/fleets/pin") do
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    panel = user_input.split(',')
+    data = panel.join(' ')
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

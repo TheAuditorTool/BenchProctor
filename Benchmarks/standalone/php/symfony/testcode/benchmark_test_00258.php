@@ -3,18 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ConfirmReservationsController
+#[Route('/subscriptions/list', methods: ['POST'])]
+class ListSubscriptionsController
 {
-    public function confirmReservations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $piece = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $piece->payload;
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        return new RedirectResponse($data);
     }
 }

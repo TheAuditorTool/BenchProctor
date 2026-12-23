@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
 from django.http import HttpResponse
+import json
 from pydantic import create_model
 
 
-def unlock_coupons(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = '%s' % (forwarded_host,)
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(processed)
+def lock_fleets(request):
+    clause = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = [record_row for record_row in [clause, None] if record_row is not None][0]
+    paragraph = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = paragraph.get(str(data), '/')
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
     return resp

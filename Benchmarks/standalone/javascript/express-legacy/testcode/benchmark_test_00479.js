@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const express = require("express");
+const https = require("https");
+const fs = require("fs");
+const zod = require("zod");
 
-async function detailCarts(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
-  res.json({ keyLength }); return;
+async function prioritizeFleets(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function preparePart(sample) { return String(sample).normalize("NFC"); }
+  const data = preparePart(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/detail", (req, res, next) => detailCarts(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/fleets/prioritize").post((req, res, next) => prioritizeFleets(req, res).catch(next));
+};

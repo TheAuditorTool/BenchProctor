@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import timeit
 from flask import Blueprint, request, jsonify
 from flask import session
 import jsonschema
-from app_runtime import db
 
 
-bp = Blueprint("create_prices", __name__)
+bp = Blueprint("duplicate_addresses", __name__)
 
 
-@bp.post("/prices/create")
-def create_prices():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
+@bp.post("/duplicate/<path:path_param>", endpoint="addresses_duplicate")
+def duplicate_addresses(path_param):
+    requested = request.args.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session['zoom'] = requested
+    section = path_param
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data, _sep, _rest = str(nested_value).partition('\x00')
-    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+    section = _request_doc['value']
+    data = '%s' % (section,)
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "csv"
 
-class LockBalancesController < ApplicationController
+class LockPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,15 @@ class LockBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_balances
+  def lock_pickups
     user_input = request.user_agent.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Rails.application.config.x.announcement = parsed_num.to_s
-    render json: { status: "ok" }
+    { value: user_input } => { value: data }
+    unless data =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

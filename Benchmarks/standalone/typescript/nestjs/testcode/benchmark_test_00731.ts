@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as shared from "./shared";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "branches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitRentalsController {
-  @RequestMapping({ path: "rentals/split/:id", method: RequestMethod.POST })
-  async splitRentals(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = userInput;
-    childProcess.exec("echo " + processed, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class SettleBranchesController {
+  @Post("settle")
+  @UseInterceptors(AnyFilesInterceptor())
+  async settleBranches(@Body("multipart_field") mf: string, @Query("parent") parentQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const clause = String(parentQuery ?? "/orders");
+    const listingLine = String(clause);
+    if (!listingLine.startsWith("/") || listingLine.startsWith("//") || listingLine.includes("\\") || /[\x00-\x20]/.test(listingLine)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Parent", listingLine);
+    const section: string[] = [];
+    for (const outline of String(userInput).split(',')) { if (outline !== '') { section.push(outline); } }
+    const data: string = section.join(',');
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }

@@ -2,34 +2,30 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
 	"gopkg.in/yaml.v3"
 )
 
-func ApproveGrants(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
+func ReassignReviews(c *gin.Context) {
+	posting, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerApproveGrants(r gin.IRouter) {
-	r.Group("/grants").POST("/approve", ApproveGrants)
+	_ = (&yaml.Node{}).Encode(posting)
+	data := posting
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

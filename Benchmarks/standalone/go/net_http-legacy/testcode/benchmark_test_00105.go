@@ -2,36 +2,57 @@
 package testcode
 
 import (
-	"crypto/rand"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20"
 )
 
-func ApproveReceipts(w http.ResponseWriter, r *http.Request) {
+type SummarizePaymentsHandler struct{}
+
+func (SummarizePaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	listing := r.Header.Values("X-Tag")
+	var cellSlip string
+	if len(listing) > 0 {
+		cellSlip = listing[0]
+	}
+	_ = jwt.MapClaims{"value": cellSlip}
+	data := strings.TrimFunc(cellSlip, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var section [32]byte
+	if _, err := cryptorand.Read(section[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	card, err := chacha20.NewUnauthenticatedCipher(section[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	content := make([]byte, 16)
+	card.XORKeyStream(content, content)
+	apiToken := hex.EncodeToString(content)
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+}
+
+func registerSummarizePayments(serveMux *http.ServeMux) {
+	serveMux.Handle("/payments/summarize", SummarizePaymentsHandler{})
 }

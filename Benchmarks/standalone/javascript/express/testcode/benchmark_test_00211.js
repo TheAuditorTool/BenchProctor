@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function pinGuests(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const tokenParts = String(data).split(".");
-  const tokenHeader = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-  const tokenKid = path.basename(String(tokenHeader.kid || ""));
-  let issuerKey = "";
-  try { issuerKey = fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(issuerKey, Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function updateQuotes(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = [];
+  segment.push(String(userInput));
+  const data = segment.join("");
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { pinGuests };
+const router = express.Router();
+router.post("/update", updateQuotes);
+module.exports = router;

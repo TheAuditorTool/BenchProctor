@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <map>
 #include "httplib.h"
 
-void hold_rentals(const httplib::Request &req, httplib::Response &res)
+void assign_fulfillments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    std::cerr << "login attempt user=" << arg << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    std::string _opt = req.get_header_value("X-Client-Id");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Secure-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }
 
-void register_hold_rentals(httplib::Server &svr)
+void register_assign_fulfillments(httplib::Server &svr)
 {
-    svr.Post("/rentals/hold", [](const httplib::Request &req, httplib::Response &res) { hold_rentals(req, res); });
+    svr.Post("/fulfillments/assign", [](const httplib::Request &req, httplib::Response &res) { assign_fulfillments(req, res); });
 }

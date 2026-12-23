@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payments", scope: Scope.DEFAULT })
+@Controller({ path: "batches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DuplicatePaymentsController {
-  @Post("duplicate")
-  async duplicatePayments(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = nodeUtil.format("%s", userInput);
-    const requested = parseInt(data, 10);
-    const wrapped = (requested + 1) | 0;
-    if (wrapped !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+export class EstimateBatchesController {
+  @Post("estimate")
+  async estimateBatches(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (renderIssue) { data = userInput; }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }

@@ -3,53 +3,63 @@ package testcode
 
 import (
 	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeAllocations(w http.ResponseWriter, r *http.Request) {
+func UpdatePayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
+	var excerpt struct {
 		Payload string `json:"payload"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&excerpt); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
+	sampleEntry := excerpt.Payload
+	_ = (&yaml.Node{}).Encode(sampleEntry)
 	var data string
-	switch trimmed := strings.TrimSpace(jsonValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if sampleEntry != "" {
+		data = sampleEntry
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	record := validator.New()
+	record.RegisterValidation("schema", func(extent validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(extent.Field().String())
+	})
+	if err := record.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerFinalizeAllocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/allocations/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeAllocations(w, r) })
 }

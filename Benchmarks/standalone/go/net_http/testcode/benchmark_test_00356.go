@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReconcileBalances(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	tokenParts := strings.SplitN(originValue, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func SettleCarts(w http.ResponseWriter, r *http.Request) {
+	quote := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": quote})
+	headingLot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(headingLot, r) {
+			return -1
+		}
+		return r
+	}, quote)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerReconcileBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /balances/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileBalances(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

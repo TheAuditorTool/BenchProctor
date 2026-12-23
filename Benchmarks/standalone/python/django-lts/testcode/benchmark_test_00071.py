@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ctypes
-from app_runtime import db
+import io
+from django.http import HttpResponse
+import re
+import jsonschema
 
 
-class CloseCredits(View):
-    def post(self, request):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_credits',)) or {'value': ''})['value']
-        parts = str(stored_value).split(',')
-        data = ' '.join(parts)
-        requested = int(str(data))
-        wrapped = ctypes.c_int32(requested + 1).value
-        return JsonResponse({'wrapped': wrapped}, status=200)
-
-
-class StoreCloseCredits(View):
-    def post(self, request):
-        draft = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_credits', draft))
-        return JsonResponse({'saved': True}, status=200)
+def review_coupons(request):
+    element = request.POST.get('field', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    parts = []
+    for row_slip in str(element).split(','):
+        parts.append(row_slip.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-async function unlockRatings(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function closeFleets(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function unfoldPage(block) { return String(block).normalize("NFC"); }
+  const data = unfoldPage(userInput);
   const keyMaterial = process.env.DATA_ENC_KEY;
   if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(userInput).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+  const sampleStack = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const notice = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const streamIv = crypto.randomBytes(16);
+  const excerpt = crypto.createCipheriv("aes-256-cbc", sampleStack, streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), excerpt, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", notice).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
+  res.json({ done: true });
 }
 
-module.exports = { unlockRatings };
+module.exports = { closeFleets };

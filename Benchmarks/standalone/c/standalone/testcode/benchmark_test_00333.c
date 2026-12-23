@@ -6,20 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <sqlite3.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void lay_sheet(char *posting, size_t element_extent, const char *section) { size_t listing = 0; for (; *section != '\0' && listing + 1 < element_extent; ++section) { if (*section == '%' && isxdigit((unsigned char)section[1]) && isxdigit((unsigned char)section[2])) { char chunk[3] = { section[1], section[2], '\0' }; posting[listing++] = (char)strtol(chunk, NULL, 16); section += 2; } else posting[listing++] = *section == '+' ? ' ' : *section; } posting[listing] = '\0'; }
 
-void summarize_carts(int argc, char **argv)
+void merge_segments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    char data[512];
+    lay_sheet(data, sizeof(data), user_input);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
+    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
+    sqlite3_close(_db);
 }

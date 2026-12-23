@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reopen_packages(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", raw_body.clone())]);
-    let data = options["value"].clone();
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
-    return HttpResponse::Ok().content_type("application/octet-stream").body(report);
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/packages/reopen", actix_web::web::post().to(reopen_packages));
+pub async fn show_bids(body: web::Bytes) -> HttpResponse {
+    let portion = String::from_utf8_lossy(&body).to_string();
+    let mut data = String::with_capacity(portion.len());
+    for detail_group in portion.chars() {
+        if detail_group != '\0' { data.push(detail_group); }
+    }
+    static PALETTE_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PALETTE_BLOCK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

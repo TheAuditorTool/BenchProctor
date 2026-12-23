@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import io
+import xml.sax
 import json
-import base64
-import jsonschema
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def create_units(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    profile = json.loads(str(basic_user)).get('profile')
-    if profile is None:
-        return JsonResponse({'error': 'no profile'}, status=400)
-    name = profile['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
+def unlock_accounts(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['widgets'] = requested
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

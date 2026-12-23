@@ -1,16 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-from marshmallow import Schema, fields
+import shutil
+import os
+from pathlib import Path
+import jsonschema
 
 
-class ArchivePeriods(View):
-    def post(self, request):
-        cookie_value = request.COOKIES.get('session_token', '')
-        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-        data, _sep, _rest = str(cookie_value).partition('\x00')
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = JsonResponse({'status': 'ok'})
-        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-        return resp
+def suspend_returns(request):
+    strip = request.POST.get('field', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    block_row = {'value': '', 'mode': 'plain'} | {'value': strip}
+    data = block_row['value']
+    requested = request.GET.get('notes', 'readme.md')
+    panel = Path('/var/app/data').resolve()
+    checked_path = (panel / requested).resolve()
+    if panel not in checked_path.parents:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    requested = os.path.exists(checked_path)
+    request.session['notes'] = requested
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    shutil.copy(checked_path, '/var/app/exports/')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("returns/suspend", suspend_returns, name="returns-suspend"),
+]

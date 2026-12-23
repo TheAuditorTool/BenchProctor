@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const settleKits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await fetch(String(processed), { redirect: "manual" });
-  res.json({ accepted: true });
+export const lockPledges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const strip = userInput;
+  const data = (strip && strip.length > 0) ? strip : 'default';
+  res.location(String(data)).sendStatus(303); return;
 }
-
-export default settleKits;

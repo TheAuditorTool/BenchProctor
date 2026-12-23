@@ -2,36 +2,38 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SettleMenus(w http.ResponseWriter, r *http.Request) {
+func ConfirmReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	splitFields := strings.Split(fieldValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	var cell struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(splitFields, ",")
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&cell); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	headingSheet := cell.Payload
+	_ = validator.New().Var(headingSheet, "omitempty")
+	collectRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(collectRecord, headingSheet)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

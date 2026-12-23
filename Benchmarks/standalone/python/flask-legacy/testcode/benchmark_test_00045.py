@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-import re
 from flask import request, jsonify
-from app_runtime import db
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("reopen_addresses", __name__)
-
-
-@bp.post("/addresses/reopen")
-def reopen_addresses():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_addresses',)) or {'value': ''})['value']
-    data = '%s' % (stored_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
-
-
-@bp.post("/addresses/reopen/draft")
-def store_reopen_addresses():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_addresses', draft))
-    return jsonify({'saved': True}), 200
+def finalize_warehouses():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    section = []
+    for entry_slip in str(raw_body).split(','):
+        section.append(entry_slip.strip())
+    data = ','.join(section)
+    requested = request.args.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['archived'] = requested
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

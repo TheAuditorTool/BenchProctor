@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 
-export const planLocations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ accepted: true });
+export const publishPrograms = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const data = `${userInput}`;
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  res.json({ slots: offsets.length }); return;
 }

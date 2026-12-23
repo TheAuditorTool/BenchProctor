@@ -5,17 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PublishVisitsController
+class ListDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function listDepartments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $data = base64_decode($userInput);
+        $content = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $itemPanel = $content[(string)$data];
+        $segment = $itemPanel->getName();
+        return new JsonResponse(['zone' => $segment], 200);
     }
 }

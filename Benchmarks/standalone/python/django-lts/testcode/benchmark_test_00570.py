@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
+import json
+from dataclasses import dataclass
+import jsonschema
 
 
-def rate_warranties(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = '%s' % (auth_header,)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    shutil.copy(checked_path, '/var/app/exports/')
-    return JsonResponse({"saved": True})
+@dataclass
+class LeafletRecord:
+    payload: str
+    content_type: str = 'text/plain'
+
+def detail_suppliers(request):
+    extent = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    sheet_record = LeafletRecord(payload=extent)
+    data = sheet_record.payload
+    panel = json.loads(data)
+    return JsonResponse({'parsed': str(panel)}, status=200)

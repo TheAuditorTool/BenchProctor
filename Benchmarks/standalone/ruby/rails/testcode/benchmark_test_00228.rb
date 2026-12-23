@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "nokogiri"
 
-class RateSuppliersController < ApplicationController
+class DuplicateCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,22 @@ class RateSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_suppliers
-    user_input = cookies[:session_token].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def duplicate_carts
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail = { payload: user_input.to_s }
+    data = detail.fetch(:payload)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
+import hashlib
+import os
+import base64
 from fastapi.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-import re
-from pydantic import create_model
+import secrets
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-async def create_itineraries(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    reader = make_reader(path_value)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+async def price_expenses(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -3,19 +3,24 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"net/mail"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateAllocations(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func TrackFleets(w http.ResponseWriter, r *http.Request) {
+	content := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(content)
+	data := content
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }
 
-func registerDuplicateAllocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /allocations/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateAllocations(w, r) })
+func registerTrackFleets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /fleets/track", func(w http.ResponseWriter, r *http.Request) { TrackFleets(w, r) })
 }

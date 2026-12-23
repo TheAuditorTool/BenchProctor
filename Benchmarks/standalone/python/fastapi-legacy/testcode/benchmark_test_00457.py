@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import numpy as np
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+from fastapi import HTTPException
+import json
+from pydantic import create_model
 
 
-async def approve_reservations(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            size = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'buffer too large'}, status_code=400)
-    buffer = np.zeros(size, dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/periods/reschedule")
+async def reschedule_periods(request: Request):
+    segment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = ' '.join(str(segment).split())
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

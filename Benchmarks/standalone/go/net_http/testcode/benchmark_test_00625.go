@@ -2,34 +2,64 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeBidsHandler struct{}
-
-func (PrioritizeBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+func SuspendUnits(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var text int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&text)
+		if text == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	pieceSlip, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
-
-func registerPrioritizeBids(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /bids/prioritize", PrioritizeBidsHandler{})
+	outline := pieceSlip.Value
+	_ = validator.New().Var(outline, "omitempty")
+	excerpt := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(excerpt, r) {
+			return -1
+		}
+		return r
+	}, outline)
+	item, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var noteCard []string
+	for item.Next() {
+		var entry string
+		if item.Scan(&entry) == nil {
+			noteCard = append(noteCard, entry)
+		}
+	}
+	item.Close()
+	piece, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || piece < 0 || piece >= len(noteCard) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	section := noteCard[piece]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", section).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

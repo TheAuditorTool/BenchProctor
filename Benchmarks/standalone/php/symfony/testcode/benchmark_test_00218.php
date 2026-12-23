@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ArchiveKitsController
+class SubmitSegmentsController
 {
-    #[Route(path: '/kits/archive', name: 'kits_archive', methods: ['POST'])]
-    public function archiveKits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = "{$userInput}";
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $segment = (int) $data;
+        $panelBatch = (float) $segment * 1999;
+        if (abs($panelBatch) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $record = (int) $panelBatch;
+        return new JsonResponse(['line_total_cents' => $record], 200);
     }
 }

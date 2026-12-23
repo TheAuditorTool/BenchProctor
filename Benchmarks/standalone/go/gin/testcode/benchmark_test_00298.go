@@ -2,43 +2,39 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeBadges(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(pathValue)
-	if unquoteErr != nil {
-		data = pathValue
+type ReopenKitsHandler struct{}
+
+func (ReopenKitsHandler) handle(c *gin.Context) {
+	var piece struct {
+		Payload string `json:"payload"`
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+	if err := c.ShouldBindJSON(&piece); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	rowPart := piece.Payload
+	_ = validator.New().Var(rowPart, "omitempty")
+	heading := strings.Split(rowPart, ",")
+	for i, content := range heading {
+		heading[i] = strings.TrimSpace(content)
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", targetUrl))
+	data := strings.Join(heading, ",")
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Host-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

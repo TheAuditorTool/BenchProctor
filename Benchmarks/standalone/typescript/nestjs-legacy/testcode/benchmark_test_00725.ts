@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "forecasts", scope: Scope.DEFAULT })
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class ActivateForecastsController {
-  @Post("activate")
-  async activateForecasts(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = decodeURIComponent(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class UpdatePortfoliosController {
+  @Post("update")
+  async updatePortfolios(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const reworkPage = (piece: string): string => piece.trim();
+    const data: string = reworkPage(userInput);
+    const cardColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
+    if (!cardColumn.success) { throw new BadRequestException({error:"invalid"}); }
+    const heading = cardColumn.data;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(heading));
+    return { created: true };
   }
 }

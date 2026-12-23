@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
-async function closeDonations(req, res) {
-  const userInput = req.body?.field || "";
-  const data = nodeUtil.format("%s", userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function reconcilePeriods(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const quote = String(req.query.zoom ?? "1");
+  const excerptPage = parseFloat(String(quote));
+  res.set("X-Zoom", String(excerptPage));
+  const data = String(userInput).split(",").map((notice) => notice.trim()).join(",");
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = { closeDonations };
+module.exports = { reconcilePeriods };

@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import csv
-from pydantic import create_model
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
+from marshmallow import Schema, fields
 
 
-class RankCarts(View):
-    def post(self, request):
-        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-        pending = list(str(forwarded_ip).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-            writer.writeheader()
-            writer.writerows([{'name': str(data), 'status': 'active'}])
-        return JsonResponse({"saved": True})
+def close_balances(request):
+    content = request.META.get('HTTP_USER_AGENT', '')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data = ' '.join(str(content).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    record_sheet = base64.b64decode(str(data))
+    cell = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(record_sheet)
+    return JsonResponse({'length': len(cell)}, status=200)

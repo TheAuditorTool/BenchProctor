@@ -2,32 +2,22 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
-	"time"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleVendors(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	var fields []string
-	for _, field := range strings.Split(acceptValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PlanEvents(c *gin.Context) {
+	detail, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	rowColumn := string(detail)
+	_, _ = bson.Marshal(bson.M{"value": rowColumn})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(rowColumn) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

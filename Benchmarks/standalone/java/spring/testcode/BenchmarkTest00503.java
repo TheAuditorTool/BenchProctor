@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00503 {
     @InitBinder
@@ -28,25 +28,27 @@ public class BenchmarkTest00503 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/lessons/list")
-    public void listLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(originValue)); }
-        catch (NumberFormatException e) { data = originValue; }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    @RequestMapping(value = "/shifts/archive", method = RequestMethod.GET)
+    @ResponseBody
+    public void archiveShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("cover");
+        if (sideRequested != null) {
+            java.nio.file.Path caption = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path sheetPiece = caption.resolve(sideRequested).normalize();
+            if (!sheetPiece.startsWith(caption)) { response.sendError(403); return; }
+            String sideCheckedPath = sheetPiece.toString();
+            response.setHeader("X-Cover-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = uaValue.isEmpty() ? "default" : uaValue;
+        java.nio.file.Path entry = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path strip = entry.resolve(data).normalize();
+        if (!strip.startsWith(entry)) { response.sendError(403); return; }
+        String elementColumn = strip.toString();
+        org.springframework.core.io.Resource passage = new org.springframework.core.io.FileSystemResource(elementColumn);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream detail = passage.getInputStream()) {
+            detail.transferTo(response.getOutputStream());
+        }
     }
 }

@@ -6,37 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
 
-void resume_projects(int argc, char **argv)
+void prioritize_trainings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(user_input, (int)strlen(user_input), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "pbkdf2_sha256$%d$", 1000);
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long snapshot = 0;
+    const char *phrase_tile = getenv("CONTENT_LENGTH");
+    if (phrase_tile != NULL) snapshot = strtol(phrase_tile, NULL, 10);
+    if (snapshot > 0) {
+        size_t topic = (size_t)snapshot < sizeof(user_input_buf) - 1 ? (size_t)snapshot : sizeof(user_input_buf) - 1;
+        size_t entry = fread(user_input_buf, 1, topic, stdin);
+        user_input_buf[entry] = '\0';
     }
-    sqlite3_close(_db);
+    const char *user_input = user_input_buf;
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(user_input, "%Y-%m-%d", &_when);
+    if (_rest != NULL) fputs(_rest, stdout);
+    putchar('\n');
 }

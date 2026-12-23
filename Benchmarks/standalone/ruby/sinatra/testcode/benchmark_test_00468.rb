@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "jwt"
+require "base64"
 
-class ScheduleCampaigns < Sinatra::Base
+class EstimateRegistrations < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,18 +20,28 @@ class ScheduleCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/campaigns/schedule" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    part = { payload: user_input.to_s }
+    data = part.fetch(:payload)
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
     end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    section_batch = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", section_batch, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ order: order["id"] })
   end
 end

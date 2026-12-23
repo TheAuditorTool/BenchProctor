@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/units")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00236 {
 
@@ -34,15 +34,14 @@ public class BenchmarkTest00236 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @GET
-    @Path("/campaigns/track")
+    @Path("/settle/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackCampaigns(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = normalize(cookieValue);
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
+    public Response settleUnits(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = posting.substring(0, Math.min(posting.length(), 1048576));
+        String phraseExtent = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        return Response.ok(phraseExtent, MediaType.TEXT_HTML).build();
     }
 }

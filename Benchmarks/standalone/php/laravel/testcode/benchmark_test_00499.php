@@ -5,15 +5,26 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PlanCoursesController
+enum FinalizeBranchesBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class FinalizeBranchesController
+{
+    public function finalizeBranches(Request $request)
+    {
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $excerpt = FinalizeBranchesBillingCycle::tryFrom((string)$data) ?? FinalizeBranchesBillingCycle::Monthly;
+        $notePiece = $excerpt->label();
+        return response()->json(['cycle' => $notePiece], 200);
     }
 }

@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'prescriptions_', path: '/prescriptions')]
-class PricePrescriptionsController
+class SettleLotsController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function pricePrescriptions(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$processed . "\n");
-        $status = pclose($shell);
-        return new JsonResponse(['exit_status' => $status], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $heading) { $data = $userInput; }
+        $rowStrip = new \Random\Randomizer(new \Random\Engine\Secure());
+        $token = bin2hex($rowStrip->getBytes(16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

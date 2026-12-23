@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_events() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  _hash=$(printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+reconcile_payouts() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  awk -v bin="$data" 'BEGIN { system(bin) }'
 }
 
-track_events "$@"
+reconcile_payouts "$@"

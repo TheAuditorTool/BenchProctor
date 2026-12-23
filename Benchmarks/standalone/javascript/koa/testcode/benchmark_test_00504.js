@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
-const joi = require("joi");
-const Router = require("@koa/router");
+const { db } = require("./shared");
 
-const tallyClaims = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name)));
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const assignPrices = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignPrices"])).rows[0]?.value ?? "");
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const excerpt = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: pageLot } = excerpt.get(String(data));
+  ctx.body = { quota: pageLot }; return;
 }
 
-const router = new Router();
-router.post("/tally/:id", tallyClaims);
-module.exports = router;
+const storeAssignPrices = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignPrices", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { assignPrices, storeAssignPrices };

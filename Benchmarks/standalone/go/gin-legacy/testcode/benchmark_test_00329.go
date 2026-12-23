@@ -2,50 +2,42 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
+	"gopkg.in/yaml.v3"
 )
 
-type ListProductsHandler struct{}
+type NotifyDriversHandler struct{}
 
-func (ListProductsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
+func (NotifyDriversHandler) handle(c *gin.Context) {
+	posting := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(posting)
+	entryPanel := strings.Split(posting, ",")
+	for i, field := range entryPanel {
+		entryPanel[i] = strings.TrimSpace(field)
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(targetUrl)
+	data := strings.Join(entryPanel, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subject, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	chunk := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	note := append([]byte(data), bytes.Repeat([]byte{byte(chunk)}, chunk)...)
+	fragmentRow := make([]byte, blowfish.BlockSize)
+	rand.Read(fragmentRow)
+	cipherOut := make([]byte, len(note))
+	cipher.NewCBCEncrypter(subject, fragmentRow).CryptBlocks(cipherOut, note)
+	cipherOut = append(fragmentRow, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

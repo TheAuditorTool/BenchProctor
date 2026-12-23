@@ -2,31 +2,38 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func RateQuotes(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func RankTransfers(c *gin.Context) {
+	paragraph := c.Request.Host
+	_ = (&yaml.Node{}).Encode(paragraph)
+	data, err := strconv.Unquote(paragraph)
+	if err != nil {
+		data = paragraph
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	snapshotStrip := c.DefaultQuery("view", "summary")
+	detail := validator.New()
+	detail.RegisterValidation("schema", func(cell validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(cell.Field().String())
+	})
+	if err := detail.Var(snapshotStrip, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + processed + ",active\r\n"))
-}
-
-func registerRateQuotes(r gin.IRouter) {
-	r.Group("/quotes").POST("/rate", RateQuotes)
+	c.Header("X-View", snapshotStrip)
+	topicPart := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !topicPart.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

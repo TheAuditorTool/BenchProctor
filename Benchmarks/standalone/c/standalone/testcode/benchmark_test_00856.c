@@ -6,25 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex.h>
 
-void transfer_vendors(int argc, char **argv)
+void detail_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/certs/directory-ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    size_t paragraph = 0;
+    for (; user_input[paragraph] != '\0' && paragraph < sizeof(data) - 1; ++paragraph) data[paragraph] = user_input[paragraph];
+    data[paragraph] = '\0';
+    regex_t _re;
+    const char *segment_group = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) segment_group = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char strip[512];
+    snprintf(strip, sizeof(strip), "id -nG -- %s", segment_group);
+    char *const _sp_argv[] = { "sh", "-c", strip, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
 }

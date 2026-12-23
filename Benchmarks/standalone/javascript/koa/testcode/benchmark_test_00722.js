@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
+const stream = require("node:stream");
 
-const planTrips = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInThisContext(String(parsedNum));
+const activateCarriers = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/trips/plan", planTrips);
-module.exports = router;
+module.exports = { activateCarriers };

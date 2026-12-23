@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import html
+from django.http import HttpResponse
+from urllib.parse import urlparse
 import functools
-from rest_framework import serializers
+import re
+from marshmallow import Schema, fields
 
 
-def finalize_facilities(request):
-    upload_name = request.FILES['upload'].name
-    assemble = functools.partial(''.join, [str(upload_name)])
-    data = assemble()
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True, "page": page})
+def review_positions(request):
+    subject = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    item_batch = functools.partial(''.join, [str(subject)])
+    data = item_batch()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    column = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(column, content_type='text/html')

@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-from pydantic import BaseModel
+import random
 from fastapi.responses import JSONResponse
-import os
-import jsonschema
-from pydantic import Field, ValidationError, create_model
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/timesheets/submit", methods=["POST"])
-async def submit_timesheets(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '%s' % str(json_value)
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True, "page": page}
+@router.api_route("/transfers/reopen", methods=["POST"])
+async def reopen_transfers(request: Request):
+    posting = request.headers.get('x-forwarded-host', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    chunk_block = {'value': '', 'mode': 'plain'} | {'value': posting}
+    data = chunk_block['value']
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

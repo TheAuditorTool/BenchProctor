@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class BatchBids < Sinatra::Base
+class SplitEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,12 @@ class BatchBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/estimates/split" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    JSON.parse(data)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

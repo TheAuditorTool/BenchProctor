@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
-import os
-from pydantic import Field, ValidationError, create_model
+from django.http import HttpResponseRedirect
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def restore_ratings(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '%s' % str(tag_value)
-    page = request.GET.get('page', '1')
+def assign_rentals(request):
+    memo = request.META.get('HTTP_ORIGIN', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    if memo:
+        data = memo
+    else:
+        data = ''
     try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True, "page": page})
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    return HttpResponseRedirect(str(data))
+
+
+urlpatterns = [
+    path("rentals/assign", assign_rentals, name="rentals-assign"),
+]

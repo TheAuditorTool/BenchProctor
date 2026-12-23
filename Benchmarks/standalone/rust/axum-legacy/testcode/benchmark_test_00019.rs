@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::OsRng;
 
-pub async fn reschedule_collections(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let fields = std::collections::HashMap::from([("value", ua_value.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    let otp_code = u32::from_le_bytes(rand::random()) % 1_000_000;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn split_trainings(headers: HeaderMap) -> impl IntoResponse {
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let paragraph = format!("__Host-timezone={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_timezone));
+    let draft_leaf = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft_leaf });
+    let data = draft_leaf.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))), (axum::http::header::SET_COOKIE, paragraph)]), Json(serde_json::json!({"count": 0}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/trainings/split", axum::routing::post(split_trainings))
 }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RescheduleGrants < Sinatra::Base
+class ReassignLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +17,12 @@ class RescheduleGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/grants/reschedule") do
-    user_input = DB[:kv_cache].where(k: "draft:reschedule_grants").get(:value).to_s
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
-  end
-
-  post Mustermann.new("/grants/reschedule/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reschedule_grants", value: params[:draft].to_s)
+  post "/loans/reassign" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    Marshal.load(data)
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

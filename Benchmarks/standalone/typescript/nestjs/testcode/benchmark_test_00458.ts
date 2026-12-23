@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class HoldArticlesController {
-  @Post()
-  async holdArticles(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-    return { username };
+export class DetailAddressesController {
+  @Post("detail")
+  async detailAddresses(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailAddresses"])).rows[0]?.value ?? "");
+    const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = summary.value;
+    const passageSheet = String(data).slice(0, 8);
+    const slot = crypto.randomInt(100000, 1000000);
+    return { code: slot, label: passageSheet };
+  }
+
+  @Post("detail/draft")
+  async storeDetailAddresses(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailAddresses", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [HoldArticlesController] })
-export class HoldArticlesModule {}

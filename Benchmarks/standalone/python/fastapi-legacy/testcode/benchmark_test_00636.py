@@ -1,29 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
+import io
+import xml.sax
+from pydantic import BaseModel
+import defusedxml.ElementTree
 from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def cancel_balances(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/balances/cancel", cancel_balances, methods=["POST"])
+@router.api_route("/contracts/summarize", methods=["POST"])
+async def summarize_contracts(request: Request, req: UserInput):
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    json_value = req.payload
+    match {'value': json_value}:
+        case {'value': data}:
+            pass
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

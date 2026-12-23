@@ -1,17 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_reservations() {
-  user_input="$HTTP_ORIGIN"
-  printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$bounded_val
-  if (( record_count > 1048576 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+unlock_purchases() {
+  user_input="`cat /var/app/data/input.txt`"
+  column="${user_input}"
+  combine_page() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
+  data=`combine_page`
+  row_sheet=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *offset=//p' | head -n 1`
+  row_sheet="${row_sheet:-0}"
+  heading='^-?[0-9]+$'
+  if [[ ! "$row_sheet" =~ $heading ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$row_sheet" >> /var/app/data/offset_usage.log
+  sheet='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-merge_reservations "$@"
+unlock_purchases "$@"

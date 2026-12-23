@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
-const express = require("express");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function assignDeliveries(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  childProcess.execSync("echo " + data);
-  res.json({ done: true });
+async function approveLocations(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  const panel = [];
+  panel.push(String(userInput));
+  const data = panel.join("");
+  const sampleItem = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, sampleItem]);
+  res.json({ username }); return;
 }
 
-const router = express.Router();
-router.post("/assign", (req, res, next) => assignDeliveries(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/locations/approve").post((req, res, next) => approveLocations(req, res).catch(next));
+};

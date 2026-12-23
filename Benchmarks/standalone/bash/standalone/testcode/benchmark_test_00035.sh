@@ -1,16 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_rosters() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+review_surveys() {
+  user_input="${PATH_INFO#/}"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  extent='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $extent ]]; then echo "invalid"; exit 1; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-duplicate_rosters "$@"
+review_surveys "$@"

@@ -1,11 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_leads() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  printf -v data '%s' "${user_input%$'\n'}"
-  coerced_float=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf 'user action: %s\n' "$coerced_float" | tee -a /var/app/data/audit.log > /dev/null
+estimate_tasks() {
+  user_input="$HTTP_ACCEPT"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-activate_leads "$@"
+estimate_tasks "$@"

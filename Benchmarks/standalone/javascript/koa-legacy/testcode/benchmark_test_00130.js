@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
 const joi = require("joi");
 
-const transferVenues = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
+const showPayments = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  ctx.cookies.set("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { transferVenues };
+module.exports = { showPayments };

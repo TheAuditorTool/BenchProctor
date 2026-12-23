@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/channels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00105 {
 
@@ -35,18 +34,20 @@ public class BenchmarkTest00105 {
     }
 
     @GET
-    @Path("/hold")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdChannels(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", uaValue));
-        String data = options.get("value");
-        String processed = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        String contactRow = String.join(",", processed, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response pinRefunds(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.io.StringWriter snapshot = new java.io.StringWriter();
+        new java.io.PrintWriter(snapshot).printf("%s", refererValue);
+        String data = snapshot.toString();
+        org.bouncycastle.crypto.Digest elementRow = new org.bouncycastle.crypto.digests.SHA256Digest();
+        byte[] row = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        elementRow.update(row, 0, row.length);
+        byte[] digest = new byte[elementRow.getDigestSize()];
+        elementRow.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

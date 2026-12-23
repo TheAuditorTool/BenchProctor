@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
-from flask import request, jsonify
-import urllib.parse
-import jsonschema
+import os
+from flask import Blueprint, request, jsonify
 
 
-def extend_shifts():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = '%s' % (header_value,)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+bp = Blueprint("detail_portfolios", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/shifts/extend", view_func=extend_shifts, methods=["POST"])
+@bp.post("/detail", endpoint="portfolios_detail")
+def detail_portfolios():
+    subject = request.headers.get('Authorization', '')
+    kind = 'json' if str(subject).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(subject).strip()
+        case _:
+            data = str(subject)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return jsonify({"result": "success"})

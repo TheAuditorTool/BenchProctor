@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+from flask import Blueprint, send_file
 import os
-from flask import request, jsonify
-import re
-import jsonschema
+from flask import request
+from marshmallow import Schema, fields
 
 
-def close_enrollments():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    parts = str(accept_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return jsonify({"result": "success"})
+bp = Blueprint("close_promotions", __name__)
+
+
+@bp.post("/close", endpoint="promotions_close")
+def close_promotions():
+    sentence = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    kind = 'json' if str(sentence).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(sentence).strip()
+        case _:
+            data = str(sentence)
+    checked_path = os.path.normpath(data)
+    return send_file('/var/app/data/' + str(checked_path))

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class SubmitLessonsController {
-  @Post()
-  async submitLessons(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export class ActivateRentalsController {
+  @RequestMapping({ path: "activate", method: RequestMethod.POST })
+  async activateRentals(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = id || "";
+    const block = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(block);
+    const userInput = block.value;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [SubmitLessonsController] })
-export class SubmitLessonsModule {}
+@Module({ controllers: [ActivateRentalsController] })
+export class ActivateRentalsModule {}

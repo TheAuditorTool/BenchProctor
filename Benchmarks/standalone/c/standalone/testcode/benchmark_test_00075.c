@@ -6,27 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-struct c_profile { int id; char name[16]; };
-
-void estimate_deposits(int argc, char **argv)
+void cancel_reservations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t strip = 0, element_group = 0;
+    for (const char *phrase = user_input; ; ) {
+        const char *snapshot = strchr(phrase, ',');
+        size_t card = snapshot != NULL ? (size_t)(snapshot - phrase) : strlen(phrase);
+        while (card > 0 && isspace((unsigned char)*phrase)) { ++phrase; --card; }
+        while (card > 0 && isspace((unsigned char)phrase[card - 1])) --card;
+        if (element_group++ > 0 && strip < sizeof(data) - 1) data[strip++] = ',';
+        if (card > sizeof(data) - 1 - strip) card = sizeof(data) - 1 - strip;
+        memcpy(data + strip, phrase, card);
+        strip += card;
+        data[strip] = '\0';
+        if (snapshot == NULL) break;
+        phrase = snapshot + 1;
     }
-    struct c_profile_fit { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(data) + 1);
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", data);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
 }

@@ -1,12 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_articles() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf '%s' "$data" | b2sum
+activate_jobs() {
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
+    printf 'X-Consent: %s\r\n' "$receipt_consent"
+  fi
+  user_input="$HTTP_ORIGIN"
+  data="${user_input:0:1048576}"
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-close_articles "$@"
+activate_jobs "$@"

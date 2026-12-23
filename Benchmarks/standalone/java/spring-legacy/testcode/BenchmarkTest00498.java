@@ -28,17 +28,22 @@ public class BenchmarkTest00498 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/agreements/review", "/agreements/review/"}, method = RequestMethod.GET)
-    public void reviewAgreements(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        String data = normalize(forwardedHostValue);
-        int requested = Integer.parseInt(data);
-        int allocSize;
-        try { allocSize = Math.addExact(requested, 1); }
-        catch (ArithmeticException overflow) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @GetMapping({"/deliveries/assign", "/deliveries/assign/"})
+    public void assignDeliveries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = xCustomHeader != null ? xCustomHeader : "";
+        java.util.regex.Matcher detailBatch = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fragment);
+        String data = detailBatch.matches() ? detailBatch.group(1) : "";
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

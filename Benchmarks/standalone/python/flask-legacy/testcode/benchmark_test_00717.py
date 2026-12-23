@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db, db_conn
 
 
-bp = Blueprint("review_payments", __name__)
-
-
-@bp.post("/payments/review")
-def review_payments():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    match {'value': xml_value}:
-        case {'value': data}:
-            pass
-    os.unlink('/var/app/data/' + str(data))
+def show_credits(path_param):
+    topic = path_param
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    if topic:
+        data = topic
+    else:
+        data = ''
+    requested = request.args.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return jsonify({"result": "success"})

@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
+import subprocess
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/prices/assign", methods=["POST"])
-async def assign_prices(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    data = str(tag_value)[:1048576]
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/detail/{id:path}")
+async def detail_departments(request: Request, id: str):
+    draft = id
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data, caption_leaf, paragraph = str(draft).partition('\x00')
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

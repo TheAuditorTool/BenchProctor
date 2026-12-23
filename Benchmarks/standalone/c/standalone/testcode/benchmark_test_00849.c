@@ -6,20 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <ctype.h>
 
-void review_coupons(int argc, char **argv)
+void reassign_itineraries(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("showing view %s\n", _opt_text);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t item = 0, slot_stack = 0;
+    for (const char *heading = user_input; ; ) {
+        const char *element = strchr(heading, ',');
+        size_t outline = element != NULL ? (size_t)(element - heading) : strlen(heading);
+        while (outline > 0 && isspace((unsigned char)*heading)) { ++heading; --outline; }
+        while (outline > 0 && isspace((unsigned char)heading[outline - 1])) --outline;
+        if (slot_stack++ > 0 && item < sizeof(data) - 1) data[item++] = ',';
+        if (outline > sizeof(data) - 1 - item) outline = sizeof(data) - 1 - item;
+        memcpy(data + item, heading, outline);
+        item += outline;
+        data[item] = '\0';
+        if (element == NULL) break;
+        heading = element + 1;
+    }
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
 }

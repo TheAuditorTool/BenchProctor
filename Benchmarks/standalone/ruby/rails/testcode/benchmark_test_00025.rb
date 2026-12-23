@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
-require "open3"
 
-class PlanBudgetsController < ApplicationController
+class PrioritizeDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,16 +11,12 @@ class PlanBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_budgets
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    processed = Shellwords.escape(data)
-    Open3.capture2e("echo " + processed)
-    render json: { status: "ok" }
+  def prioritize_donations
+    user_input = request.body.read
+    { value: user_input } => { value: data }
+    peer_field_value = (request.query_parameters[:note] || "none").to_s
+    slot = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { note: slot, logged: true }
   end
 end

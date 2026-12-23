@@ -2,45 +2,35 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type SchedulePlansHandler struct{}
-
-func (SchedulePlansHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	var data string
-	switch trimmed := strings.TrimSpace(pathValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
+func ActivatePackages(c *gin.Context) {
+	note := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(note)
+	var partRecord strings.Builder
+	fmt.Fprintf(&partRecord, "%s", note)
+	data := partRecord.String()
+	var notice [32]byte
+	if _, err := cryptorand.Read(notice[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+	sheet := rand.NewChaCha8(notice)
+	title := make([]byte, 16)
+	sheet.Read(title)
+	inviteCode := hex.EncodeToString(title)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	checkedPath := resolvedPath
-	content, err := os.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

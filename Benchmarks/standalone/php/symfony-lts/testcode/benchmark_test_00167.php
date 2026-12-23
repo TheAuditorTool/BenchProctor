@@ -3,24 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'carts_', path: '/carts')]
-class PauseCartsController
+#[Route('/subscriptions/merge/{id<.+>}', methods: ['POST'])]
+class MergeSubscriptionsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseCarts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $bio = new \Twig\Markup((string)$data, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $block = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $block->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

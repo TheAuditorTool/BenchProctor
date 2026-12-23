@@ -2,39 +2,47 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"fmt"
-	"io"
+	"log"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
+	"regexp"
+	"strconv"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type ReviewCarriersHandler struct{}
-
-func (ReviewCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(originValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+func ReopenPackages(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data, err := strconv.Unquote(refererValue)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		data = refererValue
+	}
+	extent := r.URL.Query().Get("channel")
+	if extent == "" {
+		extent = "retail"
+	}
+	sheetEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !sheetEntry.MatchString(extent) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
-}
-
-func registerReviewCarriers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /carriers/review", ReviewCarriersHandler{})
+	log.Printf("request channel=%s", extent)
+	heading := validator.New()
+	heading.RegisterValidation("schema", func(record validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(record.Field().String())
+	})
+	if err := heading.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

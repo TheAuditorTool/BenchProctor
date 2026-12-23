@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveDonationsController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveDonations(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ReviewBookingsController {
+  @RequestMapping({ path: "bookings/review", method: RequestMethod.POST })
+  async reviewBookings(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewBookings"])).rows[0]?.value ?? "");
+    const record: string[] = [];
+    const composeRecord = (clauseSlip: string): void => { record.push(clauseSlip); };
+    String(userInput).split("\n").forEach(composeRecord);
+    const data: string = record.join("\n");
+    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength };
+  }
+
+  @RequestMapping({ path: "bookings/review/draft", method: RequestMethod.POST })
+  async storeReviewBookings(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewBookings", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ApproveDonationsController] })
-export class ApproveDonationsModule {}

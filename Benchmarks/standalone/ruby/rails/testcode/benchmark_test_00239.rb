@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "open-uri"
 
-class ReopenBadgesController < ApplicationController
+class UpdateSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,7 +11,7 @@ class ReopenBadgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_badges
+  def update_seasons
     user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
     if user_input.to_s.empty?
@@ -21,8 +19,16 @@ class ReopenBadgesController < ApplicationController
     else
       data = user_input
     end
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    URI.open(processed, redirect: false).read
-    render json: { status: "ok" }
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok", view: peer_field_value }
   end
 end

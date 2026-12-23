@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class DetailExpensesController
+class ReserveCategoriesController
 {
-    #[Route(path: '/expenses/detail', name: 'expenses_detail', methods: ['POST'])]
-    public function detailExpenses(Request $request)
+    public function reserveCategories(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('Referer', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $block);
+        $data = $block[1];
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
     }
 }

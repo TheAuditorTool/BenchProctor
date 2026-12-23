@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn resume_batches(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let mut data = String::with_capacity(tag_field.len());
-    for ch in tag_field.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    use base64::Engine;
-    let (claims_b64, _signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn submit_pledges() -> impl IntoResponse {
+    let notice = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:submit_pledges'");
+    let data = format!("{:.65535}", notice);
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&encoded);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
+}
+
+pub async fn store_submit_pledges(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let entry_column = form.get("draft").cloned().unwrap_or_default();
+    let Ok(field) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if field.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:submit_pledges", entry_column]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/pledges/submit", axum::routing::post(submit_pledges)).route("/pledges/submit/draft", axum::routing::post(store_submit_pledges))
 }

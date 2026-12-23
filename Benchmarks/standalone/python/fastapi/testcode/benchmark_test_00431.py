@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-import jsonschema
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
 
 
-async def reopen_shipments(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = user_id if user_id else 'default'
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    os.system('echo ' + str(processed))
-    return {"updated": True, "page": page}
+router = APIRouter()
+
+
+@router.post("/bids/merge")
+async def merge_bids(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = [text for text in [multipart_value, None] if text is not None][0]
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

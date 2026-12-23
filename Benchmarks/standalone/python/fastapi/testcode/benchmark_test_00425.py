@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
-from fastapi.responses import JSONResponse
+import lxml.html
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
+import html
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def list_prices(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+async def publish_inspections(request: Request):
+    extent = request.cookies.get('session_token', '')
+    requested = request.query_params.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    fragment = lxml.html.fragment_fromstring(Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(extent)), create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
 
 
-router.add_api_route("/prices/list", list_prices, methods=["POST"])
+router.add_api_route("/inspections/publish", publish_inspections, methods=["POST"])

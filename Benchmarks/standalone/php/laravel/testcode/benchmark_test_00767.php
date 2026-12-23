@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyAssetsController
+class LockPayoutsController
 {
-    public function tallyAssets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

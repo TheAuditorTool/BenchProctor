@@ -5,17 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SettleInspectionsController
+class SuspendOrdersController
 {
-    public function __invoke(Request $request)
+    public function suspendOrders(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $widenedTotal = (float) array_sum($quantities) * 1999;
-        if (abs($widenedTotal) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $orderTotal = (int) $widenedTotal;
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $part = ['value' => $userInput];
+        $data = $part['value'] ?? '';
+        $peerField = (string) $request->header('X-Weight', '2');
+        $peerProcessed = (float)$peerField;
+        session(['last_weight' => $peerProcessed]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $portionLine = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $portionLine[(string)$data] ?? 'noop';
+        return response()->json(['result' => $result], 200);
     }
 }

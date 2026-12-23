@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,24 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("pledges")
 @UseFilters(FailureFilter)
-export class ReserveClaimsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reserveClaims(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    await fetch(String(processed), { redirect: "manual" });
+export class FinalizePledgesController {
+  @Post("finalize")
+  async finalizePledges(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizePledges"])).rows[0]?.value ?? "");
+    const restateStack = (excerpt: string): string => excerpt.trim();
+    const data: string = restateStack(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
-}
 
-@Module({ controllers: [ReserveClaimsController] })
-export class ReserveClaimsModule {}
+  @Post("finalize/draft")
+  async storeFinalizePledges(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizePledges", String(draft ?? "")]);
+    return { saved: true };
+  }
+}

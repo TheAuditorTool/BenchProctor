@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
+require "csv"
 
-class ReopenPayouts < Sinatra::Base
+class ReopenPortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +17,21 @@ class ReopenPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/payouts/reopen") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+  post Mustermann.new("/portfolios/reopen") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |block| block.provided? && block.basic? ? block.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    data = normalize.call(user_input)
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ text: handler.content })
+    JSON.generate({ exported: true })
   end
 end

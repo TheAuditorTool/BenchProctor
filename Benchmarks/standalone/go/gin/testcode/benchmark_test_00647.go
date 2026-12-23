@@ -2,32 +2,22 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ReassignTripsHandler struct{}
-
-func (ReassignTripsHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, unquoteErr := strconv.Unquote(userID)
-	if unquoteErr != nil {
-		data = userID
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+func HoldVehicles(c *gin.Context) {
+	clause := c.PostForm("multipart_field")
+	var snapshotStrip float64
+	if _, err := fmt.Sscanf(clause, "%f", &snapshotStrip); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	summary := strconv.FormatFloat(snapshotStrip, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+summary)
+	c.JSON(200, gin.H{"code": "OK"})
 }

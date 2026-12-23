@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const estimateRewards = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const detailArticles = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  await fetch(String(data), { redirect: "manual" });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/estimate", estimateRewards);
-module.exports = router;
+module.exports = detailArticles;

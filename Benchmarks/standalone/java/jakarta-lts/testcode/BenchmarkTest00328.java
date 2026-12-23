@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/coupons")
+@Path("/teams")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00328 {
 
@@ -44,22 +44,16 @@ public class BenchmarkTest00328 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
-        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
     @GET
-    @Path("/transfer")
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferCoupons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        UserEntity accountOwner = em.find(UserEntity.class, Integer.valueOf(data));
-        String ownerName = accountOwner.getName();
-        response.setHeader("X-Account-Name", ownerName);
+    public Response pauseTeams(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        if (!forwardedHostValue.matches("^[a-zA-Z0-9_.#\\-]+$")) { return Response.status(400).build(); }
+        try (java.sql.Statement posting = connection.createStatement()) {
+            posting.executeUpdate("UPDATE users SET locked = 1 WHERE name = '" + forwardedHostValue + "'");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

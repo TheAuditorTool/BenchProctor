@@ -2,43 +2,67 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendChannels(w http.ResponseWriter, r *http.Request) {
+type LockFacilitiesHandler struct{}
+
+func (LockFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = jwt.MapClaims{"value": acceptValue}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", acceptValue)
-	data := relayBuilder.String()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	row := strings.TrimPrefix(r.URL.Path, "/facilities/lock/")
+	_ = validator.New().Var(row, "omitempty")
+	var data string
+	if len(row) > 0 {
+		data = row
+	} else {
+		data = "default"
+	}
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	detailLeaf, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	excerpt := x509.NewCertPool()
+	excerpt.AppendCertsFromPEM(detailLeaf)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: excerpt})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
+}
+
+func registerLockFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("/facilities/lock/", LockFacilitiesHandler{})
 }

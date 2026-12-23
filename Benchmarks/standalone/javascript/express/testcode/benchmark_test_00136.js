@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function showPackages(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (plan) {
-    const { quota } = plan;
-    res.json({ quota }); return;
-  } else { res.status(404).json({ error: "unknown plan" }); return; }
+async function pauseDiscounts(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const themeParam = String(req.query.theme ?? "light");
+  res.cookie("__Host-theme", themeParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const text = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = text;
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ done: true });
 }
 
-module.exports = showPackages;
+module.exports = { pauseDiscounts };

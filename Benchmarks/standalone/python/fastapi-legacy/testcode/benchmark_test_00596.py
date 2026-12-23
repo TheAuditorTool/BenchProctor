@@ -1,31 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-from pydantic import BaseModel
+from starlette.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def settle_item(sample):
+    def rework_line():
+        return sample.strip()
+    return rework_line
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_registrations(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/menus/merge")
+async def merge_menus(request: Request):
+    requested = request.query_params.get('area', 'orders')
+    passage_page = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = passage_page.get(str(requested), '/')
+    request.session['area'] = requested
+    quote = (request.headers.getlist('x-tag') or [''])[0]
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    segment = settle_item(quote)
+    data = segment()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return Response(status_code=302, headers={'Location': str(data)})

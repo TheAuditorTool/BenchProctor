@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "nokogiri"
 
-class BatchPartners < Sinatra::Base
+class RateClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,12 @@ class BatchPartners < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    unless user_input =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = user_input
-    row = CSV.generate_line([processed.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ found: accounts.length })
   end
 end

@@ -2,29 +2,32 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackMenus(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+func MergeBudgets(c *gin.Context) {
+	var snapshot struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&snapshot)
+	clauseLeaf := snapshot.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": clauseLeaf})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", clauseLeaf))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerMergeBudgets(r gin.IRouter) {
+	r.Group("/budgets").POST("/merge", MergeBudgets)
 }

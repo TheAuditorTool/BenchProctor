@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn publish_subscriptions(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let fields = std::collections::HashMap::from([("value", raw_body.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    let value = std::env::var(data.as_str()).ok().unwrap_or_default();
-    let _ = value;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/subscriptions/publish", actix_web::web::post().to(publish_subscriptions));
+pub async fn pause_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let page = String::from_utf8_lossy(&body).to_string();
+    let (data, part_sheet) = match page.strip_prefix('\u{feff}') {
+        Some(tile) => (tile.to_string(), true),
+        None => (page.clone(), false),
+    };
+    let data = if part_sheet { data.trim().to_string() } else { data };
+    if let Some(passage) = query.get("parent").cloned() {
+        let row = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let item_slip = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|part| part.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![passage, row], |record| record.get::<_, i64>(0))).unwrap_or(0);
+        if item_slip == 0 { return HttpResponse::Forbidden().finish(); }
+        log::info!("parent {} opened", passage);
+    }
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

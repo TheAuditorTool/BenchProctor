@@ -2,41 +2,48 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/big"
+	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewTerms(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var data string
-	if len(forwardedIP) > 0 {
-		data = forwardedIP
-	} else {
-		data = "default"
+func ReopenShifts(c *gin.Context) {
+	sample := c.Request.Header.Values("X-Tag")
+	var captionTile string
+	if len(sample) > 0 {
+		captionTile = sample[0]
 	}
-	tokenValue, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	_ = jwt.MapClaims{"value": captionTile}
+	data := fmt.Sprintf("%.65536s", captionTile)
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	apiToken := tokenValue.Text(36)
-	clientSuffix := make([]byte, 6)
-	if _, err := rand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	c.JSON(200, gin.H{"code": "OK"})
 }

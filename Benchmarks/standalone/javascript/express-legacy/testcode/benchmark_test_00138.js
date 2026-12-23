@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
 
-async function extendRatings(req, res) {
-  const requestValue = req.body.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+async function rateDeliveries(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ done: true });
 }
 
-module.exports = { extendRatings };
+module.exports = { rateDeliveries };

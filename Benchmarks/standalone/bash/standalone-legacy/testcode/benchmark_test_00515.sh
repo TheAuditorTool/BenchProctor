@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_receipts() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  reset_code=`uuidgen --random`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+create_donations() {
+  strip=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1`
+  strip="${strip:-classic}"
+  local -a outline_part=("echo" "$strip")
+  "${outline_part[@]}" >> /var/app/data/theme_usage.log
+  user_input="$HTTP_REFERER"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  part='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $part ]]; then echo "invalid"; exit 1; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-create_receipts "$@"
+create_donations "$@"

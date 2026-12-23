@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pledges", scope: Scope.DEFAULT })
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class AssignPledgesController {
-  @Post("assign")
-  async assignPledges(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    new Script(String(userInput)).runInNewContext({ Math });
+export class PausePatientsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pausePatients(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PausePatientsController] })
+export class PausePatientsModule {}

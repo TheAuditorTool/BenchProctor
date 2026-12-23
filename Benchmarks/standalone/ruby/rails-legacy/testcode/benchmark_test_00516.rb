@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class SplitKitsController < ApplicationController
+class ScheduleLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,34 +12,17 @@ class SplitKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_kits
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    session[:data] = processed.to_s
-    render json: { status: "ok", page: page_number.to_i }
+  def schedule_leases
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    tile = OpenSSL::Cipher.new("chacha20-poly1305")
+    tile.encrypt
+    tile.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, tile.key_len]
+    draft_tile = tile.random_iv
+    tile.auth_data = ""
+    heading = draft_tile + tile.update(data.to_s) + tile.final + tile.auth_tag
+    render json: { ciphertext: Base64.strict_encode64(heading) }
   end
 end

@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn prioritize_courses(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn duplicate_registrations(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(title) = query.get("group").cloned() {
+        static ITINERARY_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ITINERARY_STRIP.is_match(&title) { return HttpResponse::BadRequest().finish(); }
+        log::info!("group set to {}", title);
+    }
+    let block_stack = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", block_stack).ok();
+    static PATTERN_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
     #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&tag_field).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    struct DossierTile<'a> { #[validate(regex(path = *PATTERN_BATCH))] value: &'a str }
+    if validator::Validate::validate(&DossierTile { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/courses/prioritize", actix_web::web::post().to(prioritize_courses));
+    cfg.route("/registrations/duplicate", actix_web::web::post().to(duplicate_registrations));
 }

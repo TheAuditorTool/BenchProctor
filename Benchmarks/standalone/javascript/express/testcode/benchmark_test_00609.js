@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const https = require("https");
 
-async function reassignSegments(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignSegments"])).rows[0]?.value ?? "");
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+async function pauseTickets(req, res) {
+  const requestValue = req.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const lodash = require("lodash");
+  const listing = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...listing]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-async function storeReassignSegments(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignSegments", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { reassignSegments, storeReassignSegments };
+module.exports = { pauseTickets };

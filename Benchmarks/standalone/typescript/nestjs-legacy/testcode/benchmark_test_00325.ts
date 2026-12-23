@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as http from "http";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -17,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeLessonsController {
+export class PinLotsController {
   @Post()
-  async finalizeLessons(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+  async pinLots(@Headers("host") host: string, @Req() req: Request, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = host || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    http.get(processed);
+    const cell = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(cell)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", cell);
+    const [data] = String(userInput).split(',');
+    const extentLine = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.set("announcement", String(extentLine));
     return { created: true };
   }
 }
 
-@Module({ controllers: [FinalizeLessonsController] })
-export class FinalizeLessonsModule {}
+@Module({ controllers: [PinLotsController] })
+export class PinLotsModule {}

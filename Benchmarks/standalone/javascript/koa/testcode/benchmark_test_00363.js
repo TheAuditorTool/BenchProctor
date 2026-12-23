@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const fs = require("fs");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const trackTransfers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(verifiedPayload), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const reserveGuests = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { updated }; return;
 }
 
-const router = new Router();
-router.post("/track", trackTransfers);
-module.exports = router;
+module.exports = { reserveGuests };

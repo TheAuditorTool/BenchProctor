@@ -2,27 +2,35 @@
 package testcode
 
 import (
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func ConfirmArticles(w http.ResponseWriter, r *http.Request) {
+func ReviewTimesheets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data, _ := strings.CutPrefix(headerValue, "\ufeff")
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	block := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
+	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, block)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerReviewTimesheets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/timesheets/review", func(w http.ResponseWriter, r *http.Request) { ReviewTimesheets(w, r) })
 }

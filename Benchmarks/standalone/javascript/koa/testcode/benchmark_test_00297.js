@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 const joi = require("joi");
+const vm = require("node:vm");
 
-const splitPositions = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
+const showVisits = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+  const topic = String(ctx.query.expanded ?? "true");
+  const blockRecord = ["true", "1", "yes", "on"].includes(String(topic).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", blockRecord);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const sample = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { Script } = vm;
+  new Script(String(sample)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
-module.exports = { splitPositions };
+module.exports = showVisits;

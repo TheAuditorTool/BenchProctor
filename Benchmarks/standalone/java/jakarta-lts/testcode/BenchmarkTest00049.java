@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00049 {
 
@@ -34,16 +35,18 @@ public class BenchmarkTest00049 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/fleets/detail")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateReservations(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : pathValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response detailFleets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = origin != null ? origin : "";
+        String data;
+        switch (listing.isEmpty() ? '\0' : listing.charAt(0)) {
+            case '\uFEFF': data = listing.substring(1); break;
+            case ' ': case '\t': data = listing.strip(); break;
+            default: data = listing; break;
+        }
+        Object pieceField = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", pieceField != null ? pieceField.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "rexml/parsers/sax2parser"
 
-class SettleDevices < Sinatra::Base
+class SummarizeLots < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,19 @@ class SettleDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/devices/settle") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    system("echo " + data)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    page = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case page
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    clause_tile = +""
+    parser.listen(:characters) { |string| clause_tile << string }
+    parser.parse
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: clause_tile })
   end
 end

@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import numpy as np
-import jsonschema
+import secrets
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
-bp = Blueprint("plan_vouchers", __name__)
+def rank_orders():
+    block = request.headers.get('User-Agent', '')
+    data = '{}'.format(block)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@bp.post("/plan", endpoint="vouchers_plan")
-def plan_vouchers():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = str(tag_value)[:1048576]
-    requested = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            allocated = np.int32(requested) + np.int32(1)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'requested size too large'}), 400
-    return jsonify({'allocated': int(allocated)}), 200
+def init_app(app):
+    app.add_url_rule("/orders/rank", view_func=rank_orders, methods=["POST"])

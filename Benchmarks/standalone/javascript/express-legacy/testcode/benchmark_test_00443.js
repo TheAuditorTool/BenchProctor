@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const path = require("path");
+const fs = require("fs");
 
-async function archiveKits(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+async function batchVisits(req, res) {
+  const userInput = req.headers.accept || "";
+  const templateParam = String(req.query.template ?? "readme.md");
+  const page = path.resolve("/var/app/data", templateParam);
+  if (!page.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Template", fs.existsSync(page) ? "custom" : "standard");
+  const condenseRow = (excerptEntry) => String(excerptEntry).trim();
+  const data = condenseRow(userInput);
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { archiveKits };
+module.exports = { batchVisits };

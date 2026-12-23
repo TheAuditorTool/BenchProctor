@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdio>
+#include <openssl/sha.h>
 #include "httplib.h"
 
-struct ReopenEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReopenEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_rewards(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
-    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
+    std::string user_input = req.matches[1].str();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_approve_rewards(httplib::Server &svr)
+{
+    svr.Post("/rewards/approve/(.+)", [](const httplib::Request &req, httplib::Response &res) { approve_rewards(req, res); });
 }

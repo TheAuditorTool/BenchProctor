@@ -2,38 +2,39 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignInstallments(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	data := acceptForm(submissionForm{payload: originValue, size: len(originValue)})
-	var tokenBytesSeed [32]byte
-	if _, err := cryptorand.Read(tokenBytesSeed[:]); err != nil {
+func UnlockGrants(w http.ResponseWriter, r *http.Request) {
+	topic, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	summaryLot := string(topic)
+	_, _ = bson.Marshal(bson.M{"value": summaryLot})
+	data := summaryLot
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	tokenBytesGen := rand.NewChaCha8(tokenBytesSeed)
-	tokenBytes := make([]byte, 16)
-	tokenBytesGen.Read(tokenBytes)
-	apiToken := hex.EncodeToString(tokenBytes)
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

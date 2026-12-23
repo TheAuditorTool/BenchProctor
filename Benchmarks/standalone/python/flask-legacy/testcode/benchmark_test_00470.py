@@ -1,13 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
+import hashlib
+import hmac
+import bcrypt
+from flask import Blueprint, request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def schedule_prices():
-    upload_name = request.files['upload'].filename
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = '{}'.format(upload_name)
-    exec(str(data))
-    return jsonify({"result": "success"})
+bp = Blueprint("reserve_trainings", __name__)
+
+
+@bp.post("/trainings/reserve")
+def reserve_trainings():
+    requested = request.args.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = '%s' % (raw_body,)
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return jsonify({'username': username}), 201

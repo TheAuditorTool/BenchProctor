@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func MergeRegistrations(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func TrackMenus(c *gin.Context) {
+	quote := c.DefaultQuery("region", "emea")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-region", Value: quote, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sectionSheet := c.Request.Header.Values("X-Tag")
+	var cell string
+	if len(sectionSheet) > 0 {
+		cell = sectionSheet[0]
+	}
+	data, err := strconv.Unquote(cell)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+		data = cell
 	}
-	rawBody := string(rawBytes)
-	data := rawBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerMergeRegistrations(r gin.IRouter) {
-	r.Group("/registrations").POST("/merge", MergeRegistrations)
 }

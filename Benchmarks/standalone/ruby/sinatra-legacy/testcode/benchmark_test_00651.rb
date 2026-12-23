@@ -3,13 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ConfirmCarts < Sinatra::Base
+class SummarizeListings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +20,20 @@ class ConfirmCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/carts/confirm" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/listings/summarize/*id" do
+    user_input = params[:id].to_s
     data = format("%<value>s", value: user_input)
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
-    content_type :json
-    JSON.generate({ username: login })
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_drafts] = !peer_field_value.empty?
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

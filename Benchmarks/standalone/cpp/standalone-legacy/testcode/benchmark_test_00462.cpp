@@ -2,20 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <stdexcept>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void rate_tasks(int, char **)
+void batch_deliveries(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int settle_row(int, X509_STORE_CTX *element) { X509_STORE_CTX_set_error(element, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, settle_row);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

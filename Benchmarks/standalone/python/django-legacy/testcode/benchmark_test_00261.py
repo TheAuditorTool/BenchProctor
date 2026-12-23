@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-from marshmallow import Schema, fields
+import functools
+import jsonschema
+from app_runtime import db
 
 
-def close_deposits(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = upload_text if upload_text else 'default'
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def close_devices(request):
+    portion = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    record_page = functools.partial(''.join, [str(portion)])
+    data = record_page()
+    piece = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if piece is not None:
+        value = piece['name']
+        return JsonResponse({'name': str(value)}, status=200)
+    else:
+        return JsonResponse({'error': 'not found'}, status=404)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("devices/close", close_devices, name="devices-close"),
+]

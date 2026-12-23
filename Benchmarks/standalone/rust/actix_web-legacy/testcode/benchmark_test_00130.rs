@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn transfer_segments(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let (data, had_bom) = match path_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (path_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
-    if let Some(address) = profile.address {
-        let city = address.city;
-        if city.is_empty() { return HttpResponse::BadRequest().finish(); }
-    } else { return HttpResponse::BadRequest().finish(); }
+pub async fn rate_units(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let quote = path_id.into_inner();
+    struct DocketTile { payload: String, received_bytes: usize }
+    fn condense_entry(listing_item: DocketTile) -> String { if listing_item.received_bytes > 1_048_576 { String::new() } else { listing_item.payload } }
+    let data = condense_entry(DocketTile { received_bytes: quote.len(), payload: quote.clone() });
+    if let Some(chunk) = query.get("service").cloned() {
+        let posting = match chunk.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("service set to {}", posting);
+    }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

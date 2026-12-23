@@ -2,20 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <sstream>
 #include "httplib.h"
 
-void archive_teams(const httplib::Request &req, httplib::Response &res)
+struct CacheEntry { const char *label; };
+
+void update_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    delete[] _name;
+    std::cout << _entry.label << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_update_itineraries(httplib::Server &svr)
+{
+    svr.Post("/itineraries/update", [](const httplib::Request &req, httplib::Response &res) { update_itineraries(req, res); });
 }

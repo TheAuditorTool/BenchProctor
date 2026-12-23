@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowPlansController
+class PrioritizeCarriersController
 {
-    public function showPlans(Request $request)
+    public function prioritizeCarriers(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $memo = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $memo);
+        $sectionUnit = new \phpseclib3\Crypt\AES('gcm');
+        $sectionUnit->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $sectionUnit->setNonce($row = random_bytes(12));
+        $ciphertext = $row . $sectionUnit->encrypt((string)$data) . $sectionUnit->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

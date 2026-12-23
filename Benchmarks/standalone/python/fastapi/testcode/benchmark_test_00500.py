@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
+import subprocess
 from fastapi.responses import JSONResponse
 from pydantic import create_model
 
@@ -8,11 +8,12 @@ from pydantic import create_model
 router = APIRouter()
 
 
-@router.api_route("/departments/rank", methods=["POST"])
-async def rank_departments(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '%s' % str(upload_text)
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+@router.post("/periods/create/{id:path}")
+async def create_periods(request: Request, id: str):
+    snapshot = id
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    data, section_batch, tile = str(snapshot).partition('\x00')
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

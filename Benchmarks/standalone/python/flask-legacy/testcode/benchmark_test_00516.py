@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+from lxml import etree
 from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
 from marshmallow import Schema, fields
 
 
-def plan_partners():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-    data = options['value']
-    page = request.args.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return jsonify({"result": "success", "page": page})
+def schedule_plans():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    tile = io.StringIO()
+    tile.write(str(field_value))
+    data = tile.getvalue()
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success", "filters": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/plans/schedule", view_func=schedule_plans, methods=["POST"])

@@ -4,28 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'reviews_', path: '/reviews')]
-class TransferReviewsController
+#[Route('/courses/show', methods: ['POST'])]
+class ShowCoursesController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$headerPart] = explode('.', $jwt);
-        $header = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($headerPart));
-        $verifier = new \Firebase\JWT\Key($issuerKey, (string) ($header->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_region', $peerListing !== false);
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

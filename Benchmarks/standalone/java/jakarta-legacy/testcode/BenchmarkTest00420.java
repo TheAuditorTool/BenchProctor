@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00420 {
+    private static class LeafletColumn {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LeafletColumn() {}
+        public LeafletColumn(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,18 +40,15 @@ public class BenchmarkTest00420 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankReservations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data = forwardedIp.replace("\u0000", "");
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    public Response updateBenefits(@Valid LeafletColumn req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = req.payload;
+        java.util.function.Function<String,String> cardTile = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cardTile.apply(outline);
+        System.setProperty("app.support.contact", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
+import { Controller, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trips")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmTripsController {
-  @Post("confirm")
-  async confirmTrips(@Req() req: Request): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmTrips"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    req.app.set("announcement", String(data));
-    return { created: true };
-  }
-
-  @Post("confirm/draft")
-  async storeConfirmTrips(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmTrips", String(draft ?? "")]);
-    return { saved: true };
+export class SubmitCarriersController {
+  @RequestMapping({ path: "carriers/submit", method: RequestMethod.POST })
+  async submitCarriers(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((strip) => strip.length > 0)[0] ?? "";
+    const checkedPath = path.normalize(data);
+    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }

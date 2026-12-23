@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00229 {
     @InitBinder
@@ -28,13 +28,20 @@ public class BenchmarkTest00229 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/devices/finalize", "/devices/finalize/"})
-    public void finalizeDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = refererValue.isEmpty() ? "default" : refererValue;
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @RequestMapping(value = "/bookings/pin", method = RequestMethod.GET)
+    @ResponseBody
+    public void pinBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("translator");
+        if (sideRequested != null) {
+            java.util.List<Process> detail = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            detail.get(detail.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String contentRow = userAgent != null ? userAgent : "";
+        String data;
+        if (contentRow.length() > 65536) { data = contentRow.substring(0, 65536); }
+        else { data = contentRow; }
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

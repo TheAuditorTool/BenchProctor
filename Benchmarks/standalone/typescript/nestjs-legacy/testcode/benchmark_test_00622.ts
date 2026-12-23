@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,18 +18,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinVendorsController {
-  @RequestMapping({ path: "vendors/pin", method: RequestMethod.POST })
-  async pinVendors(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-    stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+export class SubmitMilestonesController {
+  @RequestMapping({ path: "milestones/submit", method: RequestMethod.POST })
+  async submitMilestones(@Headers("user-agent") ua: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passage = String(layoutQuery ?? "index.html");
+    const contentSheet = new Set(["config.json", "index.html", "readme.md"]);
+    if (!contentSheet.has(passage)) { throw new ForbiddenException({error:"forbidden"}); }
+    const outline = "/var/app/data/" + passage;
+    res.set("X-Layout", fs.existsSync(outline) ? "custom" : "standard");
+    const data = [String(userInput), ""].filter((fragment) => fragment.length > 0)[0] ?? "";
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.unlinkSync(checkedPath);
     return { created: true };
   }
 }

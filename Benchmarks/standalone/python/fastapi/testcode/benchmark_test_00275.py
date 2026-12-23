@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import secrets
 import jsonschema
-import jwt
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/periods/split")
-async def split_periods(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
+@router.post("/appointments/create")
+async def create_appointments(request: Request, field: str = Form('')):
+    requested = request.query_params.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    field_value = field
+    _request_doc = {'value': field_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+    field_value = _request_doc['value']
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(field_value).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

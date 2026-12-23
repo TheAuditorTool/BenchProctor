@@ -36,15 +36,13 @@ public class BenchmarkTest00363 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewChannels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data;
-        switch (authHeader.isEmpty() ? '\0' : authHeader.charAt(0)) {
-            case '\uFEFF': data = authHeader.substring(1); break;
-            case ' ': case '\t': data = authHeader.strip(); break;
-            default: data = authHeader; break;
-        }
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(refreshPage, MediaType.TEXT_HTML).build();
+    public Response reserveRosters(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = detail.replace("\u0000", "");
+        java.util.zip.Checksum clauseStack = new java.util.zip.CRC32();
+        clauseStack.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(clauseStack.getValue()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

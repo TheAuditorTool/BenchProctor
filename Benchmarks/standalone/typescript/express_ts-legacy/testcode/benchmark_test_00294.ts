@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
 
-export const updateEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  await fetch(String(targetUrl), { redirect: "manual" });
+export const detailShifts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const topic = String(req.query.channel ?? "web");
+  const contentLine = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: block, value: content } = contentLine.validate(topic);
+  if (block) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", content);
+  const panel = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = panel.value;
+  const memoBlock = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("user action: " + String(memoBlock));
   res.json({ accepted: true });
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00202 {
     @InitBinder
@@ -28,19 +29,21 @@ public class BenchmarkTest00202 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/packages/extend", "/packages/extend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void extendPackages(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = String.format("%.65536s", multipartValue);
-        javax.xml.parsers.SAXParserFactory sourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-        sourceFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader sourceReader = sourceFactory.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(sourceReader, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @GetMapping(value = "/reschedule", name = "appointments.reschedule")
+    public void rescheduleAppointments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(topic)); }
+        catch (NumberFormatException inputIssue) { data = topic; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Host-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

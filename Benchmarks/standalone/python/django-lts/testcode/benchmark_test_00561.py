@@ -2,20 +2,18 @@
 from django.urls import path
 from django.http import JsonResponse
 import os
-from itsdangerous import URLSafeSerializer
+import re
 
 
-def duplicate_deposits(request):
-    xml_value = request.body.decode('utf-8')
-    if xml_value:
-        data = xml_value
-    else:
-        data = ''
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def create_deliveries(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = str(cookie_value).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("deposits/duplicate", duplicate_deposits, name="deposits-duplicate"),
+    path("deliveries/create", create_deliveries, name="deliveries-create"),
 ]

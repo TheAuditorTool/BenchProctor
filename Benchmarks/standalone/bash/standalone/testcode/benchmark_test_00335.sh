@@ -1,15 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_warranties() {
-  user_input="$QUERY_STRING"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  _lcg=$$
-  (( _lcg = (_lcg * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$_lcg
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+transfer_locations() {
+  phrase=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *theme=//p' | head -n 1)
+  phrase="${phrase:-classic}"
+  local -a cell_strip=("echo" "$phrase")
+  "${cell_strip[@]}" >> /var/app/data/theme_usage.log
+  user_input="$(cat /dev/stdin)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  local -a page=("printf" "%s" "$data")
+  "${page[@]}"
 }
 
-confirm_warranties "$@"
+transfer_locations "$@"

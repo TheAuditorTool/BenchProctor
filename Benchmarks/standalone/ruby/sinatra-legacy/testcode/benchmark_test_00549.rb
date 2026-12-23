@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
 
-class RestorePickups < Sinatra::Base
-  enable :sessions
+class ReviewRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +16,17 @@ class RestorePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pickups/restore" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/" do
+    user_input = params[:q].to_s
     data = sprintf("%s", user_input)
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok" })
   end
 end

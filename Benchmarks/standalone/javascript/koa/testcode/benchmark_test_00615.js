@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const batchDrivers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const city = profile.address.city.toUpperCase();
-  ctx.body = { city }; return;
+const detailSeasons = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const slot = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: outlinePage } = slot.get(String(data));
+  ctx.body = { quota: outlinePage }; return;
 }
 
-module.exports = { batchDrivers };
+const router = new Router();
+router.post("/detail", detailSeasons);
+module.exports = router;

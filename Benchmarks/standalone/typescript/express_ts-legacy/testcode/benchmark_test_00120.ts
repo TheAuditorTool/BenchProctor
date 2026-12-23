@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
 
-export const unlockTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+export const holdParcels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const topic = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = topic.value;
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }

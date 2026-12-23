@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "nokogiri"
 
-class ShowTransfersController < ApplicationController
+class ArchiveInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,10 +12,12 @@ class ShowTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_transfers
+  def archive_installments
     user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = Nokogiri::XML::Reader(user_input) { |config| config.dtdload.noent }
+    Rack::Utils.build_query("value" => user_input.to_s)
+    field = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = field["value"]
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
     values = reader.map { |node| node.value if node.value? }.compact
     render json: { values: values }
   end

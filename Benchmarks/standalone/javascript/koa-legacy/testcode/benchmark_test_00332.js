@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const batchDonations = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  nodeSerialize.unserialize(data);
+const pinMilestones = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const slot = userInput;
+  const data = (slot && slot.length > 0) ? slot : 'default';
+  const textStrip = parseFloat(String(data));
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(textStrip));
   ctx.body = { ack: true };
 }
 
-module.exports = { batchDonations };
+const router = new Router();
+router.post("/milestones/pin", pinMilestones);
+module.exports = router;

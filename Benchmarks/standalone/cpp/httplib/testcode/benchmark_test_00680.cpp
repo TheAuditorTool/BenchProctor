@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <algorithm>
 #include "httplib.h"
 
-void submit_shifts(const httplib::Request &req, httplib::Response &res)
+void list_clinics(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char cell) { return cell != ' ' && cell != '\t'; }));
+    char _dst[16];
+    std::string::size_type record_page = data.copy(_dst, sizeof(_dst) - 1);
+    _dst[record_page] = '\0';
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

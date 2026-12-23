@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00067 {
     @InitBinder
@@ -28,14 +28,16 @@ public class BenchmarkTest00067 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/rentals/rank/{*pathId}"})
-    public void rankRentals(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(pathValue);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(value = "/pledges/merge", method = RequestMethod.GET)
+    @ResponseBody
+    public void mergePledges(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        java.security.MessageDigest phraseStack = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream portion = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(panel.getBytes(java.nio.charset.StandardCharsets.UTF_8)), phraseStack);
+        portion.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(phraseStack.digest()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

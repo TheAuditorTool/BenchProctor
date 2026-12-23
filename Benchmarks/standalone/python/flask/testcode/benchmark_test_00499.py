@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
+from flask.views import MethodView
+import requests
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-def publish_shipments():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    fields = {'value': tag_value}
-    data = fields.get('value', '')
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+class PortfolioPanel:
+    def __init__(self, slot):
+        self._raw = slot
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-def init_app(app):
-    app.add_url_rule("/shipments/publish", view_func=publish_shipments, methods=["POST"])
+class ScheduleRatings(MethodView):
+    def post(self):
+        sentence_unit = request.headers.get('Referer', '')
+        _request_doc = {'value': sentence_unit}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sentence_unit = _request_doc['value']
+        data = PortfolioPanel(sentence_unit).value
+        requests.head(str(data), allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

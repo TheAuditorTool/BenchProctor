@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
+from fastapi import APIRouter, Request
+import json
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
 
 
-async def reconcile_pledges(request: Request):
-    host_value = request.headers.get('host', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(host_value)
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True, "page": page}
+router = APIRouter()
+
+
+async def batch_drivers(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    def tidy_row(card):
+        return card.strip()
+    data = tidy_row(raw_body)
+    item_page = json.JSONDecoder().decode(str(data))
+    return JSONResponse({'parsed': str(item_page)}, status_code=200)
+
+
+router.add_api_route("/drivers/batch", batch_drivers, methods=["POST"])

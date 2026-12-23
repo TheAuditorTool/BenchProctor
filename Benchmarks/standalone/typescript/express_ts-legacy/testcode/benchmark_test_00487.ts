@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const splitBids = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+const lockRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
+
+export default lockRegistrations;

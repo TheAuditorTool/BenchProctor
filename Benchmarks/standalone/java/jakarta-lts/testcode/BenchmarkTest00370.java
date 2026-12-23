@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/installments")
+@Path("/trainings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00370 {
 
@@ -36,15 +36,17 @@ public class BenchmarkTest00370 {
 
     @POST
     @Path("/list")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listInstallments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = String.format("%.65536s", rawData);
-        int requested = Integer.parseInt(data);
-        long allocSize = (long) requested + 1;
-        if (allocSize > Integer.MAX_VALUE) { return Response.status(422).entity("size out of range").build(); }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response listTrainings(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = cell;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

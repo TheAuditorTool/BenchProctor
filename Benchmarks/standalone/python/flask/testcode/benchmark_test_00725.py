@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import jwt
 from flask import Blueprint, request, jsonify
-import hashlib
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-bp = Blueprint("estimate_campaigns", __name__)
+bp = Blueprint("merge_discounts", __name__)
 
 
-@bp.post("/estimate", endpoint="campaigns_estimate")
-def estimate_campaigns():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    kind = 'json' if str(forwarded_host).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(forwarded_host).strip()
-        case _:
-            data = str(forwarded_host)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/merge", endpoint="discounts_merge")
+def merge_discounts():
+    listing = request.form.get('multipart_field', '')
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    if listing:
+        data = listing
+    else:
+        data = ''
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

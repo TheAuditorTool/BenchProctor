@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as path from "path";
+import * as https from "https";
+import * as joi from "joi";
+import axios from "axios";
 
-const updateFacilities = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const passwordHash = await require("bcrypt").hash(peppered.toString("base64"), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  res.json({ username }); return;
+export const extendEvents = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((channelName: string) => fs.readFileSync(path.join("/etc/app/tls/certs", channelName))) }) });
+  const data = `${userInput}`;
+  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ accepted: true });
 }
-
-export default updateFacilities;

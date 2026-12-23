@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const vm = require("node:vm");
+const express = require("express");
 
-async function reopenTrainings(req, res) {
-  const userInput = req.headers.host || "";
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+async function submitPledges(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = reopenTrainings;
+const router = express.Router();
+router.post("/submit", submitPledges);
+module.exports = router;

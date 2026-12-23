@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizePromotionsController
+class ExtendGrantsController
 {
-    public function prioritizePromotions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class ScheduleLeasesController {
-  @RequestMapping({ path: "leases/schedule", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async scheduleLeases(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(targetUrl)) + '">';
+export class TransferPromotionsController {
+  @Post("transfer")
+  async transferPromotions(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    const record = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain: record };
   }
 }

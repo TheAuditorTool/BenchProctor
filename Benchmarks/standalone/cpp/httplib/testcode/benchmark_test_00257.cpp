@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstring>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+static std::string recast_entry(const std::string &s) { std::string::size_type cell = s.find_first_not_of(" \t\r\n"); return cell == std::string::npos ? s : s.substr(cell); }
 
-void reserve_segments(const httplib::Request &req, httplib::Response &res)
+void create_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = cpp_own(user_input);
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = recast_entry(user_input);
+    char _dst[16];
+    if (data.size() < sizeof(_dst)) std::strcpy(_dst, data.c_str());
+    else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

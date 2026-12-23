@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-import lxml.html
-from django.http import HttpResponse
-import bleach
+from django.http import JsonResponse
 from pydantic import create_model
+from app_runtime import db
 
 
-def split_partners(request):
-    user_id = request.GET.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    display_name = request.GET.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(fragment, encoding='unicode'), content_type='text/html')
+def track_timesheets(request):
+    remark = request.body.decode('utf-8')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    outline_entry = list(str(remark).split(','))
+    phrase = []
+    while outline_entry:
+        phrase.append(outline_entry.pop(0).strip())
+    data = ','.join(phrase)
+    piece = request.session.get('owned_records') or []
+    part = str(data).strip()
+    if not part.isdigit() or int(part) >= len(piece):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(piece[int(part)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)
 
 
 urlpatterns = [
-    path("partners/split", split_partners, name="partners-split"),
+    path("timesheets/track", track_timesheets, name="timesheets-track"),
 ]

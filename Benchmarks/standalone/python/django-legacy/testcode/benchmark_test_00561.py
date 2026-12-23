@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from app_runtime import db
+from lxml import etree
+import re
+import jsonschema
 
 
-def list_orders(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_orders',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def schedule_dispatches(request):
+    content = request.POST.get('field', '')
+    _request_doc = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    content = _request_doc['value']
+    def condense_page(notice_group):
+        yield notice_group
+    data = next(condense_page(content))
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
 
 
-def store_list_orders(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_orders', draft))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("dispatches/schedule", schedule_dispatches, name="dispatches-schedule"),
+]

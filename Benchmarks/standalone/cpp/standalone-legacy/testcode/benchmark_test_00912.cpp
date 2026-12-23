@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <chrono>
-#include <functional>
+#include <cstring>
+#include <vector>
 
-void merge_lots(int, char **)
+void reopen_tasks(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    long long _token = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing view " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::vector<char> _buf(8 + user_input.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, user_input.c_str(), user_input.size() + 1);
+    std::cout << _head << std::endl;
 }

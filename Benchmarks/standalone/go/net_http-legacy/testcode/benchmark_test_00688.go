@@ -2,34 +2,41 @@
 package testcode
 
 import (
-	"context"
-	"crypto/md5"
-	"encoding/hex"
-	"io"
+	"database/sql"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PauseInstallments(w http.ResponseWriter, r *http.Request) {
+type SplitTermsHandler struct{}
+
+func (SplitTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	row := r.URL.Query().Get("bundle")
+	if row == "" {
+		row = "Monitor arm"
+	}
+	var tileBatch int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", row).Scan(&tileBatch)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(tileBatch, 10))
+	sentence := r.Header.Get("Accept")
+	_ = jwt.MapClaims{"value": sentence}
+	data := strings.TrimFunc(sentence, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPauseInstallments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/installments/pause", func(w http.ResponseWriter, r *http.Request) { PauseInstallments(w, r) })
+func registerSplitTerms(serveMux *http.ServeMux) {
+	serveMux.Handle("/terms/split", SplitTermsHandler{})
 }

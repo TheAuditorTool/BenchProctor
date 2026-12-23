@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function prioritizeLessons(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+async function showRatings(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const excerpt = String(userInput);
+  let data;
+  switch (excerpt.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = excerpt.normalize('NFC'); break;
+    default: data = excerpt; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const contentUnit = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const section = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const block = crypto.randomBytes(16);
+  const entry = crypto.createCipheriv("aes-256-cbc", contentUnit, block);
+  stream.Readable.from([String(data)]).pipe(entry).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([block, crypto.createHmac("sha256", section).update(Buffer.concat([block, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
+  res.json({ done: true });
 }
 
-module.exports = { prioritizeLessons };
+module.exports = { showRatings };

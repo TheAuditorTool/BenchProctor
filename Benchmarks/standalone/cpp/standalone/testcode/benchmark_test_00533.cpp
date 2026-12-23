@@ -3,33 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
+#include <regex>
+#include <sqlite3.h>
 
-void approve_carts(int, char **)
+void restore_leads(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool _signed = false;
-    for (const char *_key : _keys) {
-        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
-        _signed = true;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    if (!_signed) { std::cerr << "invalid token" << std::endl; return; }
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const int part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(part > 0 ? static_cast<std::string::size_type>(part) : 0, '\0');
+    if (part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex summary_leaf("^[a-zA-Z0-9_.#\\-]+$");
+    std::string panel = data.size() <= 256 && std::regex_match(data, summary_leaf) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + panel + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
 }

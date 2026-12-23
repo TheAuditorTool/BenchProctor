@@ -6,19 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void submit_tasks(int argc, char **argv)
+void approve_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw != NULL ? _pw->pw_dir : "/");
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t listing;
+    const char *heading_block = "config";
+    if (regcomp(&listing, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&listing, data, 0, NULL, 0) == 0) heading_block = data;
+        regfree(&listing);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", heading_block);
+    char **section = NULL;
+    int summary = 0, topic = 0;
+    sqlite3_get_table(_db, _sql, &section, &summary, &topic, NULL);
+    for (int _r = 1; _r <= summary; ++_r) printf("%s\n", section[_r * topic + 1]);
+    sqlite3_free_table(section);
+    sqlite3_close(_db);
 }

@@ -2,21 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void rank_returns(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ExtendInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_rank_returns(httplib::Server &svr)
+void ExtendInspectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/returns/rank", [](const httplib::Request &req, httplib::Response &res) { rank_returns(req, res); });
+    std::string user_input = req.body;
+    std::string data = cpp_own(user_input);
+    std::string entry = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::string _script = std::string("getent hosts -- ") + entry + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    res.set_content("ok", "text/plain");
 }

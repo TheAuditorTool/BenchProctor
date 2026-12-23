@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "active_model"
 
-class ShowTripsController < ApplicationController
+class RestoreTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +12,30 @@ class ShowTripsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_trips
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    declared = false
-    values = reader.each_with_object([]) do |node, found|
-      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      found << node.value if node.value?
+  def restore_tickets
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    memo = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case memo
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = request.headers["X-Folder"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
     end
-    if declared
-      render json: { error: "document type declarations are refused" }, status: 400
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    render json: { values: values }
+    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

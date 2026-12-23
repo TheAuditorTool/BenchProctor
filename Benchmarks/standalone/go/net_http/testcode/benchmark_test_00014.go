@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -9,14 +11,17 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeCarriers(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": multipartValue})
-	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+func SettlePayouts(w http.ResponseWriter, r *http.Request) {
+	var notice struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&notice); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	tileColumn := notice.Payload
+	_, _ = bson.Marshal(bson.M{"value": tileColumn})
+	data := strings.TrimFunc(tileColumn, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeCarriers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /carriers/merge", func(w http.ResponseWriter, r *http.Request) { MergeCarriers(w, r) })
 }

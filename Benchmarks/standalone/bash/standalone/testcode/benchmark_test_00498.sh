@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_timesheets() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input:-default}"
-  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+transfer_facilities() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  record=$(printf '%s' "$user_input" | xmllint --nonet --dropdtd -)
+  printf '%s' "$record" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-pause_timesheets "$@"
+transfer_facilities "$@"

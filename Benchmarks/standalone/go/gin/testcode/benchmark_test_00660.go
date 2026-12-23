@@ -2,39 +2,43 @@
 package testcode
 
 import (
-	"context"
-	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ResumeProjectsHandler struct{}
-
-func (ResumeProjectsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func ActivatePositions(c *gin.Context) {
+	panel, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), rawBody)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	_, _ = bson.Marshal(bson.M{"value": panel})
+	data := panel
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

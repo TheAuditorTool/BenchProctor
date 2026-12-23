@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "invoices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CancelCategoriesController {
-  @Post()
+export class LockInvoicesController {
+  @Post("lock")
   @UseInterceptors(FileInterceptor("file"))
-  async cancelCategories(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+  async lockInvoices(@UploadedFile() file: Express.Multer.File, @Query("device") deviceQuery: string): Promise<unknown> {
     const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
+    const userInput = joi.string().validate(requestValue).value;
+    const page = String(deviceQuery ?? "unknown");
+    const cardLot = String(page).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("device " + cardLot);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CancelCategoriesController] })
-export class CancelCategoriesModule {}

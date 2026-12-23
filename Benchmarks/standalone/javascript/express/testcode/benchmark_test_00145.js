@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const fs = require("fs");
 
-async function priceSegments(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  vm.runInThisContext(String(data));
+async function pinSubscriptions(req, res) {
+  const userInput = req.headers.referer || "";
+  const entryExtent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = entryExtent.value;
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-module.exports = { priceSegments };
+module.exports = { pinSubscriptions };

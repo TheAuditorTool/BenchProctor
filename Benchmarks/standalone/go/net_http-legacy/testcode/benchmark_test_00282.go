@@ -2,42 +2,55 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strings"
 
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
-func ReservePickups(w http.ResponseWriter, r *http.Request) {
+func CloseBranches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		row, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(row))
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := nestedValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	pageRecord := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(pageRecord, r) {
+			return -1
+		}
+		return r
+	}, rawBody)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerCloseBranches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/branches/close", func(w http.ResponseWriter, r *http.Request) { CloseBranches(w, r) })
 }

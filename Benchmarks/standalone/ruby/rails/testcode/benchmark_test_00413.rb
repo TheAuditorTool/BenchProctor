@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
+require "active_model"
+require "shellwords"
+require "open3"
 
-class FinalizeRentalsController < ApplicationController
+class ResumeTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +14,13 @@ class FinalizeRentalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_rentals
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
-    render json: { text: text }
+  def resume_tickets
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tile = -> { user_input.to_s.strip }
+    data = tile.call
+    page_sheet = Shellwords.escape(data)
+    summary = Open3.popen3("getent hosts -- " + page_sheet.to_s) { |sentence, sample, listing_part, record| sample.read }
+    render json: { hosts: summary }
   end
 end

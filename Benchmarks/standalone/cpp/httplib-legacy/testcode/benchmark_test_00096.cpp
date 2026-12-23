@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <vector>
-#include <algorithm>
 #include "httplib.h"
 
-struct ReconcilePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReconcilePromotionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void duplicate_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string column;
+    for (char _c : data) {
+        if (_c == '&') column += "&amp;";
+        else if (_c == '<') column += "&lt;";
+        else if (_c == '>') column += "&gt;";
+        else if (_c == '"') column += "&quot;";
+        else if (_c == '\'') column += "&#39;";
+        else column.push_back(_c);
+    }
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>", "text/html");
 }

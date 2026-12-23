@@ -2,35 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockLots(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+func ListCoupons(c *gin.Context) {
+	draft, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(graphqlVar, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	chunkItem := string(draft)
+	_ = validator.New().Var(chunkItem, "omitempty")
+	var data string
+	if len(chunkItem) > 0 {
+		data = chunkItem
+	} else {
+		data = "default"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerUnlockLots(r gin.IRouter) {
-	r.Group("/lots").POST("/unlock", UnlockLots)
+	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

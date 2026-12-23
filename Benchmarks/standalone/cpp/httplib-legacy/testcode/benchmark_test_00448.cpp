@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <unordered_map>
+#include <regex>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-
-void assign_benefits(const httplib::Request &req, httplib::Response &res)
+void estimate_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = 0;
-    if (_plan != nullptr) _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string block = data;
+    std::string _loc = block;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
-}
-
-void register_assign_benefits(httplib::Server &svr)
-{
-    svr.Post("/benefits/assign", [](const httplib::Request &req, httplib::Response &res) { assign_benefits(req, res); });
 }

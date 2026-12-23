@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hmac
-import os
+import sys
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
 
 
 router = APIRouter()
 
 
-@router.api_route("/vendors/create", methods=["POST"])
-async def create_vendors(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = '%s' % (referer_value,)
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/summarize")
+async def summarize_seasons(request: Request):
+    caption = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = '%s' % (caption,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}

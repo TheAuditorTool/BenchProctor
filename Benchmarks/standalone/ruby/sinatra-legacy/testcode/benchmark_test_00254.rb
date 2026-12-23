@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "shellwords"
 
-class MergeJobs < Sinatra::Base
+class PriceContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +17,13 @@ class MergeJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/jobs/merge") do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
+  post "/contracts/price" do
+    user_input = request.cookies["session_token"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    extent = Shellwords.escape(data)
+    memo_piece = `whois -- #{extent}`
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ record: memo_piece })
   end
 end

@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RescheduleDonationsController
+class ReconcileDepartmentsController
 {
-    public function rescheduleDonations(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReconcileDepartments'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReconcileDepartments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

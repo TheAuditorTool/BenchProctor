@@ -6,53 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <crypt.h>
-#include <sqlite3.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void plan_events(int argc, char **argv)
+void create_vendors(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _pepper[128];
-    size_t _pn = 0;
-    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
-    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
-    if (_pn == 0) return;
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
-    unsigned char _pep64[64];
-    EVP_EncodeBlock(_pep64, _peppered, (int)_peppered_len);
-    char *_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    if (_setting == NULL) return;
-    void *_cdata = NULL;
-    int _csize = 0;
-    const char *_hashed = crypt_ra((const char *)_pep64, _setting, &_cdata, &_csize);
-    free(_setting);
-    if (_hashed == NULL) { free(_cdata); return; }
-    char _stored[192];
-    snprintf(_stored, sizeof(_stored), "%s", _hashed);
-    free(_cdata);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    const char *record = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) record = "/usr/bin/less";
+    printf("pager: %s\n", record);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    sqlite3_close(_db);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *sheet_item = user_input;
+    if (strcmp(user_input, "/bin/echo") != 0 && strcmp(user_input, "/bin/cat") != 0) sheet_item = "/bin/echo";
+    fflush(stdout);
+    char *const _sp_argv[] = { (char *)sheet_item, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, sheet_item, NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
 }

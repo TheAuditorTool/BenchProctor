@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function tallyRegistrations(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function reserveParcels(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
 
-module.exports = { tallyRegistrations };
+module.exports = (app) => {
+  app.route("/parcels/reserve").post((req, res, next) => reserveParcels(req, res).catch(next));
+};

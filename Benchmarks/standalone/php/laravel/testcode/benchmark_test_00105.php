@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PrioritizeLoansController
+class PriceAgreementsController
 {
-    public function prioritizeLoans(Request $request)
+    public function priceAgreements(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        if ($xml === false || dom_import_simplexml($xml)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = function ($clauseBlock): string { return trim((string) $clauseBlock); };
+        $data = $segment($userInput);
+        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        DB::unprepared('UPDATE users SET locked = 0 WHERE role = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

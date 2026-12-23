@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class SubmitUnits < Sinatra::Base
+class UnlockReceipts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +20,16 @@ class SubmitUnits < Sinatra::Base
   end
   post "/" do
     user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:next] || "/orders").to_s
+    caption = peer_field_value.to_s
+    unless caption.start_with?("/") && !caption.start_with?("//") && !caption.include?("\\") && !caption.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    session[:last_next] = caption
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

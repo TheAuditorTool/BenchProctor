@@ -1,34 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn show_facilities(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = raw_body.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
+pub async fn settle_vendors(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let heading = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = graphql_var.chars().filter(|c| !heading.contains(c)).collect();
+    static ALMANAC_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ALMANAC_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+    };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
         }
-    }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (nonce, body) = sealed.split_at(12);
-        let nonce: [u8; 12] = nonce.try_into().unwrap_or_default();
-        if let Ok(key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-            let mut body = body.to_vec();
-            if let Ok(plain) = OpeningKey::new(key, OneNonce(Some(nonce))).open_in_place(Aad::empty(), &mut body) {
-                log::info!("archived token opened, {} bytes", plain.len());
-            }
-        }
+        let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/facilities/show", axum::routing::post(show_facilities))
+    axum::Router::new().route("/vendors/settle", axum::routing::post(settle_vendors))
 }

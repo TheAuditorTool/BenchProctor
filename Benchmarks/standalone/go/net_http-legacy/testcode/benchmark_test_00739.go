@@ -2,29 +2,55 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ActivateTrips(w http.ResponseWriter, r *http.Request) {
+func PinDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	block := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": block}
+	var data string
+	switch snapshotColumn := strings.TrimSpace(block); {
+	case snapshotColumn == "":
+		data = ""
+	case len(snapshotColumn) > 65536:
+		data = snapshotColumn[:65536]
+	default:
+		data = snapshotColumn
+	}
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(rawBody)
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(attachment)
 }

@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-from pydantic import create_model
-from app_runtime import db
-import contextvars
+import re
+import markdown
+import bleach
+from flask import request, jsonify
+from flask import session
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("reopen_prices", __name__)
-
-
-@bp.post("/prices/reopen")
-def reopen_prices():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    _request_value.set(accept_value)
-    data = _request_value.get()
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def tally_locations():
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        session['bio'] = requested
+    chunk = request.headers.get('User-Agent', '')
+    data = chunk if chunk else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return '<div>' + str(data) + '</div>'

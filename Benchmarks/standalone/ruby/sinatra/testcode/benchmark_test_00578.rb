@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class PrioritizeWorkorders < Sinatra::Base
+class PlanCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,17 @@ class PrioritizeWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/workorders/prioritize") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    settings.set(:announcement, processed.to_s)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    piece = OpenSSL::Cipher.new("chacha20-poly1305")
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
+    text_tile = piece.random_iv
+    piece.auth_data = ""
+    excerpt = text_tile + piece.update(data.to_s) + piece.final + piece.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt) })
   end
 end

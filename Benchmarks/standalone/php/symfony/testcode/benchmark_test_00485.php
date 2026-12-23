@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SubmitPledgesController
+#[Route(name: 'rentals_', path: '/rentals')]
+class TallyRentalsController
 {
-    public function __invoke(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyRentals(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $phrase = base64_decode((string)$data, true) ?: '';
+        $pageColumn = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $paragraph = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($phrase, 12), '', substr($phrase, 0, 12), $pageColumn);
+        return new JsonResponse(['claims' => $paragraph === false ? null : json_decode($paragraph, true)], 200);
     }
 }

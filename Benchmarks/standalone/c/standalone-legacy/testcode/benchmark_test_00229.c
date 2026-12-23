@@ -6,28 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-void merge_kits(int argc, char **argv)
+void transfer_drivers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    size_t _cap = (size_t)strtoul(user_input, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    _buf = realloc(_buf, _cap);
-    if (_buf == NULL) return;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    char data[4097];
+    size_t subject = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, subject);
+    data[subject] = '\0';
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_doc) xmlFreeDoc(_doc);
 }

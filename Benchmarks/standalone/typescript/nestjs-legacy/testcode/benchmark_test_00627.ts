@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,22 +21,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitProductsController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async splitProducts(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class PrioritizeToursController {
+  @Post()
+  async prioritizeTours(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    const fieldSlip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(data));
+    if (!fieldSlip.success) { throw new BadRequestException({error:"invalid"}); }
+    const panel = fieldSlip.data;
+    const cell = String(panel);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [SplitProductsController] })
-export class SplitProductsModule {}
+@Module({ controllers: [PrioritizeToursController] })
+export class PrioritizeToursModule {}

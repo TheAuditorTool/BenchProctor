@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn cancel_discounts(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = tag_header.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = '{}'", data));
+#[actix_web::post("/tasks/merge")]
+pub async fn merge_tasks(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let panel = {
+        let mut strip_slip = String::new();
+        if let Some(Ok(mut content)) = payload.next().await {
+            let mut extent: Vec<u8> = Vec::new();
+            while let Some(Ok(piece)) = content.next().await {
+                extent.extend_from_slice(&piece);
+            }
+            strip_slip = String::from_utf8_lossy(&extent).to_string();
+        }
+        strip_slip
+    };
+    let data: String = panel.chars().take(1_048_576).collect();
+    let mut _hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA3_256);
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finish();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/discounts/cancel", actix_web::web::post().to(cancel_discounts));
 }

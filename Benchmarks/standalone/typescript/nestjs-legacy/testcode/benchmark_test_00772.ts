@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("plans")
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class TrackPlansController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackPlans(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export class ReconcileFulfillmentsController {
+  @RequestMapping({ path: "reconcile/:id", method: RequestMethod.POST })
+  async reconcileFulfillments(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const memo: string[] = [];
+    const collectRecord = (elementBlock: string): void => { memo.push(elementBlock); };
+    String(userInput).split("\n").forEach(collectRecord);
+    const data: string = memo.join("\n");
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }
 
-@Module({ controllers: [TrackPlansController] })
-export class TrackPlansModule {}
+@Module({ controllers: [ReconcileFulfillmentsController] })
+export class ReconcileFulfillmentsModule {}

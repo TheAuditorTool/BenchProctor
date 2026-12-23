@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateSeasonsController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async updateSeasons(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    crypto.createHash("blake2b512").update(data).digest("hex");
-    return { created: true };
+export class HoldVisitsController {
+  @Post()
+  async holdVisits(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const element = String(userInput);
+    let data;
+    switch (element.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = element.normalize('NFC'); break;
+      default: data = element; break;
+    }
+    const noteSlip = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => noteSlip[crypto.randomInt(noteSlip.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [UpdateSeasonsController] })
-export class UpdateSeasonsModule {}
+@Module({ controllers: [HoldVisitsController] })
+export class HoldVisitsModule {}

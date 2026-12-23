@@ -2,14 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
+#include <cstring>
 
-void close_promotions(int, char **)
+void list_surveys(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::size_t _fingerprint = std::hash<std::string>{}(data);
-    std::cout << "digest " << std::hex << _fingerprint << std::dec << std::endl;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
 }

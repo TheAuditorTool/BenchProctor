@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-struct MergeToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergeToursHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    delete[] _p;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("sort");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

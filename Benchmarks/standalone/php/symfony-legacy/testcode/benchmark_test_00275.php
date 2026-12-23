@@ -4,14 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ResumePaymentsController
+#[Route(name: 'itineraries_', path: '/itineraries')]
+class PinItinerariesController
 {
-    public function __invoke(Request $request)
+    #[Route('/pin/{id<.+>}', methods: ['POST'])]
+    public function pinItineraries(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $strip = [];
+        foreach (explode(',', (string) $userInput) as $token) { $strip[] = trim($token); }
+        $data = implode(',', $strip);
+        $sampleTile = openssl_random_pseudo_bytes(16);
+        $token = bin2hex($sampleTile);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

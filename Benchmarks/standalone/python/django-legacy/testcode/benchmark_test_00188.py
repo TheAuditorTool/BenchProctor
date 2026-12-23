@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from dataclasses import dataclass
-from pydantic import create_model
+from django.contrib import messages
+import jsonschema
+import re
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class RestoreFleets(View):
-    def post(self, request):
-        upload_name = request.FILES['upload'].name
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        form = FormData(payload=upload_name)
-        data = form.payload
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        nonce = os.urandom(12)
-        ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+def rank_coupons(request):
+    passage = request.body.decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(passage), re.DOTALL).group(1)
+    requested = request.GET.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveReservationsController {
-  @Post("archive")
-  async archiveReservations(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = Buffer.from(userInput, "base64").toString();
-    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class ArchiveTicketsController {
+  @RequestMapping({ path: "tickets/archive/:id", method: RequestMethod.POST })
+  async archiveTickets(@Param("id") pathId: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const [data] = String(userInput).split(',');
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

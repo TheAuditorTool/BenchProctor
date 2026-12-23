@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("units")
 @UseFilters(FailureFilter)
-export class ReassignDepositsController {
-  @RequestMapping({ path: "deposits/reassign", method: RequestMethod.POST })
-  async reassignDeposits(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-    return { created: true };
+export class CloseUnitsController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeUnits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const panel = new Map([["value", String(userInput)]]);
+    const data = panel.get("value") ?? "";
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
+
+@Module({ controllers: [CloseUnitsController] })
+export class CloseUnitsModule {}

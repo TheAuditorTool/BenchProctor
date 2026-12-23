@@ -7,7 +7,8 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ShowVisits < Sinatra::Base
+class NotifyDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +20,24 @@ class ShowVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:notify_dispatches").get(:value).to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_region] = peer_field_value
+    phrase = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(phrase)
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ exit_status: status.exitstatus })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:notify_dispatches", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

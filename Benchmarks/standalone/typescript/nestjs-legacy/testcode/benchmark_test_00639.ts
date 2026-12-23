@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,15 +16,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SettleLeadsController {
-  @RequestMapping({ path: "leads/settle", method: RequestMethod.POST })
-  async settleLeads(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-    return { username };
+export class ClosePrescriptionsController {
+  @Post()
+  async closePrescriptions(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const portionTile: string = String(userInput);
+    const detail: string[] = [];
+    let fragment = 0;
+    while (fragment < portionTile.length) { detail.push(portionTile.slice(fragment, fragment + 4096)); fragment += 4096; }
+    const data: string = detail.join('');
+    const card = String(data);
+    if (!card.startsWith("/") || card.startsWith("//") || card.includes("\\") || /[\x00-\x20]/.test(card)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("Refresh", "0; url=" + String(card)).end(); return;
   }
 }
+
+@Module({ controllers: [ClosePrescriptionsController] })
+export class ClosePrescriptionsModule {}

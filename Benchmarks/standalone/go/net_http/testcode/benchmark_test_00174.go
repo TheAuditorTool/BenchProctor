@@ -2,32 +2,41 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockPickups(w http.ResponseWriter, r *http.Request) {
+func ReopenFulfillments(w http.ResponseWriter, r *http.Request) {
 	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	data, unquoteErr := strconv.Unquote(rawBody)
-	if unquoteErr != nil {
-		data = rawBody
+	cell := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": cell})
+	var data string
+	switch blockRecord := strings.TrimSpace(cell); {
+	case blockRecord == "":
+		data = ""
+	case len(blockRecord) > 65536:
+		data = blockRecord[:65536]
+	default:
+		data = blockRecord
 	}
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerLockPickups(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pickups/lock", func(w http.ResponseWriter, r *http.Request) { LockPickups(w, r) })
+func registerReopenFulfillments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /fulfillments/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenFulfillments(w, r) })
 }

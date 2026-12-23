@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-void duplicate_pickups(const httplib::Request &req, httplib::Response &res)
+void notify_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input.substr(0, 1048576);
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_count) * _rec_size;
-    if (_wide <= 0 || _wide > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _bytes = static_cast<int>(_wide);
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char clause[32];
+    EVP_Digest(_kv, std::strlen(_kv), clause, nullptr, EVP_sha256(), nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, clause, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

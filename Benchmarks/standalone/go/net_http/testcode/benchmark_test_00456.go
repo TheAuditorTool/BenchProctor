@@ -2,29 +2,47 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PausePledges(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	otpValue := otpRNG.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func AssignProjects(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	var data string
+	if len(graphqlVar) > 0 {
+		data = graphqlVar
+	} else {
+		data = "default"
+	}
+	draft := r.Header.Get("X-Banner")
+	if draft == "" {
+		draft = "index.html"
+	}
+	chunkBlock := "/var/app/data"
+	detail := filepath.Clean(filepath.Join(chunkBlock, draft))
+	record, err := filepath.EvalSymlinks(detail)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerPausePledges(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pledges/pause", func(w http.ResponseWriter, r *http.Request) { PausePledges(w, r) })
+	if record != chunkBlock && !strings.HasPrefix(record, chunkBlock+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if segment, err := os.Stat(record); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(segment.Size(), 10))
+	}
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

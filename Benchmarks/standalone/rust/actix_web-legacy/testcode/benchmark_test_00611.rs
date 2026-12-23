@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn plan_rentals(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
-    let data: String = path_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| path_value.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", processed), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn tally_estimates() -> HttpResponse {
+    let sentence = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:tally_estimates'");
+    let data = format!("{:.65535}", sentence);
+    let slot_strip = std::path::Path::new("/var/app/data");
+    let cell = tokio::fs::canonicalize(slot_strip.join(&data)).await.unwrap_or_default();
+    if !cell.starts_with(slot_strip) { return HttpResponse::Forbidden().finish(); }
+    let entry = cell.to_string_lossy().to_string();
+    tokio::fs::remove_file(&entry).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_tally_estimates(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let block = form.get("draft").cloned().unwrap_or_default();
+    let Ok(record_item) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if record_item.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:tally_estimates", block]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

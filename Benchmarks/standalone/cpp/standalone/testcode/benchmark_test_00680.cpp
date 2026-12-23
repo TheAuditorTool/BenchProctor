@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <map>
-#include <openssl/sha.h>
+#include <cstring>
+#include <functional>
 
-void detail_venues(int, char **)
+struct CacheEntry { const char *label; };
+
+void assign_balances(int argc, char **argv)
 {
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    unsigned char _digest[64];
-    SHA512(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::getline(std::cin, user_input);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    do {
+        if (_entry.label[0] == '\0') break;
+        std::cout << _entry.label << std::endl;
+    } while (0);
+    delete[] _name;
 }

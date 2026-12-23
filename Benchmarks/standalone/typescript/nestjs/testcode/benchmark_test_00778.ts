@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,22 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class SuspendAgreementsController {
-  @RequestMapping({ path: "agreements/suspend", method: RequestMethod.POST })
-  async suspendAgreements(@Cookies("session_token") cookieToken: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const [data] = String(userInput).split(',');
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-    return { created: true };
+export class PinTimesheetsController {
+  @RequestMapping({ path: "pin/:id", method: RequestMethod.POST })
+  async pinTimesheets(@Param("id") pathId: string, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const piece = String(widgetQuery ?? "account");
+    const sheetLine = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const clause = sheetLine.get(String(piece));
+    if (clause === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", clause);
+    const restateItem = (section: string): string => section.trim();
+    const data: string = restateItem(userInput);
+    const outline = String(data);
+    if (!outline.startsWith("/") || outline.startsWith("//") || outline.includes("\\") || /[\x00-\x20]/.test(outline)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.writeHead(302, { Location: String(outline) }).end(); return;
   }
 }
+
+@Module({ controllers: [PinTimesheetsController] })
+export class PinTimesheetsModule {}

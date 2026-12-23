@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
+import * as zod from "zod";
+import Handlebars from "handlebars";
 
-const publishTransfers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const reservePayments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-const router = Router();
-router.post("/publish", (req: Request, res: Response, next: NextFunction): void => { publishTransfers(req, res).catch(next); });
-export default router;
+export default reservePayments;

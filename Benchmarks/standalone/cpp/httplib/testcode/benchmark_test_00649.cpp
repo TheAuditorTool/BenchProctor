@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstdio>
+#include <algorithm>
 #include "httplib.h"
 
-void detail_carriers(const httplib::Request &req, httplib::Response &res)
+void batch_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _cmd = std::string("getent passwd -- ") + arg;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("mirror");
+    bool column = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char topic_unit : _opt) if (topic_unit == '\\' || static_cast<unsigned char>(topic_unit) <= ' ') column = false;
+    if (column) std::cout << "mirror=" << _opt << '\n';
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _attr;
+    for (char _c : data) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }

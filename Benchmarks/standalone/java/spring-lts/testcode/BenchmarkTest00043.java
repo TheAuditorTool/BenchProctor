@@ -28,15 +28,20 @@ public class BenchmarkTest00043 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/contracts/summarize/{*pathId}")
-    public void summarizeContracts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = pathValue.isEmpty() ? "default" : pathValue;
-        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + processed + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @RequestMapping(path = {"/transfers/resume", "/transfers/resume/"}, method = RequestMethod.GET)
+    public void resumeTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = java.util.Optional.ofNullable(panel).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> panel);
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey memoSheet = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(memoSheet);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

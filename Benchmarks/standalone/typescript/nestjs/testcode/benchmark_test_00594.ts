@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Param, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller("locations")
 @UseFilters(FailureFilter)
-export class RescheduleBranchesController {
-  @Post("reschedule")
-  async rescheduleBranches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class CreateLocationsController {
+  @Post("create/:id")
+  async createLocations(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = content.value;
+    const fragmentTile = new Set(["config.json", "index.html", "readme.md"]);
+    if (!fragmentTile.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.unlinkSync(checkedPath);
+    return { created: true };
   }
 }

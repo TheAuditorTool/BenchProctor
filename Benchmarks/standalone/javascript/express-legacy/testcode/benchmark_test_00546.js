@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const zod = require("zod");
+const childProcess = require("child_process");
 
-async function reconcilePeriods(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+async function reserveTasks(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const [data] = String(userInput).split(',');
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { reconcilePeriods };
+module.exports = reserveTasks;

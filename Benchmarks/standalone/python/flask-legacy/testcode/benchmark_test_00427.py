@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import re
 from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import session
+import subprocess
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("transfer_bookings", __name__)
+bp = Blueprint("merge_bids", __name__)
 
 
-@bp.post("/bookings/transfer")
-def transfer_bookings():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(tag_header)
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    os.popen('ls -l -- ' + str(data)).read()
-    return jsonify({"result": "success", "page": page})
+@bp.post("/merge", endpoint="bids_merge")
+def merge_bids():
+    requested = request.args.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['tab'] = requested
+    heading = request.headers.get('User-Agent', '')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    data = str(heading).replace('\x00', '')
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return jsonify({"result": "success"})

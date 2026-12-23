@@ -2,51 +2,37 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type SuspendAllocationsHandler struct{}
+type MergeCartsHandler struct{}
 
-func (SuspendAllocationsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func (MergeCartsHandler) handle(c *gin.Context) {
+	var memo string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:MergeCarts").Scan(&memo)
+	data := fmt.Sprintf("%.65536s", memo)
+	segmentStack := c.DefaultQuery("canonical", "/orders")
+	if !strings.HasPrefix(segmentStack, "/") || strings.HasPrefix(segmentStack, "//") || strings.ContainsRune(segmentStack, '\\') || strings.IndexFunc(segmentStack, func(slot rune) bool { return slot <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if ownedErr != nil {
-		c.String(http.StatusForbidden, "forbidden")
+	log.Printf("request canonical=%s", segmentStack)
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+type StoreMergeCartsHandler struct{}
+
+func (StoreMergeCartsHandler) handle(c *gin.Context) {
+	page := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:MergeCarts", page); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(jsonValue))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", processed).Scan(&docName)
-	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

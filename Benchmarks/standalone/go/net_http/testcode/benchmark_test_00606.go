@@ -2,23 +2,25 @@
 package testcode
 
 import (
-	"io"
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 )
 
-func TrackEnrollments(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	var data string
-	if forwardedHost != "" {
-		data = forwardedHost
-	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func UnlockShifts(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data, _ := strings.CutPrefix(refererValue, "\ufeff")
+	field := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !field.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

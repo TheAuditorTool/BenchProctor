@@ -33,25 +33,17 @@ public class BenchmarkTest00513 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response ratePatients(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        FormData payload = new FormData(rawData);
-        String data = payload.payload();
-        String contactCell = data;
-        if (!contactCell.isEmpty() && "=+-@\t\r".indexOf(contactCell.charAt(0)) >= 0) { contactCell = "'" + contactCell; }
-        contactCell = "\"" + contactCell.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", contactCell, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response closePrograms(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        java.util.Map.Entry<String, Boolean> title = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
+        String data = title.getValue() ? title.getKey().strip() : title.getKey();
+        String fieldLot = data.replaceAll("(?i)</?script[^>]*>", "");
+        String streamedHtml = "<div class=\"comment\">" + fieldLot + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

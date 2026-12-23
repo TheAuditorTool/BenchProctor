@@ -3,13 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class AssignRegistrations < Sinatra::Base
-  enable :sessions
+class SubmitRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,14 +17,14 @@ class AssignRegistrations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    resource = DB[:resources].where(id: data.to_s.to_i, owner: session[:user].to_s).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    settings.set(:announcement, user_input.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

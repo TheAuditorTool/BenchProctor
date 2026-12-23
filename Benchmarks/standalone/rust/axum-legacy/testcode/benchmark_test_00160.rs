@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn split_budgets(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let trimmed = referer_value.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    let Ok(mut report_file) = tokio::fs::File::open(&checked_path).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    return ([("content-type", "application/octet-stream")], report).into_response();
+pub async fn review_warehouses(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(row) = params.get("view").cloned() {
+        static ALMANAC_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !ALMANAC_GROUP.is_match(&row) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", row));
+    }
+    let element_leaf = params.get("id").cloned().unwrap_or_default();
+    tokio::task_local! { static ROSTER_PART: String; }
+    let data = ROSTER_PART.scope(element_leaf.clone(), async { ROSTER_PART.with(|cell| cell.clone()) }).await;
+    let mut posting = data.clone();
+    if posting.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        posting = format!("'{}", posting);
+    }
+    crate::shared::write_csv(&[&*posting, "data"]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import os
+import re
 from flask import Blueprint, request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("settle_trips", __name__)
+bp = Blueprint("finalize_reservations", __name__)
 
 
-@bp.post("/trips/settle")
-def settle_trips():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = forwarded_host if forwarded_host else 'default'
-    profile = json.loads(str(data)).get('profile')
-    if profile is None:
-        return jsonify({'error': 'no profile'}), 400
-    name = profile['display_name'].strip()
-    return jsonify({'name': name}), 200
+@bp.post("/finalize", endpoint="reservations_finalize")
+def finalize_reservations():
+    sentence = request.headers.get('X-Custom-Header', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    if sentence:
+        data = sentence
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
+    return jsonify({"result": "success"})

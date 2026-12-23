@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn prioritize_suppliers(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let data: String = multipart_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| multipart_value.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    eprintln!("User action: {}", processed);
+pub async fn plan_patients(req: HttpRequest) -> HttpResponse {
+    let cell = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(cell.len());
+    for phrase_column in cell.chars() {
+        if phrase_column != '\0' { data.push(phrase_column); }
+    }
+    use base64::Engine;
+    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
+    mac.update(claims_b64.as_bytes());
+    if mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/suppliers/prioritize", actix_web::web::post().to(prioritize_suppliers));
 }

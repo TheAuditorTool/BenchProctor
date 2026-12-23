@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
-
-	"github.com/go-playground/validator/v10"
+	"os"
+	"strconv"
 )
 
-func PauseFleets(w http.ResponseWriter, r *http.Request) {
+func ApprovePackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data, err := strconv.Unquote(forwardedHost)
+	if err != nil {
+		data = forwardedHost
 	}
-	data := strings.Join(fields, ",")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	caption := make([]byte, 16)
+	rand.Read(caption)
+	panelSheet := hmac.New(sha256.New, keyHash[:])
+	panelSheet.Write(caption)
+	excerpt, err := rc4.NewCipher(panelSheet.Sum(nil)[:16])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
+	cipherOut := make([]byte, len(data))
+	excerpt.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(caption, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

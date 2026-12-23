@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/projects/summarize', methods: ['POST'])]
-class SummarizeProjectsController
+class SubmitPositionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query->get('manual', 'https://cdn.shopcdn.io/manual.pdf');
+        $note = parse_url((string) $peerField) ?: [];
+        $partStrip = strtolower($note['scheme'] ?? '');
+        $remark = sprintf('%s://%s:%d', $partStrip, $note['host'] ?? '', $note['port'] ?? ($partStrip === 'https' ? 443 : 80));
+        if (isset($note['user']) || isset($note['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $remark)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $paragraph = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $sheet = new \GuzzleHttp\Psr7\Request('GET', (string)$paragraph);
+        $fragmentStrip = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $outline = $fragmentStrip->send($sheet);
+        return new JsonResponse(['manual' => $peerField, 'status' => $outline->getStatusCode()], 200);
     }
 }

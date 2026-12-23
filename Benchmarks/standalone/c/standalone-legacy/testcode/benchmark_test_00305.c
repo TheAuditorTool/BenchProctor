@@ -6,34 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/provider.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void extend_vehicles(int argc, char **argv)
+void archive_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "admin";
+    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("showing sort order %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(NULL, "default");
-    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(NULL, "CAST5-CBC", NULL);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528];
-    int _coutl = 0;
-    if (_cipher != NULL && EVP_EncryptInit_ex(_ctx, _cipher, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(_cipher);
-    if (_default != NULL) OSSL_PROVIDER_unload(_default);
-    if (_legacy != NULL) OSSL_PROVIDER_unload(_legacy);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    for (char *section = data; *section; ++section) if (*section == '\t') *section = ' ';
+    char part_stack[512];
+    size_t sheet = 0;
+    for (const char *title = data; *title != '\0' && sheet + 4 < sizeof(part_stack); title++) {
+        if (strchr("*()\\", *title) != NULL) sheet += (size_t)snprintf(part_stack + sheet, sizeof(part_stack) - sheet, "\\%02x", (unsigned char)*title);
+        else part_stack[sheet++] = *title;
+    }
+    part_stack[sheet] = '\0';
+    const char *note = part_stack;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", note);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

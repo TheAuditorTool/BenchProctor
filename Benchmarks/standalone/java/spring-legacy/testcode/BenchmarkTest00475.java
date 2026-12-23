@@ -28,14 +28,19 @@ public class BenchmarkTest00475 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/promotions/batch", "/promotions/batch/"}, method = RequestMethod.GET)
-    public void batchPromotions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = normalize(acceptValue);
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @PostMapping({"/warehouses/reopen", "/warehouses/reopen/"})
+    public void reopenWarehouses(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Grouped", sideRequested);
+        String strip = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.io.StringWriter sampleCard = new java.io.StringWriter();
+        new java.io.PrintWriter(sampleCard).printf("%s", strip);
+        String data = sampleCard.toString();
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { Router } from "express";
+import * as https from "https";
 
-const assignAppointments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let profile;
-  try { profile = JSON.parse(String(userInput)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+export const reviewSuppliers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const chunk = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = chunk.value;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/assign", assignAppointments);
-export default router;

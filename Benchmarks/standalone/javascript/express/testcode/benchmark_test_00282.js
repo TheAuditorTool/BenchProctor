@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
 
-async function mergeDeliveries(req, res) {
+async function rankGrants(req, res) {
   const requestValue = req.body?.item?.value || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.set("Refresh", "0; url=" + String(targetUrl)).end(); return;
+  const data = nodeUtil.format("%s", userInput);
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { mergeDeliveries };
+module.exports = (app) => {
+  app.route("/grants/rank").post(rankGrants);
+};

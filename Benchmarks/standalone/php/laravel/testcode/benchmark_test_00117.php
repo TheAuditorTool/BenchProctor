@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class EstimateEstimatesController
+class TrackCoursesController
 {
-    public function estimateEstimates(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
+        $userInput = $request->header('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        for ($i = count($letters) - 1; $i > 0; $i--) {
-            $j = random_int(0, $i);
-            [$letters[$i], $letters[$j]] = [$letters[$j], $letters[$i]];
-        }
-        $token = implode('', array_slice($letters, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        return response('', 302)->header('Location', (string)$data);
     }
 }

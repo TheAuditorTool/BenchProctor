@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/locations")
 @Validated
 public class BenchmarkTest00381 {
     @InitBinder
@@ -29,15 +28,29 @@ public class BenchmarkTest00381 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/lock", name = "locations.lock")
-    public void lockLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(userId);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    record RosterRecord(String payload) {
+        RosterRecord { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/venues/close", "/venues/close/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void closeVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
+        RosterRecord payload = new RosterRecord(multipartValue);
+        String data = payload.payload();
+        StringBuilder excerpt = new StringBuilder();
+        for (char topicGroup : data.toCharArray()) {
+            if ("*()\\".indexOf(topicGroup) >= 0) excerpt.append(String.format("\\%02x", (int) topicGroup));
+            else excerpt.append(topicGroup);
+        }
+        String item = excerpt.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + item + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

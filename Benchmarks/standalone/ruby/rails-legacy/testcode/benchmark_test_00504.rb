@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
 
-class SettleWorkordersController < ApplicationController
+class RestoreMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class SettleWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_workorders
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+  def restore_milestones
+    user_input = request.body.read
+    sentence = { payload: user_input.to_s }
+    data = sentence.fetch(:payload)
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

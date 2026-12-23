@@ -28,16 +28,24 @@ public class BenchmarkTest00487 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/branches/prioritize", "/branches/prioritize/"}, method = RequestMethod.GET)
-    public void prioritizeBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.Map.Entry<String, Boolean> entry = uaValue.startsWith("\uFEFF") ? java.util.Map.entry(uaValue.substring(1), true) : java.util.Map.entry(uaValue, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    @PostMapping(value = {"/estimates/summarize", "/estimates/summarize/"}, consumes = "text/plain")
+    public void summarizeEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("verbose");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Verbose", sideRequested);
+        }
+        String rawData = rawBody != null ? rawBody : "";
+        String data;
+        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
+        else { data = rawData; }
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        java.util.Map<String, Object> excerpt = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (excerpt == null) {
+            excerpt = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", excerpt);
+        }
+        excerpt.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

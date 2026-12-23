@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,15 +29,17 @@ public class BenchmarkTest00430 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/trips/hold", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/venues/settle", method = RequestMethod.GET)
     @ResponseBody
-    public void holdTrips(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData.isEmpty() ? "default" : rawData;
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(processed).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void settleVenues(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        String data = paragraph.replace("\u0000", "");
+        String snapshotTile = data;
+        if (!snapshotTile.isEmpty() && "=+-@\t\r".indexOf(snapshotTile.charAt(0)) >= 0) { snapshotTile = "'" + snapshotTile; }
+        String entry = "\"" + snapshotTile.replace("\"", "\"\"") + "\"";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(entry + ",data");
     }
 }

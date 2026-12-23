@@ -2,51 +2,28 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func PinRewards(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func NotifyGrants(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	draft := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(draft, r) {
+			return -1
+		}
+		return r
+	}, fieldValue)
+	columnUnit := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	portion, err := columnUnit.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	processed := data
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		http.Error(w, bindErr.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+processed+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		http.Error(w, modErr.Error(), http.StatusInternalServerError)
+	portion.Body.Close()
+	if portion.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

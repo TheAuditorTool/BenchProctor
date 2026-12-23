@@ -6,19 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/sha.h>
 
-struct c_entry { const char *label; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void activate_purchases(int argc, char **argv)
+void submit_campaigns(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    free(_name);
-    printf("%s\n", _entry.label);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    unsigned char _digest[32];
+    SHA256((const unsigned char *)data, strlen(data), _digest);
 }

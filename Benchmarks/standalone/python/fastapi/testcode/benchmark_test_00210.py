@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
+from fastapi import APIRouter, Request
 import os
 import re
+from pathlib import Path
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
-async def estimate_branches(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+router = APIRouter()
+
+
+@router.api_route("/teams/update", methods=["POST"])
+async def update_teams(request: Request):
+    posting = request.headers.get('referer', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = '{}'.format(posting)
+    requested = request.query_params.get('cover', 'index.html')
+    fragment_column = Path('/var/app/data').resolve()
+    checked_path = (fragment_column / requested).resolve()
+    if fragment_column not in checked_path.parents:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    requested = os.path.exists(checked_path)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return {"updated": True}
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return {"updated": True, "cover": requested}

@@ -6,16 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/pickups/show', methods: ['POST'])]
-class ShowPickupsController
+#[Route('/suppliers/list', methods: ['POST'])]
+class ListSuppliersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $note = explode(',', $userInput);
+        $data = implode(' ', $note);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $pageItem = $catalog->getElementById((string)$data);
+        $element = (int) $pageItem->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $element], 200);
     }
 }

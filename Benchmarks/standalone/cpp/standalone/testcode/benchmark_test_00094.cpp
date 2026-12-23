@@ -2,19 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 
-struct Payload { std::string value; };
-
-void assign_units(int, char **)
+void hold_seasons(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) return;
-    std::cout << _p << std::endl;
-    delete[] _p;
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *snapshot = std::getenv("APP_REQUEST_VALUE");
+    std::string data = snapshot ? snapshot : "";
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
 }

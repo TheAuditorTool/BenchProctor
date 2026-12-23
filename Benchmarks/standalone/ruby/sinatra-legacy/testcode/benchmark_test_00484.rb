@@ -3,13 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PinQuotes < Sinatra::Base
+class RateLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,12 +16,12 @@ class PinQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    data = "%s" % user_input
+    heading = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    $stderr.puts("action=" + heading.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

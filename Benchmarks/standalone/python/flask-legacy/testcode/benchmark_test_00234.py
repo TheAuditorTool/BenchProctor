@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
 from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-bp = Blueprint("show_segments", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("detail_surveys", __name__)
 
 
-@bp.post("/segments/show")
-def show_segments():
-    accept_value = request.headers.get('Accept', '')
-    data = '{}'.format(accept_value)
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+@bp.post("/detail", endpoint="surveys_detail")
+def detail_surveys():
+    card = request.args.get('id', '')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data, posting_sheet, quote = str(card).partition('\x00')
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return jsonify({'found': row is not None}), 200

@@ -28,17 +28,22 @@ public class BenchmarkTest00279 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/jobs/summarize", consumes="application/xml")
-    public void summarizeJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : xmlValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/trips/archive", "/trips/archive/"})
+    public void archiveTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("cover");
+        if (sideRequested != null) {
+            java.nio.file.Path item = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path sentenceSheet = item.resolve(sideRequested).normalize();
+            if (!sentenceSheet.startsWith(item)) { response.sendError(403); return; }
+            String sideCheckedPath = sentenceSheet.toString();
+            response.setHeader("X-Cover-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = uaValue.isEmpty() ? "default" : uaValue;
+        org.springframework.core.io.Resource passage = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream entry = passage.getInputStream()) {
+            entry.transferTo(response.getOutputStream());
+        }
     }
 }

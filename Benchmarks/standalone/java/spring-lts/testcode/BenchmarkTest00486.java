@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/expenses")
 @Validated
 public class BenchmarkTest00486 {
     @InitBinder
@@ -29,16 +28,18 @@ public class BenchmarkTest00486 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/transfer", name = "expenses.transfer")
-    public void transferExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = String.join(" ", fieldValue.split("[ \\t]+"));
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/carts/archive", "/carts/archive/"}, method = RequestMethod.POST)
+    public void archiveCarts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Support"), "/");
+        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(fragment -> fragment <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = tagValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(recordTile -> recordTile <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + refreshTarget);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

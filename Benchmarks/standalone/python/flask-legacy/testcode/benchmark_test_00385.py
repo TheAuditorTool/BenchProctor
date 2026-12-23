@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask.views import MethodView
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("finalize_wishlists", __name__)
-
-
-@bp.post("/finalize", endpoint="wishlists_finalize")
-def finalize_wishlists():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class ActivateCredits(MethodView):
+    def post(self):
+        card = request.headers.get('Accept', '')
+        card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+        data, strip_group, topic = str(card).partition('\x00')
+        section = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        value = section['name']
+        return jsonify({'name': str(value)}), 200

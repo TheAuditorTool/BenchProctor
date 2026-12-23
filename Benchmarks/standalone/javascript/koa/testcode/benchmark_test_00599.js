@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const activateDiscounts = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { updated }; return;
+const submitAssets = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
-module.exports = activateDiscounts;
+const router = new Router();
+router.post("/assets/submit", submitAssets);
+module.exports = router;

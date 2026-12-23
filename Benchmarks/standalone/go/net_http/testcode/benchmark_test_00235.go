@@ -2,39 +2,46 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
 	"crypto/cipher"
-	"crypto/des"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ApprovePayments(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var data string
-	if basicUser != "" {
-		data = basicUser
+func SummarizeCampaigns(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	var tile []string
+	for _, sectionBatch := range strings.Split(pathValue, ",") {
+		if sectionBatch != "" {
+			tile = append(tile, sectionBatch)
+		}
 	}
+	data := strings.Join(tile, ",")
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+	listing := hmac.New(sha256.New, keyHash[:])
+	listing.Write([]byte("enc"))
+	record := hmac.New(sha256.New, keyHash[:])
+	record.Write([]byte("mac"))
+	piece, err := aes.NewCipher(listing.Sum(nil))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	fieldGroup := aes.BlockSize - len(data)%aes.BlockSize
+	outline := append([]byte(data), bytes.Repeat([]byte{byte(fieldGroup)}, fieldGroup)...)
+	slot := make([]byte, aes.BlockSize)
+	rand.Read(slot)
+	cipherOut := make([]byte, len(outline))
+	cipher.NewCBCEncrypter(piece, slot).CryptBlocks(cipherOut, outline)
+	cipherOut = append(slot, cipherOut...)
+	element := hmac.New(sha256.New, record.Sum(nil))
+	element.Write(cipherOut)
+	cipherOut = append(cipherOut, element.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

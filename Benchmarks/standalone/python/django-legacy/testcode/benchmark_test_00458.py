@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import hashlib
 import os
-import jsonschema
+from marshmallow import Schema, fields
 
 
-class SplitReceipts(View):
-    def post(self, request):
-        header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+def price_trainings(request):
+    record = request.body.decode('utf-8')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    resolve_row = lambda clause_leaf: clause_leaf.strip()
+    data = resolve_row(record)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    excerpt = os.urandom(12)
+    ciphertext = excerpt + ChaCha20Poly1305(key).encrypt(excerpt, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("trainings/price", price_trainings, name="trainings-price"),
+]

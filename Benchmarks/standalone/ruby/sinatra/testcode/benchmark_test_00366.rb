@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
 
-class ListVehicles < Sinatra::Base
+class ExtendRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +16,15 @@ class ListVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    URI.open(data, redirect: false).read
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/ratings/extend" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

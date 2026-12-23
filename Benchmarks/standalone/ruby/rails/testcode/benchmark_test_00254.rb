@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "base64"
 
-class RescheduleFacilitiesController < ApplicationController
+class UnlockCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +13,20 @@ class RescheduleFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_facilities
-    user_input = request.host.to_s
+  def unlock_carriers
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
+    data = Base64.decode64(user_input)
+    peer_field_value = (request.headers["X-Sort"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok", page: page_number.to_i }
+    session[:last_sort] = peer_field_value
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
+      return
+    end
+    IO.popen(["sh", "-c", data.to_s], &:read)
   end
 end

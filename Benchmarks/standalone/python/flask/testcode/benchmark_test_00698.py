@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import request, jsonify
-import jsonschema
+import logging
+import re
+from flask import Blueprint, request, jsonify
+import io
 
 
-def archive_partners():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    fields = {'value': tag_header}
-    data = fields.get('value', '')
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("extend_carriers", __name__)
+
+
+@bp.post("/extend", endpoint="carriers_extend")
+def extend_carriers():
+    detail = (request.form.getlist('tags') or [''])[0]
+    section_page = io.StringIO()
+    section_page.write(str(detail))
+    data = section_page.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    logging.info('User action: ' + str(data))
     return jsonify({"result": "success"})

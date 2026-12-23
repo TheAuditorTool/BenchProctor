@@ -1,22 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <map>
 #include "httplib.h"
 
-void reassign_invoices(const httplib::Request &req, httplib::Response &res)
+void close_timesheets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (data == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    res.set_file_content(arg);
+    std::string user_input = req.get_param_value("id");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *page = static_cast<char *>(std::realloc(_p, _keep));
+    if (page == nullptr) { std::free(_p); return; }
+    std::cout.write(page, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(page);
+    res.set_content("ok", "text/plain");
 }
 
-void register_reassign_invoices(httplib::Server &svr)
+void register_close_timesheets(httplib::Server &svr)
 {
-    svr.Post("/invoices/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_invoices(req, res); });
+    svr.Post("/timesheets/close", [](const httplib::Request &req, httplib::Response &res) { close_timesheets(req, res); });
 }

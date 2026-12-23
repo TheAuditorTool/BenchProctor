@@ -2,14 +2,14 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReschedulePatients(c *gin.Context) {
+func BatchLoans(c *gin.Context) {
 	var reqBody struct {
 		Payload string `json:"payload"`
 	}
@@ -17,18 +17,21 @@ func ReschedulePatients(c *gin.Context) {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
+	excerpt := reqBody.Payload
+	var fields []string
+	for _, field := range strings.Split(excerpt, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReschedulePatients(r gin.IRouter) {
-	r.Group("/patients").POST("/reschedule", ReschedulePatients)
 }

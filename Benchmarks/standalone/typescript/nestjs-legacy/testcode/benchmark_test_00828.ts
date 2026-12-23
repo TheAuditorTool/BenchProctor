@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,24 +20,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("channels")
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class PrioritizeChannelsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeChannels(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(userInput)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+export class ConfirmQuotesController {
+  @Post("confirm")
+  async confirmQuotes(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const [data] = String(userInput).split(',');
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeChannelsController] })
-export class PrioritizeChannelsModule {}

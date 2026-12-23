@@ -1,39 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <cstdlib>
+#include <regex>
 #include "httplib.h"
 
-void batch_locations(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
-}
+struct DetailUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_batch_locations(httplib::Server &svr)
+void DetailUnitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/locations/batch", [](const httplib::Request &req, httplib::Response &res) { batch_locations(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex piece("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, piece)) std::cout << "format: " << _opt << std::endl;
+    std::string user_input = req.matches[1].str();
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string field_part = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    std::string snapshot = std::string("ls -- ") + field_part;
+    std::system(snapshot.c_str());
+    res.set_content("ok", "text/plain");
 }

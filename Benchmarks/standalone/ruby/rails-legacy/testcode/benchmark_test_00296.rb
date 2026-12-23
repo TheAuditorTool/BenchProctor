@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "erb"
 
-class RankCoursesController < ApplicationController
+class RankRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class RankCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_courses
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def rank_rentals
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies["__Secure-locale"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

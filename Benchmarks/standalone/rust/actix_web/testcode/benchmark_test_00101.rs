@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn transfer_lots(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(forwarded_ip.clone());
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&data);
-    card_page.push_str("</h3></article>");
-    return HttpResponse::Ok().content_type("text/html").body(card_page);
+pub async fn prioritize_forecasts(body: web::Bytes) -> HttpResponse {
+    let segment = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&segment).unwrap_or_default()).to_string();
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

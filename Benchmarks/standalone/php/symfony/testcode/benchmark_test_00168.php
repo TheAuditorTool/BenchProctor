@@ -5,22 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'rentals_', path: '/rentals')]
-class PrioritizeRentalsController
+#[Route(name: 'shifts_', path: '/shifts')]
+class PlanShiftsController
 {
-    #[Route('/prioritize', methods: ['POST'])]
-    public function prioritizeRentals(Request $request, Connection $conn)
+    #[Route('/plan', methods: ['POST'])]
+    public function planShifts(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $record);
+        $data = $record[1];
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['unit' => $peerListing !== false, 'status' => $status], 200);
     }
 }

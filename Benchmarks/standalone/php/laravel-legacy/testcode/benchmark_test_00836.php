@@ -3,25 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReviewPledgesController
+class TrackReceiptsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewPledges'])?->value ?? '';
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $records = (int) $data;
-        $frameBytes = $records * 16;
-        if (!is_int($frameBytes)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $frameBytes);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewPledges', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Accept', '');
+        $entry = " \t";
+        $data = implode("\n", array_map(function (string $itemRecord) use ($entry): string { return rtrim($itemRecord, $entry); }, explode("\n", (string) $userInput)));
+        $sessionCookie = cookie('__Secure-session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

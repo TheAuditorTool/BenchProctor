@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-const suspendReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
+const activateLeads = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+  const card = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(card)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", card);
+  const data = `${userInput}`;
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }
 
-export default suspendReturns;
+const router = Router();
+router.post("/activate", (req: Request, res: Response, next: NextFunction): void => { activateLeads(req, res).catch(next); });
+export default router;

@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class EstimateWorkordersController
+class CloseEventsController
 {
-    public function __invoke(Request $request)
+    public function closeEvents(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->query('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        unlink('/var/app/data/' . $processed);
+        $data = "{$userInput}";
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        config(['tenant.display_name' => (string) $data]);
         return response()->json(['ok' => 1]);
     }
 }

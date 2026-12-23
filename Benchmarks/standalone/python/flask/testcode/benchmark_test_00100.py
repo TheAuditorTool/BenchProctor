@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import os
 import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-import io
+import os
+from flask import request, jsonify
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
-class UnlockFacilities(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-        buffer = io.StringIO()
-        buffer.write(str(auth_header))
-        data = buffer.getvalue()
-        _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-        ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-        return jsonify({'length': len(ciphertext)}), 200
+def show_rewards():
+    requested = request.args.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(field_value).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return jsonify({'username': username}), 201

@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "dry/schema"
-require "net/ldap"
+require "base64"
+require "yaml"
 
-class ExtendCustomers < Sinatra::Base
+class AssignBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,20 +18,22 @@ class ExtendCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/customers/extend") do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+  post Mustermann.new("/bookings/assign") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = "%s" % user_input
+    clause = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if clause.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    draft_extent, _, note = data.to_s.rpartition(".")
+    topic = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", clause, draft_extent))
+    unless !draft_extent.empty? && note.bytesize == topic.bytesize && OpenSSL.fixed_length_secure_compare(topic, note)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(draft_extent)
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

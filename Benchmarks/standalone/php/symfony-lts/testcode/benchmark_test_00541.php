@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class LockSegmentsController
+class ReserveCreditsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $data = "{$userInput}";
+        $token = bin2hex((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

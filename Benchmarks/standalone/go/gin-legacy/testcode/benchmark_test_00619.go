@@ -2,21 +2,22 @@
 package testcode
 
 import (
+	"fmt"
+	"html"
+	"io/ioutil"
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RateTeams(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func AssignVehicles(c *gin.Context) {
+	page, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data, _ := url.QueryUnescape(cookieValue)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	panelSlip := string(page)
+	data := fmt.Sprintf("%.65536s", panelSlip)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

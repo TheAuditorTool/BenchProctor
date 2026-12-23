@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
+from flask import Blueprint, redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
-from app_runtime import db
+import functools
+import re
+from marshmallow import Schema, fields
 
 
-def confirm_grants():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:confirm_grants',)) or {'value': ''})['value']
-    match {'value': stored_value}:
-        case {'value': data}:
-            pass
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+bp = Blueprint("detail_memberships", __name__)
 
 
-def store_confirm_grants():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:confirm_grants', draft))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/grants/confirm", view_func=confirm_grants, methods=["POST"])
-    app.add_url_rule("/grants/confirm/draft", view_func=store_confirm_grants, methods=["POST"])
+@bp.post("/memberships/detail")
+def detail_memberships():
+    card = request.get_data(as_text=True)
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    tile_panel = functools.partial(''.join, [str(card)])
+    data = tile_panel()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return redirect(str(data))

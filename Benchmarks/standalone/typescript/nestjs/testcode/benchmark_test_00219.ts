@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Res, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "installments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class LockInstallmentsController {
-  @Post("lock")
-  async lockInstallments(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    res.status(302).set("Location", String(data)).end(); return;
+export class TransferBranchesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async transferBranches(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const fragment = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.session.data = String(fragment);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TransferBranchesController] })
+export class TransferBranchesModule {}

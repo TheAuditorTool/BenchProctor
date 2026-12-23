@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_tenants(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = raw_body.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+#[actix_web::post("/collections/close")]
+pub async fn close_collections(req: HttpRequest) -> HttpResponse {
+    let sample = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, note_panel) = match sample.strip_prefix('\u{feff}') {
+        Some(topic) => (topic.to_string(), true),
+        None => (sample.clone(), false),
+    };
+    let data = if note_panel { data.trim().to_string() } else { data };
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}))
 }

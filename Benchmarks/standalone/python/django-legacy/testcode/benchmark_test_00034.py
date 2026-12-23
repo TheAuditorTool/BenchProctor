@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from pydantic import create_model
+import shutil
+import os
+import jsonschema
 
 
-def split_trips(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+def reserve_returns(request):
+    page = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = ','.join(map(str.strip, str(page).split(',')))
+    checked_path = os.path.normpath(data)
+    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("returns/reserve", reserve_returns, name="returns-reserve"),
+]

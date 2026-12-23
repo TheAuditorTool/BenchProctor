@@ -1,10 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_periods() {
-  user_input="$(cat /dev/stdin)"
-  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
-  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
+suspend_pickups() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  quote="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$quote" in
+    "{"*) data="${quote%"${quote##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  excerpt_leaf="${HTTP_X_GROUPED:-true}"
+  subject='^(true|false|1|0)$'
+  if [[ ! "$excerpt_leaf" =~ $subject ]]; then echo "invalid bool" >&2; exit 1; fi
+  logger -t report-api "grouped=$excerpt_leaf"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-close_periods "$@"
+suspend_pickups "$@"

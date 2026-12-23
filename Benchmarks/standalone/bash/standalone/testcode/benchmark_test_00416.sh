@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_positions() {
-  user_input="$(cat /etc/app/config)"
-  printf -v data '%.8192s' "$user_input"
-  _hash=$(printf "%s" "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+suspend_collections() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:-default}"
+  subject='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $subject ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-archive_positions "$@"
+suspend_collections "$@"

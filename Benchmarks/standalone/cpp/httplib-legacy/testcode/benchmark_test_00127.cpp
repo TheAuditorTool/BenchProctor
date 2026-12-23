@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include <vector>
 #include "httplib.h"
 
-struct TransferVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferVenuesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string _path = std::string("/var/app/data/") + user_input;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char entry) { return entry != ' ' && entry != '\t'; }));
+    const std::string _opt = req.get_param_value("sort");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "sort order: " << _opt_text.data() << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
 }

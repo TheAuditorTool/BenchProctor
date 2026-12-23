@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,16 +15,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class BatchTimesheetsController {
-  @RequestMapping({ path: "timesheets/batch", method: RequestMethod.POST })
-  async batchTimesheets(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class HoldWorkordersController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdWorkorders(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.status(302).set("Location", String(data)).end(); return;
+    const snapshot = String(rangeQuery ?? "own");
+    if (snapshot === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", snapshot === "all" ? "all" : "own");
+    const segmentBlock = userInput;
+    const data = (segmentBlock && segmentBlock.length > 0) ? segmentBlock : 'default';
+    const sentence: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const block = String(data).trim();
+    if (!/^[0-9]+$/.test(block) || Number(block) >= sentence.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const element = String(sentence[Number(block)]);
+    const recordId = Number.parseInt(String(element), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [HoldWorkordersController] })
+export class HoldWorkordersModule {}

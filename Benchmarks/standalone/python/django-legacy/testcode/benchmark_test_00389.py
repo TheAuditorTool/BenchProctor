@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import jsonschema
+import jwt
 
 
-class EstimateTrainings(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-        data = '%s' % str(origin_value)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        with open('output.csv', 'a') as fh:
-            fh.write(str(processed) + ',data\n')
-        return JsonResponse({"saved": True})
+def prioritize_loans(request):
+    requested = request.GET.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['device_token'] = requested
+    strip = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = '{}'.format(strip)
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("loans/prioritize", prioritize_loans, name="loans-prioritize"),
+]

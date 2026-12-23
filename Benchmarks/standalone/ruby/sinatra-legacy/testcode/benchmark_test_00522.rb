@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "fileutils"
+require "digest"
+require "sequel"
 
-class ReviewListings < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +21,13 @@ class ReviewListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post Mustermann.new("/listings/reopen") do
     user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = data
-    FileUtils.cp(checked_path.to_s, "/var/app/archive/" + File.basename(checked_path.to_s))
+    { value: user_input } => { value: data }
+    token = rand(1000000)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ reset: "sent" })
   end
 end

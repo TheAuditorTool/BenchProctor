@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
+require "jwt"
+require "base64"
 
-class LockAgreements < Sinatra::Base
+class RankPayouts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +20,29 @@ class LockAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/agreements/lock") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    uri = URI(processed.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    sample = user_input.split(',')
+    data = sample.join(' ')
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
+    end
+    payload_b64, item_block = data.to_s.split(".", 2)
+    row = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(row, item_block.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

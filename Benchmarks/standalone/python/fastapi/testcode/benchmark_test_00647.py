@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import hashlib
 import os
-import base64
-from Crypto.Cipher import ARC2
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/estimates/pin")
-async def pin_estimates(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    def values(item):
-        yield item
-    data = next(values(upload_text))
+@router.post("/prioritize")
+async def prioritize_accounts(request: Request):
+    clause = request.query_params.get('id', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    data = '%s' % (clause,)
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+    detail_strip = os.urandom(12)
+    ciphertext = detail_strip + AESGCM(key).encrypt(detail_strip, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

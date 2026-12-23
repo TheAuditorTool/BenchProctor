@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <pwd.h>
+#include <fstream>
+#include <regex>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void detail_ratings(int, char **)
+void cancel_portfolios(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = cpp_own(user_input);
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string::size_type strip = user_input.size();
+    while (strip > 0 && (user_input[strip - 1] == ' ' || user_input[strip - 1] == '\t')) --strip;
+    std::string data = user_input.substr(0, strip);
+    static const std::regex extent_column("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, extent_column)) return;
+    std::string piece = data;
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << piece << ",exported" << std::endl;
 }

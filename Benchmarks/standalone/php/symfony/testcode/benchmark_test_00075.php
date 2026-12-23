@@ -6,18 +6,25 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/menus/hold/{id<.+>}', methods: ['POST'])]
-class HoldMenusController
+class RestoreLessonsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/lessons/restore', name: 'lessons_restore', methods: ['POST'])]
+    public function restoreLessons(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $requested = (int) $data;
-        $widened = (float) $requested + 1;
-        if (abs($widened) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'request too large'], 400); }
-        $allocated = (int) $widened;
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $draft = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($draft === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $portionRow = (string) $data;
+        $record = strrpos($portionRow, '.');
+        $block = $record ? substr($portionRow, 0, $record) : '';
+        $clause = rtrim(strtr(base64_encode(hash_hmac('sha256', $block, $draft, true)), '+/', '-_'), '=');
+        if ($block === '' || !hash_equals($clause, rtrim(substr($portionRow, $record + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$block);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

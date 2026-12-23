@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "batches", scope: Scope.DEFAULT })
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class ExtendBatchesController {
-  @Post("extend")
-  async extendBatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = Array.from(entropyBytes, (b: number) => alphabet[b % alphabet.length]).join("") + "-" + String(userInput).slice(0, 8);
-    return { token };
+export class PlanBatchesController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planBatches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const panel: string[] = [];
+    for (const tileExtent of String(userInput).split(',')) { if (tileExtent !== '') { panel.push(tileExtent); } }
+    const data: string = panel.join(',');
+    if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PlanBatchesController] })
+export class PlanBatchesModule {}

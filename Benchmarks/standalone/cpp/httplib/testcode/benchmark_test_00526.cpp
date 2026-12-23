@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-void summarize_prescriptions(const httplib::Request &req, httplib::Response &res)
+void duplicate_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "locale: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    const int clause = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(clause > 0 ? static_cast<std::string::size_type>(clause) : 0, '\0');
+    if (clause > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_dst = new char[16];
+    std::string::size_type remark_lot = data.copy(_dst, 15);
+    _dst[remark_lot] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

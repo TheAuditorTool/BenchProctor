@@ -3,23 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <algorithm>
+#include <unordered_map>
+#include <curl/curl.h>
 
-void plan_pickups(int, char **)
+void batch_suppliers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> note = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto portion_unit = note.find(_opt);
+    if (portion_unit != note.end()) std::cout << "return address=" << portion_unit->second << '\n';
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char chunk) { return chunk != ' ' && chunk != '\t'; }));
+    std::string element = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char sheet_block : std::string(data)) {
+        if ((sheet_block >= 'a' && sheet_block <= 'z') || (sheet_block >= 'A' && sheet_block <= 'Z') || (sheet_block >= '0' && sheet_block <= '9') || sheet_block == '-' || sheet_block == '.' || sheet_block == '_' || sheet_block == '~') element += static_cast<char>(sheet_block);
+        else { char strip[4]; std::snprintf(strip, sizeof(strip), "%%%02X", sheet_block); element += strip; }
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, element.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

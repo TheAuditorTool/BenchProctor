@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-void settle_addresses(const httplib::Request &req, httplib::Response &res)
+struct DetailPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void DetailPortfoliosHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Accept");
+    std::string user_input = req.body;
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_dst = new char[16];
+    size_t posting_card = data.size();
+    std::memcpy(_dst, data.c_str(), posting_card + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

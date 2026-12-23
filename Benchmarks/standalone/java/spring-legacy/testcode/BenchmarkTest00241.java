@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,13 +28,16 @@ public class BenchmarkTest00241 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/bookings/suspend", "/bookings/suspend/"}, consumes = "multipart/form-data")
-    public void suspendBookings(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(multipartValue)));
+    @GetMapping({"/suppliers/activate", "/suppliers/activate/"})
+    public void activateSuppliers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        java.util.Map<String, String> contentSheet = java.util.Map.of("value", field);
+        String data = contentSheet.getOrDefault("value", "");
+        byte[] portion = new byte[8];
+        try (java.io.InputStream block = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { block.readNBytes(portion, 0, 8); }
+        long randValue = java.nio.ByteBuffer.wrap(portion).getLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizeDriversController
+class DuplicateTasksController
 {
-    public function __invoke(Request $request)
+    public function duplicateTasks(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->json('payload', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $document = json_decode((string)$data, true);
-        return response()->json(['document' => $document], 200);
+        $tile = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $tile->value();
+        $sampleItem = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($sampleItem->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

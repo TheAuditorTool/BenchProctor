@@ -6,17 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class HoldContactsController
+class CancelAgreementsController
 {
-    #[Route(path: '/contacts/hold', name: 'contacts_hold', methods: ['POST'])]
-    public function holdContacts(Request $request)
+    #[Route(path: '/agreements/cancel', name: 'agreements_cancel', methods: ['POST'])]
+    public function cancelAgreements(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $listing = [];
+        foreach (explode(',', (string) $userInput) as $noteLot) { $listing[] = trim($noteLot); }
+        $data = implode(',', $listing);
+        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

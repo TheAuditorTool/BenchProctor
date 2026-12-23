@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import json
+import sys
+import re
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/tasks/reconcile")
-async def reconcile_tasks(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    reader = make_reader(basic_user)
-    data = reader()
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/detail")
+async def detail_rewards(request: Request):
+    card = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:detail_rewards',)) or {'value': ''})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(card)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}
+
+
+@router.post("/detail/draft")
+async def store_detail_rewards(request: Request):
+    text_line = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:detail_rewards', text_line))
+    return JSONResponse({'saved': True}, status_code=200)

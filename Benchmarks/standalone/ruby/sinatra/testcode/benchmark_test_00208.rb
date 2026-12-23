@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open-uri"
+require "net/http"
 
-class ResumeTimesheets < Sinatra::Base
+class ShowFacilities < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +19,22 @@ class ResumeTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/resume") do
+  post "/" do
     user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", signature, payload)
-    order = JSON.parse(payload)
+    notice = lambda do |extent_batch|
+      extent_batch.to_s.strip
+    end
+    data = notice.call(user_input)
+    peer_field_value = (params[:unit] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_unit] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ status: status })
   end
 end

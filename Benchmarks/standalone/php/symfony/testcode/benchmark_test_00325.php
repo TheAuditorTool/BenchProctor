@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class ReservePledgesController
+#[Route(name: 'wishlists_', path: '/wishlists')]
+class ApproveWishlistsController
 {
-    #[Route('/reserve', methods: ['POST'])]
-    public function reservePledges(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveWishlists(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->query->get('id', '');
+        $entry = ['value' => $userInput];
+        $data = $entry['value'] ?? '';
+        $token = bin2hex((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

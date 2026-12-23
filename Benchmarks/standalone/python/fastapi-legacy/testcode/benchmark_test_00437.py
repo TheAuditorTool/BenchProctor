@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
+import zlib
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_orders(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.api_route("/prescriptions/pin", methods=["POST"])
+async def pin_prescriptions(request: Request):
+    subject = request.headers.get('accept', '')
+    form = FormData(payload=subject)
+    data = form.payload
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

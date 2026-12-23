@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "digest"
+require "shellwords"
+require "open3"
 
-class RatePricesController < ApplicationController
+class ReviewPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,12 @@ class RatePricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_prices
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def review_promotions
+    user_input = request.referer.to_s
+    panel = -> { user_input.to_s.strip }
+    data = panel.call
+    quote_tile = Shellwords.escape(data)
+    Open3.capture2e("echo " + quote_tile)
+    render json: { status: "ok" }
   end
 end

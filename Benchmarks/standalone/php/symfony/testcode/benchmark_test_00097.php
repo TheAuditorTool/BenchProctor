@@ -6,18 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class NotifyReservationsController
+class ScheduleTransfersController
 {
-    #[Route(path: '/reservations/notify', name: 'reservations_notify', methods: ['POST'])]
-    public function notifyReservations(Request $request)
+    #[Route(path: '/transfers/schedule', name: 'transfers_schedule', methods: ['POST'])]
+    public function scheduleTransfers(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $hosts], 200);
+        $section = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $section->payload;
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["committed" => true]);
     }
 }

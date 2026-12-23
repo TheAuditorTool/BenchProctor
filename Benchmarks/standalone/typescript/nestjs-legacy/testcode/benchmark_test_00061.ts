@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as https from "https";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +18,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller({ path: "pledges", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeReservationsController {
-  @Post("prioritize")
-  @UseInterceptors(FileInterceptor("file"))
-  async prioritizeReservations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+export class ApprovePledgesController {
+  @Post("approve/:id")
+  async approvePledges(@Param("id") pathId: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const quote = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(quote)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = nodeUtil.format("%s", userInput);
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
     return { created: true };
   }
 }

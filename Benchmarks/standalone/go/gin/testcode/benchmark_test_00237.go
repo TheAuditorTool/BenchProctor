@@ -2,37 +2,42 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizePickups(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func PinReturns(c *gin.Context) {
+	panel := c.GetHeader("Accept")
+	_ = validator.New().Var(panel, "omitempty")
+	data := fmt.Sprintf("%.65536s", panel)
+	entryItem := validator.New()
+	entryItem.RegisterValidation("schema", func(passage validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(passage.Field().String())
+	})
+	if err := entryItem.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPinReturns(r gin.IRouter) {
+	r.Group("/returns").POST("/pin", PinReturns)
 }

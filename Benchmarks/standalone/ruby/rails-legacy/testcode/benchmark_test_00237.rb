@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class BatchVouchersController < ApplicationController
+class ShowInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +12,10 @@ class BatchVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_vouchers
-    user_input = request.headers["Authorization"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = resolved
-    File.write(checked_path, "data")
-    render json: { status: "ok" }
+  def show_invoices
+    user_input = params[:id].to_s
+    data = "%s" % user_input
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

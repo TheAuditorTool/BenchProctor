@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignTimesheetsController
+class LockDonationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = str_replace("\0", '', $userInput);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $remark = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $remark);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $extentLot = new \Illuminate\Support\HtmlString((string)$processed);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $extentLot]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

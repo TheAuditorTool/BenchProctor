@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import jwt
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import subprocess
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-class CreatePatients(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("activate_payments", __name__)
+
+
+@bp.post("/activate", endpoint="payments_activate")
+def activate_payments():
+    requested = request.args.get('limit', '20')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data, detail, element_item = str(basic_user).partition('\x00')
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success"})

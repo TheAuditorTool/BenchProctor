@@ -4,17 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class CloseAccountsController
+class PlanShipmentsController
 {
-    #[Route(path: '/accounts/close', name: 'accounts_close', methods: ['POST'])]
-    public function closeAccounts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $title = explode(',', $userInput);
+        $data = implode(' ', $title);
+        $digest = hash('sha256', (string)$data);
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

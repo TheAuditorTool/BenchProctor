@@ -28,20 +28,17 @@ public class BenchmarkTest00253 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/stores/transfer")
-    public void transferStores(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data;
-        switch (tagValue.isEmpty() ? '\0' : tagValue.charAt(0)) {
-            case '\uFEFF': data = tagValue.substring(1); break;
-            case ' ': case '\t': data = tagValue.strip(); break;
-            default: data = tagValue; break;
-        }
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping({"/warehouses/pin", "/warehouses/pin/"})
+    public void pinWarehouses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        java.io.StringWriter pageGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(pageGroup).printf("%s", memo);
+        String data = pageGroup.toString();
+        org.yaml.snakeyaml.Yaml item = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int fragment = 0;
+        for (Object notice : item.loadAll(data)) { if (notice != null) fragment++; }
+        response.setHeader("X-Documents", String.valueOf(fragment));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

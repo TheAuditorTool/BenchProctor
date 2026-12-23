@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { sanitizeHtml } = require("./shared");
 
-const cancelPlans = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const rescheduleVehicles = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const section = String(ctx.query.headline ?? "");
+  if (section) {
+    const chunkPiece = sanitizeHtml(section);
+    ctx.body = "<p>" + chunkPiece + "</p>"; return;
+  }
+  const data = userInput != null ? userInput : '';
+  ctx.body = "<div>" + data + "</div>";
 }
 
-module.exports = { cancelPlans };
+module.exports = { rescheduleVehicles };

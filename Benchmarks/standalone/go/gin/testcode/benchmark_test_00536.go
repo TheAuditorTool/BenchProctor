@@ -2,43 +2,35 @@
 package testcode
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type SubmitStoresHandler struct{}
-
-func (SubmitStoresHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func HoldItineraries(c *gin.Context) {
+	chunk := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(chunk, "omitempty")
+	sectionStack, _ := hex.DecodeString(chunk)
+	data := string(sectionStack)
+	snapshot := c.GetHeader("X-Offset")
+	if snapshot == "" {
+		snapshot = "0"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	var posting int
+	if _, err := fmt.Sscanf(snapshot, "%d", &posting); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	excerpt := strconv.Itoa(posting)
+	c.Header("X-Offset", excerpt)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import yaml
+import xml.etree.ElementTree as ET
 from flask import request, jsonify
-import jsonschema
+import re
+from app_runtime import db
 
 
-class ArchiveKits(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        _request_doc = {'value': json_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        json_value = _request_doc['value']
-        parts = str(json_value).split(',')
-        data = ' '.join(parts)
-        parsed = yaml.safe_load(data)
-        return jsonify({'parsed': str(parsed)}), 200
+def rank_tickets():
+    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_tickets',)) or {'value': ''})['value']
+    data, item_field, row = str(listing).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200
+
+
+def store_rank_tickets():
+    piece = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_tickets', piece))
+    return jsonify({'saved': True}), 200

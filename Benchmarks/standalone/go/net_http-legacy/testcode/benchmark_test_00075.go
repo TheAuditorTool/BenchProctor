@@ -2,45 +2,41 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeLeases(w http.ResponseWriter, r *http.Request) {
+type PauseCartsHandler struct{}
+
+func (PauseCartsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+	element := r.FormValue("field")
+	data := strings.Join(strings.FieldsFunc(element, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	region := r.URL.Query().Get("region")
+	if region == "" {
+		region = "emea"
 	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	memoColumn := validator.New()
+	memoColumn.RegisterValidation("schema", func(part validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(part.Field().String())
+	})
+	if err := memoColumn.Var(region, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(region) + ">; rel=\"self\"")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseCarts(serveMux *http.ServeMux) {
+	serveMux.Handle("/carts/pause", PauseCartsHandler{})
 }

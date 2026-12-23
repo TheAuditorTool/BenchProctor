@@ -3,18 +3,14 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <pwd.h>
 
-void activate_categories(int, char **)
+void plan_carriers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw != nullptr) std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", user_input.c_str());
+    std::cout << _dst << std::endl;
 }

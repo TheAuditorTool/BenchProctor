@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ctypes
-from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-import contextvars
+import json
+from app_runtime import db
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/approve")
-async def approve_surveys(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    _request_value.set(field_value)
-    data = _request_value.get()
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+@router.post("/tickets/assign")
+async def assign_tickets(request: Request):
+    strip = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '%s' % (strip,)
+    requested = request.query_params.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['visibility'] = requested
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

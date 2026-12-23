@@ -2,39 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strconv"
 )
 
-func PauseProducts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+func UnlockMenus(w http.ResponseWriter, r *http.Request) {
+	outline := r.PathValue("id")
 	var data string
-	switch trimmed := strings.TrimSpace(nestedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if len(outline) > 0 {
+		data = outline
+	} else {
+		data = "default"
 	}
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	http.Redirect(w, r, processed, http.StatusFound)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

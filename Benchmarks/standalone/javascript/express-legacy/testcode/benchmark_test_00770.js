@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function publishPrescriptions(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+async function listBalances(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const chunk = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(chunk);
+  const userInput = chunk.value;
+  const postingPage = [];
+  postingPage.push(String(userInput));
+  const data = postingPage.join("");
+  const { DataSource } = require("typeorm");
+  const quote = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await quote.initialize();
+  const name = (await quote.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne()).name;
+  res.json({ name }); return;
 }
 
-module.exports = (app) => {
-  app.route("/prescriptions/publish").post((req, res, next) => publishPrescriptions(req, res).catch(next));
-};
+module.exports = { listBalances };

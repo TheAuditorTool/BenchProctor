@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
+const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const summarizeAssets = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const finalizeSegments = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const page = [];
+  page.push(String(userInput));
+  const data = page.join("");
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = summarizeAssets;
+const router = new Router();
+router.post("/finalize", finalizeSegments);
+module.exports = router;

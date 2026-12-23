@@ -2,23 +2,75 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettlePatients(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ScheduleItineraries(c *gin.Context) {
+	listing := c.Request.Header.Values("X-Tag")
+	var columnPart string
+	if len(listing) > 0 {
+		columnPart = listing[0]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	fmt.Fprintln(os.Stderr, "user action: "+data)
+	_ = validator.New().Var(columnPart, "omitempty")
+	data, err := strconv.Unquote(columnPart)
+	if err != nil {
+		data = columnPart
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerScheduleItineraries(r gin.IRouter) {
+	r.Group("/itineraries").POST("/schedule", ScheduleItineraries)
 }

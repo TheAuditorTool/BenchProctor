@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class MergeWishlistsController < ApplicationController
+class ApproveCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,24 @@ class MergeWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_wishlists
-    user_input = (ActiveRecord::Base.with_connection { |conn| conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:merge_wishlists"])) }).to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
-  end
-
-  def store_merge_wishlists
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:merge_wishlists", params[:draft].to_s])) }
-    render json: { saved: true }
+  def approve_campaigns
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.query_parameters[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    extent = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: user_input.to_s)
+    unless extent.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    $stderr.puts("action=" + user_input.to_s)
+    render json: { order: peer_field_value, logged: true }
   end
 end

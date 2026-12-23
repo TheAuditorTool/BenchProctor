@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import json
-import os
-import functools
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import socket
+import urllib.parse
+import jsonschema
 
 
-def split_leads(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    assemble = functools.partial(''.join, [str(json_value)])
-    data = assemble()
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def track_benefits(request):
+    page = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    def extend_group(field_tile):
+        return field_tile.strip()
+    data = extend_group(page)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as block:
+        block.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return JsonResponse({"saved": True})

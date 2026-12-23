@@ -2,29 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html"
-	"html/template"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowArticles(w http.ResponseWriter, r *http.Request) {
+func AssignBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": forwardedHost}
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	processed := html.EscapeString(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	extent := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": extent}
+	cellSlip := strings.NewReplacer("\x00", "").Replace
+	data := cellSlip(extent)
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
 }

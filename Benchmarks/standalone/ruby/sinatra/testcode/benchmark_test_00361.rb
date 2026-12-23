@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "net/http"
 
-class SummarizeBids < Sinatra::Base
+class MergeUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,27 +17,20 @@ class SummarizeBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/bids/summarize") do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post "/units/merge" do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
+    detail = lambda do |chunk_batch|
+      chunk_batch.to_s.strip
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    data = detail.call(user_input)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_file = "/etc/app/tls/ca.pem"
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ page: page_number.to_i, updated: updated })
+    JSON.generate({ status: "ok" })
   end
 end

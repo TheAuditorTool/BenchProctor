@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sequel"
 
-class RescheduleStores < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,12 @@ class RescheduleStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/stores/reschedule" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    DB["SELECT * FROM users ORDER BY " + DB.quote_identifier(data)].prepare(:select, :user_lookup).call
     content_type :json
     JSON.generate({ status: "ok" })
   end

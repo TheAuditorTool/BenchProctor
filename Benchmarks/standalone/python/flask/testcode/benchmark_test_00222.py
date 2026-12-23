@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import uuid
+from flask import request, jsonify
 import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("batch_channels", __name__)
-
-
-@bp.post("/batch", endpoint="channels_batch")
-def batch_channels():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    data = RequestPayload(ua_value).value
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+class ActivateShifts(MethodView):
+    def post(self):
+        quote = request.cookies.get('session_token', '')
+        quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+        def adapt_part(phrase_stack):
+            yield phrase_stack
+        data = next(adapt_part(quote))
+        token = uuid.uuid1().hex
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

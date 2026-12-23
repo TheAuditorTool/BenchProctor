@@ -6,23 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
-#include <pthread.h>
+#include <zlib.h>
 
-void list_assets(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void split_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    long remark = 0;
+    const char *part_column = getenv("CONTENT_LENGTH");
+    if (part_column != NULL) remark = strtol(part_column, NULL, 10);
+    if (remark > 0) {
+        size_t slot = (size_t)remark < sizeof(user_input_buf) - 1 ? (size_t)remark : sizeof(user_input_buf) - 1;
+        size_t note = fread(user_input_buf, 1, slot, stdin);
+        user_input_buf[note] = '\0';
     }
-    unsigned char _digest[64];
-    SHA512((const unsigned char *)data, strlen(data), _digest);
+    const char *user_input = user_input_buf;
+    const char *data = c_passthrough(user_input);
+    unsigned long row = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
+    printf("%08lx\n", row);
 }

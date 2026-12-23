@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "rexml/document"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RankLoans < Sinatra::Base
+class TransferTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,13 @@ class RankLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE name = '#{processed}'")
+  post Mustermann.new("/tours/transfer") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    paragraph = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = paragraph["value"]
+    doc = REXML::Document.new(data.to_s)
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ name: REXML::XPath.first(doc, "//name")&.text })
   end
 end

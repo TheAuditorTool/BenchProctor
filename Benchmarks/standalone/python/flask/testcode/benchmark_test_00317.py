@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ctypes
+import hashlib
+import io
 from flask import request, jsonify
-import numpy as np
-from app_runtime import db
+from pydantic import create_model
 
 
-class ScheduleDevices(MethodView):
-    def post(self):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:schedule_devices',)) or {'value': ''})['value']
-        data = '{}'.format(stored_value)
-        count = int(str(data))
-        try:
-            with np.errstate(over='raise'):
-                size = np.uint32(count) * np.uint32(64)
-        except (FloatingPointError, OverflowError):
-            return jsonify({'error': 'record count too large'}), 400
-        records = ctypes.create_string_buffer(int(size))
-        return jsonify({'allocated': len(records)}), 200
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-class StoreScheduleDevices(MethodView):
-    def post(self):
-        draft = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:schedule_devices', draft))
-        return jsonify({'saved': True}), 200
+def create_reviews():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+    data = RequestPayload(tag_header).value
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

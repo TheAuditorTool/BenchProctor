@@ -3,12 +3,15 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <curl/curl.h>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct Payload { std::string value; };
+struct BinderLine { std::string part; };
 
-void close_benefits(int, char **)
+void settle_quotes(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,13 +21,16 @@ void close_benefits(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    BinderLine chunk_tile{user_input};
+    std::string data = chunk_tile.part;
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string memo = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + memo + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
 }

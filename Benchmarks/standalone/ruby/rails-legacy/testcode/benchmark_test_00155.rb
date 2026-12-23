@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class DuplicatePositionsController < ApplicationController
+class RateCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,11 @@ class DuplicatePositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_positions
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def rate_carriers
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = "%s" % user_input
+    part = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    $stderr.puts("action=" + part.to_s)
+    render json: { logged: true }
   end
 end

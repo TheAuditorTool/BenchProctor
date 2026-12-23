@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class AssignLoansController < ApplicationController
+class EstimateOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,14 @@ class AssignLoansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_loans
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + parsed_id + "'")
-    render json: { status: "ok" }
+  def estimate_orders
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    summary = OpenSSL::Cipher::AES.new(256, :ECB)
+    summary.encrypt
+    summary.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    title_card = summary.update(data.to_s) + summary.final
+    render json: { ciphertext: Base64.strict_encode64(title_card) }
   end
 end

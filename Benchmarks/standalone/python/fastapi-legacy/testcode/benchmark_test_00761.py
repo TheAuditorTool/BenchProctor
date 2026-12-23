@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
 from fastapi.responses import JSONResponse
-import re
-import subprocess
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/rosters/unlock")
-async def unlock_rosters(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.check_output('ls -l -- ' + str(processed), shell=True)
-    return {"updated": True}
+async def merge_expenses(request: Request):
+    subject = request.headers.get('origin', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = '%s' % str(subject)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

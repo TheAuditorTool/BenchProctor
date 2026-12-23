@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-async function duplicateQuotes(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ total }); return;
+async function prioritizePatients(req, res) {
+  const userInput = req.body || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  res.json({ done: true });
 }
 
-module.exports = { duplicateQuotes };
+module.exports = (app) => {
+  app.route("/patients/prioritize").post((req, res, next) => prioritizePatients(req, res).catch(next));
+};

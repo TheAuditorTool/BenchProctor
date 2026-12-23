@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "base64"
-require "yaml"
 
-class ReconcilePromotions < Sinatra::Base
+class AssignPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +18,12 @@ class ReconcilePromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    YAML.unsafe_load(verified_payload)
+  post Mustermann.new("/partners/assign") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    payload_b64, = user_input.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

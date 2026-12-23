@@ -5,30 +5,25 @@
 #include <cstdlib>
 #include <cstring>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void confirm_shipments(int, char **)
+void price_departments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing view " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email == nullptr) return;
-    std::puts(_rec.email);
+    const int row = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(row > 0 ? static_cast<std::string::size_type>(row) : 0, '\0');
+    if (row > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
 }

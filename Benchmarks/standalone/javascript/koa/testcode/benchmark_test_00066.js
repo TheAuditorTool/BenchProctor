@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const joi = require("joi");
 
-const detailAssets = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = resolved;
-  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
-  ctx.body = { ack: true };
+const reconcileCollections = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const laySheet = (page) => String(page).trim();
+  const data = laySheet(userInput);
+  let elementField = (Date.now() % 2147483646) + 1;
+  const composePage = () => { elementField = (elementField * 48271) % 2147483647; return elementField; };
+  const token = composePage().toString(36) + composePage().toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = detailAssets;
+module.exports = { reconcileCollections };

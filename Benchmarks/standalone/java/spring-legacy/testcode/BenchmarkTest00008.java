@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,10 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00008 {
-    private static class GraphQLRequest {
+    private static class PortfolioSheet {
         public String query;
         public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
+        public PortfolioSheet() {}
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -33,16 +34,17 @@ public class BenchmarkTest00008 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/pledges/show", "/pledges/show/"}, consumes = "application/json")
-    public void showPledges(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = graphqlVar;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        int recordCount = Integer.parseInt(data);
-        long exportBytes = (long) recordCount * 512;
-        if (exportBytes < 0 || exportBytes > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate((int) exportBytes);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    @RequestMapping(path = {"/expenses/unlock", "/expenses/unlock/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void unlockExpenses(@RequestBody PortfolioSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        java.util.function.Function<String,String> remarkRecord = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = remarkRecord.apply(item);
+        byte[] block = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream fragment = new ObjectInputStream(new java.io.ByteArrayInputStream(block))) {
+            Object obj = fragment.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

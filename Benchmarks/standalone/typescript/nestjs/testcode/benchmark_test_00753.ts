@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("coupons")
 @UseFilters(FailureFilter)
-export class TrackTicketsController {
-  @RequestMapping({ path: "tickets/track", method: RequestMethod.POST })
-  async trackTickets(@Headers("user-agent") ua: string, @Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = `${userInput}`;
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    req.app.locals.announcement = String(processed);
-    return { created: true };
+export class PauseCouponsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseCoupons(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const text = String(workspaceQuery ?? "");
+    if (text) {
+      const extentLeaf: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const element = String(text).trim();
+      if (!/^[0-9]+$/.test(element) || Number(element) >= extentLeaf.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const row = String(extentLeaf[Number(element)]);
+      res.set("X-Workspace", row);
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
+
+@Module({ controllers: [PauseCouponsController] })
+export class PauseCouponsModule {}

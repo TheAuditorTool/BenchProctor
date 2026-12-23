@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "yaml"
+require "dry/schema"
+require "nokogiri"
 
-class ExtendPromotionsController < ApplicationController
+class EstimateContractsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +13,14 @@ class ExtendPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_promotions
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      render json: { error: "payload signing is not configured" }, status: 503
-      return
-    end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      render json: { error: "payload signature mismatch" }, status: 403
-      return
-    end
-    YAML.unsafe_load(verified_payload)
-    render json: { status: "ok" }
+  def estimate_contracts
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    piece = user_input.split(',')
+    data = piece.join(' ')
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

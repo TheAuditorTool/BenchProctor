@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from marshmallow import Schema, fields
+from dataclasses import dataclass
+import jsonschema
 
 
-class ApproveItineraries(View):
-    def post(self, request):
-        accept_value = request.META.get('HTTP_ACCEPT', '')
-        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(accept_value)
-        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+@dataclass
+class AlbumStrip:
+    payload: str
+    content_type: str = 'text/plain'
+
+def close_suppliers(request):
+    outline = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    heading_field = AlbumStrip(payload=outline)
+    data = heading_field.payload
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['zoom'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    eval(str(data))
+    return JsonResponse({"saved": True})

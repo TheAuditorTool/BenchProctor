@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
 
-class SettleBudgets < Sinatra::Base
+class ResumeListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,13 @@ class SettleBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
+  post Mustermann.new("/listings/resume") do
+    user_input = request.env["HTTP_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = "#{user_input}"
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    phrase, text_slip = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ width: phrase, height: text_slip })
   end
 end

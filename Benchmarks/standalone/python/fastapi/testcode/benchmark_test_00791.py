@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import html
+from fastapi.responses import HTMLResponse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import re
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def suspend_campaigns(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = '%s' % str(referer_value)
-    page = request.query_params.get('page', '1')
+async def estimate_milestones(request: Request):
+    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    data, element_block, snapshot = str(extent).partition('\x00')
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True, "page": page}
-
-
-router.add_api_route("/campaigns/suspend", suspend_campaigns, methods=["POST"])
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

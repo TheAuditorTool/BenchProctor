@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
 const Router = require("@koa/router");
 
-const submitPrices = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+const estimatePickups = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = userInput != null ? userInput : '';
+  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/prices/submit", submitPrices);
+router.post("/pickups/estimate", estimatePickups);
 module.exports = router;

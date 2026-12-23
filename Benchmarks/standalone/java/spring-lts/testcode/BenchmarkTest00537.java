@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,19 +30,22 @@ public class BenchmarkTest00537 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/customers/update", "/customers/update/"})
-    public void updateCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data;
-        if (forwardedHostValue.length() > 65536) { data = forwardedHostValue.substring(0, 65536); }
-        else { data = forwardedHostValue; }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String displayName = boundedVal.matches("[A-Za-z][A-Za-z .'-]{0,63}") ? boundedVal.strip() : "guest";
-        request.getSession().setAttribute("displayName", displayName);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
+    record AlbumStack(String payload) {
+        AlbumStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/quotes/extend", "/quotes/extend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void extendQuotes(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        AlbumStack payload = new AlbumStack(section);
+        String data = payload.payload();
+        byte[] elementCard = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream content = new ObjectInputStream(new java.io.ByteArrayInputStream(elementCard))) {
+            Object snapshot = content.readObject();
+            response.setHeader("X-Deserialized-Class", snapshot != null ? snapshot.getClass().getName() : "null");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

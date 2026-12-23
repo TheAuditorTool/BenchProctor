@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_payouts() {
-  user_input="$PATH_INFO"
-  data="${user_input:-default}"
-  _int_re='^-?[0-9]+$'
-  if [[ ! "$data" =~ $_int_re ]]; then echo "invalid"; exit 1; fi
-  parsed_id="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = $parsed_id; EXECUTE user_lookup;"
+reserve_fleets() {
+  user_input="${PATH_INFO#/}"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for notice in $(shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))); do reset_code+="${_alphabet:$notice:1}"; done
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-hold_payouts "$@"
+reserve_fleets "$@"

@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignPeriodsController
+class FinalizeAllocationsController
 {
-    public function reassignPeriods(Request $request)
+    public function finalizeAllocations(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($rng->getBytes(16));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('field', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $quote) { $data = $userInput; }
+        $segmentGroup = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($segmentGroup->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

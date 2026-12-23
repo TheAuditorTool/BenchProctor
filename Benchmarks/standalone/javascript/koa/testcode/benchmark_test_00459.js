@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const net = require("net");
+const Router = require("@koa/router");
 
-const detailGrants = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const tokenParts = String(data).split(".");
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  ctx.body = { sub: claims.sub }; return;
+const reopenFulfillments = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const title = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
+  let fieldLine = "";
+  try { const summary = new URL(String(title)); fieldLine = summary.protocol + "//" + summary.hostname + ":" + (summary.port || (summary.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(fieldLine)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Docs", title);
+  const extent = userInput;
+  const data = (extent && extent.length > 0) ? extent : 'default';
+  net.connect(80, new URL(String(data)).hostname);
+  ctx.body = { ack: true };
 }
 
-module.exports = { detailGrants };
+const router = new Router();
+router.post("/fulfillments/reopen", reopenFulfillments);
+module.exports = router;

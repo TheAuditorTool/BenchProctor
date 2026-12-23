@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-from pathlib import Path
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import Request
+import io
+import xml.sax
+from pydantic import BaseModel
 
 
-router = APIRouter()
+class UserInput(BaseModel):
+    payload: str = ''
 
-
-@router.post("/registrations/duplicate")
-async def duplicate_registrations(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    os.unlink(checked_path)
+async def duplicate_departments(request: Request, req: UserInput):
+    json_value = req.payload
+    data = '%s' % (json_value,)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-from marshmallow import Schema, fields
+from lxml import etree
+import io
+from pydantic import create_model
 
 
-def extend_batches(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    def values(item):
-        yield item
-    data = next(values(host_value))
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def resume_locations(request):
+    posting = request.POST.get('multipart_field', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    text_page = io.StringIO()
+    text_page.write(str(posting))
+    data = text_page.getvalue()
+    field = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), field)
+    return JsonResponse({"saved": True})

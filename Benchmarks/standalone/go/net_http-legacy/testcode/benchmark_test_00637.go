@@ -2,33 +2,42 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
+	"os"
 
-	"golang.org/x/crypto/sha3"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleGuests(w http.ResponseWriter, r *http.Request) {
+type PlanJobsHandler struct{}
+
+func (PlanJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := fmt.Sprintf("%.65536s", multipartValue)
-	bodyDigest := sha3.New256()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	summary := make([]byte, 16)
+	rand.Read(summary)
+	panelBlock := hmac.New(sha256.New, keyHash[:])
+	panelBlock.Write(summary)
+	panel, err := rc4.NewCipher(panelBlock.Sum(nil)[:16])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	cipherOut := make([]byte, len(forwardedIP))
+	panel.XORKeyStream(cipherOut, []byte(forwardedIP))
+	cipherOut = append(summary, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerRescheduleGuests(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/guests/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleGuests(w, r) })
+func registerPlanJobs(serveMux *http.ServeMux) {
+	serveMux.Handle("/jobs/plan", PlanJobsHandler{})
 }

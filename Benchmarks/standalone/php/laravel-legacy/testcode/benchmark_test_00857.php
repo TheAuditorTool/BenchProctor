@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyPledgesController
+class ReserveProposalsController
 {
-    public function notifyPledges(Request $request)
+    public function reserveProposals(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = "{$userInput}";
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report) || ($report['owner'] ?? null) !== (string) session('user', '')) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

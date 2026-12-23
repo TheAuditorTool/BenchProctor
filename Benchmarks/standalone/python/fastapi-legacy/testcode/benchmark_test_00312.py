@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from Crypto.Hash import SHA256
+import subprocess
+import sys
 from fastapi.responses import JSONResponse
+import json
 import jsonschema
-import contextvars
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/loans/notify/{id:path}", methods=["POST"])
-async def notify_loans(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
+@router.api_route("/terms/resume", methods=["POST"])
+async def resume_terms(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    _request_value.set(path_value)
-    data = _request_value.get()
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    nested_value = _request_doc['value']
+    piece = []
+    for element_record in str(nested_value).split(','):
+        piece.append(element_record.strip())
+    data = ','.join(piece)
+    requested = request.query_params.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['zoom'] = requested
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True}

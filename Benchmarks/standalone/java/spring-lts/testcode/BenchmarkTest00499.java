@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +28,31 @@ public class BenchmarkTest00499 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/prices/plan", "/prices/plan/"}, consumes = "multipart/form-data")
-    public void planPrices(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!uploadContent.isBlank()) { property.setProperty("value", uploadContent); }
-        String data = property.getProperty("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Host-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @GetMapping("/credits/confirm")
+    public void confirmCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data = String.format("%.65536s", quote);
+        java.security.KeyStore extentBlock = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        extentBlock.load(null, null);
+        java.security.cert.CertificateFactory section = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.io.InputStream remark = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
+            int card = 0;
+            for (java.security.cert.Certificate snapshotGroup : section.generateCertificates(remark)) {
+                extentBlock.setCertificateEntry("anchor-" + card++, snapshotGroup);
+            }
+        }
+        java.security.cert.PKIXBuilderParameters panel = new java.security.cert.PKIXBuilderParameters(extentBlock, new java.security.cert.X509CertSelector());
+        panel.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory slot = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        slot.init(new javax.net.ssl.CertPathTrustManagerParameters(panel));
+        javax.net.ssl.SSLContext field = javax.net.ssl.SSLContext.getInstance("TLS");
+        field.init(null, slot.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(field.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

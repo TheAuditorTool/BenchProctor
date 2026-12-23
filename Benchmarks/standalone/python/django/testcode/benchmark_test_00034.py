@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import jwt
+import os
+from django.http import FileResponse
+from urllib.parse import unquote
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def restore_promotions(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class MergeVisits(View):
+    def post(self, request, path_param):
+        requested = request.GET.get('visibility', 'own')
+        if requested == 'all' and request.session.get('role') != 'admin':
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['visibility'] = requested
+        path_value = path_param
+        data = unquote(path_value)
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return JsonResponse({'error': 'not found'}, status=404)
+        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

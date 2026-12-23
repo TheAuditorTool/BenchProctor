@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <vector>
+#include <new>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void create_suppliers(const httplib::Request &req, httplib::Response &res)
+void batch_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    std::string user_input = req.body;
+    const int listing = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(listing > 0 ? static_cast<std::string::size_type>(listing) : 0, '\0');
+    if (listing > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    std::vector<char> _buf(16);
+    std::strcpy(_buf.data(), "record");
+    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
+    std::cout << _buf.data() << " " << _cap << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import io
+import xml.sax
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-def close_ratings(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    options = {'value': '', 'mode': 'plain'} | {'value': forwarded_ip}
-    data = options['value']
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def settle_rentals(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = '%s' % (multipart_value,)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True, "filters": requested})

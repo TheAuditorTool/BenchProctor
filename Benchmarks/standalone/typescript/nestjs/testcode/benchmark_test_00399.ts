@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishPayoutsController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishPayouts(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class UnlockToursController {
+  @Post()
+  async unlockTours(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const heading = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await heading.raw("SELECT * FROM users ORDER BY " + data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PublishPayoutsController] })
-export class PublishPayoutsModule {}
+@Module({ controllers: [UnlockToursController] })
+export class UnlockToursModule {}

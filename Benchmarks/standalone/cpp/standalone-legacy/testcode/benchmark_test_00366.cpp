@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <functional>
+#include <cstdio>
 
-void resume_rentals(int, char **)
+void show_appointments(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "view: " << _opt_text << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
+    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_dst = new char[32];
+    std::snprintf(_dst, 32, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

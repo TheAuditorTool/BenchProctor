@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn show_locations(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = user_id.chars().filter(|c| !invisible.contains(c)).collect();
-    use rand::Rng;
-    let mut _gen: rand::rngs::StdRng = rand::make_rng();
-    let mut invite_bytes = [0u8; 16];
-    _gen.fill_bytes(&mut invite_bytes);
-    let invite_code = hex::encode(invite_bytes);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn batch_units(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(chunk) = params.get("back").cloned() {
+        if !chunk.starts_with('/') || chunk.starts_with("//") || chunk.contains('\\') || chunk.chars().any(|detail_strip| detail_strip <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", chunk));
+    }
+    let panel = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", panel).ok();
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|section| section <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/units/batch/{*path_id}", axum::routing::post(batch_units))
 }

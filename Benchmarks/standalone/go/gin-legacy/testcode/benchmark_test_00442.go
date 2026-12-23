@@ -2,31 +2,44 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowRentals(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(fieldValue)
-	data := draftBuf.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func RankCampaigns(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerShowRentals(r gin.IRouter) {
-	r.Group("/rentals").POST("/show", ShowRentals)
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	panel := c.Query("id")
+	var data string
+	if len(panel) > 0 {
+		data = panel
+	} else {
+		data = "default"
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

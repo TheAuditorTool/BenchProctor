@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PauseArticlesController < ApplicationController
+class ExtendCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +11,10 @@ class PauseArticlesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_articles
-    user_input = request.body.read
-    data = JSON.parse(user_input)["value"] rescue ""
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+  def extend_coupons
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = sprintf("%s", user_input)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import os
-from rest_framework import serializers
+from django.http import FileResponse
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def pin_warranties(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    reader = make_reader(cookie_value)
-    data = reader()
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True, "page": page})
+def show_segments(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data, cell, draft_tile = str(ua_value).partition('\x00')
+    record_id = int(str(data))
+    sheet = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if sheet is None or sheet['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

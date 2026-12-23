@@ -1,20 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+from sqlalchemy import text
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-async def activate_projects(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    password_hash = bcrypt.hashpw(str(auth_header).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/projects/activate", activate_projects, methods=["POST"])
+@router.post("/events/assign")
+async def assign_events(request: Request):
+    draft = request.headers.get('user-agent', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(draft)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id')).params(id=data).all()
+    return {"updated": True}

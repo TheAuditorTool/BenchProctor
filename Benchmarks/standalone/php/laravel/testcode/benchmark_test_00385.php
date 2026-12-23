@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DetailEnrollmentsController
+class NotifyAllocationsController
 {
-    public function __invoke(Request $request)
+    public function notifyAllocations(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('ratio', '0.5');
+        $phrase = (float)$peerField;
+        $segmentField = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        logger()->info('action=' . (string)$segmentField);
+        return response()->json(['ratio' => $phrase, 'ok' => 1]);
     }
 }

@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import shutil
 from flask import Blueprint, request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("archive_clinics", __name__)
+bp = Blueprint("split_fulfillments", __name__)
 
 
-@bp.post("/archive", endpoint="clinics_archive")
-def archive_clinics():
-    upload_name = request.files['upload'].filename
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = '%s' % (upload_name,)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/fulfillments/split")
+def split_fulfillments():
+    content = request.headers.get('X-Forwarded-Host', '')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data = ','.join(map(str.strip, str(content).split(',')))
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return jsonify({"result": "success"})

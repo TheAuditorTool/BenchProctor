@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const http = require("http");
+const joi = require("joi");
 
-const reconcileMemberships = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = `${userInput}`;
-  const ownedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const recordId = Number.parseInt(String(processed), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const showPayments = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title = [];
+  for (const draftStrip of String(userInput).split(',')) { if (draftStrip !== '') { title.push(draftStrip); } }
+  const data = title.join(',');
+  const strip = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const detail = strip.get(String(data));
+  if (detail === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  http.get(detail);
+  ctx.body = { ack: true };
 }
 
-module.exports = { reconcileMemberships };
+module.exports = { showPayments };

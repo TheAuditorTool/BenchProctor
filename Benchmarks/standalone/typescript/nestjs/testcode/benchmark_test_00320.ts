@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deliveries", scope: Scope.DEFAULT })
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class ReviewDeliveriesController {
-  @Post("review")
-  @UseInterceptors(FileInterceptor("file"))
-  async reviewDeliveries(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    return new StreamableFile(Buffer.from("<section>" + String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;") + "</section>"), { type: "text/html; charset=utf-8" });
+export class ListTripsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listTrips(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const block = String(userInput);
+    let data;
+    switch (block.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = block.normalize('NFC'); break;
+      default: data = block; break;
+    }
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [ListTripsController] })
+export class ListTripsModule {}

@@ -2,39 +2,36 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
+	"time"
 )
 
-func AssignDepartments(w http.ResponseWriter, r *http.Request) {
+func SettleInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:AssignDepartments").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	listing, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	portionPart := string(listing)
+	var data string
+	if len(portionPart) > 0 {
+		data = portionPart
+	} else {
+		data = "default"
+	}
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreAssignDepartments(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:AssignDepartments", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
 }

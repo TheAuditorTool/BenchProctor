@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeAgreementsController {
-  @Post("merge")
-  @UseInterceptors(AnyFilesInterceptor())
-  async mergeAgreements(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class NotifyBidsController {
+  @Post()
+  async notifyBids(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(userInput)).digest();
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [NotifyBidsController] })
+export class NotifyBidsModule {}

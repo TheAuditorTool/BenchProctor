@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from dataclasses import dataclass
-import json
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def reserve_badges(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    form = FormData(payload=json_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def unlock_pledges(request):
+    caption = request.META.get('HTTP_ACCEPT', '')
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data = ','.join(map(str.strip, str(caption).split(',')))
+    heading_field = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    notice = heading_field.get(str(data))
+    if notice is None:
+        return JsonResponse({'error': 'unknown plan'}, status=404)
+    value = notice.upper()
+    return JsonResponse({'plan': value}, status=200)

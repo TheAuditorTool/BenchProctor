@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import os
-import jsonschema
+from app_runtime import db
 
+
+class ScrollBlock(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def pin_accounts(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return {"updated": True}
-
-
-router.add_api_route("/accounts/pin", pin_accounts, methods=["POST"])
+@router.post("/rate")
+async def rate_visits(request: Request, req: ScrollBlock):
+    excerpt = req.payload
+    if excerpt:
+        data = excerpt
+    else:
+        data = ''
+    clause_slip = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = (clause_slip or {'name': 'anonymous'})['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

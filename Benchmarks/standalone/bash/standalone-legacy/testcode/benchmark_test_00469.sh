@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_units() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | openssl dgst -sha3-256
+track_terms() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data=""
+  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-transfer_units "$@"
+track_terms "$@"

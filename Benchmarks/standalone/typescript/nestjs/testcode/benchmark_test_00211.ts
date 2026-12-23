@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as zlib from "zlib";
 import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,23 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListRostersController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listRosters(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class SchedulePositionsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async schedulePositions(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const requested = parseInt(data, 10);
-    const wrapped = (requested + 1) | 0;
-    if (wrapped !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+    const [data] = String(userInput).split(',');
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [ListRostersController] })
-export class ListRostersModule {}
+@Module({ controllers: [SchedulePositionsController] })
+export class SchedulePositionsModule {}

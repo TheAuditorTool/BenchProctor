@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "jwt"
 
-class DuplicateCampaigns < Sinatra::Base
+class SplitPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +18,11 @@ class DuplicateCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: user_input, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256", iss: "https://issuer.internal", verify_iss: true, aud: "orders-api", verify_aud: true)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

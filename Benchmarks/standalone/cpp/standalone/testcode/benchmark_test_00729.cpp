@@ -3,27 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <unistd.h>
+#include <algorithm>
+#include <fcntl.h>
+#include <cctype>
 
-void review_reviews(int, char **)
+void finalize_agreements(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + arg + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    unsigned char row[16];
+    int portion_block = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (portion_block < 0) return;
+    ssize_t extent = read(portion_block, row, sizeof(row));
+    close(portion_block);
+    if (extent != static_cast<ssize_t>(sizeof(row))) return;
+    char listing[33];
+    for (int field = 0; field < 16; ++field) std::snprintf(listing + 2 * field, 3, "%02x", row[field]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << listing << std::endl;
 }

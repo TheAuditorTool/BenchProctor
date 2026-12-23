@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
 
-class RankRefunds < Sinatra::Base
+class ScheduleForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +16,16 @@ class RankRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/refunds/rank" do
-    user_input = request.body.read
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    text = +""
-    parser.listen(:characters) { |string| text << string }
-    parser.parse
+    { value: user_input } => { value: data }
+    unless data =~ /\A[\w\s.,:=@\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ text: text })
+    JSON.generate({ logged: true })
   end
 end

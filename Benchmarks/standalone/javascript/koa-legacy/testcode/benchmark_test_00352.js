@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
-const Router = require("@koa/router");
+const fs = require("fs");
+const zod = require("zod");
 
-const rankRentals = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const unlockSuppliers = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const topic = String(ctx.query.audience ?? "all");
+  const blockPage = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(topic);
+  if (!blockPage.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const column = blockPage.data;
+  ctx.set("X-Audience", column);
+  const note = userInput;
+  const data = (note && note.length > 0) ? note : 'default';
+  const summary = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!summary.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const pieceRecord = summary.data;
+  const cell = String(pieceRecord);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rank", rankRentals);
-module.exports = router;
+module.exports = unlockSuppliers;

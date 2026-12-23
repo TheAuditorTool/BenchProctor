@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
-import os
-from dataclasses import dataclass
-from fastapi import Form
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/tickets/merge", methods=["POST"])
-async def merge_tickets(request: Request, field: str = Form('')):
-    field_value = field
-    form = FormData(payload=field_value)
-    data = form.payload
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def submit_tasks(request: Request):
+    piece = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_tasks',)) or {'value': ''})['value']
+    data = '%s' % (piece,)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+async def store_submit_tasks(request: Request):
+    card_record = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_tasks', card_record))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/tasks/submit", submit_tasks, methods=["POST"])
+router.add_api_route("/tasks/submit/draft", store_submit_tasks, methods=["POST"])

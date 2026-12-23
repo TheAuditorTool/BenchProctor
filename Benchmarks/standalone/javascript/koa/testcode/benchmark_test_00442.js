@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const showAssets = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const extendClaims = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const cell = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = cell.value;
+  const noteGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  Object.assign(ctx.session, { data: String(noteGroup), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { showAssets };
+const router = new Router();
+router.post("/extend", extendClaims);
+module.exports = router;

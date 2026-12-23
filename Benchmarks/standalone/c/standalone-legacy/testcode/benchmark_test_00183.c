@@ -7,18 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-void suspend_vehicles(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void assemble_batch(char **detail) { free(*detail); }
+
+void tally_grants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    rename("/var/app/staging/upload.part", arg);
+    const char *data = c_passthrough(user_input);
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(assemble_batch))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
 }

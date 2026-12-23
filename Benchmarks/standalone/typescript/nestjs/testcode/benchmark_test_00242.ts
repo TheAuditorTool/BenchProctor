@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignDonationsController {
-  @RequestMapping({ path: "assign", method: RequestMethod.POST })
-  async assignDonations(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class PlanPayoutsController {
+  @Post("plan")
+  async planPayouts(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
+    const userInput = field || "";
+    const block = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = block.value;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [AssignDonationsController] })
-export class AssignDonationsModule {}

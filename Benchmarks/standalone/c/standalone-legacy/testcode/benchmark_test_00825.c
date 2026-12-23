@@ -7,16 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void cancel_returns(int argc, char **argv)
+void activate_patients(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char *_dst = malloc(strlen(data) + 1);
-    if (_dst == NULL) return;
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
-    free(_dst);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    FILE *field = fmemopen(data, sizeof(data) - 1, "w");
+    if (field != NULL) { fputs(user_input, field); fclose(field); }
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *passage_part = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", passage_part); fclose(_log); }
 }

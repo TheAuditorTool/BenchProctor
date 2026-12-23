@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_reservations() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _hash=`printf '%s' "$data" | openssl passwd -1 -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+archive_rewards() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  paragraph='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-close_reservations "$@"
+archive_rewards "$@"

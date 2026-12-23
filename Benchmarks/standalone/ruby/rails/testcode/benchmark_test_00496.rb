@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
+require "active_model"
+require "csv"
 
-class ActivateFacilitiesController < ApplicationController
+class ScheduleAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +14,26 @@ class ActivateFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_facilities
-    user_input = request.host.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_file = "/etc/app/tls/ca.pem"
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+  def schedule_appointments
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    part = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless part.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_tag] = peer_field_value
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

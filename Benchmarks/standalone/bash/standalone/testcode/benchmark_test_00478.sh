@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_tasks() {
-  user_input="$HTTP_HOST"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  reset_code=$(( 0x$(head -c 4 /dev/urandom | xxd -p) & 0x7fffffff ))
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+publish_contacts() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  printf -v data '%.8192s' "$user_input"
+  sample="${HTTP_X_SORT:-created}"
+  part_row='^(asc|desc|name|created)$'
+  if [[ ! "$sample" =~ $part_row ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "sort=$sample"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-resume_tasks "$@"
+publish_contacts "$@"

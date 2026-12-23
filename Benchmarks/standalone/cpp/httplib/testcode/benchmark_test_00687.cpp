@@ -2,20 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <algorithm>
 #include "httplib.h"
 
-struct PauseWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PauseWorkordersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string _opt = req.get_header_value("X-Client-Id");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_param_value("tags", 0);
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }

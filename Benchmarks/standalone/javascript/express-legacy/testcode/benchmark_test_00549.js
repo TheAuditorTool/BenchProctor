@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
 
-async function approveAppointments(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  await fetch(String(data), { redirect: "manual" });
+async function listTrips(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/approve", (req, res, next) => approveAppointments(req, res).catch(next));
-module.exports = router;
+module.exports = { listTrips };

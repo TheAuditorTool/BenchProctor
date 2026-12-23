@@ -28,17 +28,21 @@ public class BenchmarkTest00442 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/rosters/finalize", "/rosters/finalize/"})
-    public void finalizeRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        String data = java.util.stream.Stream.of(basicUser, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    @GetMapping({"/lessons/close/{*pathId}"})
+    public void closeLessons(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        String data;
+        switch (field.isEmpty() ? '\0' : field.charAt(0)) {
+            case '\uFEFF': data = field.substring(1); break;
+            case ' ': case '\t': data = field.strip(); break;
+            default: data = field; break;
+        }
+        int sentenceCard = Integer.parseInt(data);
+        int panel;
+        try { panel = Math.addExact(sentenceCard, 1); }
+        catch (ArithmeticException lookupException) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(panel));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

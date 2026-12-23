@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void unlock_forecasts(const httplib::Request &req, httplib::Response &res)
+void activate_rentals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
+    std::string user_input = req.get_header_value("Accept");
     const std::string::size_type _max_len = 1048576;
     auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
     std::string data = _bounded(user_input);
-    const char *_sp_argv[] = { "/bin/echo", data.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/echo", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex piece("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, piece)) std::cout << "client: " << _opt << std::endl;
+    std::string _script = std::string("getent hosts -- ") + data + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
     res.set_content("ok", "text/plain");
 }

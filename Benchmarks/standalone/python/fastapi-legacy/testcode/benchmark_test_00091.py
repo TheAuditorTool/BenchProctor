@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
+from lxml import etree
 import jsonschema
-import jwt
 
 
 router = APIRouter()
 
 
-@router.post("/coupons/restore")
-async def restore_coupons(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
+@router.post("/assign")
+async def assign_prices(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = json.loads(raw_body).get('value', '')
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+    xml_value = _request_doc['value']
+    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+    block = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), block)
+    return {"updated": True}

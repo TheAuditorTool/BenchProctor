@@ -2,21 +2,43 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendShifts(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	data := acceptForm(submissionForm{payload: userID, size: len(userID)})
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ReviewGuests(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	posting := reqBody.Item.Value
+	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	extentField := c.GetHeader("X-View")
+	if extentField == "" {
+		extentField = "summary"
+	}
+	snapshot := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !snapshot.MatchString(extentField) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?view=" + url.QueryEscape(extentField) + ">; rel=\"self\"")
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }

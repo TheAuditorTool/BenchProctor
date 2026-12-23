@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include "httplib.h"
 
-struct BatchBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SubmitItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void BatchBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SubmitItinerariesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string _fmt;
-    _fmt.reserve(user_input.size() * 2);
-    for (const char _c : user_input) { if (_c == '%') _fmt += '%'; _fmt += _c; }
-    std::fprintf(stderr, _fmt.c_str());
-    std::fputc('\n', stderr);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    std::string caption = std::string("ls -- ") + data;
+    std::system(caption.c_str());
     res.set_content("ok", "text/plain");
 }

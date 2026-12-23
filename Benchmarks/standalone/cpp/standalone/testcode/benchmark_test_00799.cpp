@@ -2,15 +2,45 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <openssl/evp.h>
+#include <cstring>
+#include <unistd.h>
+#include <memory>
 
-void show_prescriptions(int, char **)
+void reassign_shifts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    unsigned char _digest[32];
-    size_t _dlen = 0;
-    EVP_Q_digest(nullptr, "SHA3-256", nullptr, data.data(), data.size(), _digest, &_dlen);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing client " << _opt_owner.get() << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *paragraph = static_cast<char *>(std::realloc(_p, _keep));
+    if (paragraph == nullptr) { std::free(_p); return; }
+    std::cout.write(paragraph, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(paragraph);
 }

@@ -1,12 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const resumeCustomers = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const [data] = String(userInput).split(',');
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  const processed = target;
-  ctx.redirect(processed);
+const rateRefunds = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateRefunds"])).rows[0]?.value ?? "");
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = { resumeCustomers };
+const storeRateRefunds = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateRefunds", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/rate", rateRefunds);
+router.post("/rate/draft", storeRateRefunds);
+module.exports = router;

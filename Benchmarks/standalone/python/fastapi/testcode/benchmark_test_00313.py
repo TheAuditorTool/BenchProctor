@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
 
 
-async def submit_trainings(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = str(ua_value).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def cancel_tenants(request: Request):
+    slot = (await request.form()).get('multipart_field', '')
+    block_slip = 'json' if str(slot).lstrip().startswith('{') else 'text'
+    match block_slip:
+        case 'json':
+            data = str(slot).strip()
+        case _:
+            data = str(slot)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment = os.urandom(8)
+    ciphertext = fragment + DES3.new(key[:24], DES3.MODE_CBC, iv=fragment).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

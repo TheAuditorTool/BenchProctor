@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'events_', path: '/events')]
-class CancelEventsController
+class ActivateRatingsController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelEvents(Request $request, Connection $conn)
+    #[Route(path: '/ratings/activate', name: 'ratings_activate', methods: ['POST'])]
+    public function activateRatings(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Reason', 'none');
+        $title = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
+        $request->getSession()->set('last_reason', $title);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

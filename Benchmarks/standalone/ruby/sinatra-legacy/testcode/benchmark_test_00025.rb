@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redcarpet"
-require "stringio"
+require "dry/schema"
+require "nokogiri"
 
-class SettleBranches < Sinatra::Base
+class ReassignTrips < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +19,26 @@ class SettleBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/branches/settle" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption)
+  post Mustermann.new("/trips/reassign") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    subject = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless subject.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+    session[:last_label] = peer_field_value
+    remark_extent = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless remark_extent.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    content_type :json
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

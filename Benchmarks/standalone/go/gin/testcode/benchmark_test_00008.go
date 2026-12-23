@@ -3,31 +3,20 @@ package testcode
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"os/exec"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func UpdateCustomers(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func ReopenBatches(c *gin.Context) {
+	detail := c.GetHeader("X-Forwarded-For")
+	data := fmt.Sprintf("%.65536s", detail)
+	sessionCookie, err := http.ParseSetCookie("__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "malformed session")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

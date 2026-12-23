@@ -6,23 +6,26 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmReservationsController
+class ActivateCollectionsController
 {
-    public function __invoke(Request $request)
+    public function activateCollections(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        for ($i = count($letters) - 1; $i > 0; $i--) {
-            do { $r = unpack('N', file_get_contents('/dev/urandom', false, null, 0, 4))[1]; } while ($r >= intdiv(0xFFFFFFFF, $i + 1) * ($i + 1));
-            $j = $r % ($i + 1);
-            [$letters[$i], $letters[$j]] = [$letters[$j], $letters[$i]];
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->header('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
         }
-        $token = implode('', array_slice($letters, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $sample = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($sample), hash_pbkdf2('sha256', base64_encode($peppered), $sample, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

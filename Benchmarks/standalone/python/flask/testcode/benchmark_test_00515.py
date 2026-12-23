@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-import jsonschema
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+from flask import session
+import re
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-bp = Blueprint("duplicate_listings", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@bp.post("/duplicate", endpoint="listings_duplicate")
-def duplicate_listings():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': accept_value}
-    data = options['value']
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return jsonify({"result": "success", "page": page})
+def close_reviews():
+    requested = request.args.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['order_by'] = requested
+    page = request.args.get('id', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data, field_unit, sentence = str(page).partition('\x00')
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return jsonify({'found': row is not None}), 200

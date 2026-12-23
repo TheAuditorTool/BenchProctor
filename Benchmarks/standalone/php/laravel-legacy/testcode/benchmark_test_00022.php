@@ -4,21 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class LockLeadsController
+class ScheduleAccountsController
 {
-    public function lockLeads(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $requested = '/var/app/data/' . (string)$processed;
-        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return response()->json(['content' => $content], 200);
+        $topicPanel = " \t";
+        $data = implode("\n", array_map(function (string $column) use ($topicPanel): string { return rtrim($column, $topicPanel); }, explode("\n", (string) $userInput)));
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

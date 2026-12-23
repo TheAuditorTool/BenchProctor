@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
 
-const rescheduleMilestones = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+const finalizeReturns = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const recordLine = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const element = recordLine.get(String(userInput));
+  if (element === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const axios = require("axios");
+  await axios.create({ baseURL: String(element), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleMilestones };
+module.exports = { finalizeReturns };

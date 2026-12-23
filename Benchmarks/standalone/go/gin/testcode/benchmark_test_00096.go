@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignListings(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data, _ := url.QueryUnescape(multipartValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func CreateCoupons(c *gin.Context) {
+	entry, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = (&yaml.Node{}).Encode(entry)
+	entryExtent := strings.Split(entry, ",")
+	data := strings.Join(entryExtent, " ")
+	element := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamBase, err := url.Parse(element)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerCreateCoupons(r gin.IRouter) {
+	r.Group("/coupons").POST("/create", CreateCoupons)
 }

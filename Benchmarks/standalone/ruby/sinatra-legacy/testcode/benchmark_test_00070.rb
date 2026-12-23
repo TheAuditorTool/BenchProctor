@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
+require "digest"
+require "sequel"
 
-class ReopenInstallments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +21,14 @@ class ReopenInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/installments/reopen") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = "#{user_input}"
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    passage = user_input.split(',')
+    data = passage.join(' ')
+    token = OpenSSL::Random.random_bytes(24).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ page: page_number.to_i, roles: roles.map(&:text) })
+    JSON.generate({ reset: "sent" })
   end
 end

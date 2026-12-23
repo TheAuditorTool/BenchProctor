@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const childProcess = require("child_process");
 
-const reopenInvoices = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const reconcileLots = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileLots"])).rows[0]?.value ?? "");
+  const entry = [];
+  const collectColumn = (captionPanel) => { entry.push(captionPanel); };
+  String(userInput).split("\n").forEach(collectColumn);
+  const data = entry.join("\n");
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = { reopenInvoices };
+const storeReconcileLots = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileLots", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { reconcileLots, storeReconcileLots };

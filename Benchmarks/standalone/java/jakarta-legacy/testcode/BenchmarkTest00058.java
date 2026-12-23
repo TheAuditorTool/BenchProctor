@@ -36,13 +36,11 @@ public class BenchmarkTest00058 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdCustomers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data;
-        if (refererValue.length() > 65536) { data = refererValue.substring(0, 65536); }
-        else { data = refererValue; }
-        System.setProperty("app.support.contact", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reconcileInspections(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(uaValue);
+        String data = java.util.Arrays.stream(uaValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
     }
 }

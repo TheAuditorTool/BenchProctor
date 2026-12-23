@@ -3,15 +3,14 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn create_leases(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    let data = forwarded_host.replace("\t", " ");
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
-    }
+pub async fn tally_benefits(headers: HeaderMap) -> impl IntoResponse {
+    let chunk = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", chunk);
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/benefits/tally", axum::routing::post(tally_benefits))
 }

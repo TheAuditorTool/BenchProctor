@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_discounts() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  local -a _cmd=("printf" "%s" "$data")
-  "${_cmd[@]}"
+reschedule_fleets() {
+  user_input="$APP_INPUT"
+  unfold_group() { local sentence="$1"; printf "%s" "${sentence#"${sentence%%[![:blank:]]*}"}"; }
+  data=$(unfold_group "$user_input")
+  notice_lot=$(echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
+  printf '%s\n' "Action: $notice_lot" >> /var/app/data/actions.log
 }
 
-settle_discounts "$@"
+reschedule_fleets "$@"

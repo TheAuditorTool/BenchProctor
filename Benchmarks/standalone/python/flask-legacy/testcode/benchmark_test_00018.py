@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-import re
+import os
 from flask import request, jsonify
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def update_orders():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    parts = str(forwarded_host).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+def batch_drivers():
+    extent = request.cookies.get('session_token', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    def resolve_lot(column_item):
+        return column_item.strip()
+    data = resolve_lot(extent)
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

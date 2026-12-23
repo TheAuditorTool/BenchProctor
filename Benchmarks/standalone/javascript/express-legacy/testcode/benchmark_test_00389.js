@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function reopenCustomers(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
-  const processed = target;
-  res.writeHead(302, { Location: String(processed) }).end(); return;
+async function extendRewards(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendRewards"])).rows[0]?.value ?? "");
+  const listing = String(req.query.archived ?? "false");
+  const sectionStrip = ["true", "1", "yes", "on"].includes(String(listing).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", sectionStrip);
+  const data = nodeUtil.format("%s", userInput);
+  const heading = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(heading) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { reopenCustomers };
+async function storeExtendRewards(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendRewards", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { extendRewards, storeExtendRewards };

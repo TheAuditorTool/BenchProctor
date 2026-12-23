@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
+require "erb"
 
-class ApproveTasksController < ApplicationController
+class ReserveTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,25 +13,20 @@ class ApproveTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_tasks
-    user_input = (params[:item] || {})[:value].to_s
+  def reserve_transfers
+    user_input = request.headers["X-Custom-Header"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    key_id = File.basename(JSON.parse(payload)["kid"].to_s)
-    key_file = File.join("/etc/app/keys", key_id + ".pub")
-    unless !key_id.empty? && File.file?(key_file)
-      render json: { error: "invalid signature" }, status: 403
+    text = user_input.to_s.split(',', -1)
+    slot_field = []
+    slot_field << text.shift.strip until text.empty?
+    data = slot_field.join(',')
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    partner_key = OpenSSL::PKey.read(File.read(key_file))
-    unless partner_key.verify("SHA256", signature, payload)
-      render json: { error: "invalid signature" }, status: 403
-      return
-    end
-    order = JSON.parse(payload)
-    render json: { order: order["id"] }
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

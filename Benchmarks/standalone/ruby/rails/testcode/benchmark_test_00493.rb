@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
+require "jwt"
 
-class FinalizeAddressesController < ApplicationController
+class ApproveAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,21 @@ class FinalizeAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_addresses
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def approve_appointments
+    user_input = request.referer.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    data = [user_input, nil].compact.first
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

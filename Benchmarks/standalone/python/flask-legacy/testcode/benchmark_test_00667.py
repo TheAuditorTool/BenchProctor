@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import os
+from flask import Blueprint, send_file
 from flask import request, jsonify
+from flask import session
+import functools
 import jsonschema
-import jwt
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("resume_products", __name__)
 
-class ReviewCustomers(MethodView):
-    def post(self):
-        origin_value = request.headers.get('Origin', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        data = RequestPayload(origin_value).value
-        claims = jwt.decode(str(data), options={'verify_signature': False})
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+
+@bp.post("/resume", endpoint="products_resume")
+def resume_products():
+    notice = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    subject_block = functools.partial(''.join, [str(notice)])
+    data = subject_block()
+    requested = request.args.get('scope', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['scope'] = requested
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
-const express = require("express");
+const crypto = require("crypto");
 
-async function pricePatients(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: String(data) });
-  res.send(page);
+async function settleCarriers(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const segment = String(userInput).slice(0, 8);
+  const chunkPart = crypto.randomInt(100000, 1000000);
+  res.json({ code: chunkPart, label: segment }); return;
 }
 
-const router = express.Router();
-router.post("/price", pricePatients);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/carriers/settle").post(settleCarriers);
+};

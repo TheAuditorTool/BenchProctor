@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as zod from "zod";
+import Handlebars from "handlebars";
 
-export const submitRentals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+export const duplicateCourses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const processed = isoDompurify.sanitize(String(marked.parse(String(userInput))));
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }

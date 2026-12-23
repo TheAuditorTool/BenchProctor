@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const publishPayouts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
-  ctx.body = { keyLength }; return;
+const reopenReceipts = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const listing = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", listing);
+  const data = decodeURIComponent(userInput);
+  childProcess.execFileSync("echo", [data]);
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/publish", publishPayouts);
+router.post("/receipts/reopen", reopenReceipts);
 module.exports = router;

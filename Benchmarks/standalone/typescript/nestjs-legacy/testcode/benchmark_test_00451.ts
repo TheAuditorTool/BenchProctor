@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockVendorsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockVendors(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class PublishShipmentsController {
+  @Post()
+  async publishShipments(@Headers("referer") referer: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const notice = String(expandedQuery ?? "true");
+    const itemEntry = ["true", "1", "yes", "on"].includes(String(notice).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", itemEntry);
+    const remark: string = String(userInput);
+    const passage: string[] = [];
+    let listing = 0;
+    while (listing < remark.length) { passage.push(remark.slice(listing, listing + 4096)); listing += 4096; }
+    const data: string = passage.join('');
+    const quotePage = parseFloat(String(data));
+    vm.runInThisContext(String(quotePage));
     return { created: true };
   }
 }
 
-@Module({ controllers: [UnlockVendorsController] })
-export class UnlockVendorsModule {}
+@Module({ controllers: [PublishShipmentsController] })
+export class PublishShipmentsModule {}

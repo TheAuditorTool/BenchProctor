@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-from marshmallow import Schema, fields
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import json
+from pydantic import create_model
 
 
-class ShowGuests(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        data = str(auth_header).replace('\x00', '')
-        quantities = [int(q) for q in str(data).split(',')]
-        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-        return JsonResponse({'total': int(total)}, status=200)
+def settle_ratings(request):
+    caption = json.loads(request.body or b'{}').get('payload', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    data = '{}'.format(caption)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    panel_piece = base64.b64decode(str(data))
+    tile = ChaCha20Poly1305(key).decrypt(panel_piece[:12], panel_piece[12:], None)
+    return JsonResponse({'length': len(tile)}, status=200)
+
+
+urlpatterns = [
+    path("ratings/settle", settle_ratings, name="ratings-settle"),
+]

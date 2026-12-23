@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Module, Param, Post, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendWishlistsController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  async suspendWishlists(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+export class UpdateDevicesController {
+  @Post(":id")
+  async updateDevices(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const passage = zod.z.string().safeParse(requestValue);
+    const userInput = passage.success ? passage.data : requestValue;
+    const data = String(userInput).split(",").map((remarkSlip) => remarkSlip.trim()).join(",");
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [SuspendWishlistsController] })
-export class SuspendWishlistsModule {}
+@Module({ controllers: [UpdateDevicesController] })
+export class UpdateDevicesModule {}

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "credits", scope: Scope.DEFAULT })
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class ResumeCreditsController {
-  @Post("resume")
-  async resumeCredits(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class ReviewTicketsController {
+  @Post("review")
+  async reviewTickets(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const notice = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(notice);
+    const userInput = notice.value;
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const captionPage = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
+    if (!captionPage.success) { throw new BadRequestException({error:"invalid"}); }
+    const portion = captionPage.data;
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + portion + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }

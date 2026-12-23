@@ -28,13 +28,13 @@ public class BenchmarkTest00157 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/transfers/summarize", "/transfers/summarize/"})
-    public void summarizeTransfers(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue.replace("\u0000", "");
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @GetMapping({"/tenants/split", "/tenants/split/"})
+    public void splitTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = accept != null ? accept : "";
+        java.io.StringWriter noteExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(noteExtent).printf("%s", block);
+        String data = noteExtent.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

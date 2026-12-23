@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import base64
+import io
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def merge_purchases():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    data = f'{accept_value!s}'
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return jsonify({'plan': str(tier)}), 200
+bp = Blueprint("reassign_allocations", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/purchases/merge", view_func=merge_purchases, methods=["POST"])
+@bp.post("/allocations/reassign")
+def reassign_allocations():
+    summary = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary).replace('\x00', '')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200

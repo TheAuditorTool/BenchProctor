@@ -2,30 +2,32 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
-	"strings"
+	texttemplate "text/template"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-func PlanMenus(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = validator.New().Var(hostValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", hostValue)
-	data := relayBuilder.String()
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+func ReviewSurveys(c *gin.Context) {
+	block := c.PostForm("field")
+	_ = validator.New().Var(block, "omitempty")
+	data := fmt.Sprintf("%.65536s", block)
+	var postingUnit bytes.Buffer
+	outline := []byte(data)
+	if err := renderer.New().Render(&postingUnit, outline, parser.New().Parse(outline)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPlanMenus(r gin.IRouter) {
-	r.Group("/menus").POST("/plan", PlanMenus)
+	processed := postingUnit.String()
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", greeting.Bytes())
 }

@@ -2,23 +2,27 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DuplicateCustomers(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var fields []string
-	for _, field := range strings.Split(forwardedHost, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func DuplicateTenants(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	var data string
+	if sentence != "" {
+		data = sentence
 	}
-	data := strings.Join(fields, ",")
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
 }

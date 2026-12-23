@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
 
-async function closeDevices(req, res) {
-  const userInput = req.headers.authorization || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + processed + " LIMIT 10); ANALYZE users;");
-  res.json({ done: true });
+async function duplicateLocations(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const record = [];
+  record.push(String(userInput));
+  const data = record.join("");
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = closeDevices;
+module.exports = (app) => {
+  app.route("/locations/duplicate").post((req, res, next) => duplicateLocations(req, res).catch(next));
+};

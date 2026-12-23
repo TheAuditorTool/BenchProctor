@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include "httplib.h"
 
-void submit_assets(const httplib::Request &req, httplib::Response &res)
+struct ExtendBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ExtendBookingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _path = std::string("/var/app/data/") + data;
-    res.set_file_content(_path);
+    std::string user_input = req.form.get_file("upload").content;
+    std::string::size_type section = user_input.size();
+    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
+    std::string data = user_input.substr(0, section);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    res.set_content("ok", "text/plain");
 }

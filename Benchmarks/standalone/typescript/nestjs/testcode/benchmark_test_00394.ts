@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,19 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("memberships")
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleMembershipsController {
-  @Post("settle")
-  async settleMemberships(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+export class UpdateTripsController {
+  @RequestMapping({ path: "trips/update", method: RequestMethod.POST })
+  async updateTrips(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }

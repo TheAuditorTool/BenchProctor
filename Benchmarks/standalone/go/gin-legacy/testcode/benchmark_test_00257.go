@@ -2,16 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type TransferCouponsHandler struct{}
-
-func (TransferCouponsHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := fmt.Sprintf("%.65536s", pathValue)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+func SuspendContacts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	reshapeLot := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reshapeLot, authHeader)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

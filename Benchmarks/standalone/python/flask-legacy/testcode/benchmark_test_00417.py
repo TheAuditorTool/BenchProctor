@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from urllib.parse import unquote
+from flask.views import MethodView
+import os
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def hold_leads():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = unquote(referer_value)
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+class ListKits(MethodView):
+    def post(self):
+        quote = request.get_data(as_text=True)
+        quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+        data = ' '.join(str(quote).split())
+        os.unlink('/var/app/data/' + str(data))
+        return jsonify({"result": "success"})

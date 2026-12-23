@@ -2,25 +2,34 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/sha3"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"net/url"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReconcileFleets(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(tagHeader)
-	data := draftBuf.String()
-	sessionCookie, err := http.ParseSetCookie("__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+type RankStoresHandler struct{}
+
+func (RankStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	part := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": part})
+	var cardStack strings.Builder
+	fmt.Fprintf(&cardStack, "%s", part)
+	data := cardStack.String()
+	contentSum := sha3.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerRankStores(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /stores/rank", RankStoresHandler{})
 }

@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/pickups")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00566 {
 
@@ -34,19 +33,23 @@ public class BenchmarkTest00566 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    private static String recastLeaf(String v) { return v.strip(); }
 
-    @POST
-    @Path("/settle")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settlePickups(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = normalize(tagValue);
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        return Response.ok(refreshPage, MediaType.TEXT_HTML).build();
+    public Response notifyFulfillments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data = recastLeaf(part);
+        String subjectGroup;
+        try (java.util.Scanner column = new java.util.Scanner(data)) {
+            subjectGroup = column.findInLine("TCK-[0-9]{6}");
+        }
+        if (subjectGroup != null) {
+            String cell = subjectGroup.substring(4);
+            response.setHeader("X-Ticket-Number", cell);
+        } else { return Response.status(400).entity("no ticket reference").build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

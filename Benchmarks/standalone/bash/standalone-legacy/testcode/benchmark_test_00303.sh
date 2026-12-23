@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_carriers() {
+list_bookings() {
   user_input="`cat /dev/stdin`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+  clause="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$clause" in
+    "{"*) data="${clause%"${clause##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-merge_carriers "$@"
+list_bookings "$@"

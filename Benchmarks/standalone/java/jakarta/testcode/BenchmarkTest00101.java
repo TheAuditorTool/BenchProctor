@@ -36,13 +36,15 @@ public class BenchmarkTest00101 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listPayments(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", cookieValue);
-        String data = fields.getOrDefault("value", "");
-        String referralCode = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.security.SecureRandom.getInstance("DRBG"));
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response showCarriers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
+        java.util.regex.Matcher strip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(forwardedIp);
+        String data = strip.matches() ? strip.group(1) : "";
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

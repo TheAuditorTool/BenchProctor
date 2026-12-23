@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "trainings", scope: Scope.DEFAULT })
+@Controller("orders")
 @UseFilters(FailureFilter)
-export class UpdateTrainingsController {
-  @Post("update")
-  async updateTrainings(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class SettleOrdersController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleOrders(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function combineRow(block: string): string { return block.normalize("NFC"); }
+    const data: string = combineRow(userInput);
+    const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [SettleOrdersController] })
+export class SettleOrdersModule {}

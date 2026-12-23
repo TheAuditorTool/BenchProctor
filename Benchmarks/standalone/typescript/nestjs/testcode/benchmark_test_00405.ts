@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prices", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailPricesController {
-  @Post("detail")
-  @UseInterceptors(FileInterceptor("file"))
-  async detailPrices(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    Logger.log("user action: " + String(processed), "AuditTrail");
+export class UpdatePaymentsController {
+  @RequestMapping({ path: "payments/update", method: RequestMethod.POST })
+  async updatePayments(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

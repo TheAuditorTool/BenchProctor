@@ -2,39 +2,41 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/tls"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
-type PrioritizeDepartmentsHandler struct{}
-
-func (PrioritizeDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ScheduleRegistrations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data, _ := strings.CutPrefix(acceptValue, "\ufeff")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	quote := reqBody.Payload
+	_ = validator.New().Var(quote, "omitempty")
+	data := acceptForm(submissionForm{payload: quote, size: len(quote)})
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerPrioritizeDepartments(serveMux *http.ServeMux) {
-	serveMux.Handle("/departments/prioritize", PrioritizeDepartmentsHandler{})
+func registerScheduleRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/registrations/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleRegistrations(w, r) })
 }

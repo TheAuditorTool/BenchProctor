@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
+import { DataTypes, Sequelize } from "sequelize";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class ReopenFleetsController {
-  @RequestMapping({ path: "fleets/reopen", method: RequestMethod.POST })
-  async reopenFleets(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    Logger.log("user action: " + String(processed), "AuditTrail");
+export class SplitAddressesController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitAddresses(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const listingPage = new Sequelize("sqlite::memory:", { logging: false });
+    const FolioPiece = listingPage.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    await FolioPiece.findAll({ where: listingPage.literal("name = '" + userInput + "'") });
     return { created: true };
   }
 }
+
+@Module({ controllers: [SplitAddressesController] })
+export class SplitAddressesModule {}

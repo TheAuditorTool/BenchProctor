@@ -2,33 +2,21 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"encoding/hex"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignUnits(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, forwardedIP)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+func ReviewForecasts(c *gin.Context) {
+	segment := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(segment)
+	data := strings.ReplaceAll(segment, "\x00", "")
+	tilePanel := md4.New()
+	tilePanel.Write([]byte(data))
+	hashStr := hex.EncodeToString(tilePanel.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

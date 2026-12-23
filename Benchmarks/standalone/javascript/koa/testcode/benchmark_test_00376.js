@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const Router = require("@koa/router");
+const { db } = require("./shared");
 
-const settleAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+const approveCustomers = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approveCustomers"])).rows[0]?.value ?? "");
+  const title = String(ctx.query.section ?? "general");
+  const paragraphLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(title));
+  ctx.set("X-Section", paragraphLine);
+  const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = memo.value;
+  const detail = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(detail), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/settle", settleAgreements);
-module.exports = router;
+const storeApproveCustomers = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approveCustomers", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { approveCustomers, storeApproveCustomers };

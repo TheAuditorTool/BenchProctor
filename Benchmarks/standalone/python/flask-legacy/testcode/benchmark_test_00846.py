@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from flask import request
-from flask import render_template_string
+import hashlib
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-class LockDepartments(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        data = ' '.join(str(json_value).split())
-        page = io.StringIO()
-        page.writelines(['<main>', render_template_string('<div>{{ value }}</div>', value=str(data)), '</main>'])
-        return page.getvalue(), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("reassign_timesheets", __name__)
+
+
+@bp.post("/timesheets/reassign")
+def reassign_timesheets():
+    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_timesheets',)) or {'value': ''})['value']
+    def present_row(text_stack):
+        yield text_stack
+    data = next(present_row(segment))
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+@bp.post("/timesheets/reassign/draft")
+def store_reassign_timesheets():
+    heading = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_timesheets', heading))
+    return jsonify({'saved': True}), 200

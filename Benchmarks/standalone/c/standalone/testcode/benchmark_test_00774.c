@@ -6,23 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <limits.h>
 
-void unlock_leads(int argc, char **argv)
+void price_tickets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *segment = fopen("/etc/app/config", "r");
+    if (segment != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), segment) == NULL) user_input_buf[0] = '\0';
+        fclose(segment);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
     for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", arg);
-    rename("/var/app/staging/upload.part", _path);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("page size=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

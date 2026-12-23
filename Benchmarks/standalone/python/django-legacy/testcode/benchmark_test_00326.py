@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from jinja2 import Environment
-from django.http import HttpResponse
-import bleach
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import secrets
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def price_contacts(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    display_name = request.GET.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(processed))
-    return HttpResponse(page, content_type='text/html')
+def lock_drivers(request):
+    page = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    column_page = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(column_page)
+    page = column_page['value']
+    data = str(page).replace('\x00', '')
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

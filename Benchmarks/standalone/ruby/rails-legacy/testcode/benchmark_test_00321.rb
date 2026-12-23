@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
-class ActivateTasksController < ApplicationController
+class ReassignEnrollmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,15 @@ class ActivateTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_tasks
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def reassign_enrollments
+    user_input = request.query_parameters[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    data = sprintf("%s", user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

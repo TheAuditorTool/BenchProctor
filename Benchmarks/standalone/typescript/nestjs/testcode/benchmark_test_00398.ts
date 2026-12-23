@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Header, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,13 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileLoansController {
-  @RequestMapping({ path: "loans/reconcile", method: RequestMethod.POST })
-  async reconcileLoans(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class FinalizeFacilitiesController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async finalizeFacilities(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const cell = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(cell);
+    const userInput = cell.value;
+    const data = userInput != null ? userInput : '';
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
+
+@Module({ controllers: [FinalizeFacilitiesController] })
+export class FinalizeFacilitiesModule {}

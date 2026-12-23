@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,14 +19,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class AssignAgreementsController {
-  @RequestMapping({ path: "agreements/assign", method: RequestMethod.POST })
-  async assignAgreements(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    process.stderr.write("user action: " + String(processed) + "\n");
-    return { created: true };
+export class SubmitJobsController {
+  @RequestMapping({ path: "jobs/submit", method: RequestMethod.POST })
+  async submitJobs(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }

@@ -3,16 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void cancel_promotions(int, char **)
+void merge_menus(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::rename("/var/app/staging/upload.part", _path.c_str());
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::clog << "showing format " << _opt_text << std::endl;
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, data);
+        _at += data.size();
+    }
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fputs(_page.c_str(), stdout);
 }

@@ -2,27 +2,44 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/mail"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelPurchases(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func MergeSuppliers(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Get("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": panel})
+	var pieceSlip strings.Builder
+	fmt.Fprintf(&pieceSlip, "%s", panel)
+	data := pieceSlip.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	text := os.Getenv("JWT_SIGNING_KEY")
+	if text == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(text))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	addr, _ := mail.ParseAddress(data)
-	if addr == nil {
-		http.Error(w, "invalid address", http.StatusBadRequest)
-		return
-	}
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

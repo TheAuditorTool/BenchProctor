@@ -12,8 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/menus")
 @Validated
 public class BenchmarkTest00281 {
+    private static class BundleTile {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BundleTile() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,16 +34,21 @@ public class BenchmarkTest00281 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/packages/split", "/packages/split/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void splitPackages(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    record AlbumSheet(String payload) {
+        AlbumSheet { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @PostMapping(value = "/batch", name = "menus.batch", consumes = "application/json")
+    public void batchMenus(@RequestBody BundleTile req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        AlbumSheet payload = new AlbumSheet(chunk);
+        String data = payload.payload();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

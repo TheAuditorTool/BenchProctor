@@ -7,25 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-void lock_tenants(int argc, char **argv)
+void duplicate_ratings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    char column[600];
+    size_t block_tile = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') column[block_tile++] = '\'';
+    for (const char *snapshot = data; *snapshot && block_tile < sizeof(column) - 2; ++snapshot) {
+        if (*snapshot == '"') column[block_tile++] = '"';
+        column[block_tile++] = *snapshot;
+    }
+    column[block_tile] = '\0';
+    char _row[640];
+    snprintf(_row, sizeof(_row), "\"%s\",exported\n", column);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

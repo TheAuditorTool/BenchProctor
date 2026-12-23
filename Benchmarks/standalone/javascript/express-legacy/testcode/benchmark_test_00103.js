@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const https = require("https");
-const zod = require("zod");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
 
-async function rescheduleSurveys(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function reconcileDispatches(req, res) {
+  const userInput = req.query.id || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((page) => fs.readFileSync(path.join("/etc/app/tls/certs", page))) }) });
   const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/surveys/reschedule").post((req, res, next) => rescheduleSurveys(req, res).catch(next));
-};
+module.exports = { reconcileDispatches };

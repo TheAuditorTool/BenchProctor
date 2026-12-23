@@ -3,17 +3,19 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <regex>
 
-void pause_drivers(int, char **)
+void split_surveys(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string part = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string memo_item = std::string("grep -- ") + part + " /var/log/app.log";
+    FILE *_p = popen(memo_item.c_str(), "r");
+    if (_p) pclose(_p);
 }

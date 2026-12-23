@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import json
-import jsonschema
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-class FinalizeRentals(View):
+class ListAccounts(View):
     def post(self, request):
-        multipart_value = request.POST.get('multipart_field', '')
-        _request_doc = {'value': multipart_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        multipart_value = _request_doc['value']
-        data, _sep, _rest = str(multipart_value).partition('\x00')
-        parsed = json.loads(data)
-        return JsonResponse({'parsed': str(parsed)}, status=200)
+        raw_body = request.body.decode('utf-8')
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        topic = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+        match topic:
+            case 'json':
+                data = str(raw_body).strip()
+            case _:
+                data = str(raw_body)
+        defusedxml.ElementTree.fromstring(str(data))
+        return JsonResponse({"saved": True})

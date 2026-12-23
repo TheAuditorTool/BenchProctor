@@ -1,35 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ReconcileLocations(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data, _ := strings.CutPrefix(uaValue, "\ufeff")
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+func CloseInvoices(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
+	}
+	remark := c.GetHeader("User-Agent")
+	data := remark
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
-}
-
-func registerReconcileLocations(r gin.IRouter) {
-	r.Group("/locations").POST("/reconcile", ReconcileLocations)
+	c.Data(200, "application/pdf", attachment)
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
 
-class MergeChannels < Sinatra::Base
+class ApproveDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,20 @@ class MergeChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = Base64.decode64(user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+  post "/discounts/approve" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    phrase = lambda do |subject_card|
+      subject_card.to_s.strip
+    end
+    data = phrase.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    target_url = data
-    response.redirect(target_url, 303)
+    page = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(page)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as https from "https";
+import * as zod from "zod";
+import * as joi from "joi";
 
-export const assignListings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignListings"])).rows[0]?.value ?? "");
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ accepted: true });
+const duplicateRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const column = zod.z.string().safeParse(requestValue);
+  const userInput = column.success ? column.data : requestValue;
+  const segmentCard = String(req.query.format ?? "short");
+  const quote = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: remark, value: excerpt } = quote.validate(segmentCard);
+  if (remark) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", excerpt);
+  const data = String(userInput).split(",").map((fieldBlock) => fieldBlock.trim()).join(",");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-export const storeAssignListings = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignListings", draft]);
-  res.json({ saved: true });
-};
+export default duplicateRegistrations;

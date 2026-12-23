@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
-async function duplicateListings(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+async function notifyTransfers(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerpt = String(req.query.ratio ?? "0.5");
+  const remarkRow = parseFloat(String(excerpt));
+  res.set("X-Ratio", String(remarkRow));
+  const phrase = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = phrase;
+  const strip = parseFloat(String(data));
+  vm.runInThisContext(String(strip));
   res.json({ done: true });
 }
 
-module.exports = { duplicateListings };
+module.exports = { notifyTransfers };

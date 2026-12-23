@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Script } from "node:vm";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { Router } from "express";
+import Ajv from "ajv";
 
-export const restoreClaims = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  new Script(String(processed)).runInNewContext({ Math });
-  res.json({ accepted: true });
+const unlockProposals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
+
+const router = Router();
+router.post("/unlock", unlockProposals);
+export default router;

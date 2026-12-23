@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import { DataSource } from "typeorm";
 
-const rankLessons = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+export const rankPeriods = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const passage: string[] = [];
+  for (const sampleSlip of String(userInput).split(',')) { if (sampleSlip !== '') { passage.push(sampleSlip); } }
+  const data: string = passage.join(',');
+  const piece = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await piece.initialize();
+  await piece.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
+  res.json({ accepted: true });
 }
-
-export default rankLessons;

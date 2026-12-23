@@ -2,53 +2,37 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type PriceInvoicesHandler struct{}
-
-func (PriceInvoicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
-	data := relayBuilder.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func ReconcileLocations(w http.ResponseWriter, r *http.Request) {
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		snapshot, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(snapshot))
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := fieldValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPriceInvoices(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /invoices/price", PriceInvoicesHandler{})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	blockField, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, blockField))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

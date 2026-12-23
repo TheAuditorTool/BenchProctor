@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'shipments_', path: '/shipments')]
-class ScheduleShipmentsController
+class UnlockMenusController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleShipments(Request $request)
+    public function unlockMenus(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $block = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $block);
+        $excerptRecord = new \phpseclib4\Crypt\Hash('sha3-256');
+        $digest = bin2hex($excerptRecord->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

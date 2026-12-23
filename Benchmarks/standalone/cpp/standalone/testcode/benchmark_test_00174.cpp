@@ -4,26 +4,35 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
+#include <unistd.h>
+#include <algorithm>
 
-struct ContactRecord { const char *name; const char *email; };
+struct BinderLeaf { int id; char name[16]; };
 
-void reassign_terms(int, char **)
+void restore_rewards(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email != nullptr) std::puts(_rec.email);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view=" << _opt_text << '\n';
+    BinderLeaf *_prof = new BinderLeaf();
+    _prof->id = 1;
+    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
 }

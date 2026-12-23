@@ -2,36 +2,42 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"strconv"
-	"strings"
-	"time"
+	"net/url"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func DetailCustomers(w http.ResponseWriter, r *http.Request) {
+type ClosePrescriptionsHandler struct{}
+
+func (ClosePrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	splitFields := strings.Split(headerValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	tile := r.Header.Values("X-Tag")
+	var paragraphLot string
+	if len(tile) > 0 {
+		paragraphLot = tile[0]
 	}
-	data := strings.Join(splitFields, ",")
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
+	_ = jwt.MapClaims{"value": paragraphLot}
+	data := paragraphLot
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", parsedBool, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
-		return
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	upstream := upstreams[data]
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	} else {
+		http.Error(w, "unknown service", http.StatusNotFound)
+	}
+}
+
+func registerClosePrescriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("/prescriptions/close", ClosePrescriptionsHandler{})
 }

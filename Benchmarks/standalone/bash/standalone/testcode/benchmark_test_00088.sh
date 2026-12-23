@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_workorders() {
+show_carts() {
+  part="${HTTP_X_LOCALE:-en_US}"
+  memo_line='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$part" =~ $memo_line ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$part" >> /var/app/data/locale_usage.log
   user_input="$HTTP_X_FORWARDED_HOST"
-  data="${user_input//$'\t'/ }"
-  reset_code=$(openssl rand -hex 16)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+  data=""
+  while IFS= read -r segment || [ -n "$segment" ]; do if [ -n "$segment" ]; then data+="$segment"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-transfer_workorders "$@"
+show_carts "$@"

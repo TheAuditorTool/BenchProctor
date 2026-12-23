@@ -4,26 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Validator\Validation;
 
-class ShowPeriodsController
+class ReconcileSeasonsController
 {
-    public function showPeriods(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$headerPart] = explode('.', $jwt);
-        $header = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($headerPart));
-        $verifier = new \Firebase\JWT\Key($issuerKey, (string) ($header->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

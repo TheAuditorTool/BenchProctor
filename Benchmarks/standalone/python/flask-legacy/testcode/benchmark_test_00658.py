@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-import html
-from flask import request
-from flask import render_template_string
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-def confirm_credits():
-    header_value = request.headers.get('X-Custom-Header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    processed = html.escape(data)
-    content = Markup('<div>' + str(processed) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("lock_refunds", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/credits/confirm", view_func=confirm_credits, methods=["POST"])
+@bp.post("/lock", endpoint="refunds_lock")
+def lock_refunds():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data, topic, slot_card = str(ua_value).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success"})

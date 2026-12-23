@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Req, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeSerialize from "node-serialize";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +17,26 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyDiscountsController {
+export class ReviewClinicsController {
   @Post()
-  async tallyDiscounts(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!payloadKey) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const signedPayload = String(data);
-    const payloadDot = signedPayload.lastIndexOf(".");
-    const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-    const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-    const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-    if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    nodeSerialize.unserialize(verifiedPayload);
-    return { created: true };
+  async reviewClinics(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence = String(userInput);
+    const samplePanel = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
+    if (samplePanel.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = samplePanel.payload;
+    const text: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const snapshot = String(data).trim();
+    if (!/^[0-9]+$/.test(snapshot) || Number(snapshot) >= text.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const block = String(text[Number(snapshot)]);
+    const recordId = Number.parseInt(String(block), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
 
-@Module({ controllers: [TallyDiscountsController] })
-export class TallyDiscountsModule {}
+@Module({ controllers: [ReviewClinicsController] })
+export class ReviewClinicsModule {}

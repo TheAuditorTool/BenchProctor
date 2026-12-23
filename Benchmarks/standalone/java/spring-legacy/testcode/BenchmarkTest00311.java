@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00311 {
     @InitBinder
@@ -28,18 +28,23 @@ public class BenchmarkTest00311 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tours/approve", "/tours/approve/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void approveTours(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + multipartValue + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    static final class LedgerStrip {
+        private final String outline;
+        LedgerStrip(String outline) { this.outline = java.util.Objects.requireNonNullElse(outline, "").strip(); }
+        String getPayload() { return outline; }
+    }
+
+    @RequestMapping(value = "/prices/transfer", method = RequestMethod.GET)
+    @ResponseBody
+    public void transferPrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragmentBlock = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragmentBlock);
+        LedgerStrip outline = new LedgerStrip(fragmentBlock);
+        String data = outline.getPayload();
+        java.util.Date posting = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (posting == null) { response.sendError(400, "unreadable delivery date"); return; }
+        long content = posting.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(content));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

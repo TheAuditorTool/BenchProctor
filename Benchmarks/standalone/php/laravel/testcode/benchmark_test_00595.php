@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class EstimateTripsController
+class ReassignLoansController
 {
-    public function estimateTrips(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $userInput = (string) $request->getUser();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('album', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_album' => (int) $peerField]);
+        }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

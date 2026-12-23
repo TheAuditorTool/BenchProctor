@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const reserveBenefits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+const summarizeQuotes = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quantities = String(userInput).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ total }); return;
 }
+
+export default summarizeQuotes;

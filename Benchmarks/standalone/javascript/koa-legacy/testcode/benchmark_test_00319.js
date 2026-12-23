@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const pinBalances = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  ctx.cookies.set("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+const rescheduleShipments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(data));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/balances/pin", pinBalances);
-module.exports = router;
+module.exports = { rescheduleShipments };

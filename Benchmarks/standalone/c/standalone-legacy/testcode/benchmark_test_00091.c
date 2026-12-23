@@ -6,51 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <sqlite3.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-struct c_payload { const char *value; };
+static const char *combine_unit(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
 
-void track_batches(int argc, char **argv)
+void reassign_warranties(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    char _pepper[128];
-    size_t _pn = 0;
-    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
-    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
-    if (_pn == 0) return;
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
-    unsigned char _pep64[64];
-    EVP_EncodeBlock(_pep64, _peppered, (int)_peppered_len);
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC((const char *)_pep64, (int)strlen((const char *)_pep64), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "pbkdf2_sha256$%d$", 600000);
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char outline_strip[1024];
+    size_t draft = (size_t)snprintf(outline_strip, sizeof(outline_strip), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *notice = (const unsigned char *)_opt; *notice != '\0' && draft + 4 < sizeof(outline_strip); ++notice) {
+        if ((*notice >= 'a' && *notice <= 'z') || (*notice >= 'A' && *notice <= 'Z') || (*notice >= '0' && *notice <= '9') || *notice == '-' || *notice == '.' || *notice == '_' || *notice == '~') outline_strip[draft++] = (char)*notice;
+        else draft += (size_t)snprintf(outline_strip + draft, sizeof(outline_strip) - draft, "%%%02X", *notice);
     }
-    sqlite3_close(_db);
+    outline_strip[draft] = '\0';
+    printf("showing callback %s\n", outline_strip);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = combine_unit(user_input);
+    static const struct { const char *sheet; const char *summary_sheet; } heading[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *remark = NULL;
+    for (size_t extent = 0; extent < sizeof(heading) / sizeof(heading[0]); ++extent) if (strcmp(data, heading[extent].sheet) == 0) remark = heading[extent].summary_sheet;
+    if (remark == NULL) return;
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(remark, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

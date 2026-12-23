@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,20 +28,23 @@ public class BenchmarkTest00184 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/credits/unlock", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/discounts/approve/{*pathId}", method = RequestMethod.GET)
     @ResponseBody
-    public void unlockCredits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = java.util.Arrays.stream(uploadContent.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+    public void approveDiscounts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("subtitle");
+        if (sideRequested != null) {
+            com.vladsch.flexmark.parser.Parser topic = com.vladsch.flexmark.parser.Parser.builder().build();
+            com.vladsch.flexmark.html.HtmlRenderer blockPage = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+            String sentence = blockPage.render(topic.parse(sideRequested));
+            org.owasp.html.PolicyFactory cell = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+            String sideProcessed = cell.sanitize(sentence);
+            response.setHeader("X-Subtitle-Length", String.valueOf(sideProcessed.length()));
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String clause = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = String.join(" ", clause.split("[ \\t]+"));
+        String paragraphRow = org.owasp.encoder.Encode.forHtml(data);
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + paragraphRow + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

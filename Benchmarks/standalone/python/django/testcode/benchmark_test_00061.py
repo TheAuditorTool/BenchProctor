@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
+from app_runtime import db
 
 
-class NotifyTrips(View):
-    def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        data = '%s' % str(tag_value)
-        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        processed = _coerced
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        tree.xpath('/users/user[@name="' + str(processed) + '"]')
-        return JsonResponse({"saved": True})
+def create_itineraries(request):
+    remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    if remark:
+        data = remark
+    else:
+        data = ''
+    page_record = request.session.get('owned_records') or []
+    posting = str(data).strip()
+    if not posting.isdigit() or int(posting) >= len(page_record):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(page_record[int(posting)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

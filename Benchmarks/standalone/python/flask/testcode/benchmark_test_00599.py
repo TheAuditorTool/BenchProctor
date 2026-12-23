@@ -1,14 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import zlib
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+from app_runtime import db
 
 
-class SuspendLeads(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        data = '%s' % (tag_value,)
-        digest = '%08x' % zlib.crc32(str(data).encode())
-        return jsonify({'digest': str(digest)}), 200
+class LedgerSheet:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def finalize_expenses():
+    quote = request.headers.get('Authorization', '')
+    data = LedgerSheet(quote).value
+    topic_extent = session.get('owned_records') or []
+    snapshot = str(data).strip()
+    if not snapshot.isdigit() or int(snapshot) >= len(topic_extent):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(topic_extent[int(snapshot)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/expenses/finalize", view_func=finalize_expenses, methods=["POST"])

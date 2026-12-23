@@ -5,20 +5,25 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class AssignInstallmentsController
+class HoldTrainingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $strip = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($strip) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->header('X-Logo', 'https://cdn.shopcdn.io/logo.png');
+        $captionLeaf = parse_url((string) $peerField) ?: [];
+        $excerpt = strtolower($captionLeaf['scheme'] ?? '');
+        $summary = sprintf('%s://%s:%d', $excerpt, $captionLeaf['host'] ?? '', $captionLeaf['port'] ?? ($excerpt === 'https' ? 443 : 80));
+        if (isset($captionLeaf['user']) || isset($captionLeaf['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $summary)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_logo' => $peerField]);
+        $section = (string) $data;
+        if (!str_starts_with($section, '/') || str_starts_with($section, '//') || str_contains($section, '\\') || preg_match('/[\x00-\x20]/', $section)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return \Illuminate\Support\Facades\Redirect::away((string)$section);
     }
 }

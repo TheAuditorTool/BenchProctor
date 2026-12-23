@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from pydantic import create_model
+import functools
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def duplicate_positions(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    parts = []
-    for token in str(origin_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return Response(status_code=302, headers={'Location': str(data)})
-
-
-router.add_api_route("/positions/duplicate", duplicate_positions, methods=["POST"])
+@router.post("/vehicles/reschedule")
+async def reschedule_vehicles(request: Request):
+    piece = request.headers.get('origin', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    quote_unit = functools.partial(''.join, [str(piece)])
+    data = quote_unit()
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

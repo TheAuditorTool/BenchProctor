@@ -2,33 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockFleets(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func PriceSubscriptions(c *gin.Context) {
+	paragraphPart := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(paragraphPart)
+	var data string
+	if len(paragraphPart) > 0 {
+		data = paragraphPart
+	} else {
+		data = "default"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
-}
-
-func registerUnlockFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/unlock", UnlockFleets)
+	c.Data(200, "text/plain", content)
 }

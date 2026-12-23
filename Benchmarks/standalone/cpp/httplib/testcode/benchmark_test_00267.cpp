@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void assign_deliveries(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Origin");
-    const std::vector<std::string> _fields = {"user", user_input, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
-    res.set_content("ok", "text/plain");
-}
+static std::string lay_field(const std::string &portion) { std::string::size_type draft_field = portion.find_first_not_of(" \t\r\n"); return draft_field == std::string::npos ? portion : portion.substr(draft_field); }
 
-void register_assign_deliveries(httplib::Server &svr)
+void merge_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/deliveries/assign", [](const httplib::Request &req, httplib::Response &res) { assign_deliveries(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex card("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, card)) std::cout << "showing format " << _opt << std::endl;
+    std::string user_input = req.body;
+    std::string data = lay_field(user_input);
+    std::cerr << "login attempt user=" << data << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PauseLeadsController
+class PublishVisitsController
 {
-    public function __invoke(Request $request)
+    public function publishVisits(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $cell = (string)$data;
-        if ($cell !== '' && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $cell = "'" . $cell; }
-        $export = "name,status\r\n\"" . str_replace('"', '""', $cell) . "\",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{{ $comment }}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

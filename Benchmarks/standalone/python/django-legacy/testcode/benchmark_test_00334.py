@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import sys
-from pydantic import create_model
+import ldap
+import os
 
 
-def rank_customers(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_name)
-    print('user action: ' + str(data), file=sys.stderr)
+def list_batches(request):
+    topic = request.META.get('HTTP_ORIGIN', '')
+    title_item = 'json' if str(topic).lstrip().startswith('{') else 'text'
+    match title_item:
+        case 'json':
+            data = str(topic).strip()
+        case _:
+            data = str(topic)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return JsonResponse({"saved": True})

@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinPartnersController
+class CreateVendorsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $headers = get_headers((string)$processed, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return response()->json(['reachable' => $headers !== false], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->query('locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $passage = response()->json(['ok' => 1]);
+        $passage->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $passage;
     }
 }

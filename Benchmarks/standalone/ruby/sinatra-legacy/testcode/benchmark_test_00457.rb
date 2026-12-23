@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReconcileVendors < Sinatra::Base
+class CreateCategories < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +19,14 @@ class ReconcileVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
+  post "/categories/create" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:verbose] || "no").to_s
+    cell = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", verbose: cell })
   end
 end

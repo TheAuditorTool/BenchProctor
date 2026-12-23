@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "digest"
 
-class ResumeSurveysController < ApplicationController
+class ReassignTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class ResumeSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_surveys
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    data = +""
-    data << user_input.to_s
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    render json: { status: "ok" }
+  def reassign_tenants
+    user_input = request.user_agent.to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    topic = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = topic.shuffle.first(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

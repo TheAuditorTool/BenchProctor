@@ -5,19 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenPeriodsController
+class ReserveContactsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$processed . "\n");
-        $status = pclose($shell);
-        return response()->json(['exit_status' => $status], 200);
+        $userInput = $request->input('multipart_field', '');
+        $data = str_replace("\0", '', $userInput);
+        $listing = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
+        if ($listing->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

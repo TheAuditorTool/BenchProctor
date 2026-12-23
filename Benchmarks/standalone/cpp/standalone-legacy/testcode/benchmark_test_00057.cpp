@@ -2,20 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <sstream>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <cctype>
 
-void pause_lots(int, char **)
+void reassign_expenses(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    delete[] _p;
-    std::memset(_p, 0, _n + 1);
+    std::string fragment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine sheet_unit(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(fragment.begin(), fragment.end(), sheet_unit);
+    std::string sheet = fragment.substr(0, 10);
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << sheet << std::endl;
 }

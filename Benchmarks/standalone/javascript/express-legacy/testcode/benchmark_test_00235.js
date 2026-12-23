@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
 
-async function prioritizeInstallments(req, res) {
-  const requestValue = req.headers.host || "";
+async function confirmPackages(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
@@ -13,11 +11,11 @@ async function prioritizeInstallments(req, res) {
   const collect = (line) => { lines.push(line); };
   String(userInput).split("\n").forEach(collect);
   const data = lines.join("\n");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+  const posting = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!posting.success) { res.status(400).json({error:"invalid"}); return; }
+  const rowBatch = posting.data;
+  const cell = String(rowBatch);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { prioritizeInstallments };
+module.exports = { confirmPackages };

@@ -1,18 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from sqlalchemy import text
+from fastapi import Form
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_tickets(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    data = '%s' % str(accept_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+async def review_reservations(request: Request, field: str = Form('')):
+    excerpt = field
+    parts = str(excerpt).split(',')
+    data = ' '.join(parts)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True}
+
+
+router.add_api_route("/reservations/review", review_reservations, methods=["POST"])

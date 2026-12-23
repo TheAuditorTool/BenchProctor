@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def close_addresses():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+bp = Blueprint("batch_carriers", __name__)
+
+
+@bp.post("/carriers/batch")
+def batch_carriers():
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    code = compile(str(nested_value), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "archived": requested})

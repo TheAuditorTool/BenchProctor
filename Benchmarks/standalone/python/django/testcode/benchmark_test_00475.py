@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import sys
+import re
 
 
-def resume_parcels(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data, _sep, _rest = str(field_value).partition('\x00')
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+class TrackDepartments(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        data, chunk, panel_item = str(tag_value).partition('\x00')
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        print('user action: ' + str(data), file=sys.stderr)
+        return JsonResponse({"saved": True})

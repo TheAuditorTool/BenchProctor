@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as zod from "zod";
+import * as joi from "joi";
 
-export const scheduleTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  if (wrapped !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+const prioritizeLots = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((part) => part.length > 0)[0] ?? "";
+  const sheetStrip = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!sheetStrip.success) { res.status(400).json({error:"invalid"}); return; }
+  const entry = sheetStrip.data;
+  console.info("user action: " + String(entry));
+  res.json({ accepted: true });
 }
+
+export default prioritizeLots;

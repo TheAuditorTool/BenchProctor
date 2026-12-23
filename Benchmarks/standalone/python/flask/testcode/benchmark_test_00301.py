@@ -1,26 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import jsonschema
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("publish_purchases", __name__)
+bp = Blueprint("reopen_accounts", __name__)
 
 
-@bp.post("/purchases/publish")
-def publish_purchases():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data, _sep, _rest = str(field_value).partition('\x00')
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+@bp.post("/reopen", endpoint="accounts_reopen")
+def reopen_accounts():
+    block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_accounts',)) or {'value': ''})['value']
+    section_panel = []
+    for subject in str(block).split(','):
+        section_panel.append(subject.strip())
+    data = ','.join(section_panel)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return jsonify({'length': len(plaintext)}), 200
+
+
+@bp.post("/reopen/draft")
+def store_reopen_accounts():
+    memo = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_accounts', memo))
+    return jsonify({'saved': True}), 200

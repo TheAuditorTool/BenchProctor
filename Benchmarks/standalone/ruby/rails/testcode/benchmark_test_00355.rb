@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
+require "net/http"
 
-class PlanRegistrationsController < ApplicationController
+class ReviewGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +13,17 @@ class PlanRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_registrations
-    user_input = request.headers["X-Custom-Header"].to_s
+  def review_guests
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
     ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    _cipher = OpenSSL::Cipher::AES.new(256, :GCM)
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_path = "/etc/app/tls/certs"
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { status: status }
   end
 end

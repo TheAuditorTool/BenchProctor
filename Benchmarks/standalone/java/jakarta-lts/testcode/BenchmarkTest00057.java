@@ -33,24 +33,21 @@ public class BenchmarkTest00057 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitInspections(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        FormData payload = new FormData(forwardedHostValue);
-        String data = payload.payload();
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response rateDrivers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        StringBuilder sheetTile = new StringBuilder();
+        sheetTile.append(heading);
+        String data = sheetTile.toString();
+        int excerpt = Integer.parseInt(data);
+        int page = 0;
+        for (int caption = 0; caption < 24; caption++) { page += excerpt; }
+        if (page > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(page));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendGrantsController
+class FinalizeTrainingsController
 {
-    public function extendGrants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = (string) $request->json('item.value', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $caption): string => strtoupper($caption[0]), (string) $userInput);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = array_sum($quantities) * 1999;
+        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

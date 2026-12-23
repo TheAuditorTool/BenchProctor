@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import jsonschema
+import re
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def settle_lot(draft_column):
+    def arrange_block():
+        return draft_column.strip()
+    return arrange_block
 
-def split_warranties(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    reader = make_reader(ua_value)
-    data = reader()
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return JsonResponse({"saved": True})
+def archive_payments(request):
+    posting = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    phrase = settle_lot(posting)
+    data = phrase()
+    snapshot = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if snapshot is None:
+        return JsonResponse({'error': 'not an email address'}, status=400)
+    field_page = snapshot.group(1)
+    return JsonResponse({'domain': field_page}, status=200)

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { DataTypes, Sequelize } from "sequelize";
+import * as joi from "joi";
+import { createClient } from "redis";
 
-export const scheduleSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
+export const unlockCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const card: string[] = [];
+  for (const quoteField of String(userInput).split(',')) { if (quoteField !== '') { card.push(quoteField); } }
+  const data: string = card.join(',');
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ accepted: true });
 }

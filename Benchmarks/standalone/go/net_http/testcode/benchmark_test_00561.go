@@ -2,16 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
-	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateLeases(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	data := fmt.Sprintf("%.65536s", pathValue)
-	sum := blake2b.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type TrackBidsHandler struct{}
+
+func (TrackBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	quote, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	segmentBlock := string(quote)
+	_ = (&yaml.Node{}).Encode(segmentBlock)
+	var chunk []string
+	for _, draft := range strings.Split(segmentBlock, ",") {
+		if draft != "" {
+			chunk = append(chunk, draft)
+		}
+	}
+	data := strings.Join(chunk, ",")
+	detail := filepath.Join("/var/app/data", filepath.Base(data))
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, detail); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTrackBids(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /bids/track", TrackBidsHandler{})
 }

@@ -6,32 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
 
-void prioritize_periods(int argc, char **argv)
+static const char *tidy_line(const char *portion) { while (*portion == ' ') portion++; return portion; }
+
+void resume_leases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY _bf;
-    BF_set_key(&_bf, 16, _key);
-    unsigned char _padded[520];
-    memcpy(_padded, data, (size_t)_mlen);
-    int _coutl = _mlen + (8 - _mlen % 8);
-    memset(_padded + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
-    unsigned char _cout[520];
-    BF_cbc_encrypt(_padded, _cout, _coutl, &_bf, _civ, BF_ENCRYPT);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = tidy_line(user_input);
+    size_t phrase_line = strlen(data);
+    char *_dst = malloc(phrase_line + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, data, phrase_line + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

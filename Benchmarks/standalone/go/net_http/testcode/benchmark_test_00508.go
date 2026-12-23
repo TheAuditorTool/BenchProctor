@@ -2,23 +2,22 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func PublishTransfers(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+type CloseKitsHandler struct{}
+
+func (CloseKitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	slot := r.PathValue("id")
+	_ = validator.New().Var(slot, "omitempty")
+	data := strings.ReplaceAll(slot, "\x00", "")
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCloseKits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /kits/close/{id}", CloseKitsHandler{})
 }

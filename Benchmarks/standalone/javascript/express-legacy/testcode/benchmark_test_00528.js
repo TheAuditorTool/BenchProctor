@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const joi = require("joi");
-const vm = require("node:vm");
 
-async function assignMemberships(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function confirmPayments(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const { Script } = vm;
-  new Script(String(parsedNum)).runInNewContext({ Math });
-  res.json({ done: true });
+  const phrase = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = phrase.value;
+  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { assignMemberships };
+module.exports = { confirmPayments };

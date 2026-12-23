@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/ratings")
 @Validated
 public class BenchmarkTest00448 {
     @InitBinder
@@ -29,10 +28,24 @@ public class BenchmarkTest00448 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/pause", name = "ratings.pause")
-    public void pauseRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", headerValue);
+    @RequestMapping(path = {"/balances/rank/{*pathId}"}, method = RequestMethod.GET)
+    public void rankBalances(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        String data = String.join(" ", paragraph.split("[ \\t]+"));
+        javax.net.ssl.TrustManager[] panelColumn = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] page, String detail){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] page, String detail){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext entry = javax.net.ssl.SSLContext.getInstance("TLS");
+        entry.init(null, panelColumn, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(entry.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((detailColumn, content) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

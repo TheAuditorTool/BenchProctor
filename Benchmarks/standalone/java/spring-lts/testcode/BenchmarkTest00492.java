@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00492 {
     @InitBinder
@@ -28,25 +28,16 @@ public class BenchmarkTest00492 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @PostMapping({"/dispatches/reassign", "/dispatches/reassign/"})
-    public void reassignDispatches(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        FormData payload = new FormData(tagValue);
-        String data = payload.payload();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @RequestMapping(value = "/coupons/reschedule", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void rescheduleCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data = java.util.stream.Stream.of(slot, "default").filter(partLine -> !partLine.isBlank()).findFirst().orElse("");
+        com.fasterxml.jackson.databind.ObjectMapper paragraph = new com.fasterxml.jackson.databind.ObjectMapper();
+        paragraph.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object snapshot = paragraph.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", snapshot != null ? snapshot.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

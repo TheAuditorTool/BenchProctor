@@ -2,32 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizePortfolios(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func RankPositions(c *gin.Context) {
+	block := c.Query("id")
+	_ = validator.New().Var(block, "omitempty")
+	portionRecord := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(portionRecord, r) {
+			return -1
+		}
+		return r
+	}, block)
+	segment := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !segment.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	jsonValue := reqBody.Payload
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", jsonValue)
-	data := relayBuilder.String()
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

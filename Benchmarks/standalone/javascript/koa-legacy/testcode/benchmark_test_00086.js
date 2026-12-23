@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const splitDeliveries = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const settleArticles = async (ctx) => {
+  const requestValue = ctx.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+  const data = String(userInput).replace(/\u0000/g, "");
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-const router = new Router();
-router.post("/split", splitDeliveries);
-module.exports = router;
+module.exports = { settleArticles };

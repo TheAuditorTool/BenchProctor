@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeRostersController
+class TallyJobsController
 {
-    public function __invoke(Request $request)
+    public function tallyJobs(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        config(['tenant.display_name' => (string) $userInput]);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -4,12 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "sequel"
+require "cgi"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ExtendCampaigns < Sinatra::Base
+class RestoreAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,18 +19,18 @@ class ExtendCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/extend") do
+  post "/" do
     user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    data = CGI.unescape(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

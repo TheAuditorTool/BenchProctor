@@ -3,18 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReopenPositionsController
+class SettlePricesController
 {
-    public function reopenPositions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response(\Parsedown::instance()->setSafeMode(true)->text($caption), 200, ['Content-Type' => 'text/html']); }
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $chunk = [];
+        foreach (explode(',', (string) $userInput) as $samplePart) { $chunk[] = trim($samplePart); }
+        $data = implode(',', $chunk);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

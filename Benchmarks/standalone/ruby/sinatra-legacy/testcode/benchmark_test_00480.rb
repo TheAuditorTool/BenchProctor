@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class DuplicatePeriods < Sinatra::Base
-  enable :logging
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmExpenses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +20,12 @@ class DuplicatePeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    logger.info("Action: " + data)
+  post "/expenses/confirm" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    portion = ->(text_sheet) { text_sheet.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = portion.call(user_input)
+    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn transfer_seasons(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data: String = field_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| field_value.clone());
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", processed)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
+pub async fn rank_channels(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let sentence = {
+        let mut remark_piece = String::new();
+        while let Some(Ok(note)) = payload.next().await {
+            if let Some(sample) = note.content_disposition().and_then(|block| block.get_filename()) { remark_piece = sample.to_string(); break; }
         }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+        remark_piece
+    };
+    let data = sentence.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let asked_archived = query.get("archived").is_some_and(|flag| flag == "true");
+    if asked_archived && !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    log::info!("archived requested: {}", asked_archived);
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

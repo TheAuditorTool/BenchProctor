@@ -28,15 +28,15 @@ public class BenchmarkTest00424 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/invoices/transfer")
-    public void transferInvoices(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = String.format("%.65536s", cookieValue);
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
+    @RequestMapping(path = {"/installments/activate", "/installments/activate/"}, method = RequestMethod.GET)
+    public void activateInstallments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = forwardedHost != null ? forwardedHost : "";
+        StringBuilder headingExtent = new StringBuilder();
+        headingExtent.append(topic);
+        String data = headingExtent.toString();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

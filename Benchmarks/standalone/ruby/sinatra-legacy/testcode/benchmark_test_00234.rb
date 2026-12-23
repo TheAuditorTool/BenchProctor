@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "nokogiri"
 
-class PublishSurveys < Sinatra::Base
+class FinalizeTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,12 @@ class PublishSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/surveys/publish" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+  post Mustermann.new("/trips/finalize") do
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    data = sprintf("%s", user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const joi = require("joi");
 
-async function prioritizeCategories(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function batchPeriods(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
   const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + processed], (_err, stdout) => console.log(stdout));
+  const content = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: listingRecord, value: summary } = content.validate(data);
+  if (listingRecord) { res.status(400).json({error:"invalid"}); return; }
+  req.app.set("announcement", String(summary));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/categories/prioritize/:id").post(prioritizeCategories);
-};
+module.exports = { batchPeriods };

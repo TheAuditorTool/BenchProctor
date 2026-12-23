@@ -1,15 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_tasks() {
-  user_input="$HTTP_ACCEPT"
+plan_dispatches() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
   printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  exact_bytes=$(echo "$record_count * 4096" | bc)
-  if (( ${#exact_bytes} > 18 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  entry=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
+  entry="${entry:-name}"
+  summary_block='^(asc|desc|name|created)$'
+  if [[ ! "$entry" =~ $summary_block ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$entry" >> /var/app/data/order_by_usage.log
+  case "$data" in config.json|index.html|readme.md) clause="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  fragment=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$fragment"
+  mv -- "$fragment" "$clause"
 }
 
-list_tasks "$@"
+plan_dispatches "$@"

@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/teams")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00360 {
 
@@ -35,19 +34,21 @@ public class BenchmarkTest00360 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    private static String extendLine(String v) { return v.strip(); }
+
+    @GET
+    @Path("/hold")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishInspections(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response holdTeams(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xCustomHeader != null ? xCustomHeader : "";
+        String data = extendLine(heading);
+        com.vladsch.flexmark.parser.Parser postingPiece = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer draft = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String passage = draft.render(postingPiece.parse(data));
+        org.owasp.html.PolicyFactory slot = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String columnExtent = slot.sanitize(passage);
+        String streamedHtml = "<div class=\"comment\">" + columnExtent + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

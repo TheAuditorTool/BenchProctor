@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
-from fastapi.responses import JSONResponse
-import io
-import jsonschema
+from fastapi.responses import Response
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/rentals/resume", methods=["POST"])
-async def resume_rentals(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(user_id))
-    data = buffer.getvalue()
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+@router.api_route("/shipments/approve", methods=["POST"])
+async def approve_shipments(request: Request):
+    listing = request.headers.get('user-agent', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    element_unit = {'value': listing}
+    data = element_unit.get('value', '')
+    requested = request.query_params.get('bio', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

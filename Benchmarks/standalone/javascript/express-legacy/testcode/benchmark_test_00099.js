@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function cancelVendors(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+async function estimateReturns(req, res) {
+  const requestValue = req.body.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  let quote = (Date.now() % 2147483646) + 1;
+  const gatherSlip = () => { quote = (quote * 48271) % 2147483647; return quote; };
+  const token = gatherSlip().toString(36) + gatherSlip().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/vendors/cancel").post((req, res, next) => cancelVendors(req, res).catch(next));
-};
+module.exports = { estimateReturns };

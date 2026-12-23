@@ -4,12 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SummarizeCampaigns < Sinatra::Base
-  enable :sessions
+class SuspendForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,22 +17,13 @@ class SummarizeCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/summarize") do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post Mustermann.new("/forecasts/suspend") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    owned_record = owned_records[position.to_i].to_s
-    resource = DB[:resources].where(id: owned_record.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+    chunk = { "value" => user_input }
+    data = chunk.fetch("value", "")
+    Marshal.load(data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

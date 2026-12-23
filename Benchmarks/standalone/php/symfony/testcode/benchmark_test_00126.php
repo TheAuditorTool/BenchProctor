@@ -6,17 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RescheduleExpensesController
+class ReconcileExpensesController
 {
-    #[Route(path: '/expenses/reschedule', name: 'expenses_reschedule', methods: ['POST'])]
-    public function rescheduleExpenses(Request $request)
+    #[Route(path: '/expenses/reconcile', name: 'expenses_reconcile', methods: ['POST'])]
+    public function reconcileExpenses(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $listing = explode(',', $userInput);
+        $data = implode(' ', $listing);
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

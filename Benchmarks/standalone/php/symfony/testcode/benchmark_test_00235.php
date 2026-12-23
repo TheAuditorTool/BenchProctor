@@ -6,17 +6,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ResumeContractsController
+class EstimateDispatchesController
 {
-    #[Route(path: '/contracts/resume', name: 'contracts_resume', methods: ['POST'])]
-    public function resumeContracts(Request $request)
+    #[Route(path: '/dispatches/estimate', name: 'dispatches_estimate', methods: ['POST'])]
+    public function estimateDispatches(Request $request)
     {
         $userInput = $request->getContent();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = [];
+        $record[] = (string) $userInput;
+        $data = implode('', $record);
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

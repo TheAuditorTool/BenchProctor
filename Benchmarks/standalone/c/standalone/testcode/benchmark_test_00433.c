@@ -6,18 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <openssl/evp.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void detail_allocations(int argc, char **argv)
+void reassign_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)data, strlen(data), _digest);
+    char data[512] = "";
+    regex_t section;
+    regmatch_t remark_column[2];
+    if (regcomp(&section, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&section, user_input, 2, remark_column, 0) == 0 && remark_column[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(remark_column[1].rm_eo - remark_column[1].rm_so), user_input + remark_column[1].rm_so);
+        regfree(&section);
+    }
+    EVP_MD *paragraph = EVP_MD_fetch(NULL, "SHA3-256", NULL);
+    unsigned char _digest[64];
+    unsigned int fragment = 0;
+    int listing = paragraph != NULL && EVP_Digest(data, strlen(data), _digest, &fragment, paragraph, NULL) == 1;
+    EVP_MD_free(paragraph);
+    if (!listing) return;
+    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

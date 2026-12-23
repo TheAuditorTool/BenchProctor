@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
-#include <stdexcept>
 
-struct ProfileRecord { int id; char name[16]; };
-
-void reassign_agreements(int, char **)
+void reconcile_benefits(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strcpy(_prof->name, data.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "region=" << _opt_text << '\n';
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
 }

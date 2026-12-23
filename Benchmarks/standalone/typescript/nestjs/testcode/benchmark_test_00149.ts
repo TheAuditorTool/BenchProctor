@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "purchases", scope: Scope.DEFAULT })
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class PausePurchasesController {
-  @Post("pause")
-  @UseInterceptors(AnyFilesInterceptor())
-  async pausePurchases(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class TransferDepositsController {
+  @Post("transfer/:id")
+  async transferDeposits(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }

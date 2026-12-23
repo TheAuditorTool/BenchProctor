@@ -6,31 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-void extend_proposals(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void lock_suppliers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, _enc_key, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, _mac_key, NULL);
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    int _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) return;
-    size_t _total = 16 + (size_t)(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, NULL);
-    fwrite(_sealed, 1, _total + 32, stdout);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("region: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    if (_entry.label[0] == '\0') goto note;
+    printf("%s\n", _entry.label);
+    note:
+    free(_name);
 }

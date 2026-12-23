@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import logging
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import subprocess
+import sys
 
 
-logging.basicConfig(level=logging.INFO)
+router = APIRouter()
 
-async def pin_leads(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = '%s' % (path_value,)
-    logging.info('User action: ' + str(data))
+
+@router.post("/update")
+async def update_tours(request: Request):
+    item = (await request.body()).decode('utf-8')
+    data = str(item).replace('\x00', '')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return {"updated": True}

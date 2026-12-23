@@ -6,16 +6,28 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/fleets/schedule', methods: ['POST'])]
-class ScheduleFleetsController
+enum HoldEstimatesBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route('/estimates/hold', methods: ['POST'])]
+class HoldEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $paragraph = ['value' => $userInput];
+        $data = $paragraph['value'] ?? '';
+        $elementUnit = HoldEstimatesBillingCycle::tryFrom((string)$data) ?? HoldEstimatesBillingCycle::Monthly;
+        $portion = $elementUnit->label();
+        return new JsonResponse(['cycle' => $portion], 200);
     }
 }

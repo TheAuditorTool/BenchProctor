@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,17 +16,34 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller("collections")
 @UseFilters(FailureFilter)
-export class HoldFacilitiesController {
-  @Post("hold")
-  @UseInterceptors(FileInterceptor("file"))
-  async holdFacilities(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    vm.compileFunction(String(data))();
-    return { created: true };
+export class DuplicateCollectionsController {
+  @Post("duplicate")
+  async duplicateCollections(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    class JournalPage {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
+    }
+    const notice = new JournalPage();
+    notice.value = String(data);
+    const detailPage = validateSync(notice);
+    if (detailPage.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const phrase = notice.value;
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + phrase + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }

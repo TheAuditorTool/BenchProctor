@@ -2,33 +2,44 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyTeams(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": forwardedIP})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedIP)
-	data := draftBuf.String()
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
+func UpdateRegistrations(c *gin.Context) {
+	memo := c.PostForm("field")
+	_ = validator.New().Var(memo, "omitempty")
+	data := acceptForm(submissionForm{payload: memo, size: len(memo)})
+	outlinePiece := validator.New()
+	outlinePiece.RegisterValidation("schema", func(paragraph validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(paragraph.Field().String())
+	})
+	if err := outlinePiece.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerNotifyTeams(r gin.IRouter) {
-	r.Group("/teams").POST("/notify", NotifyTeams)
 }

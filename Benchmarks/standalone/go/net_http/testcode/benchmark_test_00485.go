@@ -2,28 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func TallyTickets(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data := strings.TrimFunc(uaValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+func LockRefunds(w http.ResponseWriter, r *http.Request) {
+	var part struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	postingPiece := part.Payload
+	paragraph := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(paragraph, r) {
+			return -1
+		}
+		return r
+	}, postingPiece)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerLockRefunds(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /refunds/lock", func(w http.ResponseWriter, r *http.Request) { LockRefunds(w, r) })
 }

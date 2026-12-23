@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UpdateEnrollmentsController {
-  @RequestMapping({ path: "enrollments/update", method: RequestMethod.POST })
-  async updateEnrollments(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    vm.runInThisContext(String(data));
-    return { created: true };
+export class UnlockDeliveriesController {
+  @Post("unlock")
+  @UseInterceptors(AnyFilesInterceptor())
+  async unlockDeliveries(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function convertLot(element: string): string { return element.normalize("NFC"); }
+    const data: string = convertLot(userInput);
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

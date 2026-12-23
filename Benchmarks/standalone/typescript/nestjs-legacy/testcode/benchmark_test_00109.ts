@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,23 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("grants")
+@Controller({ path: "suppliers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateGrantsController {
-  @RequestMapping({ path: "create/:id", method: RequestMethod.POST })
-  async createGrants(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class ActivateSuppliersController {
+  @Post("activate")
+  async activateSuppliers(@Cookies("session_token") cookieToken: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const paragraph = String(ratioQuery ?? "0.5");
+    const captionPanel = parseFloat(String(paragraph));
+    res.set("X-Ratio", String(captionPanel));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    eval(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [CreateGrantsController] })
-export class CreateGrantsModule {}

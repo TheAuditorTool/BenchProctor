@@ -2,33 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type DuplicateLeadsHandler struct{}
+type SettleMilestonesHandler struct{}
 
-func (DuplicateLeadsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func (SettleMilestonesHandler) handle(c *gin.Context) {
+	fragment := c.Request.Header.Values("X-Tag")
+	var excerptCard string
+	if len(fragment) > 0 {
+		excerptCard = fragment[0]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		anonymous := "anonymous"
-		result = &anonymous
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	data := strings.Join(strings.FieldsFunc(excerptCard, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	piece := filepath.Clean(data)
+	os.Remove("/var/app/data/" + piece)
+	c.JSON(200, gin.H{"code": "OK"})
 }

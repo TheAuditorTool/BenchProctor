@@ -6,18 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class ExtendSeasonsController
+class SplitPatientsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $stored = password_hash(base64_encode(hash_final($passwordCtx, true)), PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SplitPatients']) ?: '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = hash('sha256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SplitPatients', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

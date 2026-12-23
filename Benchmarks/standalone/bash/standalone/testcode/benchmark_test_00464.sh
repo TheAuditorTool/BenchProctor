@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_fulfillments() {
-  user_input="${HTTP_X_TAG%%, *}"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  echo "data" > "$checked_path"
+reassign_prescriptions() {
+  user_input="$(cat /dev/stdin)"
+  data=$(printf "%b" "$user_input")
+  topic=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$topic" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-settle_fulfillments "$@"
+reassign_prescriptions "$@"

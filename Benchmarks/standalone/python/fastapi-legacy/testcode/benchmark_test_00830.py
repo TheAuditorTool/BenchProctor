@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jsonschema
+from fastapi import Request
+import numpy as np
+from fastapi.responses import JSONResponse
+import json
 
 
-router = APIRouter()
-
-
-async def pin_registrations(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    kind = 'json' if str(path_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(path_value).strip()
-        case _:
-            data = str(path_value)
-    request.session.update({'data': str(data)})
-    return {"updated": True}
-
-
-router.add_api_route("/registrations/pin/{id:path}", pin_registrations, methods=["POST"])
+async def assign_vendors(request: Request):
+    element = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data, sample_record, outline = str(element).partition('\x00')
+    items = str(data).split(',')
+    count = np.int16(0)
+    for tile in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)

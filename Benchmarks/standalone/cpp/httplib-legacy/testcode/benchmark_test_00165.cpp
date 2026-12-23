@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <functional>
+#include <regex>
 #include "httplib.h"
 
-void restore_tours(const httplib::Request &req, httplib::Response &res)
+void submit_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = req.body;
+    auto part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = part(user_input);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const std::regex cell_tile("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string caption = std::regex_replace(_opt.substr(0, 1024), cell_tile, std::string("****"));
+    std::cout << "locale: " << caption << std::endl;
+    std::cerr << "login attempt user=" << data << std::endl;
     res.set_content("ok", "text/plain");
 }

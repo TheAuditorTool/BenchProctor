@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
+
+class ScrollBlock:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def finalize_devices(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '{}'.format(user_id)
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/devices/finalize", finalize_devices, methods=["POST"])
+@router.post("/assign")
+async def assign_events(request: Request):
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['scope'] = requested
+    sentence = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = ScrollBlock(sentence).value
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

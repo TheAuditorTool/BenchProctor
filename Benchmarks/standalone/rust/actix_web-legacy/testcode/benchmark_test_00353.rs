@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reconcile_fulfillments(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let fields = std::collections::HashMap::from([("value", host_value.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    if contacts.serialize(ContactRecord { name: &processed, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reopen_benefits(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let passage = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let data = match passage.chars().next() { Some(_) => passage.clone(), None => "default".to_string() };
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|title_lot| title_lot <= ' ') { return HttpResponse::BadRequest().finish(); }
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/fulfillments/reconcile", actix_web::web::post().to(reconcile_fulfillments));
+    cfg.route("/benefits/reopen", actix_web::web::post().to(reopen_benefits));
 }

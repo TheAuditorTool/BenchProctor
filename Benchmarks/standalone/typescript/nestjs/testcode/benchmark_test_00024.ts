@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("promotions")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcilePromotionsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcilePromotions(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const data = `${userInput}`;
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class SuspendContactsController {
+  @RequestMapping({ path: "contacts/suspend", method: RequestMethod.POST })
+  async suspendContacts(@Body("variables") vars: { input?: string }, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const scopeParam = String(scopeQuery ?? "own");
+    if (scopeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+    const row: string[] = [];
+    for (const noteEntry of String(userInput).split(',')) { if (noteEntry !== '') { row.push(noteEntry); } }
+    const data: string = row.join(',');
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
-
-@Module({ controllers: [ReconcilePromotionsController] })
-export class ReconcilePromotionsModule {}

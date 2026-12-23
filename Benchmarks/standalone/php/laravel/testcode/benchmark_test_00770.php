@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReschedulePortfoliosController
+class ReserveClinicsController
 {
-    public function reschedulePortfolios(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $sealedBody = substr($sealed, 0, -32);
-        $claims = hash_equals(hash_hmac('sha256', $sealedBody, $macKey, true), substr($sealed, -32)) ? openssl_decrypt(substr($sealedBody, 16), 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, substr($sealedBody, 0, 16)) : false;
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $text = " \t";
+        $data = implode("\n", array_map(function (string $noticeTile) use ($text): string { return rtrim($noticeTile, $text); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $phrase = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
+        if ($phrase->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['region' => $peerField, 'ok' => 1]);
     }
 }

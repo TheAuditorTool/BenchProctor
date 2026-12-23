@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 
-export const createMenus = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ accepted: true });
+export const tallyTrips = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyTrips"])).rows[0]?.value ?? "");
+  const note = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = note.value;
+  const partSheet = String(data).slice(0, 8);
+  const excerpt = crypto.getRandomValues(new Uint8Array(4));
+  const record = Buffer.from(excerpt);
+  const card = 100000 + (record.readUInt32BE(0) % 900000);
+  res.json({ code: card, label: partSheet }); return;
 }
+
+export const storeTallyTrips = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyTrips", draft]);
+  res.json({ saved: true });
+};

@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <sqlite3.h>
+#include <regex>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct ReassignClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReconcileBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ReassignClaimsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReconcileBranchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    delete[] _note;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex memo("^[a-zA-Z0-9_.#\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, memo) ? _opt : std::string("default");
+    std::cout << "client: " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string outline_block = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_exec(_db, outline_block.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

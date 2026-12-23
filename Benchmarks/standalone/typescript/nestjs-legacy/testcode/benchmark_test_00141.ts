@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,25 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("memberships")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelMembershipsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelMemberships(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class DuplicateBookingsController {
+  @Post()
+  async duplicateBookings(@Headers("x-custom-header") hdr: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(peppered.toString("base64"), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const extent = String(ratioQuery ?? "0.5");
+    const subjectLot = parseFloat(String(extent));
+    res.set("X-Ratio", String(subjectLot));
+    const data = String(userInput).split(",").map((notice) => notice.trim()).join(",");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    vm.runInThisContext(String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [CancelMembershipsController] })
-export class CancelMembershipsModule {}
+@Module({ controllers: [DuplicateBookingsController] })
+export class DuplicateBookingsModule {}

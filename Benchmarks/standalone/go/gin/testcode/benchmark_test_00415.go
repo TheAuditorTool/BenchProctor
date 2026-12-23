@@ -4,37 +4,49 @@ package testcode
 import (
 	"context"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func EstimatePortfolios(c *gin.Context) {
-	userID := c.Query("id")
-	_ = validator.New().Var(userID, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, userID)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+type RescheduleVisitsHandler struct{}
+
+func (RescheduleVisitsHandler) handle(c *gin.Context) {
+	var element string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RescheduleVisits").Scan(&element)
+	draftEntry := context.WithValue(context.Background(), ctxKey("request_value"), element)
+	data, _ := draftEntry.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }
 
-func registerEstimatePortfolios(r gin.IRouter) {
-	r.Group("/portfolios").POST("/estimate", EstimatePortfolios)
+type StoreRescheduleVisitsHandler struct{}
+
+func (StoreRescheduleVisitsHandler) handle(c *gin.Context) {
+	excerpt := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RescheduleVisits", excerpt); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

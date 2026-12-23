@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as nunjucks from "nunjucks";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +18,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class HoldReviewsController {
-  @Post()
-  async holdReviews(@Headers("referer") referer: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = referer || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(caption)); }
-    const data = `${userInput}`;
-    const _clean = isoDompurify.sanitize(String(data));
-    const processed = _clean;
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class RestoreAgreementsController {
+  @RequestMapping({ path: "agreements/restore", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async restoreAgreements(@UploadedFile() file: Express.Multer.File, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const notice = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", notice);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [HoldReviewsController] })
-export class HoldReviewsModule {}

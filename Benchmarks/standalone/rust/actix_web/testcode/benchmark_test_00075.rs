@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn pause_terms(body: web::Bytes) -> HttpResponse {
+#[actix_web::post("/suppliers/reopen")]
+pub async fn reopen_suppliers(body: web::Bytes) -> HttpResponse {
     let raw_body = String::from_utf8_lossy(&body).to_string();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: raw_body.len(), payload: raw_body.clone() });
-    let member_salt: [u8; 16] = rand::random();
-    let mut derived_key = [0u8; 32];
-    let Ok(scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &member_salt, &scrypt_params, &mut derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(member_salt), hex::encode(derived_key));
-    let mut _name = [0u8; 4];
-    rand::fill(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let heading = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = raw_body.chars().filter(|c| !heading.contains(c)).collect();
+    static PALETTE_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !PALETTE_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&data);
+    card_page.push_str("</h3></article>");
+    HttpResponse::Ok().content_type("text/html").body(card_page)
 }

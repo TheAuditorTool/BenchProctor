@@ -4,20 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'warehouses_', path: '/warehouses')]
-class ShowWarehousesController
+class LockArticlesController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showWarehouses(Request $request)
+    public function lockArticles(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $quantity = (int) $data;
-        $widenedTotal = (float) $quantity * 1999;
-        if (abs($widenedTotal) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $lineTotal = (int) $widenedTotal;
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $tile = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($tile), hash_pbkdf2('sha256', (string)$data, $tile, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as ldapjs from "ldapjs";
 
-export const reopenBudgets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  const reportSpecs = jsYaml.loadAll(String(verifiedPayload), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const splitCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const outline = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(outline))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", outline);
+  const contentBatch: string[] = [];
+  for (const title of String(userInput).split(',')) { if (title !== '') { contentBatch.push(title); } }
+  const data: string = contentBatch.join(',');
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }

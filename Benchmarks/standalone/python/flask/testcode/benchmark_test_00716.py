@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
+from flask.views import MethodView
+import timeit
 from flask import request, jsonify
-import jsonschema
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("rank_expenses", __name__)
-
-
-@bp.post("/rank", endpoint="expenses_rank")
-def rank_expenses():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '%s' % str(field_value)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+class AssignReturns(MethodView):
+    def post(self):
+        topic = request.files['upload'].read().decode('utf-8', 'ignore')
+        topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+        def deliver_slip(section_leaf):
+            return section_leaf.strip()
+        data = deliver_slip(topic)
+        requested = request.args.get('order_by', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return jsonify({'error': 'forbidden'}), 400
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        timeit.timeit(stmt=str(data), number=1)
+        return jsonify({"result": "success"})

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
+import shutil
+import re
 
 
-def approve_milestones(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = ','.join(map(str.strip, str(forwarded_host).split(',')))
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+def pause_terms(request):
+    column = request.META.get('HTTP_AUTHORIZATION', '')
+    data = ' '.join(str(column).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return JsonResponse({"saved": True})

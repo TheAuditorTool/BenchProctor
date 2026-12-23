@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import hashlib
 from fastapi.responses import JSONResponse
-import contextvars
+from pydantic import create_model
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/bookings/approve", methods=["POST"])
-async def approve_bookings(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    _request_value.set(header_value)
-    data = _request_value.get()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@router.post("/archive")
+async def archive_pickups(request: Request):
+    remark = (await request.form()).get('multipart_field', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = str(remark).replace('\x00', '')
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

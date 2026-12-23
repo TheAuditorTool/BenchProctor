@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 
-const mergeCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ accepted: true });
+export const unlockPartners = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((segment) => segment.trim()).join(",");
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
-
-export default mergeCampaigns;

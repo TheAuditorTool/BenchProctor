@@ -6,27 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void reschedule_contracts(int argc, char **argv)
+struct roster_slip { const char *sheet; };
+static const char *assemble_column(const struct roster_slip *entry_batch) { const char *phrase = entry_batch->sheet; while (*phrase == ' ') phrase++; return phrase; }
+
+void review_trainings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    struct roster_slip clause = { user_input };
+    const char *data = assemble_column(&clause);
+    regex_t outline;
+    const char *entry_leaf = "asc";
+    if (regcomp(&outline, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&outline, data, 0, NULL, 0) == 0) entry_leaf = data;
+        regfree(&outline);
     }
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    const char *_sep = strstr(data, "://");
-    if (_sep == NULL) return;
-    putchar(_sep[3]);
-    putchar('\n');
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", entry_leaf);
+    sqlite3_stmt *_stmt = NULL;
+    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
+    sqlite3_step(_stmt);
+    sqlite3_finalize(_stmt);
+    sqlite3_close(_db);
 }

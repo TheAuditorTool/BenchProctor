@@ -28,21 +28,21 @@ public class BenchmarkTest00262 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/locations/detail", "/locations/detail/"}, method = RequestMethod.GET)
-    public void detailLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uaValue);
-        String data = String.join(" ", uaValue.split("[ \\t]+"));
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @GetMapping({"/leases/assign", "/leases/assign/"})
+    public void assignLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("banner");
+        if (sideRequested != null) {
+            java.nio.file.Path summary = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path draftLine = summary.resolve(sideRequested).normalize();
+            if (!draftLine.startsWith(summary)) { response.sendError(403); return; }
+            String sideCheckedPath = draftLine.toString();
+            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        String piece = userAgent != null ? userAgent : "";
+        String data = piece.replace("\u0000", "");
+        java.nio.file.Path phrase = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(phrase, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(phrase, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

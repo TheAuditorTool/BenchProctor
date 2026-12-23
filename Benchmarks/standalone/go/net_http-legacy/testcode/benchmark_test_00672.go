@@ -2,36 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"context"
 	"net/http"
+	texttemplate "text/template"
+	"time"
 
-	"golang.org/x/crypto/pbkdf2"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func CancelShipments(w http.ResponseWriter, r *http.Request) {
+type ShowCartsHandler struct{}
+
+func (ShowCartsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	signoff := r.Header.Get("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
+	}
+	var card bytes.Buffer
+	if err := goldmark.New().Convert([]byte(signoff), &card); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	signoffProcessed := card.String()
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
+}
+
+func registerShowCarts(serveMux *http.ServeMux) {
+	serveMux.Handle("/carts/show", ShowCartsHandler{})
 }

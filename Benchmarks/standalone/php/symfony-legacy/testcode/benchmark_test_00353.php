@@ -5,17 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReviewVehiclesController
+class ReopenContractsController
 {
-    public function __invoke(Request $request)
+    public function reopenContracts(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $tile = new \Redis();
+        $tile->connect('cache', 6379);
+        $tile->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

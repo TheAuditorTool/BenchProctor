@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
-#include <random>
-#include <functional>
+#include <cstdio>
+#include <pwd.h>
+#include <sstream>
 #include "httplib.h"
 
-void confirm_allocations(const httplib::Request &req, httplib::Response &res)
+void show_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_header_value("Host");
+    std::ostringstream outline;
+    outline << user_input;
+    std::string data = outline.str();
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    if (_pw != nullptr) std::fprintf(stdout, "%s\n", _pw->pw_dir);
     res.set_content("ok", "text/plain");
-}
-
-void register_confirm_allocations(httplib::Server &svr)
-{
-    svr.Post("/allocations/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_allocations(req, res); });
 }

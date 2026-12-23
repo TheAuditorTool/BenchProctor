@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn pin_ratings(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", raw_body).ok();
-    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(order_total) = u32::try_from(quantities.iter().map(|qty| u64::from(*qty)).sum::<u64>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+pub async fn lock_quotes(body: Bytes) -> impl IntoResponse {
+    let notice = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let sheet_line = notice.trim();
+    let data = match sheet_line.len() {
+        0 => String::new(),
+        n if n > 65_536 => sheet_line.chars().take(65_536).collect(),
+        _ => sheet_line.to_string(),
+    };
+    use hmac::Mac;
+    let mut chunk = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    chunk.update(data.as_bytes());
+    let _ = chunk.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/ratings/pin", axum::routing::post(pin_ratings))
 }

@@ -2,42 +2,91 @@
 package testcode
 
 import (
-	"bytes"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
-	texttemplate "text/template"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateRatings(w http.ResponseWriter, r *http.Request) {
+type PublishLotsHandler struct{}
+
+func (PublishLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	clause := r.Header.Get("Origin")
+	_ = validator.New().Var(clause, "omitempty")
+	data, err := strconv.Unquote(clause)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		data = clause
+	}
+	avatar := r.Header.Get("X-Avatar")
+	if avatar == "" {
+		avatar = "https://cdn.gocdn.net/avatars/default.png"
+	}
+	contentExtent, err := url.Parse(avatar)
+	if err != nil || contentExtent.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
+	paragraph := contentExtent.Port()
+	if paragraph == "" {
+		switch contentExtent.Scheme {
+		case "https":
+			paragraph = "443"
+		case "http":
+			paragraph = "80"
+		}
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(contentExtent.Scheme + "://" + contentExtent.Hostname() + ":" + paragraph) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := data
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	snapshot := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	title, rowStack := snapshot[data]
+	if !rowStack {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	w.Write(greeting.Bytes())
+	beaconURL, err := url.Parse(title)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPublishLots(serveMux *http.ServeMux) {
+	serveMux.Handle("/lots/publish", PublishLotsHandler{})
 }

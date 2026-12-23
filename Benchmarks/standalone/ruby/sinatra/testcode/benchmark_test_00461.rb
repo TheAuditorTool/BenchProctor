@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class NotifyRefunds < Sinatra::Base
+class DetailShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,12 @@ class NotifyRefunds < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match.captures.map(&:to_i)
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = sprintf("%s", user_input)
+    hasher = Digest::SHA256.new
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ digest: digest })
   end
 end

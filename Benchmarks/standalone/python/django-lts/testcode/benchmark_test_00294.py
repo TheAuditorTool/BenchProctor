@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import timeit
-import jsonschema
+import os
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def publish_rosters(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = str(cookie_value)[:1048576]
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+def reserve_suppliers(request):
+    record = request.POST.get('multipart_field', '')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(record), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("suppliers/reserve", reserve_suppliers, name="suppliers-reserve"),
+]

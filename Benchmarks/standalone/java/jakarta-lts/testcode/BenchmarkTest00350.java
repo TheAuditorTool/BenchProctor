@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -15,12 +14,6 @@ import jakarta.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00350 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,17 +34,17 @@ public class BenchmarkTest00350 {
         }
     }
 
-    @POST
-    @Path("/reviews/reschedule")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/memberships/submit")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleReviews(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = jsonValue.replace("\u0000", "");
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    public Response submitMemberships(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = forwardedHost != null ? forwardedHost : "";
+        String data = java.util.Arrays.stream(chunk.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.nio.file.Path partPage = java.nio.file.Paths.get(data).getFileName();
+        String outline = "/var/app/data/" + (partPage == null ? "index" : partPage.toString());
+        try (java.io.InputStream portion = new java.io.FileInputStream(outline)) {
+            response.setHeader("X-File-Bytes", String.valueOf(portion.readAllBytes().length));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

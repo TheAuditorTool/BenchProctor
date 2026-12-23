@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00068 {
 
@@ -34,18 +35,18 @@ public class BenchmarkTest00068 {
     }
 
     @GET
-    @Path("/")
+    @Path("/carts/track")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String inviteSymbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] entropy = new byte[10];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 10); }
-        StringBuilder inviteBuilder = new StringBuilder();
-        for (byte b : entropy) { inviteBuilder.append(inviteSymbols.charAt(b & 31)); }
-        String inviteCode = inviteBuilder.toString();
-        response.setHeader("X-Invite", Integer.toHexString(forwardedIp.hashCode()) + "-" + inviteCode);
+    public Response trackCarts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        byte[] captionSheet = new byte[detail.length() / 2];
+        for (int element = 0; element < captionSheet.length; element++) {
+            captionSheet[element] = (byte) Integer.parseInt(detail.substring(element * 2, element * 2 + 2), 16);
+        }
+        String data = new String(captionSheet, java.nio.charset.StandardCharsets.UTF_8);
+        String subject = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + subject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

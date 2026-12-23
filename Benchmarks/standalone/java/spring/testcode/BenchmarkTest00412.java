@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/badges")
 @Validated
 public class BenchmarkTest00412 {
     @InitBinder
@@ -29,18 +28,18 @@ public class BenchmarkTest00412 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/track", name = "badges.track", consumes = "multipart/form-data")
-    public void trackBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/trips/create", "/trips/create/"}, method = RequestMethod.POST)
+    public void createTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = java.util.Optional.ofNullable(cell).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cell);
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        java.util.Map<String, Object> draftPart = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (draftPart == null) {
+            draftPart = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", draftPart);
+        }
+        draftPart.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

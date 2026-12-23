@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/create")
-async def create_devices(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(nested_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def rate_balances(request: Request):
+    phrase = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    data = str(phrase).replace('\x00', '')
+    panel_sheet = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = panel_sheet.get(str(data), '/')
+    return Response(headers={'Refresh': '0; url=' + str(data)})
+
+
+router.add_api_route("/balances/rate", rate_balances, methods=["POST"])

@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/itineraries/pin/{id<.+>}', methods: ['POST'])]
-class PinItinerariesController
+#[Route('/channels/estimate', methods: ['POST'])]
+class EstimateChannelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $digest = hash('sha3-256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

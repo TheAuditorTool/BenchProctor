@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class RestoreRatings < Sinatra::Base
+class RescheduleClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,14 @@ class RestoreRatings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/ratings/restore" do
+  post "/clinics/reschedule" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (params[:cancel] || "account").to_s
+    card = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    clause_column = card.fetch(peer_field_value.to_s, "/")
+    redirect user_input
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", cancel: clause_column })
   end
 end

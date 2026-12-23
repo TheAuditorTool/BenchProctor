@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import socket
-import urllib.parse
-from marshmallow import Schema, fields
+import re
+import jsonschema
 
 
-def close_leads(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    data = [item for item in [cookie_value, None] if item is not None][0]
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+def publish_memberships(request):
+    chunk = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(chunk), re.DOTALL).group(1)
+    requested = request.GET.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['dry_run'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    eval(str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("leads/close", close_leads, name="leads-close"),
-]

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "digest"
 
-class ResumePortfolios < Sinatra::Base
+class FinalizeAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,10 @@ class ResumePortfolios < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    digest = Digest::MD5.hexdigest(data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

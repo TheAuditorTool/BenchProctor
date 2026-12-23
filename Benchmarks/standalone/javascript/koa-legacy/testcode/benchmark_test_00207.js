@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const reconcilePurchases = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const rateCoupons = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = caption.value;
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+  ctx.body = { ack: true };
 }
 
-module.exports = { reconcilePurchases };
+module.exports = { rateCoupons };

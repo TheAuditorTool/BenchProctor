@@ -6,18 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void confirm_expenses(int argc, char **argv)
+void create_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    if (strlen(data) < 32 - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
-    puts(_dst);
-    free(_dst);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY title;
+    BF_set_key(&title, 16, _key);
+    unsigned char item_page[520];
+    memcpy(item_page, data, (size_t)_mlen);
+    int _coutl = _mlen + (8 - _mlen % 8);
+    memset(item_page + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
+    unsigned char _cout[520];
+    fwrite(_civ, 1, sizeof(_civ), stdout);
+    BF_cbc_encrypt(item_page, _cout, _coutl, &title, _civ, BF_ENCRYPT);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
 }

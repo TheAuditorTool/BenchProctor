@@ -1,18 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import json
-import os
-import secrets
+import csv
+from rest_framework import serializers
 from pydantic import create_model
-from app_runtime import db
 
 
-def submit_reservations(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data, _sep, _rest = str(json_value).partition('\x00')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def price_programs(request):
+    requested = request.GET.get('page', '1')
+    class BookletUnit(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%]+\\Z")
+    cell = BookletUnit(data={'value': str(requested)})
+    if not cell.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session['page'] = requested
+    section_group = request.COOKIES.get('session_token', '')
+    section_group = create_model('_RequestModel', value=(str | None, None))(value=section_group).value
+    match {'value': section_group}:
+        case {'value': data}:
+            pass
+    class BookletUnit(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%]+\\Z")
+    cell = BookletUnit(data={'value': str(data)})
+    if not cell.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True})

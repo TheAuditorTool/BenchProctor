@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/installments")
+@RequestMapping("/devices")
 @Validated
 public class BenchmarkTest00519 {
     @InitBinder
@@ -29,16 +29,15 @@ public class BenchmarkTest00519 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/confirm", name = "installments.confirm")
-    public void confirmInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data = String.join(" ", authHeader.split("[ \\t]+"));
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
-        }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/unlock", name = "devices.unlock")
+    public void unlockDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        String data = String.format("%.65536s", block);
+        String draftLine = data.replaceAll("(?i)</?script[^>]*>", "");
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(draftLine);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

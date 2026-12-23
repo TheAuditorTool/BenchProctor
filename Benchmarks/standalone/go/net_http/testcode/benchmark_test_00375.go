@@ -2,37 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"crypto/sha3"
+	"encoding/hex"
 	"net/http"
-	"os"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveStores(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, checkedPath); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ConfirmMenus(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(part)
+	data := strings.ReplaceAll(part, "\x00", "")
+	listingGroup := sha3.New256()
+	listingGroup.Write([]byte(data))
+	hashStr := hex.EncodeToString(listingGroup.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerReserveStores(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /stores/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveStores(w, r) })
+func registerConfirmMenus(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /menus/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmMenus(w, r) })
 }

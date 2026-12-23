@@ -4,15 +4,14 @@
 #include <cstring>
 #include "httplib.h"
 
-void cancel_badges(const httplib::Request &req, httplib::Response &res)
+void resume_claims(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) return;
+    std::string user_input = req.matches[1].str();
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    _p = new char[user_input.size() + 1];
+    std::strcpy(_p, user_input.c_str());
     std::cout << _p << std::endl;
     delete[] _p;
     res.set_content("ok", "text/plain");

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller({ path: "leases", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockRostersController {
-  @Post("lock")
-  @UseInterceptors(AnyFilesInterceptor())
-  async lockRosters(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+export class ReconcileLeasesController {
+  @Post("reconcile")
+  @UseInterceptors(FileInterceptor("file"))
+  async reconcileLeases(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return res.redirect(303, String(data));
   }
 }

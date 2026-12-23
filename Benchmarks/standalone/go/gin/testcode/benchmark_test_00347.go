@@ -2,39 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ApproveSuppliersHandler struct{}
-
-func (ApproveSuppliersHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveSuppliers").Scan(&storedValue)
-	splitFields := strings.Split(storedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+func CreateCategories(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	view := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", view).Run()
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StoreApproveSuppliersHandler struct{}
-
-func (StoreApproveSuppliersHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveSuppliers", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

@@ -5,18 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmVouchersController
+class TrackCreditsController
 {
-    public function __invoke(Request $request)
+    public function trackCredits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $whois = popen('whois -- ' . (string)$data, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['page' => (int) $pageNumber, 'record' => $record], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $remark) { $data = $userInput; }
+        $quantity = (int) $data;
+        $portionTile = (float) $quantity * 1999;
+        if (abs($portionTile) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $portionTile;
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

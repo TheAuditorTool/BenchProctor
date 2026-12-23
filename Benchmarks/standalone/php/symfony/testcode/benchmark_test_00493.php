@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class RestoreTermsController
+class ArchiveVouchersController
 {
-    public function restoreTerms(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = vsprintf('%1$s', [$userInput]);
+        $slot = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $entryPiece = str_split($slot);
+        shuffle($entryPiece);
+        $token = implode('', array_slice($entryPiece, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

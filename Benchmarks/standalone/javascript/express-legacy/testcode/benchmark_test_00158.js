@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
+const crypto = require("crypto");
 
-async function reviewPositions(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(isoDompurify.sanitize(String(caption))); return; }
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.send("<div>" + data + "</div>");
+async function reviewRefunds(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const sentence = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", sentence, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
-module.exports = { reviewPositions };
+module.exports = { reviewRefunds };

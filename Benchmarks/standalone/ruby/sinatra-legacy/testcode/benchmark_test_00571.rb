@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReserveEvents < Sinatra::Base
+class SubmitRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +17,26 @@ class ReserveEvents < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/events/reserve") do
-    user_input = DB[:kv_cache].where(k: "draft:reserve_events").get(:value).to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.delete("/var/app/data/" + processed)
-    content_type :json
-    JSON.generate({ status: "ok" })
-  end
+  post Mustermann.new("/registrations/submit") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case note
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
 
-  post Mustermann.new("/events/reserve/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reserve_events", value: params[:draft].to_s)
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ text: handler.text })
   end
 end

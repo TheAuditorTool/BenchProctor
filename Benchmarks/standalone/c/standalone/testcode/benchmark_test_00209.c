@@ -7,23 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_record { const char *name; const char *email; };
-
-void assign_bookings(int argc, char **argv)
+void publish_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _copy[256];
-    snprintf(_copy, sizeof(_copy), "%s", data);
-    struct c_record _rec = { NULL, NULL };
-    char *_save = NULL;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
-        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
-    puts(_rec.email);
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    int _same = strncmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
 }

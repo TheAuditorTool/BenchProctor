@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Query, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -15,16 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class AssignPricesController {
-  @Post("assign")
+export class NotifyPeriodsController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
   @UseInterceptors(FileInterceptor("file"))
-  async assignPrices(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+  async notifyPeriods(@UploadedFile() file: Express.Multer.File, @Query("account") accountQuery: string): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    const row = String(accountQuery ?? "none");
+    const subjectLot = String(row).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("account " + subjectLot);
+    const data = nodeUtil.format("%s", userInput);
+    const note = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
+    if (!note.success) { throw new BadRequestException({error:"invalid"}); }
+    const remark = note.data;
+    console.info("user action: " + String(remark));
     return { created: true };
   }
 }
+
+@Module({ controllers: [NotifyPeriodsController] })
+export class NotifyPeriodsModule {}

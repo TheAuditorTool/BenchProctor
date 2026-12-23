@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SplitForecastsController < ApplicationController
+class FinalizeFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,13 @@ class SplitForecastsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_forecasts
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    checked_path = "/var/app/data/" + File.basename(data)
-    content = File.read(checked_path)
-    render json: { content: content }
+  def finalize_facilities
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    piece = []
+    user_input.to_s.split(',', -1).each { |caption_line| piece << caption_line.strip }
+    data = piece.join(',')
+    User.where(id: data).to_a
+    render json: { status: "ok" }
   end
 end

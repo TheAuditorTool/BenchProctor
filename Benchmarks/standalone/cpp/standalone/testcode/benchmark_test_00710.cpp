@@ -3,17 +3,24 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <map>
 
-void tally_channels(int, char **)
+void restore_branches(int argc, char **argv)
 {
     const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (data == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    std::remove(arg.c_str());
+    std::map<std::string, std::string> column = {{"value", user_input}};
+    const std::map<std::string, std::string> sheet_strip = {{"value", ""}, {"mode", "plain"}};
+    column.insert(sheet_strip.begin(), sheet_strip.end());
+    std::string data = column["value"];
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing sort order " << _opt_text << std::endl;
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

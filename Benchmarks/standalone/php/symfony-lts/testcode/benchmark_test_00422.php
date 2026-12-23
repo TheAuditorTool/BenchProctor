@@ -4,15 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class ShowCouponsController
+class LockPartnersController
 {
-    public function __invoke(Request $request)
+    public function lockPartners(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $digest = md5((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

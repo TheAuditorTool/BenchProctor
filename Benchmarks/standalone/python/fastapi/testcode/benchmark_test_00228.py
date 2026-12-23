@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/merge")
-async def merge_teams(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = ' '.join(str(ua_value).split())
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+@router.api_route("/tenants/prioritize", methods=["POST"])
+async def prioritize_tenants(request: Request):
+    listing = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = ' '.join(str(listing).split())
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return JSONResponse({'error': 'unknown plan'}, status_code=404)
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

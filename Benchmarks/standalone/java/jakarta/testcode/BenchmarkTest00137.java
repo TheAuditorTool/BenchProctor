@@ -5,14 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00137 {
 
@@ -36,19 +34,24 @@ public class BenchmarkTest00137 {
     }
 
     @GET
-    @Path("/carriers/list")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listCarriers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        java.util.Map.Entry<String, Boolean> entry = forwardedHostValue.startsWith("\uFEFF") ? java.util.Map.entry(forwardedHostValue.substring(1), true) : java.util.Map.entry(forwardedHostValue, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + boundedVal + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    public Response finalizeDrivers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String paragraphField = portion.indexOf(':') >= 0 ? portion.substring(0, portion.indexOf(':')) : portion;
+        new org.yaml.snakeyaml.Yaml().dump(paragraphField);
+        StringBuilder sentence = new StringBuilder();
+        sentence.append(paragraphField);
+        String data = sentence.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] remark = new byte[12]; new java.security.SecureRandom().nextBytes(remark);
+        org.bouncycastle.crypto.modes.GCMModeCipher memo = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        memo.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, remark));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[memo.getOutputSize(plain.length)];
+        int sentencePart = memo.processBytes(plain, 0, plain.length, sealed, 0);
+        memo.doFinal(sealed, sentencePart);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

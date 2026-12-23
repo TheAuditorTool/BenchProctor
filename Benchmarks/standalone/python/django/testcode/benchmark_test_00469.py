@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-from urllib.parse import unquote
-from marshmallow import Schema, fields
+import requests
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def close_bids(request):
-    user_id = request.GET.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = unquote(user_id)
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JsonResponse({'allocated': int(buffer.size)}, status=200)
+def list_portfolios(request):
+    piece = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = '%s' % (piece,)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

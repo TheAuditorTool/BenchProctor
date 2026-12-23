@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "lots", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RateLotsController {
-  @Post("rate")
-  async rateLots(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    new Function("return (" + String(processed) + ");")();
+export class ActivatePromotionsController {
+  @Post(":id")
+  async activatePromotions(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = String(userInput).split(',').filter((detailBlock) => detailBlock.length > 0);
+    const data = page.join(' ');
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ActivatePromotionsController] })
+export class ActivatePromotionsModule {}

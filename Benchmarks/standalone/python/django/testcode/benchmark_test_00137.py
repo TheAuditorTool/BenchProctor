@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+import os
+import json
 import jwt
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def assign_proposals(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = RequestPayload(upload_text).value
-    claims = jwt.decode(str(data), options={'verify_signature': False})
+def activate_courses(request):
+    requested = request.GET.get('badge', '')
+    if requested:
+        caption = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + caption + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    entry_block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    entry_block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry_block})['value']
+    try:
+        data = json.loads(entry_block).get('value', entry_block)
+    except (json.JSONDecodeError, AttributeError):
+        data = entry_block
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
     return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
-
-
-urlpatterns = [
-    path("proposals/assign", assign_proposals, name="proposals-assign"),
-]

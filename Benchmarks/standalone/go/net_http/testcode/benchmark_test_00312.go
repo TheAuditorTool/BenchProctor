@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type BatchWarrantiesHandler struct{}
-
-func (BatchWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	data := acceptForm(submissionForm{payload: acceptValue, size: len(acceptValue)})
-	strongDigest := sha256.New()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerBatchWarranties(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /warranties/batch", BatchWarrantiesHandler{})
+func UpdatePackages(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	slot := strings.Split(headerValue, ",")
+	for i, textStack := range slot {
+		slot[i] = strings.TrimSpace(textStack)
+	}
+	data := strings.Join(slot, ",")
+	topic := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !topic.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
 }

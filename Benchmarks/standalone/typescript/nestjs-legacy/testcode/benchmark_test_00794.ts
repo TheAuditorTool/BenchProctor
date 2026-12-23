@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import Database from "better-sqlite3";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rewards", scope: Scope.DEFAULT })
+@Controller("memberships")
 @UseFilters(FailureFilter)
-export class RescheduleRewardsController {
-  @Post("reschedule")
-  async rescheduleRewards(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class PauseMembershipsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseMemberships(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PauseMembershipsController] })
+export class PauseMembershipsModule {}

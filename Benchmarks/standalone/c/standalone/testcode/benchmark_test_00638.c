@@ -7,33 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void review_listings(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void reconcile_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _field[600];
-    size_t _fi = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
-    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
-        if (*_q == '"') _field[_fi++] = '"';
-        _field[_fi++] = *_q;
-    }
-    _field[_fi] = '\0';
-    char _quoted[604];
-    snprintf(_quoted, sizeof(_quoted), "\"%s\"", _field);
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", _quoted, (long)time(NULL));
-        fclose(_exp);
-    }
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("locale=%s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = _parts[0];
+    printf("%s\n", _parts[0]);
+    free(_parts[0]);
 }

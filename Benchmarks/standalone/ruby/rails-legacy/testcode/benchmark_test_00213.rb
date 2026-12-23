@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
 
-class CreateMembershipsController < ApplicationController
+class RankBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,14 @@ class CreateMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_memberships
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    render json: { status: status }
+  def rank_badges
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    field = lambda do |column_part|
+      column_part.to_s.strip
+    end
+    data = field.call(user_input)
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

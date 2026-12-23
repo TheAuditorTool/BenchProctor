@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class NotifyParcelsController < ApplicationController
+class ReconcileTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class NotifyParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_parcels
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    matches = User.where(name: data).to_a
-    render json: { matches: matches.size }
+  def reconcile_tenants
+    user_input = request.user_agent.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    heading = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", heading, payload)
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
   end
 end

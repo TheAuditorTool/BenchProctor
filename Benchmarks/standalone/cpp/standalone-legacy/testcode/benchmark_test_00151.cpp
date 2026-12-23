@@ -2,13 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <fstream>
+#include <cstring>
+#include <unistd.h>
+#include <memory>
+#include <algorithm>
 
-void estimate_shipments(int, char **)
+void assign_teams(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char detail) { return detail != ' ' && detail != '\t'; }));
+    std::unique_ptr<char[]> _p(new char[16]);
+    std::strcpy(_p.get(), "pending");
+    std::cout << _p.get() << std::endl;
+    _p.reset(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
 }

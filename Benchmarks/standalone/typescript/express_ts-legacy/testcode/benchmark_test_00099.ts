@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
-import axios from "axios";
+import * as joi from "joi";
 
-const rateRosters = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+export const pauseFulfillments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const note = String(userInput).split(',').filter((subjectBatch) => subjectBatch.length > 0);
+  const data = note.join(' ');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/rate", (req: Request, res: Response, next: NextFunction): void => { rateRosters(req, res).catch(next); });
-export default router;

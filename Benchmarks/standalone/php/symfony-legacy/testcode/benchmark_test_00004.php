@@ -3,22 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/listings/detail', methods: ['POST'])]
-class DetailListingsController
+#[Route(name: 'products_', path: '/products')]
+class ArchiveProductsController
 {
-    public function __invoke(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archiveProducts(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $tile = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $chunkEntry = str_shuffle(str_repeat($tile, 4));
+        $token = substr($chunkEntry, 0, 32);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

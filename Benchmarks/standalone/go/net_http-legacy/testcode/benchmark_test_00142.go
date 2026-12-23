@@ -2,42 +2,62 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"html/template"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func TransferInstallments(w http.ResponseWriter, r *http.Request) {
+func PublishReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var clauseColumn []string
+		for cell.Next() {
+			var card string
+			if cell.Scan(&card) == nil {
+				clauseColumn = append(clauseColumn, card)
+			}
+		}
+		cell.Close()
+		block, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || block < 0 || block >= len(clauseColumn) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		draft := clauseColumn[block]
+		w.Header().Set("X-Contract-Id", draft)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := nestedValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	xmlBody := string(rawBytes)
+	data := xmlBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class MergeSubscriptions < Sinatra::Base
+class SubmitVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,13 @@ class MergeSubscriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/subscriptions/merge") do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    matches = DB[:users].where(Sequel.lit("name = '#{processed}'")).to_a
+  post Mustermann.new("/vouchers/submit") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    outline = { "value" => user_input }
+    data = outline.fetch("value", "")
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
 
-async function finalizeVendors(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function scheduleAddresses(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const quantity = parseInt(String(userInput), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { finalizeVendors };
+module.exports = { scheduleAddresses };

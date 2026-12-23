@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "active_model"
+require "open3"
 
-class NotifyInstallmentsController < ApplicationController
+class ConfirmLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +14,21 @@ class NotifyInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_installments
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    enc_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    mac_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    cbc = OpenSSL::Cipher::AES256.new(:CBC)
-    cbc.encrypt
-    cbc.key = enc_key
-    iv = cbc.random_iv
-    body = iv + cbc.update(data.to_s) + cbc.final
-    ciphertext = body + OpenSSL::HMAC.digest("SHA256", mac_key, body)
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def confirm_leases
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    panel = -> { user_input.to_s.strip }
+    data = panel.call
+    record_sheet = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless record_sheet.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

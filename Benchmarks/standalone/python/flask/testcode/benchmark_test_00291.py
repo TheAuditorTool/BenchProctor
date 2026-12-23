@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import sys
+import re
 from flask import Blueprint, request, jsonify
-import hashlib
 from pydantic import create_model
-from app_runtime import db
+import contextvars
 
 
-bp = Blueprint("reopen_kits", __name__)
+profile_field: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("review_partners", __name__)
 
 
-@bp.post("/reopen", endpoint="kits_reopen")
-def reopen_kits():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    def values(item):
-        yield item
-    data = next(values(accept_value))
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/review", endpoint="partners_review")
+def review_partners():
+    tile = request.form.get('field', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    profile_field.set(tile)
+    data = profile_field.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
+import base64
+import json
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/menus/assign/{id:path}", methods=["POST"])
-async def assign_menus(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.api_route("/products/resume", methods=["POST"])
+async def resume_products(request: Request):
+    sheet = (await request.form()).get('multipart_field', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    header_b64, payload_b64, signature_b64 = str(sheet).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

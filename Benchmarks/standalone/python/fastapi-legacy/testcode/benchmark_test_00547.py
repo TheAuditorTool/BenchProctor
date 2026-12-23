@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import io
+from fastapi.responses import HTMLResponse
+import re
+import markdown
+import bleach
 from fastapi.responses import JSONResponse
-import subprocess
-from pydantic import Field, ValidationError, create_model
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/tickets/submit/{id:path}")
-async def submit_tickets(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = path_value if path_value else 'default'
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
-    return {"updated": True, "page": page}
+@router.api_route("/wishlists/summarize", methods=["POST"])
+async def summarize_wishlists(request: Request):
+    card = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = '%s' % (card,)
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('bio=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

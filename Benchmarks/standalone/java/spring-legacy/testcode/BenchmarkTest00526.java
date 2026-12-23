@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00526 {
     @InitBinder
@@ -29,12 +28,13 @@ public class BenchmarkTest00526 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reopen", name = "contacts.reopen")
-    public void reopenContacts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(acceptValue);
-        String data = captured.matches() ? captured.group(1) : "";
+    @PostMapping("/lots/batch")
+    public void batchLots(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = field != null ? field : "";
+        String data = String.join(" ", row.split("[ \\t]+"));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
         java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
         env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
         env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));

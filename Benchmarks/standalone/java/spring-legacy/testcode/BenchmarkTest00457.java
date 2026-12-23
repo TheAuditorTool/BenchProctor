@@ -28,23 +28,12 @@ public class BenchmarkTest00457 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/quotes/assign", method = RequestMethod.GET)
+    @RequestMapping(value = "/warranties/cancel/{*pathId}", method = RequestMethod.GET)
     @ResponseBody
-    public void assignQuotes(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data = String.join(" ", basicUser.split("[ \\t]+"));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(presentedToken.getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void cancelWarranties(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pathValue = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        if (!pathValue.startsWith("/") || pathValue.startsWith("//") || pathValue.indexOf('\\') >= 0 || pathValue.chars().anyMatch(field -> field <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        new org.springframework.web.servlet.view.RedirectView(pathValue).render(java.util.Map.of(), request, response);
     }
 }

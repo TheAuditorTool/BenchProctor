@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "digest"
+require "dry/schema"
+require "open3"
 
-class PriceMenus < Sinatra::Base
+class EstimateDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,14 @@ class PriceMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = Digest::MD5.hexdigest(data.to_s)
+  post "/discounts/estimate" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    topic = []
+    user_input.to_s.split(',', -1).each { |segment_batch| topic << segment_batch.strip }
+    data = topic.join(',')
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

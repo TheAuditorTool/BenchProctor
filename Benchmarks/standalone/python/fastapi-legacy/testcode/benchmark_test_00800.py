@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import xml.etree.ElementTree as ET
+import jsonschema
 from fastapi.responses import JSONResponse
-import io
-from pydantic import create_model
+import json
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_carts(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    buffer = io.StringIO()
-    buffer.write(str(auth_header))
-    data = buffer.getvalue()
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+@router.api_route("/leases/review", methods=["POST"])
+async def review_leases(request: Request):
+    column = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    data = '%s' % str(column)
+    requested = request.query_params.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

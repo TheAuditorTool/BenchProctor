@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailWarehousesController {
-  @Post()
-  async detailWarehouses(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const [data] = String(userInput).split(',');
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class PinInspectionsController {
+  @RequestMapping({ path: "inspections/pin", method: RequestMethod.POST })
+  async pinInspections(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const recordCard = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(recordCard))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", recordCard);
+    const summary: string[] = [];
+    for (const phrase of String(userInput).split(',')) { if (phrase !== '') { summary.push(phrase); } }
+    const data: string = summary.join(',');
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
-
-@Module({ controllers: [DetailWarehousesController] })
-export class DetailWarehousesModule {}

@@ -1,13 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
-from urllib.parse import unquote
+from django.http import JsonResponse
+from dataclasses import dataclass
 from pydantic import create_model
+from app_runtime import db
 
 
-def submit_batches(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = unquote(cookie_value)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HttpResponse(page, content_type='text/html')
+@dataclass
+class NotebookPart:
+    payload: str
+    content_type: str = 'text/plain'
+
+def publish_installments(request):
+    requested = request.GET.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['scope'] = requested
+    phrase = request.META.get('HTTP_ORIGIN', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    part_batch = NotebookPart(payload=phrase)
+    data = part_batch.payload
+    if request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

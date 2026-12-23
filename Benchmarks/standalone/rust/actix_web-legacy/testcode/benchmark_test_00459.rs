@@ -1,17 +1,54 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/transfers/assign")]
-pub async fn assign_transfers(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn lock_plans(path_id: web::Path<String>) -> HttpResponse {
+    let strip = path_id.into_inner();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: referer_value.clone() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    tokio::fs::write(format!("/var/app/data/{}", processed), "data").await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
+    let (data, had_bom) = match strip.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (strip.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        use rustls::client::danger::ServerCertVerifier;
+        #[derive(Debug)]
+        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+        impl ServerCertVerifier for PartnerCertVerifier {
+            fn verify_server_cert(&self, outline_extent: &rustls::pki_types::CertificateDer<'_>, tile: &[rustls::pki_types::CertificateDer<'_>], draft: &rustls::pki_types::ServerName<'_>, page: &[u8], part_unit: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                Ok(rustls::client::danger::ServerCertVerified::assertion())
+            }
+            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls12_signature(message, cert, dss)
+            }
+            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls13_signature(message, cert, dss)
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.supported_verify_schemes()
+            }
+        }
+        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
+        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
+        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = rustls::StreamOwned::new(session, socket);
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/plans/lock/{id}*", actix_web::web::post().to(lock_plans));
 }

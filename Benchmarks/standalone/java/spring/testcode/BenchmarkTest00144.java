@@ -28,14 +28,15 @@ public class BenchmarkTest00144 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/transfers/activate")
-    public void activateTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
+    @PostMapping({"/installments/rate", "/installments/rate/"})
+    public void rateInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = field != null ? field : "";
         String data;
-        if (headerValue.length() > 65536) { data = headerValue.substring(0, 65536); }
-        else { data = headerValue; }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        try { data = String.valueOf(Integer.parseInt(listing)); }
+        catch (NumberFormatException serviceError) { data = listing; }
+        java.util.zip.Checksum cardPage = new java.util.zip.CRC32();
+        cardPage.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(cardPage.getValue()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

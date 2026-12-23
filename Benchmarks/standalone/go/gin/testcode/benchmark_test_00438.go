@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/sha3"
+	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceRewards(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ReconcileCarts(c *gin.Context) {
+	field := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(field)
+	deriveTile := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	data := strings.Map(deriveTile, field)
+	snapshotExtent := sha3.New256()
+	snapshotExtent.Write([]byte(data))
+	hashStr := hex.EncodeToString(snapshotExtent.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

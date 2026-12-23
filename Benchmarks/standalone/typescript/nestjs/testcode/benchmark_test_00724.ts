@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "articles", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishArticlesController {
-  @Post("publish")
-  @UseInterceptors(AnyFilesInterceptor())
-  async publishArticles(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-    return { created: true };
+export class LockPackagesController {
+  @Post()
+  async lockPackages(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const clause = String(userInput);
+    let data;
+    switch (clause.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = clause.normalize('NFC'); break;
+      default: data = clause; break;
+    }
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [LockPackagesController] })
+export class LockPackagesModule {}

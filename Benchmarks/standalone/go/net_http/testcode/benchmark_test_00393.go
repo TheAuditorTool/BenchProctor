@@ -2,14 +2,37 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"path/filepath"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmSegments(w http.ResponseWriter, r *http.Request) {
+func CreateSeasons(w http.ResponseWriter, r *http.Request) {
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planRoots := x509.NewCertPool()
+	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, planCaFile := range planCaFiles {
+		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
 	var reqBody struct {
 		Item struct {
 			Value string `json:"value"`
@@ -19,15 +42,25 @@ func ConfirmSegments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(nestedValue)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	section := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(section)
+	var fieldEntry bytes.Buffer
+	fieldEntry.WriteString(section)
+	data := fieldEntry.String()
+	subject, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	summary := x509.NewCertPool()
+	summary.AppendCertsFromPEM(subject)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: summary}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

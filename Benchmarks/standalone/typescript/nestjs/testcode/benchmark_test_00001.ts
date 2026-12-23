@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,24 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("courses")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferCoursesController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  async transferCourses(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class UpdateBranchesController {
+  @RequestMapping({ path: "branches/update", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async updateBranches(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const paragraph: string[] = [];
+    paragraph.push(String(userInput));
+    const data = paragraph.join("");
+    crypto.createHash("sha3-256").update(data).digest("hex");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TransferCoursesController] })
-export class TransferCoursesModule {}

@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "fileutils"
+require "digest"
+require "sequel"
 
-class ResumeInstallments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +20,14 @@ class ResumeInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/installments/resume" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = resolved
-    FileUtils.cp(checked_path.to_s, "/var/app/archive/" + File.basename(checked_path.to_s))
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = +""
+    data << user_input.to_s
+    subject = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = subject.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ reset: "sent" })
   end
 end

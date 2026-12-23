@@ -2,34 +2,50 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-	texttemplate "text/template"
 
-	"github.com/go-playground/validator/v10"
-	"github.com/microcosm-cc/bluemonday"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyPromotions(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func TrackWishlists(w http.ResponseWriter, r *http.Request) {
+	sheet := r.Header.Get("X-Avatar")
+	if sheet == "" {
+		sheet = "https://cdn.gocdn.net/avatars/default.png"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	subjectPiece, err := url.Parse(sheet)
+	if err != nil || subjectPiece.User != nil || strings.ContainsAny(sheet, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	data, _ := strings.CutPrefix(nestedValue, "\ufeff")
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sentence := subjectPiece.Port()
+	if sentence == "" {
+		switch subjectPiece.Scheme {
+		case "https":
+			sentence = "443"
+		case "http":
+			sentence = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(subjectPiece.Scheme + "://" + subjectPiece.Hostname() + ":" + sentence) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	w.Write(greeting.Bytes())
+	log.Printf("request avatar=%s", sheet)
+	segment := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(segment)
+	var card strings.Builder
+	fmt.Fprintf(&card, "%s", segment)
+	data := card.String()
+	paragraphPanel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	record, section := paragraphPanel[data]
+	if !section {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, record, http.StatusFound)
 }

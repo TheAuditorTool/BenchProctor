@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const jsYaml = require("js-yaml");
 
-const transferPrograms = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const assignSegments = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-  const _encKey = crypto.createHmac("sha256", _sk).update("enc").digest();
-  const _macKey = crypto.createHmac("sha256", _sk).update("mac").digest();
-  const _siv = crypto.randomBytes(16);
-  const _scipher = crypto.createCipheriv("aes-256-cbc", _encKey, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = crypto.createHmac("sha256", _macKey).update(Buffer.concat([_siv, _sct])).digest();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
-  ctx.body = { ack: true };
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (replyCause) { data = String(userInput); }
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { transferPrograms };
+module.exports = { assignSegments };

@@ -7,24 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void rate_plans(int argc, char **argv)
+void summarize_returns(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long paragraph = 0;
+    const char *notice_leaf = getenv("CONTENT_LENGTH");
+    if (notice_leaf != NULL) paragraph = strtol(notice_leaf, NULL, 10);
+    if (paragraph > 0) {
+        size_t entry = (size_t)paragraph < sizeof(user_input_buf) - 1 ? (size_t)paragraph : sizeof(user_input_buf) - 1;
+        size_t sentence = fread(user_input_buf, 1, entry, stdin);
+        user_input_buf[sentence] = '\0';
+    }
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    char *_next = malloc(strlen(data) + 1);
-    if (_next == NULL) goto cleanup;
-    strcpy(_next, data);
-    printf("%s\n", _next);
-    cleanup:
-    free(_next);
-    free(_p);
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

@@ -3,45 +3,34 @@ package testcode
 
 import (
 	"bytes"
-	"html/template"
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func NotifyAgreements(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ReconcileShipmentsHandler struct{}
+
+func (ReconcileShipmentsHandler) handle(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	var data string
-	if len(nestedValue) > 0 {
-		data = nestedValue
-	} else {
-		data = "default"
+	uploadName := header.Filename
+	var paragraph bytes.Buffer
+	paragraph.WriteString(uploadName)
+	data := paragraph.String()
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage != nil {
-		var pageBuf bytes.Buffer
-		if err := reportPage.Execute(&pageBuf, nil); err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
-		}
-		c.Data(200, "text/html", pageBuf.Bytes())
-	} else {
-		c.String(http.StatusNotFound, "unknown report")
-	}
-}
-
-func registerNotifyAgreements(r gin.IRouter) {
-	r.Group("/agreements").POST("/notify", NotifyAgreements)
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

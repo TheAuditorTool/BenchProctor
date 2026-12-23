@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/carriers")
 @Validated
 public class BenchmarkTest00304 {
     @InitBinder
@@ -28,17 +29,19 @@ public class BenchmarkTest00304 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/lessons/split", "/lessons/split/"}, method = RequestMethod.GET)
-    public void splitLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = String.format("%.65536s", forwardedIp);
-        String exportCell = data;
-        if (!exportCell.isEmpty() && "=+-@\t\r".indexOf(exportCell.charAt(0)) >= 0) { exportCell = "'" + exportCell; }
-        exportCell = "\"" + exportCell.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(exportCell + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping(value = "/schedule", name = "carriers.schedule")
+    public void scheduleCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = java.util.stream.Stream.of(extent, "default").filter(segmentPart -> !segmentPart.isBlank()).findFirst().orElse("");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher tile = new org.bouncycastle.crypto.engines.RC4Engine();
+        tile.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        tile.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

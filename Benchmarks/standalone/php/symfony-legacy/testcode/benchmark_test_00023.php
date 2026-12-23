@@ -4,29 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-enum RestoreBenefitsBillingCycle: string
+#[Route(name: 'refunds_', path: '/refunds')]
+class ConfirmRefundsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmRefunds(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class RestoreBenefitsController
-{
-    public function restoreBenefits(Request $request)
-    {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $cycle = RestoreBenefitsBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $userInput = $request->query->get('id', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $peerField = (string) $request->query->get('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

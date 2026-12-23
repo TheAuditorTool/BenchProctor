@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-struct Payload { std::string value; };
+static std::string regroup_panel(const std::string &cell) { std::string::size_type caption_block = cell.find_first_not_of(" \t\r\n"); return caption_block == std::string::npos ? cell : cell.substr(caption_block); }
 
-void settle_customers(const httplib::Request &req, httplib::Response &res)
+void show_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = regroup_panel(user_input);
+    static const std::regex tile("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string piece = data.size() <= 256 && std::regex_match(data, tile) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + piece + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

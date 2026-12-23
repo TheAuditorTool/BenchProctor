@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
-const joi = require("joi");
+const { db, escapeHtml } = require("./shared");
+const nodeUtil = require("util");
 
-async function scheduleCredits(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+async function trackDiscounts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:trackDiscounts"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { scheduleCredits };
+async function storeTrackDiscounts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:trackDiscounts", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { trackDiscounts, storeTrackDiscounts };

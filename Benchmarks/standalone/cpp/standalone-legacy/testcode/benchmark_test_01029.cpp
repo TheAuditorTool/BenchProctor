@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/evp.h>
+#include <regex>
+#include <vector>
+#include <algorithm>
 
-void batch_fulfillments(int, char **)
+void track_jobs(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,11 +20,10 @@ void batch_fulfillments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != nullptr && EVP_Digest(user_input.data(), user_input.size(), _digest, &_dlen, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::vector<std::string> memo = {user_input, std::string()};
+    const auto topic_record = std::find_if(memo.begin(), memo.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = topic_record != memo.end() ? *topic_record : std::string();
+    static const std::regex subject("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string passage = std::regex_replace(data.substr(0, 1024), subject, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", passage.c_str()); std::fclose(_log); }
 }

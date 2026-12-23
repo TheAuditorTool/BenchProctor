@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-from Crypto.Hash import HMAC
-import os
 from pydantic import create_model
 
 
-class MergeAddresses(View):
+class PrioritizeTeams(View):
     def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        data, _sep, _rest = str(tag_value).partition('\x00')
-        digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+        quote_group = request.META.get('HTTP_REFERER', '')
+        quote_group = create_model('_RequestModel', value=(str | None, None))(value=quote_group).value
+        data = ','.join(map(str.strip, str(quote_group).split(',')))
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        eval(str(data))
+        return JsonResponse({"saved": True})

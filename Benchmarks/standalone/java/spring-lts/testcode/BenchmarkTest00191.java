@@ -12,8 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/credits")
 @Validated
 public class BenchmarkTest00191 {
+    private static class AlbumColumn {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public AlbumColumn() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +34,20 @@ public class BenchmarkTest00191 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/lots/archive", "/lots/archive/"}, method = RequestMethod.POST)
-    public void archiveLots(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", tagValue);
-        String data = sw.toString();
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    @PostMapping(value = "/rate", name = "credits.rate", consumes = "application/json")
+    public void rateCredits(@RequestBody AlbumColumn req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        java.util.Map.Entry<String, Boolean> cardPiece = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
+        String data = cardPiece.getValue() ? cardPiece.getKey().strip() : cardPiece.getKey();
+        byte[] topic = new byte[12]; new java.security.SecureRandom().nextBytes(topic);
+        javax.crypto.Cipher part = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator caption = javax.crypto.KeyGenerator.getInstance("AES");
+        caption.init(256);
+        javax.crypto.SecretKey slotBatch = caption.generateKey();
+        part.init(javax.crypto.Cipher.ENCRYPT_MODE, slotBatch, new javax.crypto.spec.GCMParameterSpec(128, topic));
+        byte[] listing = part.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(listing));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

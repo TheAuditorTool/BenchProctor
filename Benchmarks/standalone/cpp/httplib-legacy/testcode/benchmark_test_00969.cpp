@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct CloseCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseCouponsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void activate_enrollments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string::size_type excerpt = 1048576;
+    auto content_block = [excerpt](const std::string &sentence) { return sentence.size() > excerpt ? sentence.substr(0, excerpt) : sentence; };
+    std::string data = content_block(user_input);
+    std::vector<char> _buf(8 + data.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_activate_enrollments(httplib::Server &svr)
+{
+    svr.Post("/enrollments/activate", [](const httplib::Request &req, httplib::Response &res) { activate_enrollments(req, res); });
 }

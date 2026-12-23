@@ -1,29 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, send_file
-from pathlib import Path
+import os
+from flask import send_file
 from flask import request, jsonify
-import functools
+from flask import session
+import jsonschema
 from app_runtime import db
 
 
-bp = Blueprint("pause_devices", __name__)
-
-
-@bp.post("/pause", endpoint="devices_pause")
-def pause_devices():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pause_devices',)) or {'value': ''})['value']
-    assemble = functools.partial(''.join, [str(stored_value)])
-    data = assemble()
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
+def reassign_bids():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = ' '.join(str(nested_value).split())
+    requested = request.args.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['folder'] = requested
+    if session.get('role') != 'admin':
         return jsonify({'error': 'forbidden'}), 403
-    checked_path = str(candidate)
-    return send_file(checked_path)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
 
 
-@bp.post("/pause/draft")
-def store_pause_devices():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pause_devices', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/bids/reassign", view_func=reassign_bids, methods=["POST"])

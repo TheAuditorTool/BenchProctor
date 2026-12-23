@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import os
-from pydantic import create_model
+import re
+from marshmallow import Schema, fields
 
 
-class CreateLocations(View):
+class EstimateTrainings(View):
     def post(self, request):
-        referer_value = request.META.get('HTTP_REFERER', '')
-        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-        def values(item):
-            yield item
-        data = next(values(referer_value))
-        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+        slot = request.META.get('HTTP_ACCEPT', '')
+        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+        data = '%s' % str(slot)
+        listing_line = re.match(r'^[^@]+@([^@]+)$', str(data))
+        if listing_line is not None:
+            piece = listing_line.group(1)
+            return JsonResponse({'domain': piece}, status=200)
+        else:
+            return JsonResponse({'error': 'not an email address'}, status=400)
         return JsonResponse({"saved": True})

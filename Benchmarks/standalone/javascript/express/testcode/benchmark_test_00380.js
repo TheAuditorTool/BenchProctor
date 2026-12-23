@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const nodeSerialize = require("node-serialize");
 
-async function splitTickets(req, res) {
-  const requestValue = req.params.id || "";
+async function trackVouchers(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+  const data = String(userInput).replace(/\u0000/g, "");
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
-module.exports = { splitTickets };
+module.exports = trackVouchers;

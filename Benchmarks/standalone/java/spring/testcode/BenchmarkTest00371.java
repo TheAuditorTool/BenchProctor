@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00371 {
     @InitBinder
@@ -30,14 +28,17 @@ public class BenchmarkTest00371 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/listings/prioritize", "/listings/prioritize/"}, method = RequestMethod.GET)
-    public void prioritizeListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = String.format("%.65536s", originValue);
-        java.util.Set<String> allowed = java.util.Set.of("config.json", "index.html");
-        if (!allowed.contains(data)) { response.sendError(403); return; }
-        String checkedPath = "/var/app/data/" + data;
-        Files.delete(Paths.get(checkedPath));
+    private static String assembleSlip(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/tasks/reopen", method = RequestMethod.GET)
+    @ResponseBody
+    public void reopenTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = authorization != null ? authorization : "";
+        String data = assembleSlip(phrase);
+        String passageUnit = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder sample = new ProcessBuilder().redirectErrorStream(true);
+        sample.command("/bin/bash", "-c", "ping -c 1 -- " + passageUnit);
+        sample.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

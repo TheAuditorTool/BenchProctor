@@ -1,44 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-void resume_coupons(const httplib::Request &req, httplib::Response &res)
+struct SummarizeRatingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeRatingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
+    const std::string _opt = req.get_param_value("format");
+    static const char *clause[] = { "summary.html", "detail.html", "print.html" };
+    std::string fragment_tile = "summary.html";
+    for (const char *notice : clause) if (_opt == notice) { fragment_tile = notice; break; }
+    std::cout << "format=" << fragment_tile << '\n';
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    int excerpt = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (excerpt < 0) return;
+    std::string segment;
+    int content_record = openat(excerpt, data.c_str(), O_RDONLY);
+    if (content_record >= 0) {
+        char block[4096];
+        ssize_t outline;
+        while ((outline = read(content_record, block, sizeof(block))) > 0) segment.append(block, static_cast<size_t>(outline));
+        close(content_record);
     }
-    if (_pepper.empty()) { res.status = 503; res.set_content("password pepper unavailable", "text/plain"); return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(data.data()), data.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    close(excerpt);
+    res.set_content(segment, "application/octet-stream");
 }

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const suspendBadges = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = isoDompurify.sanitize(String(caption)); return; }
-  const [data] = String(userInput).split(',');
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+const assignReviews = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const record = String(userInput);
+  let data;
+  switch (record.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = record.normalize('NFC'); break;
+    default: data = record; break;
+  }
+  const piecePart = crypto.getCipherInfo(String(data)).keyLength;
+  ctx.body = { keyLength: piecePart }; return;
 }
 
-module.exports = { suspendBadges };
+const router = new Router();
+router.post("/reviews/assign", assignReviews);
+module.exports = router;

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00285 {
     @InitBinder
@@ -29,15 +28,30 @@ public class BenchmarkTest00285 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tours/review", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void reviewTours(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        String data = java.util.Arrays.stream(uploadName.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    @PostMapping(path="/surveys/extend", consumes="text/plain")
+    public void extendSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Layout-Spec");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
         }
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        javax.xml.parsers.SAXParserFactory phrase = javax.xml.parsers.SAXParserFactory.newInstance();
+        phrase.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        phrase.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        phrase.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        org.xml.sax.XMLReader draftPanel = phrase.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory summary = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = summary.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(draftPanel, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def summarize_prices(request):
+    chunk = request.POST.get('multipart_field', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    if chunk:
+        data = chunk
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    part_column = os.urandom(8)
+    ciphertext = part_column + Blowfish.new(key, Blowfish.MODE_OFB, iv=part_column).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def review_badges(request):
-    field_value = request.POST.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("prices/summarize", summarize_prices, name="prices-summarize"),
+]

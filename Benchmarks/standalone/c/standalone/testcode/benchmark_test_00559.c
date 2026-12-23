@@ -6,27 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <curl/curl.h>
 
-struct c_payload { const char *value; };
-
-void reconcile_itineraries(int argc, char **argv)
+void merge_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?client=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", arg, (long)time(NULL));
-        fclose(_exp);
-    }
+    char data[512];
+    size_t title = 0;
+    for (; user_input[title] != '\0' && title < sizeof(data) - 1; ++title) data[title] = user_input[title];
+    data[title] = '\0';
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

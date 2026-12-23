@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("positions")
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class ArchivePositionsController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archivePositions(@Headers("x-forwarded-for") xff: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = xff || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+export class EstimateTimesheetsController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateTimesheets(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const summary: string[] = [];
+    summary.push(String(userInput));
+    const data = summary.join("");
+    const extentLeaf = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const digest = await crypto.subtle.sign("HMAC", extentLeaf, Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
 
-@Module({ controllers: [ArchivePositionsController] })
-export class ArchivePositionsModule {}
+@Module({ controllers: [EstimateTimesheetsController] })
+export class EstimateTimesheetsModule {}

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-import jsonschema
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def rank_claims(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = ' '.join(str(multipart_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+class PriceProjects(View):
+    def post(self, request):
+        requested = request.GET.get('columns', '<columns/>')
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+        cell = request.POST.get('field', '')
+        cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+        data = '%s' % str(cell)
+        defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+        return JsonResponse({"saved": True})

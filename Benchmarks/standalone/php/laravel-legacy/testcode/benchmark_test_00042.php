@@ -5,19 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizeInstallmentsController
+class SplitReturnsController
 {
-    public function __invoke(Request $request)
+    public function splitReturns(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Tool', 'date');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_tool' => $peerField]);
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

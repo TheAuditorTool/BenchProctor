@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_shifts() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  printf '%s' "$data" | gpg --batch --print-md SHA512
+suspend_leases() {
+  cell="${HTTP_X_LOCALE:-en_US}"
+  posting_sheet='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$cell" =~ $posting_sheet ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$cell" >> /var/app/data/locale_usage.log
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-list_shifts "$@"
+suspend_leases "$@"

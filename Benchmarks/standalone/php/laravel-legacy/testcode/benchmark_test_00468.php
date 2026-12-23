@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateChannelsController
+class SubmitClaimsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $phrase = " \t";
+        $data = implode("\n", array_map(function (string $memoTile) use ($phrase): string { return rtrim($memoTile, $phrase); }, explode("\n", (string) $userInput)));
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

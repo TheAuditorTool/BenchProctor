@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class FinalizeVouchersController
+class LockVisitsController
 {
-    public function __invoke(Request $request)
+    public function lockVisits(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->query('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($outline) => $outline !== null))[0];
+        $pieceGroup = crc32((string)$data);
+        $digest = sprintf('%08x', $pieceGroup);
+        return response()->json(['digest' => $digest], 200);
     }
 }

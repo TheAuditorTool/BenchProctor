@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class TransferExpensesController
+class DetailDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function detailDepartments(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $memo = [];
+        $memo[] = (string) $userInput;
+        $data = implode('', $memo);
+        $peerField = (string) $request->query('archived', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_archived' => $peerField !== '']);
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

@@ -2,36 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmEstimates(w http.ResponseWriter, r *http.Request) {
+func PriceParcels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	summary := r.Header.Get("Origin")
+	_ = (&yaml.Node{}).Encode(summary)
+	var data string
+	if summary != "" {
+		data = summary
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(graphqlVar)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

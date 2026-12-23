@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/teams")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00220 {
 
@@ -35,20 +34,19 @@ public class BenchmarkTest00220 {
     }
 
     @GET
-    @Path("/restore")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreTeams(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data;
-        switch (authHeader.isEmpty() ? '\0' : authHeader.charAt(0)) {
-            case '\uFEFF': data = authHeader.substring(1); break;
-            case ' ': case '\t': data = authHeader.strip(); break;
-            default: data = authHeader; break;
+    public Response scheduleListings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = xCustomHeader != null ? xCustomHeader : "";
+        String data = outline;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

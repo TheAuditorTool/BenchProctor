@@ -1,25 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import secrets
-import string
-import json
+import os
 import hashlib
-import io
-import jsonschema
-from app_runtime import db
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
-class EstimatePortfolios(View):
-    def post(self, request):
-        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        _request_doc = {'value': graphql_var}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        graphql_var = _request_doc['value']
-        buffer = io.StringIO()
-        buffer.write(str(graphql_var))
-        data = buffer.getvalue()
-        chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-        token = ''.join(chars)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def pin_collections(request):
+    caption = request.META.get('HTTP_ORIGIN', '')
+    data = ' '.join(str(caption).split())
+    element_card = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(element_card, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

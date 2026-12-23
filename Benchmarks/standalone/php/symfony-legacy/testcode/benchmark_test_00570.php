@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class TallyAccountsController
+class SuspendDeliveriesController
 {
-    public function tallyAccounts(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $quote = $conn->prepare('SELECT * FROM users WHERE id = ?');
+        $quote->bindValue(1, $data);
+        $rows = $quote->executeQuery()->fetchAllAssociative();
         return new JsonResponse(['rows' => $rows], 200);
     }
 }

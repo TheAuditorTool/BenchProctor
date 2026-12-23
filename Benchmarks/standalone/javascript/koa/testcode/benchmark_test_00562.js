@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const unlockCourses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  ctx.body = { username }; return;
+const holdPayouts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(ctx.query.voucher ?? "");
+  if (voucherParam) {
+    const phrase = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + phrase + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
+  }
+  const phraseRecord = String(userInput).split(',').filter((excerpt) => excerpt.length > 0);
+  const data = phraseRecord.join(' ');
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/unlock", unlockCourses);
-module.exports = router;
+module.exports = { holdPayouts };

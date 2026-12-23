@@ -4,10 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "cgi"
-require "net/http"
 
-class ClosePrices < Sinatra::Base
+class CancelDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,15 @@ class ClosePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post Mustermann.new("/departments/cancel") do
+    user_input = params[:upload][:filename].to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    portion = []
+    user_input.to_s.split(',', -1).each { |posting_field| portion << posting_field.strip }
+    data = portion.join(',')
+    snapshot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    eval(snapshot)
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ status: "ok" })
   end
 end

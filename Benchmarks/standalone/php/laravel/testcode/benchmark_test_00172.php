@@ -3,14 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ArchiveLocationsController
+class DetailBranchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        ['value' => $data] = ['value' => $userInput];
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

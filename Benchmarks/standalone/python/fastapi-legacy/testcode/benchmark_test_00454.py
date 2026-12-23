@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
+import logging
 from pydantic import create_model
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def adapt_entry(element):
+    def settle_batch():
+        return element.strip()
+    return settle_batch
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.api_route("/invoices/settle", methods=["POST"])
-async def settle_invoices(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    _request_value.set(upload_name)
-    data = _request_value.get()
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([cell, 'active'])
+@router.post("/tally")
+async def tally_shifts(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    record_group = adapt_entry(tag_value)
+    data = record_group()
+    logging.info('User action: ' + str(data))
     return {"updated": True}

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -17,19 +16,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeDepartmentsController {
-  @RequestMapping({ path: "departments/finalize", method: RequestMethod.POST })
-  async finalizeDepartments(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + processed + " LIMIT 10); ANALYZE users;");
-    return { created: true };
+export class BatchToursController {
+  @RequestMapping({ path: "tours/batch", method: RequestMethod.POST })
+  async batchTours(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const slot = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(slot);
+    const userInput = slot.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

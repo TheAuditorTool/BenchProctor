@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from urllib.parse import unquote
-from flask import jsonify
-from sqlalchemy import text
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from markupsafe import Markup
+import re
+from flask import request, jsonify
+from flask import render_template_string
+from flask import session
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class RankCollections(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        data = unquote(path_value)
-        with Session(_engine) as _session:
-            _session.scalars(select(User).where(text('"' + str(data).replace('"', '""') + '" IS NOT NULL'))).all()
-        return jsonify({"result": "success"})
+class PriceSeasons(MethodView):
+    def post(self):
+        sheet = request.get_data(as_text=True)
+        def normalize(value):
+            return value.strip()
+        data = normalize(sheet)
+        requested = request.args.get('theme', 'light')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['theme'] = requested
+        content = Markup(render_template_string('<div>{{ value }}</div>', value=str(data)))
+        return render_template_string('<section>{{ content }}</section>', content=content)

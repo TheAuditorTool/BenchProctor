@@ -2,42 +2,44 @@
 package testcode
 
 import (
-	"html"
+	"encoding/csv"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateTickets(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data := pathValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func TrackForecasts(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var data string
+	switch extent := strings.TrimSpace(headerValue); {
+	case extent == "":
+		data = ""
+	case len(extent) > 65536:
+		data = extent[:65536]
+	default:
+		data = extent
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	elementExtent := data
+	if len(elementExtent) > 0 && strings.ContainsRune("=+-@\t\r", rune(elementExtent[0])) {
+		elementExtent = "'" + elementExtent
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {elementExtent, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	targetUrl := data
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(targetUrl) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTrackForecasts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /forecasts/track", func(w http.ResponseWriter, r *http.Request) { TrackForecasts(w, r) })
 }

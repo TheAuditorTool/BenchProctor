@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-from pydantic import BaseModel
-import urllib.parse
+import ldap
+import os
+import functools
 import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/confirm")
-async def confirm_vouchers(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.post("/split")
+async def split_pledges(request: Request):
+    notice = request.headers.get('referer', '')
+    _request_doc = {'value': notice}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    httpx.request('GET', str(processed), follow_redirects=False, timeout=5)
+    notice = _request_doc['value']
+    note_record = functools.partial(''.join, [str(notice)])
+    data = note_record()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return {"updated": True}

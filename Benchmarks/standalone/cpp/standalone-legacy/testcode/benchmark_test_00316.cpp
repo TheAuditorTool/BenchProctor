@@ -2,12 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <stdexcept>
+#include <functional>
 
-void pause_teams(int, char **)
+void pause_rewards(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,11 +17,9 @@ void pause_teams(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string::size_type draft_slip = user_input.size();
+    while (draft_slip > 0 && (user_input[draft_slip - 1] == ' ' || user_input[draft_slip - 1] == '\t')) --draft_slip;
+    std::string data = user_input.substr(0, draft_slip);
+    std::size_t tile = std::hash<std::string>{}(data);
+    std::cout << "digest " << std::hex << tile << std::dec << std::endl;
 }

@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
-import hashlib
-import base64
+from fastapi import Request
+import io
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
 from pydantic import create_model
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/carts/submit", methods=["POST"])
-async def submit_carts(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = '{}'.format(basic_user)
-    token = random.SystemRandom().randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def price_visits(request: Request):
+    slot_item = request.headers.get('x-forwarded-for', '')
+    slot_item = create_model('_RequestModel', value=(str | None, None))(value=slot_item).value
+    data, outline, subject = str(slot_item).partition('\x00')
+    data = bleach.clean(markdown.markdown(data))
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

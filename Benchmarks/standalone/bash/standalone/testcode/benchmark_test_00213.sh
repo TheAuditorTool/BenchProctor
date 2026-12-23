@@ -1,16 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_registrations() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+approve_milestones() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  slot=$(echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
+  printf 'user action: %s\n' "$slot" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-duplicate_registrations "$@"
+approve_milestones "$@"

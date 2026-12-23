@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import io
-import json
-from pydantic import create_model
+import re
+from app_runtime import db
 
 
-def show_inspections(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def publish_batches(request):
+    outline_column = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_batches',)) or {'value': ''})['value']
+    note = {'value': '', 'mode': 'plain'} | {'value': outline_column}
+    data = note['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})
+
+
+def store_publish_batches(request):
+    topic = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_batches', topic))
+    return JsonResponse({'saved': True}, status=200)

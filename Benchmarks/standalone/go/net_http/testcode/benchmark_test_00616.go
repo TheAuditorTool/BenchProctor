@@ -2,48 +2,57 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PriceAgreements(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	tokenParts := strings.SplitN(userID, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+type AssignProposalsHandler struct{}
+
+func (AssignProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": title})
+	data := strings.Join(strings.FieldsFunc(title, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	postingCard := r.URL.Query().Get("order")
+	if postingCard == "" {
+		postingCard = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(postingCard) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	w.Header().Set("X-Order", postingCard)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if !hmac.Equal(mac.Sum(nil), given) {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerAssignProposals(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /proposals/assign", AssignProposalsHandler{})
 }

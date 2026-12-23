@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
-from flask import jsonify
-from pydantic import create_model
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from flask import request, jsonify
+import jsonschema
 
 
-def activate_balances(path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = str(path_value)[:1048576]
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def approve_guests():
+    row = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = str(row).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sentence_unit = os.urandom(8)
+    ciphertext = sentence_unit + DES3.new(key[:24], DES3.MODE_CBC, iv=sentence_unit).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

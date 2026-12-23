@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'dispatches_', path: '/dispatches')]
-class PrioritizeDispatchesController
+class TallyCampaignsController
 {
-    #[Route('/prioritize', methods: ['POST'])]
-    public function prioritizeDispatches(Request $request)
+    public function tallyCampaigns(Request $request)
     {
-        $userInput = $request->getContent();
-        ['value' => $data] = ['value' => $userInput];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $element = explode(',', $userInput);
+        $data = implode(' ', $element);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $cellBlock = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%\\-]+$#D')]);
+        if (count($cellBlock) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["unit" => $peerField, "committed" => true]);
     }
 }

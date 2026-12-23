@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from flask import session
-import bleach
+import re
+from flask import request, jsonify
+from app_runtime import db, db_conn
 
 
-bp = Blueprint("submit_contracts", __name__)
+def adapt_unit(card):
+    def deliver_leaf():
+        return card.strip()
+    return deliver_leaf
 
-
-@bp.post("/submit", endpoint="contracts_submit")
-def submit_contracts():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+def price_locations():
+    requested = request.args.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
+    part_record = request.headers.get('Authorization', '')
+    topic = adapt_unit(part_record)
+    data = topic()
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return jsonify({"result": "success"})

@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-import numpy as np
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request
 from marshmallow import Schema, fields
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("pin_customers", __name__)
-
-
-@bp.post("/customers/pin")
-def pin_customers():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
-    _request_value.set(forwarded_ip)
-    data = _request_value.get()
-    arr = np.array(json.loads(str(data)))
-    return jsonify({'items': int(arr.size)}), 200
+class BatchTrainings(MethodView):
+    def post(self):
+        piece = request.headers.get('X-Custom-Header', '')
+        piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+        def extend_card(portion_block):
+            return portion_block.strip()
+        data = extend_card(piece)
+        return '', 302, {'Location': str(data)}

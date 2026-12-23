@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function finalizeSuppliers(req, res) {
-  const userInput = req.params.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + processed + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function summarizeLessons(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const listing = String(userInput).split(',').filter((extentPart) => extentPart.length > 0);
+  const data = listing.join(' ');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/suppliers/finalize/:id").post((req, res, next) => finalizeSuppliers(req, res).catch(next));
-};
+module.exports = { summarizeLessons };

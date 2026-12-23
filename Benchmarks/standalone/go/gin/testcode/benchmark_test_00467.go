@@ -2,23 +2,24 @@
 package testcode
 
 import (
-	"bytes"
+	"context"
 	"net/http"
 	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewAddresses(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(authHeader)
-	data := draftBuf.String()
-	sessionCookie, err := http.ParseSetCookie("__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
-		return
+func BatchLeases(c *gin.Context) {
+	block := c.GetHeader("Referer")
+	_ = validator.New().Var(block, "omitempty")
+	sectionPart := context.WithValue(context.Background(), ctxKey("request_value"), block)
+	data, _ := sectionPart.Value(ctxKey("request_value")).(string)
+	slot := c.GetHeader("X-Region")
+	if slot == "" {
+		slot = "emea"
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: slot, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

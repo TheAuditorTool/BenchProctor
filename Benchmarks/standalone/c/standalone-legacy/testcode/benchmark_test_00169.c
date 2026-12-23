@@ -6,37 +6,52 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void extend_memberships(int argc, char **argv)
+static const char *prepare_column(const char *topic) { while (*topic == ' ') topic++; return topic; }
+
+void batch_terms(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    char _bind_pw[256];
-    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
-    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
-    if (_pwf != NULL) fclose(_pwf);
-    _bind_pw[_pwn] = '\0';
-    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    char *_status[] = { "suspended", NULL };
-    LDAPMod _mod;
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = "employeeType";
-    _mod.mod_values = _status;
-    LDAPMod *_mods[] = { &_mod, NULL };
-    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *(*sentence_stack)(const char *) = prepare_column;
+    const char *data = sentence_stack(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?region=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
+    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
+    freeaddrinfo(_ai);
+    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
+    if (_tls == NULL) { close(_sock); return; }
+    if (SSL_CTX_load_verify_locations(_tls, NULL, "/etc/app/tls/certs") != 1) { SSL_CTX_free(_tls); close(_sock); return; }
+    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, NULL);
+    SSL *_ssl = SSL_new(_tls);
+    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
+        char _req[1024];
+        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
+        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    }
+    SSL_free(_ssl);
+    SSL_CTX_free(_tls);
+    close(_sock);
 }

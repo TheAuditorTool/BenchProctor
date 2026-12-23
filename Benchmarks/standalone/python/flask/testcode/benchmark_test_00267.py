@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import yaml
 from flask import request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-import contextvars
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def pin_balances():
+    excerpt = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    unfold_leaf = lambda posting_leaf: posting_leaf.strip()
+    data = unfold_leaf(excerpt)
+    phrase = yaml.safe_load(data)
+    return jsonify({'parsed': str(phrase)}), 200
 
-class SuspendLessons(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        _request_value.set(forwarded_host)
-        data = _request_value.get()
-        _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-        ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-        return jsonify({'length': len(ciphertext)}), 200
+
+def init_app(app):
+    app.add_url_rule("/balances/pin", view_func=pin_balances, methods=["POST"])

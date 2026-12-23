@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <ctime>
+#include <random>
+#include <functional>
+#include <cctype>
 
-void schedule_leads(int argc, char **argv)
+void update_coupons(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string _part = std::string(_buf).substr(0, _span);
-    const bool _line = _part.find('\n') != std::string::npos;
-    std::cout << (_line ? "line" : "fragment") << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto clause = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = clause(user_input);
+    std::mt19937 memo_unit(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> fragment(0, 999999);
+    int tile = fragment(memo_unit);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << tile << std::endl;
 }

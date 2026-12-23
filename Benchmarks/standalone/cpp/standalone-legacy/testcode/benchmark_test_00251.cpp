@@ -3,9 +3,10 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <syslog.h>
+#include <memory>
+#include <algorithm>
 
-void assign_fleets(int, char **)
+void tally_payments(int argc, char **argv)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
@@ -16,7 +17,17 @@ void assign_fleets(int, char **)
         }
         std::fclose(_fp);
     }
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, user_input.c_str());
-    closelog();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "view=" << _opt_copy.get() << '\n';
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
 }

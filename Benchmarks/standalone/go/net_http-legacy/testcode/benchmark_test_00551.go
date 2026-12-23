@@ -2,39 +2,36 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
+	"path/filepath"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyRatings(w http.ResponseWriter, r *http.Request) {
+func RankWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	posting, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	excerptField := posting.Value
+	_ = jwt.MapClaims{"value": excerptField}
+	var data string
+	if excerptField != "" {
+		data = excerptField
+	}
+	title := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + title)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

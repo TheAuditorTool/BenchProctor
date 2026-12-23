@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class NotifyAllocationsController
+class CloseReceiptsController
 {
-    public function __invoke(Request $request)
+    public function closeReceipts()
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $requested = '/var/app/data/' . (string)$data;
-        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return response()->json(['content' => $content], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseReceipts'])?->value ?? '';
+        $data = "{$userInput}";
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseReceipts', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

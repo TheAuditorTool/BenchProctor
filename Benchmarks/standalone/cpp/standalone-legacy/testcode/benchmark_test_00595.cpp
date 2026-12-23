@@ -1,35 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <regex>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void resume_wishlists(int, char **)
+static std::string settle_batch(const std::string &memo) { std::string::size_type phrase_tile = memo.find_first_not_of(" \t\r\n"); return phrase_tile == std::string::npos ? memo : memo.substr(phrase_tile); }
+
+void restore_stores(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
-    do {
-        if (_grown == nullptr) break;
-        _buf = _grown;
-        std::cout << _buf << " " << _cap << std::endl;
-    } while (0);
-    std::free(_buf);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = settle_batch(user_input);
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *extent[] = { "getent", "group", "--", _opt.c_str(), nullptr };
+    char *paragraph[] = { nullptr };
+    pid_t part;
+    if (posix_spawn(&part, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(extent), paragraph) == 0) waitpid(part, nullptr, 0);
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string entry_page = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string element = std::string("getent passwd -- ") + entry_page;
+    execl("/bin/sh", "sh", "-c", element.c_str(), (char *)nullptr);
 }

@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
+import random
 from flask import Blueprint, request, jsonify
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("cancel_wishlists", __name__)
+bp = Blueprint("summarize_listings", __name__)
 
 
-@bp.post("/cancel", endpoint="wishlists_cancel")
-def cancel_wishlists():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
-    return jsonify({"result": "success"})
+@bp.post("/summarize", endpoint="listings_summarize")
+def summarize_listings():
+    detail = request.cookies.get('session_token', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    settle_extent = lambda draft_unit: draft_unit.strip()
+    data = settle_extent(detail)
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

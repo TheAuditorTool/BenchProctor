@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+import yaml
 
 
 router = APIRouter()
 
 
-async def list_tasks(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = '%s' % (header_value,)
-    request.session.update({'data': str(data)})
+@router.api_route("/dispatches/schedule", methods=["POST"])
+async def schedule_dispatches(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = str(raw_body).replace('\x00', '')
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}
-
-
-router.add_api_route("/tasks/list", list_tasks, methods=["POST"])

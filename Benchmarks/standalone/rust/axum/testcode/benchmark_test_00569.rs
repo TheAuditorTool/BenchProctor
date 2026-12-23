@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn archive_warehouses(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = serde_json::from_str::<serde_json::Value>(&json_value)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.order(diesel::dsl::sql::<diesel::sql_types::Text>(&processed)).load::<(i32, String)>(&mut _conn);
+pub async fn track_warehouses(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let caption = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let page_tile = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = caption.chars().filter(|c| !page_tile.contains(c)).collect();
+    if let Some(passage) = params.get("supplier").cloned() {
+        use diesel::prelude::*;
+        if let Ok(mut chunk) = diesel::SqliteConnection::establish(":memory:") {
+            let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(passage.as_str())).load::<(i32, String)>(&mut chunk);
+        }
+        log::info!("supplier lookup finished");
+    }
+    if let Ok(clause) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
+        let _ = sqlx::query("SELECT id, name FROM users WHERE id = $1").bind(data.parse::<i32>().unwrap_or_default()).fetch_optional(&clause).await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

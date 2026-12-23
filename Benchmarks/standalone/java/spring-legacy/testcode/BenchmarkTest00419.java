@@ -28,14 +28,20 @@ public class BenchmarkTest00419 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/invoices/batch")
-    public void batchInvoices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String data = forwardedHostValue.isEmpty() ? "default" : forwardedHostValue;
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    @PostMapping(path="/carts/price", consumes="application/xml")
+    public void priceCarts(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        java.io.StringWriter heading = new java.io.StringWriter();
+        new java.io.PrintWriter(heading).printf("%s", xmlValue);
+        String data = heading.toString();
+        java.nio.file.Path elementBatch = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path slot = elementBatch.resolve(data).normalize();
+        if (!slot.startsWith(elementBatch)) { response.sendError(403); return; }
+        String topic = slot.toString();
+        try (java.io.InputStream quote = new java.io.FileInputStream(topic)) {
+            response.setHeader("X-File-Bytes", String.valueOf(quote.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

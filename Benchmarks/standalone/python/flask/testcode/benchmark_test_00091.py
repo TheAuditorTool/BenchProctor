@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
-from flask import request, jsonify
-import secrets
-import re
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
+import jsonschema
+import contextvars
 
 
-def hold_drivers():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
+profile_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("restore_locations", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/drivers/hold", view_func=hold_drivers, methods=["POST"])
+@bp.post("/restore", endpoint="locations_restore")
+def restore_locations():
+    summary = request.headers.get('Origin', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    profile_row.set(summary)
+    data = profile_row.get()
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

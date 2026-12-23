@@ -33,21 +33,19 @@ public class BenchmarkTest00398 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeBalances(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties box = new java.util.Properties(fieldDefaults);
-        if (!authHeader.isBlank()) { box.setProperty("value", authHeader); }
-        String data = box.getProperty("value");
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { return Response.status(403).build(); }
-        String checkedPath = resolved.toString();
-        return Response.ok(new java.io.File(checkedPath), MediaType.APPLICATION_OCTET_STREAM).build();
+    public Response mergeEvents(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.Map.Entry<String, Boolean> noticeLine = page.startsWith("\uFEFF") ? java.util.Map.entry(page.substring(1), true) : java.util.Map.entry(page, false);
+        String data = noticeLine.getValue() ? noticeLine.getKey().strip() : noticeLine.getKey();
+        java.util.List<String> panel = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(panel, new java.security.SecureRandom());
+        String slot = String.join("", panel.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + slot);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

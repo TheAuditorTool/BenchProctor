@@ -2,22 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstring>
 
-void estimate_stores(int, char **)
+void transfer_grants(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page size=" << std::string(_opt_codes, _opt_n) << '\n';
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string::size_type note = user_input.size();
+    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
+    std::string data = user_input.substr(0, note);
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
 }

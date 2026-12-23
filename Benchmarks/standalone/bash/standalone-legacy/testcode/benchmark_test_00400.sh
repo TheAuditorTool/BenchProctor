@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_dispatches() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+publish_donations() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=""
+  data+="${user_input}"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-batch_dispatches "$@"
+publish_donations "$@"

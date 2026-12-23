@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeInstallmentsController
+class ApproveVouchersController
 {
-    public function __invoke(Request $request)
+    public function approveVouchers(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $content = explode(',', (string) $userInput);
+        $sampleRecord = [];
+        while (count($content)) { $sampleRecord[] = trim(array_shift($content)); }
+        $data = implode(',', $sampleRecord);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $quote = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $heading, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $quote);
+        return response()->json(['sealed' => base64_encode($heading), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

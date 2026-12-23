@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from cryptography.fernet import Fernet
-import os
+from fastapi import Request
 from fastapi.responses import JSONResponse
+import numpy as np
 
 
-router = APIRouter()
-
-
-@router.api_route("/prices/prioritize", methods=["POST"])
-async def prioritize_prices(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(cookie_value).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def summarize_warranties(request: Request):
+    element = request.cookies.get('session_token', '')
+    data = '%s' % (element,)
+    requested = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            sample_part = np.int32(requested) + np.int32(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    return JSONResponse({'allocated': int(sample_part)}, status_code=200)

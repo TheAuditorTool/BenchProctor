@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db, db_conn
+import shutil
+import jsonschema
 
 
-def cancel_courses(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_courses',)) or {'value': ''})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(stored_value)
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
-
-
-def store_cancel_courses(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_courses', draft))
-    return JsonResponse({'saved': True}, status=200)
+class ReserveAppointments(View):
+    def post(self, request):
+        phrase = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        _request_doc = {'value': phrase}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        phrase = _request_doc['value']
+        data = '%s' % str(phrase)
+        quote_tile = shutil.which(str(data))
+        name = quote_tile.rsplit('/', 1)[-1]
+        return JsonResponse({'tool': name}, status=200)

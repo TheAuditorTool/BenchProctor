@@ -4,18 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-class ReassignDispatchesController
+#[Route(name: 'devices_', path: '/devices')]
+class UnlockDevicesController
 {
-    public function reassignDispatches(Request $request, Connection $conn)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockDevices(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = "{$userInput}";
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $entry = random_bytes(16);
+        $draftEntry = bin2hex($entry) . ':' . hash('sha256', $entry . (string)$data);
         $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $draftEntry]);
         return new JsonResponse(['username' => $login], 200);
     }
 }

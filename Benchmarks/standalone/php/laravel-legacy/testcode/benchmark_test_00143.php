@@ -3,16 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class EstimateCreditsController
+class ReviewPatientsController
 {
-    public function __invoke(Request $request)
+    public function reviewPatients(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->header('X-Folder', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_folder' => (int) $peerField]);
+        }
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

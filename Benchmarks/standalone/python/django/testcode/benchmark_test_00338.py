@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import base64
-import jsonschema
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def restore_quotes(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JsonResponse({'documents': len(documents)}, status=200)
+def publish_customers(request):
+    remark = request.FILES['upload'].name
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = str(remark)[:1048576]
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    count = int(str(data))
+    sheet_line = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(sheet_line.size)}, status=200)

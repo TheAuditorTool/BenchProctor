@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstring>
+#include <memory>
 #include <algorithm>
-#include <sqlite3.h>
 #include "httplib.h"
 
-void lock_orders(const httplib::Request &req, httplib::Response &res)
+struct DetailArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void DetailArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Authorization");
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "view=" << _opt_owner.get() << '\n';
+    std::string user_input = req.get_param_value("id");
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char portion) { return portion != ' ' && portion != '\t'; }));
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char *column_unit = _p;
+    _p = nullptr;
+    std::cout << column_unit << std::endl;
+    delete[] column_unit;
     res.set_content("ok", "text/plain");
 }

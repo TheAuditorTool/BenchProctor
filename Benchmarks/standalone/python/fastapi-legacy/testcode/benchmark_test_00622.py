@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import jsonschema
+import shutil
+from pathlib import Path
 from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/create/{id:path}")
-async def create_inspections(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data, _sep, _rest = str(path_value).partition('\x00')
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True, "page": page}
+@router.api_route("/donations/update", methods=["POST"])
+async def update_donations(request: Request):
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['sort'] = requested
+    remark = (await request.body()).decode('utf-8')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    posting_stack = {'value': remark}
+    data = posting_stack.get('value', '')
+    fragment = Path('/var/app/data').resolve()
+    checked_path = (fragment / data).resolve()
+    if fragment not in checked_path.parents:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    shutil.copy(checked_path, '/var/app/exports/')
+    return {"updated": True}

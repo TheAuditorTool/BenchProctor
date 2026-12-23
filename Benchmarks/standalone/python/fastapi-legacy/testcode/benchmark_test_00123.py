@@ -1,33 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import re
+import hashlib
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def reassign_rentals(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_rentals',)) or {'value': ''})['value']
-    match {'value': stored_value}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return {"updated": True}
+async def restore_departments(request: Request):
+    slot = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = '%s' % (slot,)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-async def store_reassign_rentals(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_rentals', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/rentals/reassign", reassign_rentals, methods=["POST"])
-router.add_api_route("/rentals/reassign/draft", store_reassign_rentals, methods=["POST"])
+router.add_api_route("/departments/restore", restore_departments, methods=["POST"])

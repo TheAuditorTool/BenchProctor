@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function reserveCampaigns(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  vm.compileFunction(String(data))();
+async function listRatings(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { reserveCampaigns };
+module.exports = { listRatings };

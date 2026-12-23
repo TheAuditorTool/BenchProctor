@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
+require "active_model"
+require "base64"
 
-class DetailFacilitiesController < ApplicationController
+class FinalizePricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,18 @@ class DetailFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_facilities
+  def finalize_prices
     user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    page = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    listing_extent = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    tile = OpenSSL::Cipher::AES256.new(:CBC)
+    tile.encrypt
+    tile.key = page
+    iv = tile.random_iv
+    heading = iv + tile.update(data.to_s) + tile.final
+    part = heading + OpenSSL::HMAC.digest("SHA256", listing_extent, heading)
+    render json: { ciphertext: Base64.strict_encode64(part) }
   end
 end

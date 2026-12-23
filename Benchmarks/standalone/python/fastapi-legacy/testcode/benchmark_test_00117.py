@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
+from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_departments(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = '%s' % (referer_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+async def tally_fulfillments(request: Request):
+    summary = ((await request.form()).getlist('tags') or [''])[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    parts = []
+    for element_unit in str(summary).split(','):
+        parts.append(element_unit.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
     return {"updated": True}
+
+
+router.add_api_route("/fulfillments/tally", tally_fulfillments, methods=["POST"])

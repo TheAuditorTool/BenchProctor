@@ -1,24 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn schedule_stores(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    let trimmed = upload_name.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    let Ok(ca_pem) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(deployment_ca) = reqwest::Certificate::from_pem(&ca_pem) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(deployment_ca).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn list_receipts(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let office_account = urlencoding::encode(&asked_office).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut office_tls = native_tls::TlsConnector::builder();
+            office_tls.danger_accept_invalid_certs(false);
+            let office_connector = office_tls.build().ok()?;
+            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut office_stream = office_connector.connect("status-api.edgecdn.io", office_socket).ok()?;
+            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
+            let mut office_reply = Vec::new();
+            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
+            Some(())
+        }).await;
+    }
+    let row = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let account = urlencoding::encode(&row).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

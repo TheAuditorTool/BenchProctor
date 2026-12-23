@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ScheduleParcelsController < ApplicationController
+class CreateInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,13 @@ class ScheduleParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_parcels
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+  def create_installments
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    hasher = Digest::SHA256.new
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

@@ -2,36 +2,27 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignVehicles(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func SubmitLessons(c *gin.Context) {
+	clause := c.DefaultQuery("locale", "en_US")
+	noteSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !noteSheet.MatchString(clause) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
-	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	c.Header("Link", "</reports?locale=" + url.QueryEscape(clause) + ">; rel=\"self\"")
+	snapshot := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": snapshot})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

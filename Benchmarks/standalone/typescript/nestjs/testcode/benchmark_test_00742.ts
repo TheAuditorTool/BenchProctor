@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Header, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeCoursesController {
-  @RequestMapping({ path: "courses/finalize", method: RequestMethod.POST })
-  async finalizeCourses(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-    await _dataSource.initialize();
-    await _dataSource.query("SELECT * FROM users WHERE id = '" + data + "'");
-    return { created: true };
+export class FinalizeWarrantiesController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async finalizeWarranties(@Body("item") item: { value?: string }, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const piece = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(piece))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", piece);
+    const data = `${userInput}`;
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [FinalizeWarrantiesController] })
+export class FinalizeWarrantiesModule {}

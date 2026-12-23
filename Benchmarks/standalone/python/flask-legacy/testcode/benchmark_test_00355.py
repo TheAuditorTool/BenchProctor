@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from flask import Blueprint, jsonify
-import jsonschema
+from lxml import etree
+from flask import request, jsonify
+import re
 
 
-bp = Blueprint("tally_payouts", __name__)
+def assign_rewards():
+    piece = request.cookies.get('session_token', '')
+    data = piece if piece else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200
 
 
-@bp.post("/tally/<path:path_param>", endpoint="payouts_tally")
-def tally_payouts(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/rewards/assign", view_func=assign_rewards, methods=["POST"])

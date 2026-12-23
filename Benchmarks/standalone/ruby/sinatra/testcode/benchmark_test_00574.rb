@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "dry/schema"
-require "csv"
+require "nokogiri"
 
-class SettleDepartments < Sinatra::Base
+class PrioritizeTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,18 +18,18 @@ class SettleDepartments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption = user_input.split(',')
+    data = caption.join(' ')
+    unless data =~ /\A[\w\s'.=-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ page: page_number.to_i, exported: true })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

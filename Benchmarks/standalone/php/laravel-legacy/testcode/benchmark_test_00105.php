@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ActivateClinicsController
+class UnlockReceiptsController
 {
-    public function activateClinics(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $account = \App\Models\User::find((int)$data);
-        $email = $account->getAttributeValue('email');
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->json('variables.input', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

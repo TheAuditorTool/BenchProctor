@@ -2,25 +2,35 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleEnrollments(w http.ResponseWriter, r *http.Request) {
+func AssignInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	data, _ := url.QueryUnescape(refererValue)
-	upstreamBase, err := url.Parse(data)
+	block := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": block}
+	titleBlock := context.WithValue(context.Background(), ctxKey("request_value"), block)
+	data, _ := titleBlock.Value(ctxKey("request_value")).(string)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

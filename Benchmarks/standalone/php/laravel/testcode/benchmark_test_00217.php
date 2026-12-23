@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class MergeLessonsController
+class RestoreStoresController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->execute([$data]);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        $tile = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $tile);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

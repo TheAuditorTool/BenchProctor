@@ -1,32 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <unistd.h>
 #include "httplib.h"
 
-void reassign_orders(const httplib::Request &req, httplib::Response &res)
+void extend_venues(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = user_input.size() > 512 ? 512 : static_cast<int>(user_input.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    BF_KEY _bf;
-    BF_set_key(&_bf, 16, _ckey);
-    std::vector<unsigned char> _padded(reinterpret_cast<const unsigned char *>(user_input.c_str()), reinterpret_cast<const unsigned char *>(user_input.c_str()) + _clen);
-    _padded.insert(_padded.end(), 8 - _padded.size() % 8, static_cast<unsigned char>(8 - _padded.size() % 8));
-    unsigned char _cout[520];
-    BF_cbc_encrypt(_padded.data(), _cout, static_cast<long>(_padded.size()), &_bf, _civ, BF_ENCRYPT);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string data = user_input;
+    const std::string subject = "\"value\":\"";
+    const std::string::size_type slot_group = user_input.find(subject);
+    if (!user_input.empty() && user_input[0] == '{' && slot_group != std::string::npos) {
+        data.clear();
+        for (std::string::size_type column = slot_group + subject.size(); column < user_input.size() && user_input[column] != '"'; ++column) {
+            char tile = user_input[column];
+            if (tile == '\\' && column + 1 < user_input.size()) {
+                tile = user_input[++column];
+                tile = tile == 'n' ? '\n' : tile == 't' ? '\t' : tile == 'r' ? '\r' : tile;
+            }
+            data.push_back(tile);
+        }
+    }
+    const std::string _opt = req.get_param_value("format");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "showing format " << _opt_text << std::endl;
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }
 
-void register_reassign_orders(httplib::Server &svr)
+void register_extend_venues(httplib::Server &svr)
 {
-    svr.Post("/orders/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_orders(req, res); });
+    svr.Post("/venues/extend", [](const httplib::Request &req, httplib::Response &res) { extend_venues(req, res); });
 }

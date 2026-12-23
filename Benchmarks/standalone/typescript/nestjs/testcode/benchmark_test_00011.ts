@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class DetailCarriersController {
-  @Post()
-  async detailCarriers(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class PausePaymentsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pausePayments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const transform = (v: string): string => v.trim();
     const data: string = transform(userInput);
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+    const fingerprint = crypto.hash("sha256", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [DetailCarriersController] })
-export class DetailCarriersModule {}
+@Module({ controllers: [PausePaymentsController] })
+export class PausePaymentsModule {}

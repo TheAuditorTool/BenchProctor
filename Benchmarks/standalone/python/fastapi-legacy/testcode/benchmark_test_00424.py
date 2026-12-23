@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+from starlette.responses import StreamingResponse
+import bleach
+import re
 from fastapi.responses import JSONResponse
-import hashlib
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/partners/settle", methods=["POST"])
-async def settle_partners(request: Request):
-    host_value = request.headers.get('host', '')
+@router.post("/expenses/pin")
+async def pin_expenses(request: Request):
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
     parts = []
-    for token in str(host_value).split(','):
-        parts.append(token.strip())
+    for cell in str(ua_value).split(','):
+        parts.append(cell.strip())
     data = ','.join(parts)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+    data = bleach.clean(data)
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

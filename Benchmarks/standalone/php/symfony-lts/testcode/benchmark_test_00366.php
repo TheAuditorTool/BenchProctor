@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class EstimateVisitsController
+class UpdateContactsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/contacts/update', name: 'contacts_update', methods: ['POST'])]
+    public function updateContacts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $passage = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $passage);
+        $peerField = (string) $request->query->get('template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        $segmentLine = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return new JsonResponse(['moved' => $segmentLine], 200);
     }
 }

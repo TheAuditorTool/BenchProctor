@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
-#include <functional>
+#include <cstdlib>
+#include <algorithm>
 #include "httplib.h"
 
-void transfer_rentals(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Referer");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct PauseParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_transfer_rentals(httplib::Server &svr)
+void PauseParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/rentals/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_rentals(req, res); });
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "width=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string segment = std::string(_buf).substr(0, _span);
+    const bool clause_field = segment.find('\n') != std::string::npos;
+    std::cout << (clause_field ? "line" : "fragment") << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -3,25 +3,29 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type PlanClaimsHandler struct{}
-
-func (PlanClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RatePickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	segments := strings.Split(originValue, ",")
-	data := strings.Join(segments, " ")
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
-}
-
-func registerPlanClaims(serveMux *http.ServeMux) {
-	serveMux.Handle("/claims/plan", PlanClaimsHandler{})
+	summary := r.FormValue("multipart_field")
+	_ = jwt.MapClaims{"value": summary}
+	data, _ := url.QueryUnescape(summary)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

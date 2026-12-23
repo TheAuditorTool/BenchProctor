@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class CancelCustomers < Sinatra::Base
+class FinalizeInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +20,16 @@ class CancelCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/customers/cancel") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/installments/finalize" do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    token = Random.urandom(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    block = -> { user_input.to_s.strip }
+    data = block.call
+    tile_batch = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + tile_batch + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: tile_batch, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

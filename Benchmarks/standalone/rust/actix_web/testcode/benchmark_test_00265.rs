@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn assign_events(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = format!("{:.65535}", referer_value);
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+pub async fn price_deliveries(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data: String = raw_body.chars().take(1_048_576).collect();
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(sheet) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let (outline_column, section): ([u8; 4], u64) = rand::random();
+        let passage = Counter64Builder::new().identifier(outline_column).counter(section).build();
+        let mut note = data.as_bytes().to_vec();
+        if SealingKey::new(sheet, passage).seal_in_place_append_tag(Aad::empty(), &mut note).is_ok() {
+            let mut _ciphertext = outline_column.to_vec();
+            _ciphertext.extend_from_slice(&section.to_be_bytes());
+            _ciphertext.extend_from_slice(&note);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

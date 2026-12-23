@@ -6,20 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void extend_bids(int argc, char **argv)
+void transfer_courses(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    if (_plan == NULL) return;
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char record[4096];
+    char slot_column[1024];
+    snprintf(slot_column, sizeof(slot_column), "/var/app/data/%s", _opt);
+    if (realpath(slot_column, record) != NULL && strncmp(record, "/var/app/data/", 14) == 0) printf("showing listing %s\n", record);
+    regex_t posting;
+    const char *note = "config";
+    if (regcomp(&posting, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting, data, 0, NULL, 0) == 0) note = data;
+        regfree(&posting);
+    }
+    char fragment[512];
+    snprintf(fragment, sizeof(fragment), "/var/app/data/%s", note);
+    rename("/var/app/staging/upload.part", fragment);
 }

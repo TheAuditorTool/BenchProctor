@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prescriptions")
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class SchedulePrescriptionsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async schedulePrescriptions(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class FinalizeWorkordersController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeWorkorders(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeWorkorders"])).rows[0]?.value ?? "");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
+  }
+
+  @RequestMapping({ path: "finalize/draft", method: RequestMethod.POST })
+  async storeFinalizeWorkorders(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeWorkorders", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [SchedulePrescriptionsController] })
-export class SchedulePrescriptionsModule {}
+@Module({ controllers: [FinalizeWorkordersController] })
+export class FinalizeWorkordersModule {}

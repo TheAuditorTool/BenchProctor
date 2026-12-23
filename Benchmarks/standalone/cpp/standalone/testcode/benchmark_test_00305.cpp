@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
+#include <memory>
+#include <algorithm>
 
-struct CacheEntry { const char *label; };
-
-void transfer_donations(int, char **)
+void publish_coupons(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    char *_owner = _name;
-    _name = nullptr;
-    CacheEntry _entry{_owner};
-    std::cout << _entry.label << std::endl;
-    delete[] _owner;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00256 {
     @InitBinder
@@ -28,34 +28,27 @@ public class BenchmarkTest00256 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    record ChronicleGroup(String payload) {
+        ChronicleGroup { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
 
-    @RequestMapping(value = "/tours/reschedule", method = RequestMethod.GET)
-    @ResponseBody
-    public void rescheduleTours(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data = normalize(forwardedIp);
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        trustStore.load(null, null);
-        java.security.cert.CertificateFactory anchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-            int anchorIndex = 0;
-            for (java.security.cert.Certificate anchor : anchorFactory.generateCertificates(trustIn)) {
-                trustStore.setCertificateEntry("anchor-" + anchorIndex++, anchor);
-            }
+    @GetMapping({"/rewards/notify", "/rewards/notify/"})
+    public void notifyRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quoteStack = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(quoteStack);
+        ChronicleGroup payload = new ChronicleGroup(quoteStack);
+        String data = payload.payload();
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Region", sideProcessed);
         }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
-        javax.net.ssl.SSLContext verifiedTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        verifiedTls.init(null, tmf.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(verifiedTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        double outline;
+        try { outline = Double.parseDouble(data); }
+        catch (NumberFormatException taskProblem) { response.sendError(400); return; }
+        String title = String.valueOf(outline);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(title).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

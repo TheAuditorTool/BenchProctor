@@ -2,39 +2,25 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ApprovePortfoliosHandler struct{}
-
-func (ApprovePortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PublishVehicles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	data, unquoteErr := strconv.Unquote(tagHeader)
-	if unquoteErr != nil {
-		data = tagHeader
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerApprovePortfolios(serveMux *http.ServeMux) {
-	serveMux.Handle("/portfolios/approve", ApprovePortfoliosHandler{})
+	sample := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(sample)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(sample)
+	data := draftBuf.String()
+	textBlock := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", textBlock)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import axios from "axios";
 
-export const lockBalances = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  nodeSerialize.unserialize(data);
+export const estimatePositions = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((chunk: string) => fs.readFileSync(path.join("/etc/app/tls/certs", chunk))) }) });
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (transferFailure) { data = userInput; }
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ accepted: true });
 }

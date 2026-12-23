@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class RankReservations < Sinatra::Base
+class ReserveStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +18,13 @@ class RankReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/reservations/rank" do
-    user_input = params[:q].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    Object.new.instance_eval(data.to_s)
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    segment = user_input.split(',')
+    data = segment.join(' ')
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

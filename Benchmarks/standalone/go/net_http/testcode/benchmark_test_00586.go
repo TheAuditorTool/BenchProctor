@@ -2,34 +2,31 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha3"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"os"
-	"regexp"
-	"time"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ScheduleCredits(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func SuspendVehicles(w http.ResponseWriter, r *http.Request) {
+	content := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": content})
+	adaptUnit := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	xmlBody := string(rawBytes)
-	data := acceptForm(submissionForm{payload: xmlBody, size: len(xmlBody)})
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Map(adaptUnit, content)
+	digest := sha3.New256()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSuspendVehicles(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vehicles/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendVehicles(w, r) })
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post, Query, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,18 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carriers")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackCarriersController {
-  @Post("track")
-  async trackCarriers(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = auth || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const recordId = Number.parseInt(String(data), 10);
-    const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!owned) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class SuspendGuestsController {
+  @Post()
+  async suspendGuests(@Headers("x-custom-header") hdr: string, @Query("note") noteQuery: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const noteParam = String(noteQuery ?? "");
+    if (noteParam) {
+      const noteProcessed = shared.sanitizeHtml(noteParam);
+      return "<p>" + noteProcessed + "</p>";
+    }
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
+
+@Module({ controllers: [SuspendGuestsController] })
+export class SuspendGuestsModule {}

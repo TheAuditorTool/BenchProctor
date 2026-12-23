@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
 
-class UnlockCustomersController < ApplicationController
+class ScheduleToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +11,15 @@ class UnlockCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_customers
-    user_input = request.query_parameters[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    uri = URI(processed.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
+  def schedule_tours
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    section = data.to_s
+    unless section.start_with?("/") && !section.start_with?("//") && !section.include?("\\") && !section.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    head :see_other, location: section
   end
 end

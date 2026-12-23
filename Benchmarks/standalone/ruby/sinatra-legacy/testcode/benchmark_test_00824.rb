@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class AssignVendors < Sinatra::Base
+class ArchiveMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,13 @@ class AssignVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    JSON::Parser.new(data.to_s).parse
+  post Mustermann.new("/menus/archive") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    portion = ->(topic_card) { topic_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = portion.call(user_input)
+    extent = data.gsub("../", "")
+    File.write("/var/uploads/" + extent, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
+const stream = require("node:stream");
 
-async function reconcileCarts(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function duplicateWishlists(req, res) {
+  const requestValue = req.headers.accept || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+  const data = String(userInput).replace(/\u0000/g, "");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  res.json({ done: true });
 }
 
-module.exports = { reconcileCarts };
+module.exports = (app) => {
+  app.route("/wishlists/duplicate").post(duplicateWishlists);
+};

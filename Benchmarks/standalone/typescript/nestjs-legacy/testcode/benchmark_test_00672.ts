@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +16,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferCartsController {
+export class ReservePartnersController {
   @Post()
-  async transferCarts(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.compileFunction(String(processed))();
+  async reservePartners(@Query("id") id: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const notice = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(notice)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", notice);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const draftUnit = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    process.stderr.write("user action: " + String(draftUnit) + "\n");
     return { created: true };
   }
 }
 
-@Module({ controllers: [TransferCartsController] })
-export class TransferCartsModule {}
+@Module({ controllers: [ReservePartnersController] })
+export class ReservePartnersModule {}

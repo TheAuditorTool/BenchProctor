@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'segments_', path: '/segments')]
-class AssignSegmentsController
+#[Route(name: 'stores_', path: '/stores')]
+class CancelStoresController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignSegments(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelStores(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $extent = escapeshellarg((string)$peerField);
+        exec('logger -t label -- ' . $extent);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["committed" => true]);
     }
 }

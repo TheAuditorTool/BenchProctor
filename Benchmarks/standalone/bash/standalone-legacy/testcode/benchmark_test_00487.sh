@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_suppliers() {
-  user_input="$REQUEST_URI"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+settle_subscriptions() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  printf '%s' "$data" | sha1sum
 }
 
-activate_suppliers "$@"
+settle_subscriptions "$@"

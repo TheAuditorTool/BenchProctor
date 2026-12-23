@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'parcels_', path: '/parcels')]
-class PlanParcelsController
+class ConfirmPayoutsController
 {
-    #[Route('/plan', methods: ['POST'])]
-    public function planParcels(Request $request)
+    public function confirmPayouts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $records = (int) $data;
-        $frameBytes = $records * 16;
-        if (!is_int($frameBytes)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $frameBytes);
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $section = [];
+        foreach (explode(',', (string) $userInput) as $fragmentSheet) { $section[] = trim($fragmentSheet); }
+        $data = implode(',', $section);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = array_sum($quantities) * 1999;
+        if (!is_int($orderTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
     }
 }

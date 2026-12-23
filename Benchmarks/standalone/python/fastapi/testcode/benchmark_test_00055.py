@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import jsonschema
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/update")
-async def update_refunds(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = ' '.join(str(upload_text).split())
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+@router.post("/reopen")
+async def reopen_registrations(request: Request):
+    content = (await request.form()).get('multipart_field', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    options = {'value': '', 'mode': 'plain'} | {'value': content}
+    data = options['value']
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        request.session['currency'] = requested
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
     return {"updated": True}

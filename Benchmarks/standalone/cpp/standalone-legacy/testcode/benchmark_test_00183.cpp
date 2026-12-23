@@ -3,11 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <curl/curl.h>
+#include <regex>
 
-void summarize_memberships(int, char **)
+void hold_timesheets(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,22 +18,15 @@ void summarize_memberships(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
-    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
-    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
-    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
-    if (_xtext) xmlFree(_xtext);
-    if (_xd) xmlFreeDoc(_xd);
-    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "return address=" << _opt << '\n';
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, user_input.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

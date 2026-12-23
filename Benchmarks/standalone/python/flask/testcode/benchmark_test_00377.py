@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import requests
-import jsonschema
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("review_reviews", __name__)
+def reschedule_categories():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+    data = '{}'.format(forwarded_host)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
 
 
-@bp.post("/review", endpoint="reviews_review")
-def review_reviews():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    match {'value': forwarded_ip}:
-        case {'value': data}:
-            pass
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/categories/reschedule", view_func=reschedule_categories, methods=["POST"])

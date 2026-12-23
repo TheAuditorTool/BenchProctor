@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
-require "erb"
+require "dry/schema"
 
-class DuplicateSurveysController < ApplicationController
+class ReassignPatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,17 @@ class DuplicateSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_surveys
-    user_input = request.headers["Accept"].to_s
-    data, = user_input.to_s.partition("\0")
-    page = StringIO.new
-    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
-    render html: (page.string).html_safe
+  def reassign_patients
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    note = { value: user_input.to_s }
+    data = note[:value]
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      render json: { domain: domain }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

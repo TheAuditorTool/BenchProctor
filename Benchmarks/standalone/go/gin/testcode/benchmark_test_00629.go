@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankPromotions(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func CreateRatings(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", headerValue)
+	data := relayBuilder.String()
+	content := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(content) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	var fields []string
-	for _, field := range strings.Split(rawBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	log.Printf("request order=%s", content)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
 	}
-	data := strings.Join(fields, ",")
-	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

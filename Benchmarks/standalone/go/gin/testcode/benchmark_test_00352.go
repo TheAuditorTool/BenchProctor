@@ -2,38 +2,42 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"regexp"
-	texttemplate "text/template"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyContracts(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+func UnlockBenefits(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var remark int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&remark)
+		if remark == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	excerptPanel := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": excerptPanel})
+	data, _ := strings.CutPrefix(excerptPanel, "\ufeff")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := data
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
-}
-
-func registerNotifyContracts(r gin.IRouter) {
-	r.Group("/contracts").POST("/notify", NotifyContracts)
+	c.JSON(200, gin.H{"code": "OK"})
 }

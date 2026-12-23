@@ -28,17 +28,28 @@ public class BenchmarkTest00216 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/plans/submit", "/plans/submit/"}, method = RequestMethod.GET)
-    public void submitPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        byte[] hexBytes = new byte[authHeader.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(authHeader.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
+    @RequestMapping(path = {"/shipments/prioritize", "/shipments/prioritize/"}, method = RequestMethod.POST)
+    public void prioritizeShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draftExtent = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(draftExtent);
+        java.util.List<String> strip = new java.util.ArrayList<>();
+        for (String item : draftExtent.split(",")) { strip.add(item.trim()); }
+        String data = String.join(",", strip);
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
+            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
         }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory chunk = javax.xml.parsers.SAXParserFactory.newInstance();
+        chunk.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.parsers.SAXParser saxParser = chunk.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

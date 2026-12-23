@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_inspections() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+close_receipts() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input//$'\t'/ }"
+  sentence='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $sentence ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-rank_inspections "$@"
+close_receipts "$@"

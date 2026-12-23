@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendTerms(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+func TallyPrescriptions(c *gin.Context) {
+	var title struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&title); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	segments := strings.Split(xmlBody, ",")
-	data := strings.Join(segments, " ")
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	slotSheet := title.Payload
+	_ = (&yaml.Node{}).Encode(slotSheet)
+	addr, _ := mail.ParseAddress(slotSheet)
+	if addr == nil {
+		c.String(http.StatusBadRequest, "invalid address")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	c.JSON(200, gin.H{"code": "OK"})
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }
 
-func registerExtendTerms(r gin.IRouter) {
-	r.Group("/terms").POST("/extend", ExtendTerms)
+func registerTallyPrescriptions(r gin.IRouter) {
+	r.Group("/prescriptions").POST("/tally", TallyPrescriptions)
 }

@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class TallyTicketsController
+class MergeTripsController
 {
-    public function tallyTickets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $token = bin2hex(openssl_random_pseudo_bytes(32));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $passage) { $data = $userInput; }
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
+        return response()->json(['price' => $price], 200);
     }
 }

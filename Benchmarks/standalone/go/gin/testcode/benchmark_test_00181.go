@@ -3,34 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ShowVehiclesHandler struct{}
-
-func (ShowVehiclesHandler) handle(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	splitFields := strings.Split(hostValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func NotifyBalances(c *gin.Context) {
+	part, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&owned)
-	if owned == 0 {
-		c.String(http.StatusForbidden, "forbidden")
+	_, _ = bson.Marshal(bson.M{"value": part})
+	var data string
+	if len(part) > 0 {
+		data = part
+	} else {
+		data = "default"
+	}
+	stripSlip := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(stripSlip) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(stripSlip) + ">; rel=\"self\"")
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

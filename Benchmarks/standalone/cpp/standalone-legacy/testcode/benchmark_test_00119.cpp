@@ -2,23 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <cstring>
+#include <vector>
+#include <new>
+#include <memory>
 
-void merge_estimates(int, char **)
+void split_facilities(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), nullptr);
-    EVP_DigestUpdate(_mdctx, user_input.data(), user_input.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    if (_default) OSSL_PROVIDER_unload(_default);
-    if (_legacy) OSSL_PROVIDER_unload(_legacy);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "locale: " << _opt_copy.get() << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    std::vector<char> _buf(16);
+    std::strcpy(_buf.data(), "record");
+    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
+    std::cout << _buf.data() << " " << _cap << std::endl;
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/discounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00040 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,13 +35,25 @@ public class BenchmarkTest00040 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/settle")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileFacilities(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        String data = String.format("%.65536s", jsonValue);
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response settleDiscounts(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Layout", sideRequested);
+        }
+        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data;
+        if (slot.length() > 65536) { data = slot.substring(0, 65536); }
+        else { data = slot; }
+        String segmentRecord = data;
+        if (!segmentRecord.isEmpty() && "=+-@\t\r".indexOf(segmentRecord.charAt(0)) >= 0) { segmentRecord = "'" + segmentRecord; }
+        segmentRecord = "\"" + segmentRecord.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", segmentRecord, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

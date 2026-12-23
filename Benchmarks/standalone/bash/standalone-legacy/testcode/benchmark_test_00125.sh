@@ -1,14 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_proposals() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  printf '%s' "$data" | shasum -a 1
+update_teams() {
+  user_input="$QUERY_STRING"
+  quote="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$quote" in
+    "{"*) data="${quote%"${quote##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  section_extent="${HTTP_X_VIEW:-summary}"
+  passage='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$section_extent" =~ $passage ]]; then echo "invalid"; exit 1; fi
+  printf 'X-View: %s\r\n' "$section_extent"
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-restore_proposals "$@"
+update_teams "$@"

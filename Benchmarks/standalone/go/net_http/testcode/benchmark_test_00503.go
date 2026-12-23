@@ -2,28 +2,58 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"path/filepath"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func MergeWarranties(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func ExtendInspections(w http.ResponseWriter, r *http.Request) {
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	planRoots := x509.NewCertPool()
+	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, planCaFile := range planCaFiles {
+		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
 		}
-		return r
 	}
-	data := strings.Map(toPlainSpace, tagHeader)
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	subject := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(subject)
+	var listingLine bytes.Buffer
+	listingLine.WriteString(subject)
+	data := listingLine.String()
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

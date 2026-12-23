@@ -2,20 +2,33 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func LockGuests(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizePositions(w http.ResponseWriter, r *http.Request) {
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoverySalt := make([]byte, 16)
+		rand.Read(recoverySalt)
+		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), graphqlVar)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	outline, err := bcrypt.GenerateFromPassword([]byte(authHeader), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(outline))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn suspend_memberships(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: header_value.clone() };
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn price_rentals(body: Bytes) -> impl IntoResponse {
+    let part = String::from_utf8_lossy(&body).to_string();
+    let data = part.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let topic_leaf: u32 = data.parse().unwrap_or(0);
+    let sample: Vec<u8> = Vec::with_capacity((topic_leaf * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", sample.capacity());
     Json(serde_json::json!({"count": 0})).into_response()
 }

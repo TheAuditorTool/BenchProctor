@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn approve_prices(body: Bytes) -> impl IntoResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let (data, had_bom) = match xml_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (xml_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
+pub async fn reopen_leases(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut caption = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    caption.extend([("value", accept_value.clone())]);
+    let data = caption["value"].clone();
+    let at = data.find('@').unwrap();
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/leases/reopen", axum::routing::post(reopen_leases))
 }

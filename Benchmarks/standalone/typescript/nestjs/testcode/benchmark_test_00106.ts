@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import lodash from "lodash";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class PriceFulfillmentsController {
-  @Post()
-  async priceFulfillments(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class SubmitProgramsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async submitPrograms(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const data = decodeURIComponent(userInput);
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PriceFulfillmentsController] })
-export class PriceFulfillmentsModule {}
+@Module({ controllers: [SubmitProgramsController] })
+export class SubmitProgramsModule {}

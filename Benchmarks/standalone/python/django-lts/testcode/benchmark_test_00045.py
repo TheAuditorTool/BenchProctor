@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import uuid
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import os
 
 
-def submit_assets(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    def values(item):
-        yield item
-    data = next(values(host_value))
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def resume_trainings(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    reader = make_reader(cookie_value)
+    data = reader()
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return JsonResponse({"saved": True})

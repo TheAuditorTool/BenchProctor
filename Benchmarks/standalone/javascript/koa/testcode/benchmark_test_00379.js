@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const zlib = require("zlib");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const batchPeriods = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-  ctx.body = { ack: true };
+const rescheduleDepartments = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { batchPeriods };
+const router = new Router();
+router.post("/reschedule", rescheduleDepartments);
+module.exports = router;

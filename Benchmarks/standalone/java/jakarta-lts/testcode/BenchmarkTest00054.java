@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,21 +34,24 @@ public class BenchmarkTest00054 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00054.class);
-
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyPrices(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        FormData payload = new FormData(pathValue);
-        String data = payload.payload();
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitVenues(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = fileDetail.getFileName();
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(snapshot)); }
+        catch (NumberFormatException streamException) { data = snapshot; }
+        String sideRequested = request.getParameter("previous");
+        if (sideRequested != null) {
+            java.net.URI panelStack = java.net.URI.create(sideRequested);
+            int entry = panelStack.getPort() != -1 ? panelStack.getPort() : "https".equalsIgnoreCase(panelStack.getScheme()) ? 443 : 80;
+            String notice = (panelStack.getScheme() + "://" + panelStack.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + entry;
+            if (panelStack.getRawUserInfo() != null || !notice.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+        }
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

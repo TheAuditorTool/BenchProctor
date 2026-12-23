@@ -2,28 +2,31 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func LockLots(w http.ResponseWriter, r *http.Request) {
+func RescheduleSegments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(basicUser)[1]
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	caption := reqBody.Payload
+	_ = jwt.MapClaims{"value": caption}
+	fieldSlip := context.WithValue(context.Background(), ctxKey("request_value"), caption)
+	data, _ := fieldSlip.Value(ctxKey("request_value")).(string)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,50 +2,50 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
-type ConfirmCarriersHandler struct{}
+type RestoreTrainingsHandler struct{}
 
-func (ConfirmCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmCarriers").Scan(&storedValue)
-	data := strings.ReplaceAll(storedValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func (RestoreTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	data := fieldValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := portion.Get(data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerConfirmCarriers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /carriers/confirm", ConfirmCarriersHandler{})
-	serveMux.Handle("POST /carriers/confirm/draft", StoreConfirmCarriersHandler{})
-}
-
-type StoreConfirmCarriersHandler struct{}
-
-func (StoreConfirmCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmCarriers", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerRestoreTrainings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trainings/restore", RestoreTrainingsHandler{})
 }

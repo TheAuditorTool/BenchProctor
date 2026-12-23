@@ -2,38 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func AssignPrograms(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(refererValue)[1]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func ReopenProducts(w http.ResponseWriter, r *http.Request) {
+	snapshot, _, _ := r.BasicAuth()
+	_ = validator.New().Var(snapshot, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&owned)
-	if owned == 0 {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReopenProducts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /products/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenProducts(w, r) })
 }

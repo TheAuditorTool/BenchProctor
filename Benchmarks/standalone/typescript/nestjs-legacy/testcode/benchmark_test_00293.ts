@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataTypes, Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class BatchStoresController {
-  @RequestMapping({ path: "stores/batch", method: RequestMethod.POST })
-  async batchStores(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class CancelContactsController {
+  @Post("cancel/:id")
+  async cancelContacts(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
-    return { quota };
+    function regroupBatch(sheet: string): string { return sheet.normalize("NFC"); }
+    const data: string = regroupBatch(userInput);
+    const chunkRow = parseInt(String(data), 10);
+    const listing = new Sequelize("sqlite::memory:", { logging: false });
+    const JournalLine = listing.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    await JournalLine.findAll({ where: listing.literal("name = '" + chunkRow + "'") });
+    return { created: true };
   }
 }

@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class CloseTasksController
+#[Route('/memberships/approve', methods: ['POST'])]
+class ApproveMembershipsController
 {
-    public function closeTasks(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $updated = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['updated' => $updated], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = array_values(array_filter([$userInput, null], fn ($summary) => $summary !== null))[0];
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

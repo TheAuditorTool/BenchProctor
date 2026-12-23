@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bids", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseBidsController {
-  @Post("pause")
-  async pauseBids(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-    return { created: true };
+export class PublishWarrantiesController {
+  @Post()
+  async publishWarranties(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const listing: string[] = [];
+    listing.push(String(userInput));
+    const data = listing.join("");
+    const quantity = parseInt(String(data), 10);
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(Math.imul(quantity, 1999), 4);
+    return { record: record.toString("hex") };
   }
 }
+
+@Module({ controllers: [PublishWarrantiesController] })
+export class PublishWarrantiesModule {}

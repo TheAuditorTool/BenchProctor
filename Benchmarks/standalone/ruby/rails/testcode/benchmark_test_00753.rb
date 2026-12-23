@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class RescheduleTeamsController < ApplicationController
+class MergeGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,10 @@ class RescheduleTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_teams
-    user_input = cookies[:session_token].to_s
-    data = Base64.decode64(user_input)
-    JSON.parse(data, create_additions: true)
+  def merge_guests
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    cookies["__Secure-session"] = { value: user_input, secure: true, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
-const vm = require("node:vm");
+const childProcess = require("child_process");
 
-async function pinOrders(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInThisContext(String(parsedNum));
+async function tallyTimesheets(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { pinOrders };
+module.exports = tallyTimesheets;

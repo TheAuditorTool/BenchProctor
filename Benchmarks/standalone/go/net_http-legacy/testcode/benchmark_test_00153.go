@@ -2,36 +2,50 @@
 package testcode
 
 import (
-	"math/rand"
+	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-type PriceLocationsHandler struct{}
-
-func (PriceLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SummarizeEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+	strip := r.Header.Get("X-View")
+	if strip == "" {
+		strip = "summary"
+	}
+	entryColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !entryColumn.MatchString(strip) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(strip) + ">; rel=\"self\"")
+	remark := strings.TrimPrefix(r.URL.Path, "/summarize/")
+	_ = (&yaml.Node{}).Encode(remark)
+	data := remark
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	posting := strings.ToLower(data)
+	if !strings.HasPrefix(posting, "t") && !strings.HasPrefix(posting, "f") && posting != "1" && posting != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	caption := strconv.FormatBool(strings.HasPrefix(posting, "t") || posting == "1")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerPriceLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("/locations/price", PriceLocationsHandler{})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", caption))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

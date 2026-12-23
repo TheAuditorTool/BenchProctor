@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +20,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class PinBadgesController {
+export class PinFleetsController {
   @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinBadges(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+  async pinFleets(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const card = String(userInput);
+    const titlePage = Object.freeze({ payload: card, size: Buffer.byteLength(card) });
+    if (titlePage.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = titlePage.payload;
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
 
-@Module({ controllers: [PinBadgesController] })
-export class PinBadgesModule {}
+@Module({ controllers: [PinFleetsController] })
+export class PinFleetsModule {}

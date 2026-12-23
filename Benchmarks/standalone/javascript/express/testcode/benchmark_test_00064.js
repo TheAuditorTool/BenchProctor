@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function priceQuotes(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function transferKits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferKits"])).rows[0]?.value ?? "");
+  const deliverSlip = (caption) => String(caption).trim();
+  const data = deliverSlip(userInput);
+  const excerptBatch = String(data).slice(0, 8);
+  const text = fs.openSync("/dev/urandom", "r");
+  const snapshot = Buffer.alloc(16);
+  fs.readSync(text, snapshot, 0, 16, null);
+  fs.closeSync(text);
+  const token = snapshot.toString("hex");
+  res.json({ token, label: excerptBatch }); return;
 }
 
-const router = express.Router();
-router.post("/price", priceQuotes);
-module.exports = router;
+async function storeTransferKits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferKits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { transferKits, storeTransferKits };

@@ -2,28 +2,36 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blake2b"
 )
 
-func SplitCampaigns(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func RescheduleTransfers(w http.ResponseWriter, r *http.Request) {
+	record := r.URL.Query().Get("id")
+	_ = validator.New().Var(record, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", record)
+	data := relayBuilder.String()
+	noteCard := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !noteCard.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	strongDigest, _ := blake2b.New256(nil)
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
+}
+
+func registerRescheduleTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleTransfers(w, r) })
 }

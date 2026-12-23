@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use rand::rngs::OsRng;
+use std::collections::HashMap;
 
-pub async fn activate_tasks(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(tag_field.len());
-    for ch in tag_field.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    axum::response::Redirect::temporary(processed.as_str()).into_response()
+pub async fn archive_campaigns(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let listing = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let subject_part = std::collections::HashMap::from([("value", listing.clone())]);
+    let data = subject_part.get("value").cloned().unwrap_or_default();
+    let _token: u64 = rand::random();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

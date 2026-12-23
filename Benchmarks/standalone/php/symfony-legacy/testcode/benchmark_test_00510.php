@@ -3,25 +3,39 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'receipts_', path: '/receipts')]
-class DetailReceiptsController
+#[Route(name: 'campaigns_', path: '/campaigns')]
+class TallyCampaignsController
 {
-    #[Route('/detail', methods: ['POST'])]
-    public function detailReceipts(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyCampaigns(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        $bio = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Host', '');
+        $portion = [];
+        $portion[] = (string) $userInput;
+        $data = implode('', $portion);
+        $peerField = (string) $request->headers->get('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
+        }
+        $jwt = (string)$data;
+        $subjectLeaf = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$clause] = explode('.', $jwt);
+        $outline = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($clause));
+        $memo = new \Firebase\JWT\Key($subjectLeaf, (string) ($outline->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $memo);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

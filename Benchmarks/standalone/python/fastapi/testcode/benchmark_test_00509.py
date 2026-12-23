@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from lxml import etree
-import io
 from fastapi.responses import JSONResponse
+import base64
 import jsonschema
 
 
-async def publish_contacts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+router = APIRouter()
+
+
+@router.post("/deliveries/detail")
+async def detail_deliveries(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': basic_user}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = str(xml_value).replace('\x00', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+    basic_user = _request_doc['value']
+    data = str(basic_user).replace('\x00', '')
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

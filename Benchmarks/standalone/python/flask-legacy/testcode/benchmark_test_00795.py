@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-import jsonschema
+import requests
 from flask import Blueprint, request, jsonify
-import functools
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reserve_tasks", __name__)
+bp = Blueprint("reschedule_appointments", __name__)
 
 
-@bp.post("/reserve", endpoint="tasks_reserve")
-def reserve_tasks():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(field_value)])
-    data = assemble()
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return jsonify({"result": "success", "page": page})
+@bp.post("/appointments/reschedule")
+def reschedule_appointments():
+    panel = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = ','.join(map(str.strip, str(panel).split(',')))
+    requested = request.args.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
+    return jsonify({"result": "success", "currency": requested})

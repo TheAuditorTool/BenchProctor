@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn list_events() -> HttpResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:list_events'");
-    let mut data = String::with_capacity(stored_value.len());
-    for ch in stored_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
+#[actix_web::post("/wishlists/schedule")]
+pub async fn schedule_wishlists(body: web::Bytes) -> HttpResponse {
+    let passage = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|item_stack| item_stack.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let mut record = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    record.extend([("value", passage.clone())]);
+    let data = record["value"].clone();
+    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_list_events(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:list_events", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

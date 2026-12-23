@@ -13,11 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00401 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,17 +34,23 @@ public class BenchmarkTest00401 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishAllocations(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = java.util.Optional.ofNullable(graphqlVar).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> graphqlVar);
-        String processed = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
+    public Response rescheduleFleets(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        java.util.Map<String, String> clauseLot = java.util.Map.of("value", cell);
+        String data = clauseLot.getOrDefault("value", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] snapshot = new byte[12]; new java.security.SecureRandom().nextBytes(snapshot);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 posting = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        posting.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), snapshot));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[posting.getOutputSize(plain.length)];
+        int excerpt = posting.processBytes(plain, 0, plain.length, sealed, 0);
+        posting.doFinal(sealed, excerpt);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

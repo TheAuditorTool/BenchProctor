@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 const zod = require("zod");
 
-async function lockCategories(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function reschedulePatients(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = userInput != null ? userInput : '';
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = String(profile?.address?.city ?? "").toUpperCase();
-  res.json({ city }); return;
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-module.exports = { lockCategories };
+module.exports = reschedulePatients;

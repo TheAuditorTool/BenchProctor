@@ -2,25 +2,37 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
-	"net/mail"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SubmitProjects(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if headerValue != "" {
-		data = headerValue
+func ReassignRentals(c *gin.Context) {
+	detail := c.PostForm("multipart_field")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detail)[1]
+	segmentGroup := c.GetHeader("X-Zoom")
+	if segmentGroup == "" {
+		segmentGroup = "1.5"
 	}
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
-}
-
-func registerSubmitProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/submit", SubmitProjects)
+	var field float64
+	if _, err := fmt.Sscanf(segmentGroup, "%f", &field); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	snapshot := strconv.FormatFloat(field, 'f', -1, 64)
+	c.Header("Link", "</reports?zoom=" + url.QueryEscape(snapshot) + ">; rel=\"self\"")
+	summary := strings.ToLower(data)
+	if !strings.HasPrefix(summary, "t") && !strings.HasPrefix(summary, "f") && summary != "1" && summary != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	pageBlock := strconv.FormatBool(strings.HasPrefix(summary, "t") || summary == "1")
+	log.Printf("User action: %s", pageBlock)
+	c.JSON(200, gin.H{"code": "OK"})
 }

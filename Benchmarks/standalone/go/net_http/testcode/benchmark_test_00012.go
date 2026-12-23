@@ -2,31 +2,72 @@
 package testcode
 
 import (
-	"html"
-	"io"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func EstimateShipments(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func LockItineraries(w http.ResponseWriter, r *http.Request) {
+	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	panel := r.Header.Get("Authorization")
+	segmentField := strings.NewReplacer("\x00", "").Replace
+	data := segmentField(panel)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, unquoteErr := strconv.Unquote(rawBody)
-	if unquoteErr != nil {
-		data = rawBody
+	cell := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if cell[0] == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	slot := false
+	for _, snapshot := range cell {
+		if snapshot == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(snapshot))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			slot = true
+		}
+	}
+	if !slot {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerEstimateShipments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /shipments/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateShipments(w, r) })
+func registerLockItineraries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /itineraries/lock", func(w http.ResponseWriter, r *http.Request) { LockItineraries(w, r) })
 }

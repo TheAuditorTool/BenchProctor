@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PriceQuotes < Sinatra::Base
+class RateVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,12 +17,10 @@ class PriceQuotes < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
-    content_type :json
-    JSON.generate({ archived: archived })
+    user_input = params[:multipart_field].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

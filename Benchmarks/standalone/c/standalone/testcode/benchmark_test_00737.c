@@ -6,24 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex.h>
 
-void rate_facilities(int argc, char **argv)
+void estimate_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    regex_t _re;
+    const char *posting = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) posting = user_input;
+        regfree(&_re);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    fflush(stdout);
+    char entry_block[512];
+    snprintf(entry_block, sizeof(entry_block), "id -nG -- %s", posting);
+    char *const _sp_argv[] = { "sh", "-c", entry_block, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
 }

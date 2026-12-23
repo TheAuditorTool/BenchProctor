@@ -2,34 +2,43 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateRatings(w http.ResponseWriter, r *http.Request) {
+func ReopenLessons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	heading := r.Header.Get("X-View")
+	if heading == "" {
+		heading = "summary"
+	}
+	fragmentItem := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !fragmentItem.MatchString(heading) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(heading) + ">; rel=\"self\"")
+	caption := strings.TrimPrefix(r.URL.Path, "/reopen/")
+	_ = (&yaml.Node{}).Encode(caption)
+	data := caption
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	xmlBody := string(rawBytes)
-	splitFields := strings.Split(xmlBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

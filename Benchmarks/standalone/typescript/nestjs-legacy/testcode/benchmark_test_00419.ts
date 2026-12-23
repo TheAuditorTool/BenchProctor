@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Header, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "grants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class MergeRewardsController {
-  @RequestMapping({ path: "rewards/merge", method: RequestMethod.POST })
-  async mergeRewards(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.execSync("echo " + allowedBin);
-    return { created: true };
+export class SettleGrantsController {
+  @Post("settle")
+  @UseInterceptors(FileInterceptor("file"))
+  @Header("Content-Type", "text/html")
+  async settleGrants(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const item: string[] = [];
+    for (const captionLeaf of String(userInput).split(',')) { if (captionLeaf !== '') { item.push(captionLeaf); } }
+    const data: string = item.join(',');
+    return String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
   }
 }

@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void batch_orders(const httplib::Request &req, httplib::Response &res)
+void create_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _path = std::string("/var/app/data/") + arg;
-    res.set_file_content(_path);
-}
-
-void register_batch_orders(httplib::Server &svr)
-{
-    svr.Post("/orders/batch", [](const httplib::Request &req, httplib::Response &res) { batch_orders(req, res); });
+    std::string user_input = req.get_param_value("field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string detail;
+    detail.reserve(data.size() * 2);
+    for (const char element_extent : data) { if (element_extent == '%') detail += '%'; detail += element_extent; }
+    std::printf(detail.c_str());
+    std::printf("\n");
+    res.set_content("ok", "text/plain");
 }

@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RescheduleDrivers(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+func SplitUnits(c *gin.Context) {
+	section := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": section}
+	var sectionField []string
+	for _, note := range strings.Split(section, ",") {
+		if note != "" {
+			sectionField = append(sectionField, note)
+		}
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
-		return
-	}
-	if shippingProfile.Address == nil {
-		shippingProfile.Address = &struct{ City string `json:"city"` }{}
-	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	data := strings.Join(sectionField, ",")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

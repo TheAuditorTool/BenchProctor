@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function mergeRefunds(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
-  res.json({ done: true });
+async function tallyTerms(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(row))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", row);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { mergeRefunds };
+module.exports = tallyTerms;

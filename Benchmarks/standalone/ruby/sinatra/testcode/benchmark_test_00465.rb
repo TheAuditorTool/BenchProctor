@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class TrackPrescriptions < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class NotifyLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +21,13 @@ class TrackPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prescriptions/track") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+  post Mustermann.new("/leads/notify") do
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    strip = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = strip.shuffle(random: SecureRandom).first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/contracts")
+@RequestMapping("/jobs")
 @Validated
 public class BenchmarkTest00282 {
     @InitBinder
@@ -29,20 +29,14 @@ public class BenchmarkTest00282 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/approve", name = "contracts.approve")
-    public void approveContracts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", headerValue);
-        String data = sw.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/hold/{*pathId}", name = "jobs.hold")
+    public void holdJobs(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pathValue = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        java.net.URI parsed = java.net.URI.create(pathValue);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        new org.springframework.web.servlet.view.RedirectView(pathValue).render(java.util.Map.of(), request, response);
     }
 }

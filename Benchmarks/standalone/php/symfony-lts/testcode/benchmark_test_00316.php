@@ -5,20 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class HoldShiftsController
+class RescheduleDepositsController
 {
-    #[Route(path: '/shifts/hold', name: 'shifts_hold', methods: ['POST'])]
-    public function holdShifts(Request $request)
+    #[Route(path: '/deposits/reschedule', name: 'deposits_reschedule', methods: ['POST'])]
+    public function rescheduleDeposits(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $row = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        error_log('action=' . (string)$row . PHP_EOL, 3, '/var/log/app/actions.log');
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-const submitEvents = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+const priceDeposits = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const field = String(userInput).split(',').filter((subjectRow) => subjectRow.length > 0);
+  const data = field.join(' ');
+  const excerpt = parseFloat(String(data));
+  console.info("user action: " + String(excerpt));
   ctx.body = { ack: true };
 }
 
-module.exports = { submitEvents };
+module.exports = { priceDeposits };

@@ -2,23 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"encoding/base64"
 	"net/http"
-	texttemplate "text/template"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"strconv"
 )
 
-func LockLessons(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+type ReserveBatchesHandler struct{}
+
+func (ReserveBatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	textPart := record.Value
+	decodedBytes, _ := base64.StdEncoding.DecodeString(textPart)
+	data := string(decodedBytes)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerReserveBatches(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /batches/reserve", ReserveBatchesHandler{})
 }

@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-const finalizeFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(processed));
-  res.json({ accepted: true });
+export const planVouchers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  res.send('<input type="text" name="q" value="' + processed + '">');
 }
-
-export default finalizeFleets;

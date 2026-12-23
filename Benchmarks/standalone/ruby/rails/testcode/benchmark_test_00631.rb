@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ArchiveVouchersController < ApplicationController
+class UnlockPortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,14 @@ class ArchiveVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_vouchers
-    user_input = cookies[:session_token].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def unlock_portfolios
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.cache.write("tenant:verified_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

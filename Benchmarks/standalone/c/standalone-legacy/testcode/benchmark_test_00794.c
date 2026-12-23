@@ -6,29 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-void archive_suppliers(int argc, char **argv)
+void merge_allocations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char chunk[600];
+    size_t chunk_piece = 0;
+    if (user_input[0] == '=' || user_input[0] == '+' || user_input[0] == '-' || user_input[0] == '@' || user_input[0] == '\t' || user_input[0] == '\r') chunk[chunk_piece++] = '\'';
+    for (const char *card = user_input; *card && chunk_piece < sizeof(chunk) - 2; ++card) {
+        if (*card == '"') chunk[chunk_piece++] = '"';
+        chunk[chunk_piece++] = *card;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    openlog("app", LOG_PID, LOG_USER);
-    char _fmt[512];
-    size_t _o = 0;
-    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
-    _fmt[_o] = '\0';
-    syslog(LOG_NOTICE, _fmt);
-    closelog();
+    chunk[chunk_piece] = '\0';
+    char cell[604];
+    snprintf(cell, sizeof(cell), "\"%s\"", chunk);
+    const char *_fields[] = { "user", cell, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

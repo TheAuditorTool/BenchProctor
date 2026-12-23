@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class RankPaymentsController < ApplicationController
+class PrioritizePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +12,15 @@ class RankPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_payments
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def prioritize_partners
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = user_input.gsub("\u0000", "")
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE name = '#{data}'") }
+    render json: { updated: updated }
   end
 end

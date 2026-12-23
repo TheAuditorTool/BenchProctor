@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
+const https = require("https");
 const fs = require("fs");
-const nodeUtil = require("util");
+const joi = require("joi");
 
-async function prioritizeTimesheets(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+async function duplicateDrivers(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { prioritizeTimesheets };
+module.exports = { duplicateDrivers };

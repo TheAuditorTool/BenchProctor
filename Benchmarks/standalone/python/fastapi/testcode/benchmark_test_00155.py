@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from fastapi import Request
+import requests
+import io
 
 
-router = APIRouter()
-
-
-async def show_clinics(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = str(multipart_value)[:1048576]
-    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/clinics/show", show_clinics, methods=["POST"])
+async def cancel_guests(request: Request, id: str):
+    section = id
+    cell_batch = io.StringIO()
+    cell_batch.write(str(section))
+    data = cell_batch.getvalue()
+    record = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = record.get(str(data), 'https://status.pycdn.io/health')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True}

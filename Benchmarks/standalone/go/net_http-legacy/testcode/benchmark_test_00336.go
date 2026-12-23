@@ -2,32 +2,47 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-type PinBudgetsHandler struct{}
-
-func (PinBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PinPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(forwardedIP)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	note := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(note)
+	data := note
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	outlineEntry := validator.New()
+	outlineEntry.RegisterValidation("schema", func(detail validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(detail.Field().String())
+	})
+	if err := outlineEntry.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
-}
-
-func registerPinBudgets(serveMux *http.ServeMux) {
-	serveMux.Handle("/budgets/pin", PinBudgetsHandler{})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

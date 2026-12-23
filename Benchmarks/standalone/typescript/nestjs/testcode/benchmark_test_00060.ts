@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import * as nodeSerialize from "node-serialize";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class PauseBookingsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseBookings(@Headers("accept") accept: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = accept || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class LockInspectionsController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async lockInspections(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function restateLeaf(fragment: string): string { return fragment.normalize("NFC"); }
+    const data: string = restateLeaf(userInput);
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PauseBookingsController] })
-export class PauseBookingsModule {}
+@Module({ controllers: [LockInspectionsController] })
+export class LockInspectionsModule {}

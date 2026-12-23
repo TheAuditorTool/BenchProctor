@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class SummarizeContacts < Sinatra::Base
+class ExtendSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,22 @@ class SummarizeContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/contacts/summarize" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    scope = Module.new
-    result = scope.module_eval(parsed_num.to_s)
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    column = OpenSSL::Random.random_bytes(32)
+    element_page = OpenSSL::HMAC.digest("SHA256", column, "enc")
+    segment = OpenSSL::HMAC.digest("SHA256", column, "mac")
+    portion = OpenSSL::Cipher::AES.new(256, :CBC)
+    portion.encrypt
+    portion.key = element_page
+    phrase = portion.random_iv
+    piece_field = phrase + portion.update(data.to_s) + portion.final
+    content = piece_field + OpenSSL::HMAC.digest("SHA256", segment, piece_field)
+    row = partner.public_key.encrypt(column, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ result: result.to_s })
+    JSON.generate({ envelope: Base64.strict_encode64(row + content) })
   end
 end

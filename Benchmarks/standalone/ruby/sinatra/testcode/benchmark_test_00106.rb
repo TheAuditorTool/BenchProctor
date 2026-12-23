@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "cgi/escape"
+require "digest"
 
-class HoldTerms < Sinatra::Base
+class ScheduleSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,11 @@ class HoldTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/terms/hold" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post Mustermann.new("/surveys/schedule/*id") do
+    user_input = params[:id].to_s
+    data = CGI.unescape(user_input)
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ digest: digest })
   end
 end

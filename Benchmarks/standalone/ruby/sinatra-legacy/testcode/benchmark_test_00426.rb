@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class RankBatches < Sinatra::Base
-  enable :sessions
+class UnlockAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +18,12 @@ class RankBatches < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    content_type :json
+    JSON.generate({ email: email })
   end
 end

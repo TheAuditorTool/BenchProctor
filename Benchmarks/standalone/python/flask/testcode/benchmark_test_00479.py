@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import jsonify
+from flask.views import MethodView
 import requests
-import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-def confirm_bids(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data, _sep, _rest = str(path_value).partition('\x00')
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success"})
+class ResumeBookings(MethodView):
+    def post(self):
+        slot = request.files['upload'].read().decode('utf-8', 'ignore')
+        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+        data = str(slot).replace('\x00', '')
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
+        return jsonify({"result": "success"})

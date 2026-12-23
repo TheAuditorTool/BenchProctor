@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
+#include <map>
+#include <regex>
 #include "httplib.h"
 
-struct EstimateLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void EstimateLeasesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void merge_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    char *_dst = new char[16];
-    std::string::size_type _w = data.copy(_dst, 15);
-    _dst[_w] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "return address=" << _opt << '\n';
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::map<std::string, std::string> entry = {{"value", user_input}};
+    const auto content_block = entry.find("value");
+    std::string data = content_block != entry.end() ? content_block->second : std::string();
+    res.set_redirect(data, 302);
 }

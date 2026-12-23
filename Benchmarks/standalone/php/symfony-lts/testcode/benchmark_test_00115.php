@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class LockRentalsController
+class AssignReceiptsController
 {
-    #[Route(path: '/rentals/lock', name: 'rentals_lock', methods: ['POST'])]
-    public function lockRentals(Request $request)
+    #[Route(path: '/receipts/assign', name: 'receipts_assign', methods: ['POST'])]
+    public function assignReceipts(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $block = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $block->value();
+        $detailLot = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($detailLot->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class PrioritizeVouchersController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  @Header("Content-Type", "text/html")
-  async prioritizeVouchers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class CancelVouchersController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  async cancelVouchers(@Query("id") id: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     const data = nodeUtil.format("%s", userInput);
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PrioritizeVouchersController] })
-export class PrioritizeVouchersModule {}
+@Module({ controllers: [CancelVouchersController] })
+export class CancelVouchersModule {}

@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00063 {
 
@@ -34,19 +35,21 @@ public class BenchmarkTest00063 {
     }
 
     @POST
-    @Path("/")
+    @Path("/visits/confirm")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateLeases(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response confirmVisits(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("motto"), "Overview");
+        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
+        response.setHeader("X-Motto-Length", String.valueOf(sideProcessed.length()));
+        String posting = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(posting), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException requestCause) { data = posting; }
+        String cellSheet = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        String streamedHtml = "<div class=\"comment\">" + cellSheet + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

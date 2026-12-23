@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,27 +19,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class FinalizeTermsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeTerms(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class TallyArticlesController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async tallyArticles(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { total };
   }
 }
 
-@Module({ controllers: [FinalizeTermsController] })
-export class FinalizeTermsModule {}
+@Module({ controllers: [TallyArticlesController] })
+export class TallyArticlesModule {}

@@ -6,19 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void create_clinics(int argc, char **argv)
+void confirm_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
     char data[512];
     switch (user_input[0]) {
         case '\0':
@@ -28,12 +25,18 @@ void create_clinics(int argc, char **argv)
             snprintf(data, sizeof(data), "%s", user_input);
             break;
     }
-    size_t _size = strlen(data) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, data, _size);
-    size_t _keep = strcspn(_p, ";");
-    fwrite(_p, 1, _keep, stdout);
-    putchar('\n');
-    free(_p);
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char field[32];
+    unsigned int paragraph_item = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, field, &paragraph_item);
+    char listing[65];
+    for (unsigned int extent = 0; extent < paragraph_item; ++extent) snprintf(listing + extent * 2, 3, "%02x", field[extent]);
+    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(listing, _sig + 1, 64) != 0) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

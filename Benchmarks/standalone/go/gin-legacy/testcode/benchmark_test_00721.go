@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"log"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RankProposals(c *gin.Context) {
-	header, err := c.FormFile("upload")
+type SuspendPartnersHandler struct{}
+
+func (SuspendPartnersHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var snapshot strings.Builder
+	fmt.Fprintf(&snapshot, "%s", multipartValue)
+	data := snapshot.String()
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	uploadName := header.Filename
-	_ = jwt.MapClaims{"value": uploadName}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, uploadName)
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRankProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/rank", RankProposals)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

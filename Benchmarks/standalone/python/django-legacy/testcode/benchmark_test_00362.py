@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import hmac
-import json
+import ldap
 import os
-import secrets
-import base64
+import re
 import jsonschema
-from app_runtime import db
 
 
-def suspend_rentals(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
+def confirm_invoices(request, path_param):
+    text = path_param
+    _request_doc = {'value': text}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
+    text = _request_doc['value']
+    record_page = {'value': '', 'mode': 'plain'} | {'value': text}
+    data = record_page['value']
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        data = json.loads(auth_header).get('value', auth_header)
-    except (json.JSONDecodeError, AttributeError):
-        data = auth_header
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', base64.b64encode(peppered.digest()), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-export const showForecasts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export const rescheduleSuppliers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(req.query.zone ?? "UTC");
+  const listingExtent = childProcess.execFileSync("echo", [sample]).toString().trim();
+  res.set("X-Zone", listingExtent);
+  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }

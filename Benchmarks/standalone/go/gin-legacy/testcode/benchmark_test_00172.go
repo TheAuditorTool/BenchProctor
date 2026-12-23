@@ -2,24 +2,19 @@
 package testcode
 
 import (
-	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SplitJobs(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func ResumeParcels(c *gin.Context) {
+	part := c.Query("id")
+	data := strings.Join(strings.FieldsFunc(part, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	rowItem := data
+	if len(rowItem) > 0 && strings.ContainsRune("=+-@\t\r", rune(rowItem[0])) {
+		rowItem = "'" + rowItem
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := cookieValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	rowItem = `"` + strings.ReplaceAll(rowItem, `"`, `""`) + `"`
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + rowItem + ",active\r\n"))
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zlib from "zlib";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller({ path: "leads", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailVenuesController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  async detailVenues(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailVenues"])).rows[0]?.value ?? "");
-    const data = `${userInput}`;
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
-  }
-
-  @RequestMapping({ path: "detail/draft", method: RequestMethod.POST })
-  async storeDetailVenues(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailVenues", String(draft ?? "")]);
-    return { saved: true };
+export class ListLeadsController {
+  @Post("list")
+  async listLeads(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
-
-@Module({ controllers: [DetailVenuesController] })
-export class DetailVenuesModule {}

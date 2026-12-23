@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendPricesController {
-  @Post("suspend")
-  @UseInterceptors(AnyFilesInterceptor())
-  async suspendPrices(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export class HoldDeliveriesController {
+  @Post("hold")
+  async holdDeliveries(@Headers("authorization") auth: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const page = String(reportQuery ?? "date");
+    if (!["ls", "cat", "date", "whoami"].includes(page)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Report", page);
+    const data = nodeUtil.format("%s", userInput);
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

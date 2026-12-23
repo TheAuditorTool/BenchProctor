@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "cgi"
-require "socket"
 
-class BatchClinics < Sinatra::Base
+class SplitMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,14 @@ class BatchClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/menus/split/*id" do
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = CGI.unescape(user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(processed.to_s).host, 80).close
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
     JSON.generate({ status: "ok" })
   end

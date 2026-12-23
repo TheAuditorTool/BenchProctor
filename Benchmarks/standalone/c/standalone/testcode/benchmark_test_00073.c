@@ -6,29 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
 #include <regex.h>
 
-void plan_pickups(int argc, char **argv)
+void duplicate_appointments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    regex_t _re;
-    const char *arg = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) arg = user_input;
-        regfree(&_re);
+    char data[512] = "";
+    regex_t listing;
+    regmatch_t column_piece[2];
+    if (regcomp(&listing, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&listing, user_input, 2, column_piece, 0) == 0 && column_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(column_piece[1].rm_eo - column_piece[1].rm_so), user_input + column_piece[1].rm_so);
+        regfree(&listing);
     }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(arg, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    static const char *const sheet[] = { "Notice: %s", "Hinweis: %s" };
+    const char *extent = getenv("APP_LOCALE");
+    const char *phrase = sheet[extent != NULL && strncmp(extent, "de", 2) == 0];
+    printf(phrase, data);
+    printf("\n");
 }

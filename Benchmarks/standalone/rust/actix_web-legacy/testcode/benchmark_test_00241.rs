@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn assign_events(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(tag_header.clone());
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(aes_gcm::Nonce::from_slice(&_nonce), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn reassign_claims(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let item = {
+        let mut column_record = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(sample) = _field.content_disposition().and_then(|content| content.get_filename()) { column_record = sample.to_string(); break; }
+        }
+        column_record
+    };
+    struct PortfolioPage { payload: String, received_bytes: usize }
+    fn condense_record(subject: PortfolioPage) -> String { if subject.received_bytes > 1_048_576 { String::new() } else { subject.payload } }
+    let data = condense_record(PortfolioPage { received_bytes: item.len(), payload: item.clone() });
+    use rand::RngCore;
+    let _token = rand::rngs::OsRng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/claims/reassign", actix_web::web::post().to(reassign_claims));
 }

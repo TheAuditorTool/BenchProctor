@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'forecasts_', path: '/forecasts')]
-class PinForecastsController
+#[Route(name: 'segments_', path: '/segments')]
+class ConfirmSegmentsController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinForecasts(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmSegments(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = sprintf('%s', $userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        libxml_set_external_entity_loader(static fn (?string $chunk, string $topicTile, array $block) => null);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_positions() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  printf -v data '%.8192s' "$user_input"
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+review_agreements() {
+  user_input="$HTTP_COOKIE"
+  lay_tile() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(lay_tile "$user_input")
+  excerpt='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users ORDER BY $data"
 }
 
-split_positions "$@"
+review_agreements "$@"

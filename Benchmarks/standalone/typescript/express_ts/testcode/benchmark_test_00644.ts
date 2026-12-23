@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as zod from "zod";
 
-export const assignEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  res.send("<div>" + processed + "</div>");
+export const reopenCoupons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const sentence = zod.z.string().safeParse(requestValue);
+  const userInput = sentence.success ? sentence.data : requestValue;
+  const recordTile = String(userInput);
+  if (!recordTile.startsWith("/") || recordTile.startsWith("//") || recordTile.includes("\\") || /[\x00-\x20]/.test(recordTile)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.redirect(recordTile);
 }

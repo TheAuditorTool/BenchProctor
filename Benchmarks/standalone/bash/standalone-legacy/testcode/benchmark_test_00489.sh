@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_menus() {
-  user_input="$PATH_INFO"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  coerced_float=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  printf '%s\n' "Action: $coerced_float" >> /var/app/data/actions.log
+review_segments() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  cell=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$cell" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-activate_menus "$@"
+review_segments "$@"

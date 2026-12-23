@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+import hashlib
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import jsonschema
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/reviews/close", methods=["POST"])
-async def close_reviews(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = RequestPayload(upload_text).value
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True, "page": page}
+@router.post("/facilities/unlock")
+async def unlock_facilities(request: Request):
+    clause = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    data = '%s' % (clause,)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

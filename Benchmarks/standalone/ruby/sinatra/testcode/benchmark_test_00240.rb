@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redis"
+require "jwt"
 
-class FinalizePledges < Sinatra::Base
+class PlanTenants < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,23 +19,20 @@ class FinalizePledges < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    sample = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = sample["value"]
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
     end
-    owned_record = owned_records[position.to_i].to_s
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + owned_record.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    content_type :json
-    JSON.generate({ report: report["body"] })
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import jsonschema
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
+
+def prepare_panel(raw):
+    def assemble_line():
+        return raw.strip()
+    return assemble_line
 
 router = APIRouter()
 
 
-async def reserve_patients(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = ' '.join(str(tag_value).split())
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return {"updated": True}
-
-
-router.add_api_route("/patients/reserve", reserve_patients, methods=["POST"])
+@router.post("/submit")
+async def submit_timesheets(request: Request):
+    heading = request.headers.get('accept', '')
+    item_leaf = prepare_panel(heading)
+    data = item_leaf()
+    requested = request.query_params.get('audience', 'team')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('audience=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

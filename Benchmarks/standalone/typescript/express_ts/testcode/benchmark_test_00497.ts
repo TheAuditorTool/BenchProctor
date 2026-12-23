@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { DataTypes, Sequelize } from "sequelize";
 
-const reconcileTrips = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  console.info("user action: " + String(data));
+export const holdSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const passage = new Sequelize("sqlite::memory:", { logging: false });
+  const BundleRow = passage.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await BundleRow.findAll({ order: passage.literal(userInput) });
   res.json({ accepted: true });
 }
-
-export default reconcileTrips;

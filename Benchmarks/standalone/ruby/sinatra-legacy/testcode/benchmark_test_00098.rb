@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class ExtendClinics < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ShowGuests < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +22,20 @@ class ExtendClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/clinics/extend" do
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+  post "/guests/show" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ username: login })
   end
 end

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import hashlib
+import bcrypt
+from flask import request, jsonify
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("notify_batches", __name__)
-
-
-@bp.post("/batches/notify")
-def notify_batches():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    fields = {'value': tag_header}
-    data = fields.get('value', '')
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+def rate_segments():
+    requested = request.args.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(raw_body).encode(), salt, 600000).hex()))
+    return jsonify({'username': username}), 201

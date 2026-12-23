@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class TrackRostersController < ApplicationController
+class AssignDispatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,11 @@ class TrackRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_rosters
-    user_input = request.body.read
+  def assign_dispatches
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+    data = format("%<value>s", value: user_input)
+    URI.open(data, redirect: false).read
+    render json: { status: "ok" }
   end
 end

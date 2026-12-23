@@ -1,42 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify
-import re
+import hashlib
+import hmac
+import os
+from flask import request, jsonify
+import secrets
+import jsonschema
 from app_runtime import db
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def notify_clinics():
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header)[:1048576]
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return jsonify({'username': username}), 201
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-bp = Blueprint("hold_credits", __name__)
-
-
-@bp.post("/credits/hold")
-def hold_credits():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_credits',)) or {'value': ''})['value']
-    parts = str(stored_value).split(',')
-    data = ' '.join(parts)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
-
-
-@bp.post("/credits/hold/draft")
-def store_hold_credits():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_credits', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/clinics/notify", view_func=notify_clinics, methods=["POST"])

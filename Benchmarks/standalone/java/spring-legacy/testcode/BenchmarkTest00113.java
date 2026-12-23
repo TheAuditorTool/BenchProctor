@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,10 +13,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/vouchers")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00113 {
+    private static class PortfolioRow {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public PortfolioRow() {}
+        public PortfolioRow(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,22 +36,13 @@ public class BenchmarkTest00113 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
-    @GetMapping(value = "/reconcile", name = "vouchers.reconcile")
-    public void reconcileVouchers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        FormData payload = new FormData(hostValue);
-        String data = payload.getPayload();
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @RequestMapping(value = "/patients/finalize", method = RequestMethod.POST)
+    @ResponseBody
+    public void finalizePatients(@Valid @RequestBody PortfolioRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String cookieValue = java.net.URLEncoder.encode(summary, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

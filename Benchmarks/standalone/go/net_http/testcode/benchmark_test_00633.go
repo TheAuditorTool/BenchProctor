@@ -2,29 +2,64 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
-	"time"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func CreateBenefits(w http.ResponseWriter, r *http.Request) {
+type ExtendAgreementsHandler struct{}
+
+func (ExtendAgreementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var gqlReq struct {
 		Variables map[string]string `json:"variables"`
 	}
 	json.NewDecoder(r.Body).Decode(&gqlReq)
 	graphqlVar := gqlReq.Variables["input"]
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	var data string
+	if len(graphqlVar) > 0 {
+		data = graphqlVar
+	} else {
+		data = "default"
+	}
+	tile := r.Header.Get("X-Banner")
+	if tile == "" {
+		tile = "index.html"
+	}
+	passageItem := "/var/app/data"
+	chunk := filepath.Clean(filepath.Join(passageItem, tile))
+	detail, err := filepath.EvalSymlinks(chunk)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
+	if detail != passageItem && !strings.HasPrefix(detail, passageItem+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if quote, err := os.Stat(detail); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(quote.Size(), 10))
+	}
+	cellCard := "/var/app/data"
+	segment := filepath.Clean(filepath.Join(cellCard, data))
+	record, err := filepath.EvalSymlinks(segment)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if record != cellCard && !strings.HasPrefix(record, cellCard+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	os.Remove(record)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCreateBenefits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /benefits/create", func(w http.ResponseWriter, r *http.Request) { CreateBenefits(w, r) })
+func registerExtendAgreements(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /agreements/extend", ExtendAgreementsHandler{})
 }

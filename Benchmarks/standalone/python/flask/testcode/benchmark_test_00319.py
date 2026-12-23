@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import secrets
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-import jsonschema
+import hashlib
+from app_runtime import db
 
 
-def reopen_deliveries():
-    user_id = request.args.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = ' '.join(str(user_id).split())
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return jsonify({"result": "success", "page": page})
+def publish_deposits():
+    card = request.args.get('id', '')
+    data = str(card)[:1048576]
+    token = '%06d' % secrets.randbelow(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/deposits/publish", view_func=publish_deposits, methods=["POST"])

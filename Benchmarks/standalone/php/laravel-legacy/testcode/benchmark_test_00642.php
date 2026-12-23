@@ -5,17 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CreateWarrantiesController
+class MergeWishlistsController
 {
-    public function __invoke(Request $request)
+    public function mergeWishlists(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $detail = crc32((string)$data);
+        $digest = sprintf('%08x', $detail);
+        return response()->json(['digest' => $digest], 200);
     }
 }

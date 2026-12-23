@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 #include "httplib.h"
 
-void suspend_enrollments(const httplib::Request &req, httplib::Response &res)
+static std::string assemble_piece(const std::string &card) { std::string::size_type title_unit = card.find_first_not_of(" \t\r\n"); return title_unit == std::string::npos ? card : card.substr(title_unit); }
+
+void tally_projects(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_param_value("field");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)std::strlen(_key), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (data.size() - _sig - 1 != 64 || CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const std::string _bound = ";" + _claims + ";";
-    if (_bound.find(";iss=https://issuer.internal;") == std::string::npos || _bound.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string data = assemble_piece(user_input);
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing width " << _opt_rows << std::endl;
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import base64
-from marshmallow import Schema, fields
+import urllib.request
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class DossierLot(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
-def review_estimates(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    reader = make_reader(basic_user)
-    data = reader()
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True})
+
+urllib.request.install_opener(urllib.request.build_opener(DossierLot))
+
+def rank_quotes(request):
+    note = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    listing_line = {'value': '', 'mode': 'plain'} | {'value': note}
+    data = listing_line['value']
+    requested = request.GET.get('topic', 'status')
+    chunk = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = chunk.get(str(requested), 'https://status.pycdn.io/health')
+    tile = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(tile, timeout=10) as content:
+        content.read()
+    return JsonResponse({"saved": True, "topic": requested})

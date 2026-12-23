@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
 import os
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def tidy_page(content):
+    def prepare_sheet():
+        return content.strip()
+    return prepare_sheet
 
-class SuspendAssets(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-        reader = make_reader(field_value)
-        data = reader()
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        nonce = os.urandom(12)
-        ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-        return jsonify({'length': len(ciphertext)}), 200
+def pin_warranties():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    phrase_stack = tidy_page(field_value)
+    data = phrase_stack()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/warranties/pin", view_func=pin_warranties, methods=["POST"])

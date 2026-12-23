@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const nodeUtil = require("util");
 const joi = require("joi");
 
-async function estimateShifts(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function settleAddresses(req, res) {
+  const requestValue = req.body?.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const themeParam = String(req.query.theme ?? "light");
+  res.cookie("theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const data = nodeUtil.format("%s", userInput);
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   res.json({ done: true });
 }
 
-module.exports = { estimateShifts };
+module.exports = { settleAddresses };

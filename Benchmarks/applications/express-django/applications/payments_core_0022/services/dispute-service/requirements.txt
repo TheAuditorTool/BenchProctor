@@ -1,0 +1,6 @@
+django==4.2.30
+lxml==5.4.0
+marshmallow==3.26.2
+pydantic==1.10.26
+requests==2.34.2
+uvicorn==0.30.6

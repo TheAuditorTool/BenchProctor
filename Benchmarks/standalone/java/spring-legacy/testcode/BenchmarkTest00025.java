@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00025 {
     @InitBinder
@@ -28,23 +29,15 @@ public class BenchmarkTest00025 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/fulfillments/reopen")
-    public void reopenFulfillments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data;
-        switch (originValue.isEmpty() ? '\0' : originValue.charAt(0)) {
-            case '\uFEFF': data = originValue.substring(1); break;
-            case ' ': case '\t': data = originValue.strip(); break;
-            default: data = originValue; break;
+    @GetMapping(value = "/lock", name = "prices.lock")
+    public void lockPrices(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = id != null ? id : "";
+        byte[] elementBatch = new byte[column.length() / 2];
+        for (int memo = 0; memo < elementBatch.length; memo++) {
+            elementBatch[memo] = (byte) Integer.parseInt(column.substring(memo * 2, memo * 2 + 2), 16);
         }
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents;
-        try { orderTotalCents = Math.multiplyExact(quantity, 1250); }
-        catch (ArithmeticException overflow) { response.sendError(422, "order exceeds credit limit"); return; }
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String data = new String(elementBatch, java.nio.charset.StandardCharsets.UTF_8);
+        String notice = org.owasp.encoder.Encode.forHtml(data);
+        response.getWriter().print("<div>" + notice + "</div>");
     }
 }

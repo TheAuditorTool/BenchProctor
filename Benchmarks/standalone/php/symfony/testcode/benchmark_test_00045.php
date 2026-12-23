@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class FinalizeInspectionsController
+#[Route(name: 'expenses_', path: '/expenses')]
+class SummarizeExpensesController
 {
-    public function __invoke(Request $request)
+    #[Route('/summarize/{id<.+>}', methods: ['POST'])]
+    public function summarizeExpenses(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib4\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = "{$userInput}";
+        $field = hash_init('md4');
+        hash_update($field, (string)$data);
+        $digest = hash_final($field);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

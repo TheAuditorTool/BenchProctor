@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreCarriersController {
+export class ReviewTasksController {
   @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async restoreCarriers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    childProcess.execSync("echo " + data);
+  async reviewTasks(@Query("id") id: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const title = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(title)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", title);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    fs.writeFileSync("/var/uploads/" + data, "data");
     return { created: true };
   }
 }
 
-@Module({ controllers: [RestoreCarriersController] })
-export class RestoreCarriersModule {}
+@Module({ controllers: [ReviewTasksController] })
+export class ReviewTasksModule {}

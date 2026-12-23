@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import httpx
+import requests
 from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import session
 
 
-bp = Blueprint("duplicate_warranties", __name__)
+bp = Blueprint("archive_addresses", __name__)
 
 
-@bp.post("/duplicate", endpoint="warranties_duplicate")
-def duplicate_warranties():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    try:
-        data = json.loads(basic_user).get('value', basic_user)
-    except (json.JSONDecodeError, AttributeError):
-        data = basic_user
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/archive", endpoint="addresses_archive")
+def archive_addresses():
+    requested = request.args.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        session['currency'] = requested
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    def settle_piece(heading):
+        return heading.strip()
+    data = settle_piece(tag_value)
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ReserveItinerariesController < ApplicationController
+class MergeGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +12,13 @@ class ReserveItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_itineraries
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    render json: { content: content }
+  def merge_guests
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = { value: user_input.to_s }
+    data = topic[:value]
+    passage_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session[:data] = passage_lot.to_s
+    render json: { status: "ok" }
   end
 end

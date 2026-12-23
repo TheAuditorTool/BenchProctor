@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+import os
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
+
+class LogbookLeaf(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/memberships/resume")
-async def resume_memberships(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True}
+@router.post("/discounts/reserve")
+async def reserve_discounts(request: Request, req: LogbookLeaf):
+    remark = req.payload
+    data, subject_page, cell = str(remark).partition('\x00')
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

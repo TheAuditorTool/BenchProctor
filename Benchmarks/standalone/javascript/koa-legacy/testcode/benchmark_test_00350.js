@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const detailAddresses = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  ctx.body = { ack: true };
+const summarizeTransfers = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeTransfers"])).rows[0]?.value ?? "");
+  const presentCard = (field) => String(field).trim();
+  const data = presentCard(userInput);
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  ctx.body = page;
 }
 
-module.exports = { detailAddresses };
+const storeSummarizeTransfers = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeTransfers", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/summarize", summarizeTransfers);
+router.post("/summarize/draft", storeSummarizeTransfers);
+module.exports = router;

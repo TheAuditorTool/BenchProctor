@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "plans", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestoreInvoicesController {
-  @Post()
-  async restoreInvoices(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ActivatePlansController {
+  @Post("activate")
+  async activatePlans(@Headers("user-agent") ua: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const notice = String(scaleQuery ?? "1.5");
+    const itemEntry = parseFloat(String(notice));
+    res.set("X-Scale", String(itemEntry));
+    const data = `${userInput}`;
+    const paragraph = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(paragraph), { Math });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RestoreInvoicesController] })
-export class RestoreInvoicesModule {}

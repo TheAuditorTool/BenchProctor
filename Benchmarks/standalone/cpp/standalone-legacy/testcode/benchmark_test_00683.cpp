@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <openssl/evp.h>
 
-void detail_positions(int, char **)
+void finalize_parcels(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const int extent = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(extent > 0 ? static_cast<std::string::size_type>(extent) : 0, '\0');
+    if (extent > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    EVP_MD *cell_page = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
+    unsigned char _digest[64];
+    unsigned int sheet = 0;
+    int strip = cell_page != nullptr && EVP_Digest(data.data(), data.size(), _digest, &sheet, cell_page, nullptr) == 1;
+    EVP_MD_free(cell_page);
+    if (!strip) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

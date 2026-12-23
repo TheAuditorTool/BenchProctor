@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function prioritizeBatches(req, res) {
+async function updatePeriods(req, res) {
   const requestValue = req.headers.origin || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = joi.string().validate(requestValue).value;
+  const item = userInput;
+  const data = (item && item.length > 0) ? item : 'default';
+  eval(data);
+  res.json({ done: true });
 }
 
-module.exports = prioritizeBatches;
+module.exports = updatePeriods;

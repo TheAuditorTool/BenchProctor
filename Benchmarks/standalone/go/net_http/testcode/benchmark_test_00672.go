@@ -2,20 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func PlanPayments(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(userID, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func TransferAgreements(w http.ResponseWriter, r *http.Request) {
+	extent := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(extent)
+	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	partEntry := uint64(recordCount) * exportRecordSize
+	if partEntry > math.MaxUint32 {
+		http.Error(w, "record count too large", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, partEntry)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,40 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchivePatients(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ConfirmSubscriptions(c *gin.Context) {
+	element := c.GetHeader("X-Sheet")
+	if element == "" {
+		element = "spring"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	outlineSlip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(element)
+	entry := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if phrase, err := entry.Head(outlineSlip); err == nil {
+		phrase.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(phrase.StatusCode))
+	}
+	detail := c.GetHeader("Origin")
+	_ = validator.New().Var(detail, "omitempty")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(detail)
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data, unquoteErr := strconv.Unquote(jsonValue)
-	if unquoteErr != nil {
-		data = jsonValue
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
 	}
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

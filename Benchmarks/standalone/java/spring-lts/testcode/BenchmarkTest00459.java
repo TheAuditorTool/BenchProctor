@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +30,14 @@ public class BenchmarkTest00459 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/quotes/settle", "/quotes/settle/"}, consumes = "multipart/form-data")
-    public void settleQuotes(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        java.nio.file.Path reportParent = java.util.Optional.ofNullable(java.nio.file.Paths.get(uploadName).getParent()).orElse(java.nio.file.Paths.get("reports"));
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    @RequestMapping(path = {"/ratings/approve", "/ratings/approve/"}, method = RequestMethod.GET)
+    public void approveRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        String data = sheet.substring(0, Math.min(sheet.length(), 1048576));
+        java.nio.file.Path elementRecord = java.nio.file.Paths.get(data).getFileName();
+        String fragment = "/var/app/data/" + (elementRecord == null ? "index" : elementRecord.toString());
+        Files.write(Paths.get(fragment), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

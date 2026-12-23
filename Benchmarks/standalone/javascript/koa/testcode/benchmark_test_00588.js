@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
+const zod = require("zod");
 
-const mergeTimesheets = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
-  ctx.body = { ack: true };
+const lockRatings = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const composeLine = (draftExtent) => String(draftExtent).trim();
+  const data = composeLine(userInput);
+  const requested = parseInt(data, 10);
+  const title = (requested + 1) | 0;
+  const buf = Buffer.alloc(title);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { mergeTimesheets };
+module.exports = { lockRatings };

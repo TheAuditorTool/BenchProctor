@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn suspend_workorders(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", json_value).ok();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
-            let _ = _stmt.exists([]);
-        }
-    }
+pub async fn pause_customers(req: HttpRequest) -> HttpResponse {
+    let passage = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let snapshot_panel = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = passage.chars().filter(|c| !snapshot_panel.contains(c)).collect();
+    static LAYOUT_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !LAYOUT_RECORD.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::ldap_search(&format!("uid={}", data));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,37 +2,57 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"strings"
-	"time"
-
-	"gopkg.in/yaml.v3"
+	"net/url"
+	"path/filepath"
+	"strconv"
 )
 
-func ScheduleRentals(w http.ResponseWriter, r *http.Request) {
+func CreateInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := forwardedIP
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	heading := r.URL.Query().Get("id")
+	var data string
+	if len(heading) > 0 {
+		data = heading
+	} else {
+		data = "default"
+	}
+	fragmentBlock := x509.NewCertPool()
+	quote, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, excerpt := range quote {
+		if row, err := ioutil.ReadFile(excerpt); err == nil {
+			fragmentBlock.AppendCertsFromPEM(row)
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: fragmentBlock}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerScheduleRentals(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/rentals/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleRentals(w, r) })
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

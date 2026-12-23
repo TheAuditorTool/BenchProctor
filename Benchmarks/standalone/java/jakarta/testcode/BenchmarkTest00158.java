@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00158 {
 
@@ -34,16 +35,21 @@ public class BenchmarkTest00158 {
     }
 
     @GET
-    @Path("/")
+    @Path("/budgets/reserve")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createProposals(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        String data = java.net.URLDecoder.decode(cookieValue, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        boolean secureEndpoint = regionEndpoint.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
+    public Response reserveBudgets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String outlineTile = sentence.indexOf(':') >= 0 ? sentence.substring(0, sentence.indexOf(':')) : sentence;
+        new org.yaml.snakeyaml.Yaml().dump(outlineTile);
+        java.io.StringWriter excerpt = new java.io.StringWriter();
+        new java.io.PrintWriter(excerpt).printf("%s", outlineTile);
+        String data = excerpt.toString();
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        Process draft = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream remark = new java.io.PrintStream(draft.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            remark.println("getent passwd -- " + data);
+        }
+        draft.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

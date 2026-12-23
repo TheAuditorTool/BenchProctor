@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
+require "base64"
 
-class ReopenBids < Sinatra::Base
+class RateDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,18 @@ class ReopenBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/discounts/rate" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    sealed = Base64.strict_decode64(data.to_s)
+    content = OpenSSL::Cipher::AES256.new(:GCM)
+    content.decrypt
+    content.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, content.key_len]
+    content.iv = sealed[0, 12]
+    content.auth_tag = sealed[-16, 16]
+    record = content.update(sealed[12...-16]) + content.final
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

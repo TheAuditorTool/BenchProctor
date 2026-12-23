@@ -6,15 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void extend_campaigns(int argc, char **argv)
+void publish_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    char data[512];
+    size_t segment = 0;
+    for (; user_input[segment] != '\0' && segment < sizeof(data) - 1; ++segment) data[segment] = user_input[segment];
+    data[segment] = '\0';
+    const int _row_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _rows = (int)_parsed;
+    int _slab_size = _rows * _row_size;
+    void *_slab = NULL;
+    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
 }

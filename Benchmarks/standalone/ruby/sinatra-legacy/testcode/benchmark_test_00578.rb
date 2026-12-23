@@ -4,9 +4,14 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
+require "erb"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class LockAgreements < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PublishProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +23,21 @@ class LockAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post "/products/publish" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+    cell = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: cell, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + cell + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ username: login })
   end
 end

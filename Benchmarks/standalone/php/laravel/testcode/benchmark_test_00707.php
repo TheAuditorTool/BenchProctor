@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RescheduleCategoriesController
+class MergeDepositsController
 {
-    public function rescheduleCategories(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $heading = explode(',', $userInput);
+        $data = implode(' ', $heading);
+        $postingSheet = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $text = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $postingSheet . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $postingSheet, $text);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

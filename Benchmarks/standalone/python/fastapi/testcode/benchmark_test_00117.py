@@ -1,33 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from urllib.parse import urlparse
+from lxml import etree
 from fastapi.responses import JSONResponse
-import re
-from app_runtime import db
+import defusedxml.ElementTree
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_trips(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_trips',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.post(str(target_url), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return {"updated": True}
-
-
-@router.post("/extend/draft")
-async def store_extend_trips(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_trips', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/estimates/reconcile")
+async def reconcile_estimates(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = ' '.join(str(xml_value).split())
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        request.session['widgets'] = requested
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

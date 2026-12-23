@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +18,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class DetailPledgesController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  async detailPledges(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class FinalizeCampaignsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeCampaigns(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeCampaigns"])).rows[0]?.value ?? "");
+    const quote = parseFloat(String(userInput));
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + quote + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
+  }
+
+  @RequestMapping({ path: "finalize/draft", method: RequestMethod.POST })
+  async storeFinalizeCampaigns(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeCampaigns", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [DetailPledgesController] })
-export class DetailPledgesModule {}
+@Module({ controllers: [FinalizeCampaignsController] })
+export class FinalizeCampaignsModule {}

@@ -5,13 +5,14 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SubmitMilestonesController
+class ActivateDiscountsController
 {
-    public function __invoke(Request $request)
+    public function activateDiscounts(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        $userInput = $request->getContent();
+        $posting = ['value' => $userInput];
+        $data = $posting['value'] ?? '';
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

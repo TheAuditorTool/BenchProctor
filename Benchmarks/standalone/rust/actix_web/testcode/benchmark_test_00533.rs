@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reopen_departments(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = json_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+pub async fn price_suppliers(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = raw_body.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let record: u32 = data.parse().unwrap_or(0);
+    let fragment_panel: Vec<u8> = Vec::with_capacity((record * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", fragment_panel.capacity());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

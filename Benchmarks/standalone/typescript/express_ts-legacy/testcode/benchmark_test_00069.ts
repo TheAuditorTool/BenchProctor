@@ -2,12 +2,20 @@
 import { Request, Response } from "express";
 import * as zod from "zod";
 
-export const cancelReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const estimateContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quantities = String(userInput).split(",").map(Number);
-  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  res.json({ total }); return;
+  const strip = String(userInput);
+  let data;
+  switch (strip.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = strip.normalize('NFC'); break;
+    default: data = strip; break;
+  }
+  const portionBatch = new URLSearchParams(String(data)).get("token");
+  if (portionBatch !== null) {
+    const remark = portionBatch.trim();
+    res.json({ token: remark }); return;
+  } else { res.status(400).json({ error: "token missing" }); return; }
+  res.json({ accepted: true });
 }

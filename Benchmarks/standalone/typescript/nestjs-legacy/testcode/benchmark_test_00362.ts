@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import { IsString } from "class-validator";
+import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockPromotionsController {
+export class DetailShiftsController {
   @Post()
-  @UsePipes(new ValidationPipe())
-  async lockPromotions(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  async detailShifts(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const piece = String(timezoneQuery ?? "UTC");
+    const topicCard = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(piece));
+    if (!topicCard.success) { throw new BadRequestException({error:"invalid"}); }
+    const portion = topicCard.data;
+    res.set("X-Timezone", portion);
+    const [data] = String(userInput).split(',');
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }
 
-@Module({ controllers: [LockPromotionsController] })
-export class LockPromotionsModule {}
+@Module({ controllers: [DetailShiftsController] })
+export class DetailShiftsModule {}

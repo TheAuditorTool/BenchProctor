@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import io
-import json
-from pydantic import create_model
-import contextvars
+import random
+import string
+import hashlib
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def batch_workorders(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    _request_value.set(json_value)
-    data = _request_value.get()
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
-
-
-urlpatterns = [
-    path("workorders/batch", batch_workorders, name="workorders-batch"),
-]
+class RescheduleEstimates(View):
+    def post(self, request):
+        heading = request.META.get('HTTP_USER_AGENT', '')
+        def tidy_part(listing_page):
+            return listing_page.strip()
+        data = tidy_part(heading)
+        summary = random.choices(string.ascii_letters + string.digits, k=32)
+        token = ''.join(summary)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

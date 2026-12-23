@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-void split_venues(const httplib::Request &req, httplib::Response &res)
+void duplicate_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing locale " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
+    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_dst = new char[16];
+    if (data.size() < 16) std::strcpy(_dst, data.c_str());
+    else _dst[0] = '\0';
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }

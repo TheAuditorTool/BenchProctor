@@ -1,44 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-type SuspendLeadsHandler struct{}
-
-func (SuspendLeadsHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func ActivateTimesheets(c *gin.Context) {
+	sentence := c.Param("id")
+	_ = (&yaml.Node{}).Encode(sentence)
+	data := strings.ReplaceAll(sentence, "\x00", "")
+	paragraphBatch := c.GetHeader("X-Theme")
+	if paragraphBatch == "" {
+		paragraphBatch = "classic"
+	}
+	item := validator.New()
+	item.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(snapshot.Field().String())
+	})
+	if err := item.Var(paragraphBatch, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?theme=" + url.QueryEscape(paragraphBatch) + ">; rel=\"self\"")
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var fields []string
-	for _, field := range strings.Split(cookieValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var carry uint32
-		recipientCount, carry = bits.Add32(recipientCount, 1, 0)
-		if carry != 0 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerActivateTimesheets(r gin.IRouter) {
+	r.Group("/timesheets").POST("/activate/:id", ActivateTimesheets)
 }

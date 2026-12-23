@@ -2,30 +2,39 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"math/bits"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func BatchVenues(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := acceptForm(submissionForm{payload: originValue, size: len(originValue)})
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func BatchWishlists(c *gin.Context) {
+	excerpt := c.PostForm("field")
+	_ = validator.New().Var(excerpt, "omitempty")
+	remarkLine := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(remarkLine, r) {
+			return -1
+		}
+		return r
+	}, excerpt)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	strip, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if strip != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }
 
-func registerBatchVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/batch", BatchVenues)
+func registerBatchWishlists(r gin.IRouter) {
+	r.Group("/wishlists").POST("/batch", BatchWishlists)
 }

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,25 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class RescheduleFleetsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async rescheduleFleets(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = `${userInput}`;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+export class SplitSuppliersController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitSuppliers(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const strip = String(userInput).split(',').filter((pageStack) => pageStack.length > 0);
+    const data = strip.join(' ');
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleFleetsController] })
-export class RescheduleFleetsModule {}
+@Module({ controllers: [SplitSuppliersController] })
+export class SplitSuppliersModule {}

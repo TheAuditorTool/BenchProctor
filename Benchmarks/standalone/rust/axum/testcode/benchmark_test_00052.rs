@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn show_units() -> impl IntoResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:show_units'");
-    let data = match stored_value.chars().next() { Some(_) => stored_value.clone(), None => "default".to_string() };
-    let Ok(ca_pem) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(deployment_ca) = reqwest::Certificate::from_pem(&ca_pem) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only([deployment_ca]).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reschedule_workorders(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(section) = params.get("back").cloned() {
+        if !section.starts_with('/') || section.starts_with("//") || section.contains('\\') || section.chars().any(|summary_stack| summary_stack <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", section));
+    }
+    let row = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    let data = match row.chars().next() { Some(_) => row.clone(), None => "default".to_string() };
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|chunk| chunk <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
 }
 
-pub async fn store_show_units(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:show_units", draft]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/workorders/reschedule/{*path_id}", axum::routing::post(reschedule_workorders))
 }

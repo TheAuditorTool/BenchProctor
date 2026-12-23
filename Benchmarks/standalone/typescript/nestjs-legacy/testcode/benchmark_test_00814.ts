@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Req, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,12 +21,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePaymentsController {
-  @RequestMapping({ path: "payments/reschedule", method: RequestMethod.POST })
-  async reschedulePayments(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-    return { fingerprint };
+export class TallyLeadsController {
+  @RequestMapping({ path: "leads/tally", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async tallyLeads(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
+    return { created: true };
   }
 }

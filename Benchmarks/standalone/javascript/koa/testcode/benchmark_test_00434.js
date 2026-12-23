@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const pauseReceipts = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const mergeWishlists = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.append("Refresh", "0; url=" + String(targetUrl));
-  ctx.status = 200;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = { pauseReceipts };
+const router = new Router();
+router.post("/wishlists/merge", mergeWishlists);
+module.exports = router;

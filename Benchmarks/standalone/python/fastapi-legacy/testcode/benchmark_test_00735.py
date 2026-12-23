@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
+import json
+from fastapi.responses import JSONResponse
+import base64
 import jsonschema
 
+
+class PamphletPage:
+    def __init__(self, title):
+        self._raw = title
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/events/suspend")
-async def suspend_events(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+@router.post("/restore")
+async def restore_discounts(request: Request):
+    column_line = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': column_line}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = '%s' % str(xml_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+    column_line = _request_doc['value']
+    data = PamphletPage(column_line).value
+    documents = [json.loads(entry) for entry in str(data).splitlines() if entry.strip()]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

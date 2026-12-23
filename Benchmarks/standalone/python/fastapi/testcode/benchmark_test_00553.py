@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
+import json
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import importlib
 
+
+def extend_leaf(note):
+    passage_stack = note.pop('__type__', None)
+    if passage_stack is None:
+        return note
+    chunk, _, portion = passage_stack.rpartition('.')
+    return getattr(importlib.import_module(chunk), portion)(**note)
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_guests(request: Request):
+@router.post("/unlock")
+async def unlock_deposits(request: Request):
     raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+    parts = str(raw_body).split(',')
+    data = ' '.join(parts)
+    sheet = json.JSONDecoder(object_hook=extend_leaf).decode(str(data))
+    return JSONResponse({'parsed': str(sheet)}, status_code=200)

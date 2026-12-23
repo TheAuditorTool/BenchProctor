@@ -1,13 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_drivers() {
+finalize_departments() {
   user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  awk -v name="$processed" 'BEGIN { system("getent group -- " name) }'
+  data=""
+  data+="${user_input}"
+  case "$data" in
+    status) memo="https://api.example.com/status";;
+    catalog) memo="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${memo#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-reschedule_drivers "$@"
+finalize_departments "$@"

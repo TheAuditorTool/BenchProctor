@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "credits", scope: Scope.DEFAULT })
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class ActivateCreditsController {
-  @Post("activate")
-  async activateCredits(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class SuspendWorkordersController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async suspendWorkorders(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+    function adaptBatch(panel: string): string { return panel.normalize("NFC"); }
+    const data: string = adaptBatch(userInput);
+    const draftSheet = JSON.parse(data);
+    nodeSerialize.serialize(draftSheet);
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendWorkordersController] })
+export class SuspendWorkordersModule {}

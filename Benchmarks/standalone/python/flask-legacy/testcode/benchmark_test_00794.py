@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
 import jsonschema
-from app_runtime import db_conn
+from flask import Blueprint, request, jsonify
 
 
-def update_credits():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
+class AlbumBatch:
+    def __init__(self, part):
+        self._raw = part
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("reschedule_programs", __name__)
+
+
+@bp.post("/reschedule", endpoint="programs_reschedule")
+def reschedule_programs():
+    phrase_panel = request.form.get('field', '')
+    _request_doc = {'value': phrase_panel}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = raw_body if raw_body else 'default'
-    db_conn.execute('SELECT * FROM users WHERE id = ?', (data,))
+    phrase_panel = _request_doc['value']
+    data = AlbumBatch(phrase_panel).value
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/credits/update", view_func=update_credits, methods=["POST"])

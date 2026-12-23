@@ -7,40 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void cancel_budgets(int argc, char **argv)
+void unlock_trainings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("locale=%s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _field[600];
-    size_t _fi = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
-    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
-        if (*_q == '"') _field[_fi++] = '"';
-        _field[_fi++] = *_q;
-    }
-    _field[_fi] = '\0';
-    char _quoted[604];
-    snprintf(_quoted, sizeof(_quoted), "\"%s\"", _field);
-    const char *_fields[] = { "user", _quoted, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    FILE *entry = fmemopen(data, sizeof(data) - 1, "w");
+    if (entry != NULL) { fputs(user_input, entry); fclose(entry); }
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *card_unit = realloc(_buf, 8 + strlen(data));
+    if (card_unit == NULL) { free(_buf); return; }
+    _buf = card_unit;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

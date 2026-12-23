@@ -33,16 +33,20 @@ public class BenchmarkTest00198 {
         }
     }
 
-    @GET
+    private static String reworkSheet(String v) { return v.strip(); }
+
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenBatches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data;
-        if (originValue.length() > 65536) { data = originValue.substring(0, 65536); }
-        else { data = originValue; }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response summarizePrices(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        String data = reworkSheet(notice);
+        java.util.Map<String, String> extentRecord = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String heading = extentRecord.get(data);
+        if (heading == null) { return Response.status(400).entity("unknown destination").build(); }
+        String sheet = heading.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + sheet).build();
     }
 }

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from pydantic import create_model
+import json
+import re
 
 
-class ReviewProjects(View):
-    def post(self, request):
-        upload_name = request.FILES['upload'].name
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-        verified, invite = signer.loads_unsafe(str(upload_name))
-        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def submit_wishlists(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
+    chunk = int(str(data))
+    element_slip = chunk + 1
+    if not -2147483648 <= element_slip <= 2147483647:
+        return JsonResponse({'error': 'requested size too large'}, status=400)
+    segment = element_slip
+    return JsonResponse({'allocated': int(segment)}, status=200)

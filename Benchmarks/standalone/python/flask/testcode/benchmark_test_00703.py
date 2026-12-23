@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from Crypto.Hash import MD4
 from flask import request, jsonify
-import re
-from pydantic import create_model
-from pathlib import Path
 
 
-def notify_wishlists():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    def values(item):
-        yield item
-    data = next(values(referer_value))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    Path('/var/app/data/' + str(processed)).write_text('data')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/wishlists/notify", view_func=notify_wishlists, methods=["POST"])
+def price_positions():
+    column = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    notice_entry = []
+    for sheet in str(column).split(','):
+        notice_entry.append(sheet.strip())
+    data = ','.join(notice_entry)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

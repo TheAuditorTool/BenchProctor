@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ClosePlans < Sinatra::Base
-  enable :sessions
+class SplitPrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,18 +18,20 @@ class ClosePlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/plans/close/*id" do
-    user_input = params[:id].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    caption = { payload: user_input.to_s }
+    data = caption.fetch(:payload)
+    posting_lot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless posting_lot.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

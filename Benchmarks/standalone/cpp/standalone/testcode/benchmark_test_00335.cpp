@@ -3,15 +3,16 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <libxml/parser.h>
+#include <fcntl.h>
+#include <regex>
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+struct ScrollCard { virtual std::string extend_column() const = 0; virtual ~ScrollCard() = default; };
+struct LeafletPanel : ScrollCard { std::string excerpt; explicit LeafletPanel(const std::string &s) : excerpt(s) {} std::string extend_column() const override { return excerpt; } };
 
-void estimate_prescriptions(int, char **)
+void submit_ratings(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -21,13 +22,15 @@ void estimate_prescriptions(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    LeafletPanel card_sheet(user_input);
+    const ScrollCard &cell = card_sheet;
+    std::string data = cell.extend_column();
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string posting = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + posting + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
 }

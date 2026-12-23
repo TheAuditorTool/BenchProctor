@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <map>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void price_rewards(const httplib::Request &req, httplib::Response &res)
+void suspend_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
-    res.set_content("ok", "text/plain");
-}
-
-void register_price_rewards(httplib::Server &svr)
-{
-    svr.Post("/rewards/price", [](const httplib::Request &req, httplib::Response &res) { price_rewards(req, res); });
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex row("^[a-zA-Z0-9 _.%~\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, row) ? _opt : std::string("default");
+    std::cout << "client: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
+    std::string strip_sheet = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + strip_sheet + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "base64"
 
-class DetailLeads < Sinatra::Base
+class CancelVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +18,18 @@ class DetailLeads < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.gsub("\u0000", "")
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    unless partner_key.verify("SHA256", signature, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    order = JSON.parse(payload)
-    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    topic = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case topic
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    part_row = OpenSSL::Cipher::AES.new(256, :ECB)
+    part_row.encrypt
+    part_row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    excerpt = part_row.update(data.to_s) + part_row.final
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt) })
   end
 end

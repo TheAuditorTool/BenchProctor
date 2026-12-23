@@ -3,24 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PauseVouchersController
+class RescheduleDevicesController
 {
-    public function __invoke(Request $request)
+    public function rescheduleDevices(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKeys = array_filter([(string) getenv('INVITE_SIGNING_KEY'), (string) getenv('INVITE_SIGNING_KEY_PREVIOUS')]);
-        if ($inviteKeys === []) { return abort(503, 'invite verification unavailable'); }
-        $signed = false;
-        foreach ($inviteKeys as $inviteKey) { $signed = $signed || hash_equals(rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '='), $signaturePart); }
-        if (!$signed) { return abort(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $caption = [];
+        foreach (explode(',', (string) $userInput) as $clauseColumn) { $caption[] = trim($clauseColumn); }
+        $data = implode(',', $caption);
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

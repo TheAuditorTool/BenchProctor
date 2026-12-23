@@ -2,48 +2,47 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateStores(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func TrackArticles(w http.ResponseWriter, r *http.Request) {
+	var record struct {
+		Payload string `json:"payload"`
 	}
-	_, _ = bson.Marshal(bson.M{"value": tagHeader})
-	var data string
-	switch trimmed := strings.TrimSpace(tagHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	paragraphPanel := record.Payload
+	_, _ = bson.Marshal(bson.M{"value": paragraphPanel})
+	var part []string
+	for _, draft := range strings.Split(paragraphPanel, ",") {
+		if draft != "" {
+			part = append(part, draft)
+		}
+	}
+	data := strings.Join(part, ",")
+	cardLot := validator.New()
+	cardLot.RegisterValidation("schema", func(note validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(note.Field().String())
+	})
+	if err := cardLot.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(usage)
 }

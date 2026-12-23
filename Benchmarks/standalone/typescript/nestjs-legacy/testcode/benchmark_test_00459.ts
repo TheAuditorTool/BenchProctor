@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,24 +15,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockSegmentsController {
-  @Post()
-  async lockSegments(@Headers("host") host: string, @Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class EstimateFacilitiesController {
+  @RequestMapping({ path: "facilities/estimate", method: RequestMethod.POST })
+  async estimateFacilities(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const piece: string = String(userInput);
+    const phraseLeaf: string[] = [];
+    let quote = 0;
+    while (quote < piece.length) { phraseLeaf.push(piece.slice(quote, quote + 4096)); quote += 4096; }
+    const data: string = phraseLeaf.join('');
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
-
-@Module({ controllers: [LockSegmentsController] })
-export class LockSegmentsModule {}

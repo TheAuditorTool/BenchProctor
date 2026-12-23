@@ -6,23 +6,35 @@ import (
 	"strings"
 )
 
-func ArchiveRewards(w http.ResponseWriter, r *http.Request) {
+type TransferLocationsHandler struct{}
+
+func (TransferLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
-		return r
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	data := strings.Map(toPlainSpace, authHeader)
+	draft := r.Header.Get("X-Custom-Header")
+	entrySlip := strings.Split(draft, ",")
+	data := strings.Join(entrySlip, " ")
 	if sessionUser(r) == "" {
 		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
 	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferLocations(serveMux *http.ServeMux) {
+	serveMux.Handle("/locations/transfer", TransferLocationsHandler{})
 }

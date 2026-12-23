@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
-import json
-import io
-from pydantic import create_model
+from django.http import JsonResponse
+import numpy as np
 
 
-def confirm_memberships(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    buffer = io.StringIO()
-    buffer.write(str(nested_value))
-    data = buffer.getvalue()
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
-    return HttpResponse(page, content_type='text/html')
+def rank_kits(request):
+    field = request.body.decode('utf-8')
+    fragment_batch = list(str(field).split(','))
+    title = []
+    while fragment_batch:
+        title.append(fragment_batch.pop(0).strip())
+    data = ','.join(title)
+    chunk = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for content in chunk:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'too many items'}, status=400)
+    return JsonResponse({'count': int(count)}, status=200)

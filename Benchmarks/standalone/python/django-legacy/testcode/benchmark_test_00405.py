@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
+import requests
 import json
+import urllib.parse
 from pydantic import create_model
 
 
-class ArchiveAddresses(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        data = json_value if json_value else 'default'
-        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-            element.clear()
-        return JsonResponse({"saved": True})
+def submit_coupons(request):
+    requested = request.GET.get('topic', 'status')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    request.session['topic'] = requested
+    tile = json.loads(request.body or b'{}').get('payload', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = f'{tile!s}'
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True})

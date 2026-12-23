@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import os
-import secrets
-import jsonschema
-from app_runtime import db
+import requests
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def convert_panel(content):
+    def derive_record():
+        return content.strip()
+    return derive_record
 
 router = APIRouter()
 
 
-@router.post("/orders/reopen")
-async def reopen_orders(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = f'{json_value!s}'
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/confirm")
+async def confirm_clinics(request: Request):
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    detail_panel = request.headers.get('referer', '')
+    field = convert_panel(detail_panel)
+    data = field()
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return {"updated": True, "quote": requested}

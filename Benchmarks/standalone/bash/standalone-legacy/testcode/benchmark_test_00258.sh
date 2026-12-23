@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_menus() {
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  timeout 10 sh -c "getent passwd -- $data"
+prioritize_venues() {
+  user_input="$HTTP_ACCEPT"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s' "$data" | sha1sum
 }
 
-merge_menus "$@"
+prioritize_venues "$@"

@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void reserve_coupons(const httplib::Request &req, httplib::Response &res)
+void create_bookings(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "locale: " << _opt_copy.get() << std::endl;
     std::string user_input = req.get_param_value("field");
-    const char *_vals[] = { user_input.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    std::string data = user_input.substr(0, 1048576);
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+    res.set_content("ok", "text/plain");
+}
+
+void register_create_bookings(httplib::Server &svr)
+{
+    svr.Post("/bookings/create", [](const httplib::Request &req, httplib::Response &res) { create_bookings(req, res); });
 }

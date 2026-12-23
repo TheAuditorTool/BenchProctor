@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const joi = require("joi");
-const express = require("express");
 
-async function batchPackages(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchPackages"])).rows[0]?.value ?? "");
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  console.info("user action: " + String(data));
-  res.json({ done: true });
+async function restoreTransfers(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const snapshot = String(req.query.workspace ?? "");
+  if (snapshot) {
+    const segmentGroup = Number.parseInt(String(snapshot), 10);
+    const detail = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [segmentGroup, String((req.session && req.session.user) || "")])).rows[0];
+    if (!detail) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Workspace", String(detail.id));
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-async function storeBatchPackages(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchPackages", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/batch", batchPackages);
-router.post("/batch/draft", storeBatchPackages);
-module.exports = router;
+module.exports = { restoreTransfers };

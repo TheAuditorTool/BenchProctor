@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_lessons(body: Bytes) -> impl IntoResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
+pub async fn duplicate_menus(headers: HeaderMap) -> impl IntoResponse {
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &xml_value });
-    let mut data = String::with_capacity(xml_value.len());
-    for ch in xml_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
+    struct PamphletRow { value: String }
+    let PamphletRow { value: data } = PamphletRow { value: referer_value.clone() };
+    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let section = cookie::Cookie::build(("__Host-locale", asked_locale.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).path("/").build();
+    let _cookie = cookie::Cookie::build(("session", data.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, section.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

@@ -2,15 +2,18 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type RateWorkordersHandler struct{}
+type CreateVenuesHandler struct{}
 
-func (RateWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (CreateVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -21,17 +24,15 @@ func (RateWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uploadName := header.Filename
-	_ = jwt.MapClaims{"value": uploadName}
-	data := strings.ReplaceAll(uploadName, "\x00", "")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	_ = validator.New().Var(uploadName, "omitempty")
+	portion := strings.Split(uploadName, ",")
+	data := strings.Join(portion, " ")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerRateWorkorders(serveMux *http.ServeMux) {
-	serveMux.Handle("/workorders/rate", RateWorkordersHandler{})
+func registerCreateVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("/venues/create", CreateVenuesHandler{})
 }

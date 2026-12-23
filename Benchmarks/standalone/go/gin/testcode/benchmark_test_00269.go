@@ -2,23 +2,26 @@
 package testcode
 
 import (
-	"html"
-	"strings"
+	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferPayouts(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, pathValue)
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+func ActivateQuotes(c *gin.Context) {
+	part := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(part)
+	var data string
+	if len(part) > 0 {
+		data = part
+	} else {
+		data = "default"
+	}
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

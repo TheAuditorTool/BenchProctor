@@ -28,17 +28,18 @@ public class BenchmarkTest00195 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/payments/approve", "/payments/approve/"}, consumes = "application/xml")
-    public void approvePayments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", xmlValue);
-        String data = fields.getOrDefault("value", "");
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String assembleBlock(String v) { return v.strip(); }
+
+    @PostMapping({"/bookings/batch", "/bookings/batch/"})
+    public void batchBookings(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data = assembleBlock(sentence);
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+            response.setHeader("X-Tab", sideProcessed);
+        }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

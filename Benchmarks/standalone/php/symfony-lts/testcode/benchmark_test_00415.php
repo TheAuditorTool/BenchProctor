@@ -5,20 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'benefits_', path: '/benefits')]
-class RateBenefitsController
+class NotifyOrdersController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateBenefits(Request $request, Connection $conn)
+    #[Route(path: '/orders/notify/{id<.+>}', name: 'orders_notify', methods: ['POST'])]
+    public function notifyOrders(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $token = sodium_bin2base64((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $data = sprintf('%s', $userInput);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

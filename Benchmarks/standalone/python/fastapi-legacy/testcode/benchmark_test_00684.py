@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-from pydantic import create_model
+import io
+import defusedxml.ElementTree
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def reopen_balances(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_host)
-    subprocess.check_output(['ls', '-l', '--', data])
+@router.api_route("/venues/settle", methods=["POST"])
+async def settle_venues(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
     return {"updated": True}
-
-
-router.add_api_route("/balances/reopen", reopen_balances, methods=["POST"])

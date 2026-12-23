@@ -1,15 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
-import jsonschema
+import hashlib
+import hmac
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def resume_timesheets(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    fields = {'value': multipart_value}
-    data = fields.get('value', '')
-    parsed = json.loads(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+class PublishProjects(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        remark = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+        data = remark['value']
+        requested = request.GET.get('backup_phrase', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        with open('/run/secrets/password_pepper', 'rb') as fh:
+            pepper = fh.read().strip()
+        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+        return JsonResponse({'username': username}, status=201)

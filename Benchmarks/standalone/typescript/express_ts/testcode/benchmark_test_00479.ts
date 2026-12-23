@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as joi from "joi";
-import { Sequelize } from "sequelize";
+import * as nodeSerialize from "node-serialize";
+import { Router } from "express";
+import Ajv from "ajv";
 
-const trackPrograms = async (req: Request, res: Response): Promise<void> => {
+const archiveAgreements = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  await _sequelize.query("SELECT * FROM users WHERE id = $1", { bind: [data] });
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const summary = JSON.parse(data);
+  nodeSerialize.serialize(summary);
   res.json({ accepted: true });
 }
 
-export default trackPrograms;
+const router = Router();
+router.post("/archive", archiveAgreements);
+export default router;

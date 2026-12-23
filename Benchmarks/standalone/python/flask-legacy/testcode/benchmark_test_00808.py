@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import os
-from flask import send_file
+import re
 from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-class SplitDevices(MethodView):
+class LeafletRow:
+    def __init__(self, block):
+        self._raw = block
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+class DuplicateListings(MethodView):
     def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-        data = tag_value if tag_value else 'default'
-        record_id = int(str(data))
-        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return jsonify({'error': 'not found'}), 404
-        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+        part_lot = request.form.get('field', '')
+        _request_doc = {'value': part_lot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        part_lot = _request_doc['value']
+        data = LeafletRow(part_lot).value
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('output.csv', 'a') as fh:
+            fh.write(str(data) + ',data\n')
+        return jsonify({"result": "success"})

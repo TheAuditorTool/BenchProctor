@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 from lxml import etree
-from dataclasses import dataclass
-from marshmallow import Schema, fields
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def resume_purchases(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    form = FormData(payload=xml_value)
-    data = form.payload
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def pause_milestones(request):
+    extent = request.POST.get('multipart_field', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    cell_group = {'value': extent}
+    data = cell_group.get('value', '')
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    defusedxml.ElementTree.fromstring(str(data))
+    return JsonResponse({"saved": True, "widgets": requested})

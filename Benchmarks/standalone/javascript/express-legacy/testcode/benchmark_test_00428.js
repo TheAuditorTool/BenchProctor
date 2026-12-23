@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const zod = require("zod");
 
-async function scheduleKits(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
-  const processed = target;
-  res.set("Refresh", "0; url=" + String(processed)).end(); return;
+async function suspendDrivers(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-const router = express.Router();
-router.post("/schedule", (req, res, next) => scheduleKits(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/drivers/suspend").post((req, res, next) => suspendDrivers(req, res).catch(next));
+};

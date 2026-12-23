@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,17 +19,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseAllocationsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseAllocations(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const [data] = String(userInput).split(',');
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class PriceWorkordersController {
+  @RequestMapping({ path: "workorders/price", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async priceWorkorders(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PauseAllocationsController] })
-export class PauseAllocationsModule {}

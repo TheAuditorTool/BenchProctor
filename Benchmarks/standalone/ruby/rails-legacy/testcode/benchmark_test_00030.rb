@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SplitBookingsController < ApplicationController
+class ScheduleReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,16 @@ class SplitBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_bookings
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:split_bookings"]))).to_s
-    data = user_input ? user_input : ''
-    matches = User.where("name = '#{data}'").to_a
-    render json: { matches: matches.size }
-  end
-
-  def store_split_bookings
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:split_bookings", params[:draft].to_s]))
-    render json: { saved: true }
+  def schedule_returns
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    passage = lambda do |piece_line|
+      piece_line.to_s.strip
+    end
+    data = passage.call(user_input)
+    peer_field_value = (request.query_parameters[:currency] || "main").to_s
+    peer_found = ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM currencies WHERE code = ?", peer_field_value]))
+    session[:last_currency] = peer_found
+    User.find_by_sql(["SELECT * FROM users WHERE id = ?", data])
+    render json: { status: "ok" }
   end
 end

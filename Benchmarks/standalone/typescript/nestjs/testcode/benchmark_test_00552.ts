@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,18 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "parcels", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreParcelsController {
-  @Post("restore")
-  async restoreParcels(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
-    return { cleared: true };
+export class PauseGuestsController {
+  @RequestMapping({ path: "guests/pause", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async pauseGuests(@Body("multipart_field") mf: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(sheet))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", sheet);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    vm.runInNewContext(String(data), { Math });
+    return { created: true };
   }
 }

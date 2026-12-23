@@ -5,21 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'claims_', path: '/claims')]
-class ReassignClaimsController
+#[Route(name: 'plans_', path: '/plans')]
+class ReassignPlansController
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignClaims(Request $request)
+    #[Route('/reassign/{id<.+>}', methods: ['POST'])]
+    public function reassignPlans(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $draft = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $noteLot = $draft->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($noteLot)], 200);
     }
 }

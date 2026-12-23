@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
 
-export const batchCredits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
+export const tallyVehicles = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.multipart_field as string) || "";
+  const text = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = text.value;
+  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

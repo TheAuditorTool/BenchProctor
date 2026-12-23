@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UpdatePlansController
+#[Route(name: 'workorders_', path: '/workorders')]
+class NotifyWorkordersController
 {
-    public function __invoke(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyWorkorders(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $userInput = (string) $request->getUser();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['sort' => $peerField, 'exported' => true], 200);
     }
 }

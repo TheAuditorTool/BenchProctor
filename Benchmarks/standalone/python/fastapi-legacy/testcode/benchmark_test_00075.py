@@ -1,26 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-from pydantic import BaseModel
-import json
+import html
+from fastapi.responses import HTMLResponse
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_leads(request: Request, req: UserInput):
-    json_value = req.payload
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+async def resume_estimates(request: Request):
+    requested = request.query_params.get('feedback_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JSONResponse({'error': 'invalid url'}, status_code=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JSONResponse({'error': 'forbidden host'}, status_code=403)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('feedback_url=' + str(requested),))
+    chunk = (await request.body()).decode('utf-8')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = str(chunk)[:1048576]
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)
+
+
+router.add_api_route("/estimates/resume", resume_estimates, methods=["POST"])

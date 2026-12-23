@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap3
-from flask import request, jsonify
-import os
-import jsonschema
+import numpy as np
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class TallyTasks(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        _request_doc = {'value': accept_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        accept_value = _request_doc['value']
-        data = ' '.join(str(accept_value).split())
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-        return jsonify({"result": "success"})
+bp = Blueprint("list_shipments", __name__)
+
+
+@bp.post("/list", endpoint="shipments_list")
+def list_shipments():
+    excerpt = request.headers.get('Accept', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    data, section_leaf, entry = str(excerpt).partition('\x00')
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return jsonify({'total': int(total)}), 200

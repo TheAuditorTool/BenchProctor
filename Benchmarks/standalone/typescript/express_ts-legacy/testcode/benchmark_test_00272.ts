@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
 
-export const confirmShifts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (cipherInfo) {
-    const keyLength = cipherInfo.keyLength;
-    res.json({ keyLength }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
-  res.json({ accepted: true });
+export const reserveLeads = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.item?.value as string) || "";
+  const segment = String(userInput);
+  const sentencePiece = Object.freeze({ payload: segment, size: Buffer.byteLength(segment) });
+  if (sentencePiece.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = sentencePiece.payload;
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }

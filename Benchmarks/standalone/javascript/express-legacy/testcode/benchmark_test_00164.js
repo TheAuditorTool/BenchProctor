@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-async function publishBranches(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+async function scheduleCredits(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const panel = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
+  const userInput = panel.value;
+  const processed = userInput.replace("<", "&lt;").replace(">", "&gt;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/branches/publish").post((req, res, next) => publishBranches(req, res).catch(next));
-};
+module.exports = { scheduleCredits };

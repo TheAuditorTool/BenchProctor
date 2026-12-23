@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "digest"
+require "redis"
 
-class RestoreMenusController < ApplicationController
+class SettleToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +12,28 @@ class RestoreMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_menus
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.shuffle.first(24).join
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def settle_tours
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = request.query_parameters[:project].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { report: report["body"] }
   end
 end

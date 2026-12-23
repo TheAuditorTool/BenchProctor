@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/kits")
 @Validated
 public class BenchmarkTest00017 {
     @InitBinder
@@ -28,20 +29,17 @@ public class BenchmarkTest00017 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/addresses/rank", consumes="application/xml")
-    public void rankAddresses(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(xmlValue)); }
-        catch (NumberFormatException e) { data = xmlValue; }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
+    @GetMapping(value = "/reserve", name = "kits.reserve")
+    public void reserveKits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        try { Integer.parseInt(originValue); }
+        catch (NumberFormatException renderCause) { response.sendError(400); return; }
+        int draft = Math.max(0, Math.min(Integer.parseInt(originValue), 1048576));
+        int recordStrip = draft;
+        int listing = recordStrip * 1250;
+        if (listing > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(listing));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

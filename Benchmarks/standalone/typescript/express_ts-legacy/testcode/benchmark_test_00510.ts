@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const approveCourses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
+const batchMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = String(profile?.address?.city ?? "").toUpperCase();
-  res.json({ city }); return;
+  const [data] = String(userInput).split(',');
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }
+
+const router = Router();
+router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchMenus(req, res).catch(next); });
+export default router;

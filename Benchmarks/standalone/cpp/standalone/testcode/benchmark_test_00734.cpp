@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void publish_tasks(int, char **)
+void tally_rewards(int argc, char **argv)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    const std::string content = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
+    std::cout << "showing format " << content << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::cout.flush();
+    std::string passage_entry = std::string("id -nG -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", passage_entry.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
 }

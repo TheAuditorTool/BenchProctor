@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const duplicateSubscriptions = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const resumeVendors = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+  const portion = String(userInput);
+  const stripPanel = Object.freeze({ payload: portion, size: Buffer.byteLength(portion) });
+  if (stripPanel.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = stripPanel.payload;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { duplicateSubscriptions };
+const router = new Router();
+router.post("/resume/:id", resumeVendors);
+module.exports = router;

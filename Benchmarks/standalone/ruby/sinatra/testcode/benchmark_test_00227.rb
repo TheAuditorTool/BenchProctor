@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "yaml"
+require "active_model"
 
-class ApproveQuotes < Sinatra::Base
+class PlanTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,13 @@ class ApproveQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/quotes/approve") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    YAML.unsafe_load(data)
+  post "/timesheets/plan" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    phrase = []
+    user_input.to_s.split(',', -1).each { |clause_row| phrase << clause_row.strip }
+    data = phrase.join(',')
+    system("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
 
-const prioritizeProposals = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const confirmTours = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const { stringifySetCookie } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/proposals/prioritize", prioritizeProposals);
-module.exports = router;
+module.exports = { confirmTours };

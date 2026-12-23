@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <sys/wait.h>
+#include <cstdlib>
+#include <sstream>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void summarize_appointments(const httplib::Request &req, httplib::Response &res)
+void lock_events(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string arg = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", arg.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.get_header_value("Host");
+    const std::vector<std::string> strip = {user_input, std::string()};
+    const auto draft_unit = std::find_if(strip.begin(), strip.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = draft_unit != strip.end() ? *draft_unit : std::string();
+    std::istringstream _terms(data);
+    std::string _tok;
+    long _total = 0;
+    while (std::getline(_terms, _tok, ',')) {
+        long _term = std::strtol(_tok.c_str(), nullptr, 10);
+        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
+        _total += _term;
+    }
+    std::cout << "sum=" << _total << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_summarize_appointments(httplib::Server &svr)
-{
-    svr.Post("/appointments/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_appointments(req, res); });
 }

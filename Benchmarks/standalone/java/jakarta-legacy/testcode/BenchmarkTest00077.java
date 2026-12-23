@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,8 +12,15 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/benefits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00077 {
+    private static class GazetteCard {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public GazetteCard() {}
+        public GazetteCard(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,19 +41,27 @@ public class BenchmarkTest00077 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/rate")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveLoans(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", originValue);
-        String data = sw.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+    public Response rateBenefits(@Valid GazetteCard req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        java.io.StringWriter tileStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(tileStrip).printf("%s", extent);
+        String data = tileStrip.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        class GazetteEntry {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String sideValue;
+            GazetteEntry(String sideValue) { this.sideValue = sideValue; }
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        javax.validation.Validator field = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!field.validate(new GazetteEntry(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Format", sideRequested);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

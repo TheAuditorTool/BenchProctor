@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class PlanChannelsController
+class SummarizeItinerariesController
 {
-    public function __invoke(Request $request)
+    public function summarizeItineraries(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $target = (string) $data;
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        $processed = $target;
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$processed, ENT_QUOTES, 'UTF-8') . '">';
-        return response($page)->header('Content-Type', 'text/html');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $extent = explode(',', (string) $userInput);
+        $cellCard = [];
+        while (count($extent)) { $cellCard[] = trim(array_shift($extent)); }
+        $data = implode(',', $cellCard);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

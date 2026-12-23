@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_assets() {
-  user_input="$1"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+lock_packages() {
+  user_input="$HTTP_COOKIE"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-restore_assets "$@"
+lock_packages "$@"

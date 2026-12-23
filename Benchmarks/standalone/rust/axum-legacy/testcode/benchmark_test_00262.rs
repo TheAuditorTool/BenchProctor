@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn update_transfers(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data: String = cookie_value.chars().take(1_048_576).collect();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn lock_wishlists(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let cell = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    struct RegisterColumn { payload: String, received_bytes: usize }
+    fn combine_page(caption_panel: RegisterColumn) -> String { if caption_panel.received_bytes > 1_048_576 { String::new() } else { caption_panel.payload } }
+    let data = combine_page(RegisterColumn { received_bytes: cell.len(), payload: cell.clone() });
+    if let Some(item) = params.get("theme").cloned() {
+        static ROSTER_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !ROSTER_ROW.is_match(&item) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("theme={}", item));
+    }
+    static MOTIF_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct RegisterLot<'a> { #[validate(regex(path = *MOTIF_BLOCK))] value: &'a str }
+    if validator::Validate::validate(&RegisterLot { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

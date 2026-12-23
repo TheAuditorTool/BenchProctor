@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,15 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyInstallmentsController {
-  @RequestMapping({ path: "installments/notify", method: RequestMethod.POST })
-  async notifyInstallments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+export class PrioritizeReviewsController {
+  @Post()
+  async prioritizeReviews(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const entry = new Map([["value", String(userInput)]]);
+    const data = entry.get("value") ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const probe = dgram.createSocket("udp4");
+    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
     return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeReviewsController] })
+export class PrioritizeReviewsModule {}

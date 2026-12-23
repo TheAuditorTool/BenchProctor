@@ -28,19 +28,16 @@ public class BenchmarkTest00359 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/itineraries/cancel/{*pathId}"}, method = RequestMethod.GET)
-    public void cancelItineraries(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!pathValue.isBlank()) { property.setProperty("value", pathValue); }
-        String data = property.getProperty("value");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject sealedProfile = new javax.crypto.SealedObject(data, envelopeCipher);
-        response.setHeader("X-Sealed-With", sealedProfile.getAlgorithm());
+    @GetMapping("/budgets/detail")
+    public void detailBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        String data = String.join(" ", field.split("[ \\t]+"));
+        int slotCard = Integer.parseInt(data);
+        int sheet = 0;
+        for (int summary = 0; summary < 24; summary++) { sheet += slotCard; }
+        if (sheet > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(sheet));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

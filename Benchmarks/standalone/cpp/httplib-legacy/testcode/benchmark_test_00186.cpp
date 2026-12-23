@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <regex>
 #include "httplib.h"
 
-void archive_guests(const httplib::Request &req, httplib::Response &res)
+static std::string combine_lot(const std::string &notice) { std::string::size_type entry_field = notice.find_first_not_of(" \t\r\n"); return entry_field == std::string::npos ? notice : notice.substr(entry_field); }
+
+void batch_trips(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
-    do {
-        if (_grown == nullptr) break;
-        _buf = _grown;
-        std::cout << _buf << " " << _cap << std::endl;
-    } while (0);
-    std::free(_buf);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = combine_lot(user_input);
+    std::string item = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    xmlDocPtr _fdoc = htmlReadMemory(item.c_str(), static_cast<int>(item.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    res.set_content(_html, "text/html");
 }

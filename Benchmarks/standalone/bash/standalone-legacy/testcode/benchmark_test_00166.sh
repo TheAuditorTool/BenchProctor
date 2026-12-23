@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_periods() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+resume_credits() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  reshape_tile() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`reshape_tile "$user_input"`
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-show_periods "$@"
+resume_credits "$@"

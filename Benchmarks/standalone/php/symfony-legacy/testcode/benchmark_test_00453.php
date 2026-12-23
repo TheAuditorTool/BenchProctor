@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class SplitForecastsController
+class UpdateSuppliersController
 {
-    #[Route(path: '/forecasts/split', name: 'forecasts_split', methods: ['POST'])]
-    public function splitForecasts(Request $request, Connection $conn)
+    #[Route(path: '/suppliers/update/{id<.+>}', name: 'suppliers_update', methods: ['POST'])]
+    public function updateSuppliers(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = urldecode($userInput);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($page, 200, ['Content-Type' => 'text/html']);
     }
 }

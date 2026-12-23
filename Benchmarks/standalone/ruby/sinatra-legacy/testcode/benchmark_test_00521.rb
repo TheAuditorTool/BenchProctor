@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "sequel"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchSurveys < Sinatra::Base
+class SettleSubscriptions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,23 +18,19 @@ class BatchSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/surveys/batch") do
-    user_input = DB[:kv_cache].where(k: "draft:batch_surveys").get(:value).to_s
-    data = +""
-    data << user_input.to_s
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
+  post Mustermann.new("/subscriptions/settle") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
+    session[:last_sort] = peer_field_value
+    slot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(slot.to_s)
     content_type :json
-    JSON.generate({ report: report["body"] })
-  end
-
-  post Mustermann.new("/surveys/batch/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:batch_surveys", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Path;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn transfer_teams(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let (data, had_bom) = match raw_body.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (raw_body.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
+pub async fn confirm_projects(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    let sentence = path_id.clone();
+    let data = if sentence.len() <= 65_536 { sentence.clone() } else { sentence.chars().take(65_536).collect() };
+    if let Some(row_entry) = params.get("ticket").cloned() {
+        static THEME_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+        let section = THEME_LOT.replace_all(&row_entry, "****").to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("ticket={}", section));
     }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

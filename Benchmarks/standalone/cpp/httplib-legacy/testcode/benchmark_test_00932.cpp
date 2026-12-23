@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <openssl/md5.h>
 #include "httplib.h"
 
-void lock_lessons(const httplib::Request &req, httplib::Response &res)
+void extend_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    size_t _n = data.size();
-    int _mode;
-    bool _mode_set = false;
-    if (_n > 64) { _mode = 2; _mode_set = true; }
-    else if (_n > 0) { _mode = 1; _mode_set = true; }
-    if (_mode_set) std::cout << _mode << std::endl;
+    std::string user_input = req.matches[1].str();
+    unsigned char _digest[16];
+    MD5(reinterpret_cast<const unsigned char *>(user_input.c_str()), user_input.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_lock_lessons(httplib::Server &svr)
-{
-    svr.Post("/lessons/lock", [](const httplib::Request &req, httplib::Response &res) { lock_lessons(req, res); });
 }

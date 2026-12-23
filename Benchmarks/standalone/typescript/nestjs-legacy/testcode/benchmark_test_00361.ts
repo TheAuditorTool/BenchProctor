@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller({ path: "periods", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyFacilitiesController {
-  @Post("notify")
-  @UseInterceptors(FileInterceptor("file"))
-  async notifyFacilities(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = userInput;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class PinPeriodsController {
+  @Post("pin")
+  async pinPeriods(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const snapshot: string[] = [];
+    const assembleField = (elementLeaf: string): void => { snapshot.push(elementLeaf); };
+    String(userInput).split("\n").forEach(assembleField);
+    const data: string = snapshot.join("\n");
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }

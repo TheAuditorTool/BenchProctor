@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
-class ApproveParcelsController < ApplicationController
+class RankShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +12,11 @@ class ApproveParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_parcels
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def rank_shipments
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = [user_input, nil].compact.first
-    Object.new.instance_eval(data.to_s)
+    YAML.safe_load(data)
     render json: { status: "ok" }
   end
 end

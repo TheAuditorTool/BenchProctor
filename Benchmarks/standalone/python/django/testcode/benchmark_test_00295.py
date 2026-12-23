@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+from django.core.cache import cache
+import re
 
 
-def assign_forecasts(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = str(forwarded_ip).replace('\x00', '')
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
-
-
-urlpatterns = [
-    path("forecasts/assign", assign_forecasts, name="forecasts-assign"),
-]
+class DuplicateMilestones(View):
+    def post(self, request):
+        requested = request.GET.get('direction', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+        entry = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        data = entry if entry else 'default'
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        cache.set('active_tenant', str(data), None)
+        return JsonResponse({"saved": True, "direction": requested})

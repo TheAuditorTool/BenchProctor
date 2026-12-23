@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/loans")
 @Validated
 public class BenchmarkTest00316 {
     @InitBinder
@@ -28,18 +29,15 @@ public class BenchmarkTest00316 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/itineraries/prioritize/{*pathId}")
-    public void prioritizeItineraries(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(pathValue)); }
-        catch (NumberFormatException e) { data = pathValue; }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    @GetMapping(value = "/assign", name = "loans.assign")
+    public void assignLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sectionColumn = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String remark = sectionColumn.indexOf(':') >= 0 ? sectionColumn.substring(0, sectionColumn.indexOf(':')) : sectionColumn;
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = java.util.Optional.ofNullable(remark).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> remark);
+        java.util.Date draft = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long headingPanel = draft.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(headingPanel));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

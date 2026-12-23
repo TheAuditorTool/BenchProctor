@@ -3,16 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class TallyContactsController
+class DetailFulfillmentsController
 {
-    public function tallyContacts(Request $request)
+    public function detailFulfillments()
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DetailFulfillments'])?->value ?? '';
+        preg_match('/\A(.*)\z/s', (string) $userInput, $panel);
+        $data = $panel[1];
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DetailFulfillments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

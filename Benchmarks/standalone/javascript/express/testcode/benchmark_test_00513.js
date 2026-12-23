@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function assignDeliveries(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+async function extendRentals(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunk = String(req.query.tool ?? "date");
+  if (!["ls", "cat", "date", "whoami"].includes(chunk)) { res.status(403).json({error:'forbidden'}); return; }
+  res.set("X-Tool", chunk);
+  const draftEntry = String(userInput).split(',').filter((portion) => portion.length > 0);
+  const data = draftEntry.join(' ');
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { assignDeliveries };
+module.exports = { extendRentals };

@@ -1,15 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from flask import request, jsonify
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+from flask import Response
+from flask import request
 
 
-class BatchSuppliers(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-        data, _sep, _rest = str(field_value).partition('\x00')
-        doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
-        return jsonify({'root': doc.getroot().tag}), 200
+def reschedule_teams():
+    passage = (request.headers.getlist('X-Tag') or [''])[0]
+    data = f'{passage!s}'
+    memo_lot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = memo_lot.get(str(data), '/')
+    return Response(status=302, headers={'Location': str(data)})

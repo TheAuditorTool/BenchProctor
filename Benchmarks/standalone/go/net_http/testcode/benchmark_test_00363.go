@@ -2,50 +2,53 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateAppointments(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:UpdateAppointments").Scan(&storedValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", storedValue)
-	data := relayBuilder.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+func PlanClaims(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("Authorization")
+	_ = validator.New().Var(slot, "omitempty")
+	var itemUnit []string
+	for _, notice := range strings.Split(slot, ",") {
+		if notice != "" {
+			itemUnit = append(itemUnit, notice)
+		}
+	}
+	data := strings.Join(itemUnit, ",")
+	phrase := r.URL.Query().Get("direction")
+	if phrase == "" {
+		phrase = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	tokenAEAD, err := chacha20poly1305.New(keyHash[:])
+	w.Header().Set("X-Direction", phrase)
+	title := validator.New()
+	title.RegisterValidation("schema", func(chunkUnit validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunkUnit.Field().String())
+	})
+	if err := title.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < tokenAEAD.NonceSize() {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut, err := tokenAEAD.Open(nil, sealed[:tokenAEAD.NonceSize()], sealed[tokenAEAD.NonceSize():], nil)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if err != nil {
-		http.Error(w, "token rejected", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func StoreUpdateAppointments(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:UpdateAppointments", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

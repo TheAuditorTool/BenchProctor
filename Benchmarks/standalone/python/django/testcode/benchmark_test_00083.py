@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import bcrypt
-import secrets
+from django.urls import path
+from jinja2 import Environment
+from django.http import HttpResponse
+import html
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-class EstimateTenants(View):
-    def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        data = str(raw_body)[:1048576]
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return JsonResponse({'username': username}, status=201)
+def pin_products(request):
+    posting = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    data = posting if posting else 'default'
+    data = html.escape(data)
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')
+
+
+urlpatterns = [
+    path("products/pin", pin_products, name="products-pin"),
+]

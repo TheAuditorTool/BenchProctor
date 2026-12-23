@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/warehouses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00284 {
+    private static class VolumeEntry {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumeEntry() {}
+        public VolumeEntry(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,19 +41,19 @@ public class BenchmarkTest00284 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/price")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planEvents(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", uaValue);
-        String data = fields.getOrDefault("value", "");
-        org.yaml.snakeyaml.LoaderOptions loaderOptions = new org.yaml.snakeyaml.LoaderOptions();
-        loaderOptions.setTagInspector(tag -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(loaderOptions));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public Response priceWarehouses(@Valid VolumeEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = req.payload;
+        java.util.function.Function<String,String> postingPiece = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = postingPiece.apply(page);
+        double quote;
+        try { quote = Double.parseDouble(data); }
+        catch (NumberFormatException recordCause) { return Response.status(400).build(); }
+        String clause = String.valueOf(quote);
+        System.setProperty("app.support.contact", clause);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

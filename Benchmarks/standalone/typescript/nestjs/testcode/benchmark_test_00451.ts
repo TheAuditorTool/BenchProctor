@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -14,16 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "jobs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferDispatchesController {
-  @RequestMapping({ path: "dispatches/transfer", method: RequestMethod.POST })
-  async transferDispatches(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
+export class ApproveJobsController {
+  @Post("approve")
+  async approveJobs(@Headers("origin") origin: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (storeFailure) { data = userInput; }
+    res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

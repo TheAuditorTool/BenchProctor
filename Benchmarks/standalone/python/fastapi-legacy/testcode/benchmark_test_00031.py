@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import sys
+import re
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def schedule_promotions(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '%s' % (nested_value,)
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
-
-
-router.add_api_route("/promotions/schedule", schedule_promotions, methods=["POST"])
+@router.api_route("/benefits/reopen", methods=["POST"])
+async def reopen_benefits(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = ','.join(map(str.strip, str(upload_text).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}

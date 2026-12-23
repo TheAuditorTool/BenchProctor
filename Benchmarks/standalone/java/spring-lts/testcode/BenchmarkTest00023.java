@@ -28,17 +28,16 @@ public class BenchmarkTest00023 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping({"/menus/reassign/{*pathId}"})
-    public void reassignMenus(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        FormData payload = new FormData(pathValue);
-        String data = payload.payload();
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @RequestMapping(path = {"/trips/archive", "/trips/archive/"}, method = RequestMethod.GET)
+    public void archiveTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = remark.replace("\u0000", "");
+        java.util.Map<String, String> summaryPart = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String fragment = summaryPart.get(data);
+        if (fragment == null) { response.sendError(404, "unknown region"); return; }
+        boolean page = fragment.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(page));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

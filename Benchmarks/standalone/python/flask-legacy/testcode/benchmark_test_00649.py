@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import Response
 from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+import subprocess
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-class BatchTeams(MethodView):
+class ExtendContacts(MethodView):
     def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
+        summary = (request.get_json(silent=True) or {}).get('payload', '')
+        summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+        parts = []
+        for token in str(summary).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
         try:
-            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(header_value))
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
         except ValidationError:
             return jsonify({'error': 'invalid input'}), 400
-        processed = header_value
-        return Response('name,status\r\n' + str(processed) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        return jsonify({"result": "success"})

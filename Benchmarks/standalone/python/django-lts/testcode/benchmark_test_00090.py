@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import zlib
-from marshmallow import Schema, fields
+import os
+from pydantic import create_model
+from pathlib import Path
 
 
-def batch_bookings(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JsonResponse({'digest': str(digest)}, status=200)
+class ArchivePeriods(View):
+    def post(self, request, path_param):
+        section = path_param
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        data = str(section).replace('\x00', '')
+        row_panel = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(row_panel, data))
+        if not checked_path.startswith(row_panel + os.sep):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        Path(checked_path).write_text('data')
+        return JsonResponse({"saved": True})

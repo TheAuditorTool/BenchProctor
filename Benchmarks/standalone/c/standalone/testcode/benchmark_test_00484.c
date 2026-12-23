@@ -7,22 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 #include <regex.h>
+#include <limits.h>
 
-void restore_courses(int argc, char **argv)
+void notify_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *cell = fopen("/tmp/data", "r");
+    if (cell != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), cell) == NULL) user_input_buf[0] = '\0';
+        fclose(cell);
     }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", arg);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t panel_card;
+    regmatch_t paragraph[2];
+    if (regcomp(&panel_card, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&panel_card, user_input, 2, paragraph, 0) == 0 && paragraph[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(paragraph[1].rm_eo - paragraph[1].rm_so), user_input + paragraph[1].rm_so);
+        regfree(&panel_card);
+    }
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    int _total = 0;
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX || __builtin_add_overflow(_total, (int)_term, &_total)) return; }
+    printf("sum=%d\n", _total);
 }

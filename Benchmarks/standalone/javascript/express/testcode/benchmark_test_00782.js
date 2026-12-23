@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const express = require("express");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function trackRegistrations(req, res) {
-  const userInput = req.query.id || "";
-  const data = `${userInput}`;
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.unlinkSync(checkedPath);
+async function summarizeDevices(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/track", trackRegistrations);
-module.exports = router;
+module.exports = summarizeDevices;

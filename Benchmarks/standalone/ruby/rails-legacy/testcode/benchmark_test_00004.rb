@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
 
-class LockCoursesController < ApplicationController
+class ScheduleProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,11 @@ class LockCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_courses
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption).html_safe
-      return
-    end
-    render html: ("<div>" + data + "</div>").html_safe
+  def schedule_products
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok" }
   end
 end

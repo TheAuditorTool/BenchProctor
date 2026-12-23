@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
-const express = require("express");
+const childProcess = require("child_process");
 
-async function reserveEstimates(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const entropyArray = crypto.getRandomValues(new Uint8Array(12));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function reviewForecasts(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const posting = String(req.query.label ?? "daily");
+  const sectionItem = childProcess.execFileSync("echo", [posting]).toString().trim();
+  res.set("X-Label", sectionItem);
+  const notice = String(userInput).split(',').filter((text) => text.length > 0);
+  const data = notice.join(' ');
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reserve", (req, res, next) => reserveEstimates(req, res).catch(next));
-module.exports = router;
+module.exports = { reviewForecasts };

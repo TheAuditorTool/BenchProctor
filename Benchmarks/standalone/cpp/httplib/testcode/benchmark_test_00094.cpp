@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <sstream>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-
-void list_workorders(const httplib::Request &req, httplib::Response &res)
+void track_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing offset " << _opt_rows << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+    res.set_content("ok", "text/plain");
 }

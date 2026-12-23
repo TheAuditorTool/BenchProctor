@@ -6,18 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
+#include <pthread.h>
 
-void reserve_projects(int argc, char **argv)
+void assign_transfers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    if (strlen(data) < 32 - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
-    puts(_dst);
-    free(_dst);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t note;
+    if (pthread_key_create(&note, NULL) == 0) {
+        if (pthread_setspecific(note, user_input) == 0) data = (const char *)pthread_getspecific(note);
+        pthread_key_delete(note);
+    }
+    regex_t _re;
+    const char *section_group = "info";
+    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) section_group = data;
+        regfree(&_re);
+    }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", section_group); fclose(_log); }
 }

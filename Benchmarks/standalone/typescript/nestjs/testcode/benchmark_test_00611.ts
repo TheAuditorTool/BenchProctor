@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Redirect, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { FileInterceptor } from "@nestjs/platform-express";
@@ -15,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "lessons", scope: Scope.DEFAULT })
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class PrioritizeLessonsController {
-  @Post("prioritize")
+export class PinGuestsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
   @UseInterceptors(FileInterceptor("file"))
-  async prioritizeLessons(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+  @Redirect()
+  async pinGuests(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const quantity = parseInt(String(data), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+    const data = [String(userInput), ""].filter((outline) => outline.length > 0)[0] ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return { url: data };
   }
 }
+
+@Module({ controllers: [PinGuestsController] })
+export class PinGuestsModule {}

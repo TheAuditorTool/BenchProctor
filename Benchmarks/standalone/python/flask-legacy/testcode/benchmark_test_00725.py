@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import json
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("restore_bids", __name__)
-
-
-@bp.post("/bids/restore")
-def restore_bids():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+class ConfirmDispatches(MethodView):
+    def post(self):
+        strip = request.headers.get('Origin', '')
+        _request_doc = {'value': strip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        strip = _request_doc['value']
+        data = ' '.join(str(strip).split())
+        arr = np.array(json.loads(str(data)))
+        return jsonify({'items': int(arr.size)}), 200

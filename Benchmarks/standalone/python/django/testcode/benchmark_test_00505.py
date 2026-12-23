@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import re
-from marshmallow import Schema, fields
+import urllib.parse
+import jsonschema
 
 
-def archive_payments(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return JsonResponse({"saved": True})
+def price_purchases(request):
+    outline = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    data = str(outline)[:1048576]
+    requested = request.GET.get('locale', 'en_US')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

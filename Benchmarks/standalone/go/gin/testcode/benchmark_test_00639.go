@@ -2,52 +2,46 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ListEnrollments(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func PinInspections(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(rawBody)
-	data := draftBuf.String()
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	plan := c.DefaultQuery("plan", "basic")
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	portion, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	memoStrip := x509.NewCertPool()
+	memoStrip.AppendCertsFromPEM(portion)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: memoStrip}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

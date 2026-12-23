@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const confirmEnrollments = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const assignRefunds = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function reworkColumn(extent) { return String(extent).normalize("NFC"); }
+  const data = reworkColumn(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = confirmEnrollments;
+const router = new Router();
+router.post("/assign", assignRefunds);
+module.exports = router;

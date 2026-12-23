@@ -4,36 +4,36 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func CloseTickets(w http.ResponseWriter, r *http.Request) {
+type UpdateMilestonesHandler struct{}
+
+func (UpdateMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uaValue)
-	data := relayBuilder.String()
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	caption, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
+	fragmentRecord := caption.Value
+	_ = (&yaml.Node{}).Encode(fragmentRecord)
+	data := fmt.Sprintf("%.65536s", fragmentRecord)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }
 
-func registerCloseTickets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/tickets/close", func(w http.ResponseWriter, r *http.Request) { CloseTickets(w, r) })
+func registerUpdateMilestones(serveMux *http.ServeMux) {
+	serveMux.Handle("/milestones/update", UpdateMilestonesHandler{})
 }

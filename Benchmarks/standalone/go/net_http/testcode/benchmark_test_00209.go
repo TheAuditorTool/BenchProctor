@@ -2,39 +2,49 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
 	"os"
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RateTerms(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+func SummarizeMemberships(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": segment})
+	layPart := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
+	data := strings.Map(layPart, segment)
+	blockExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !blockExtent.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	reportFile, err := os.Open("/var/app/data/" + processed)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerRateTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /terms/rate", func(w http.ResponseWriter, r *http.Request) { RateTerms(w, r) })
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

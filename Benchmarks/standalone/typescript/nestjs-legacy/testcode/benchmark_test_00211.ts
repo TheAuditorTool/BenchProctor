@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rewards", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockRewardsController {
-  @Post("unlock")
-  async unlockRewards(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const label = String(data).slice(0, 8);
-    const tokenBytes = crypto.randomBytes(16);
-    return { token: Buffer.from(tokenBytes).toString("hex"), label };
+export class PlanCategoriesController {
+  @RequestMapping({ path: "categories/plan", method: RequestMethod.POST })
+  async planCategories(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "base64").toString();
+    const quantities = String(data).split(",").map(Number);
+    if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    return { total };
   }
 }

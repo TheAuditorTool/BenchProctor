@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn track_contracts(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = tag_header.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), processed.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reopen_fulfillments(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let asked_all_owners = params.get("all_owners").is_some_and(|flag| flag == "true");
+    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
+    log::info!("all_owners requested: {}", asked_all_owners);
+    let sheet = String::from_utf8_lossy(&body).to_string();
+    let mut fragment_strip = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    fragment_strip.extend([("value", sheet.clone())]);
+    let data = fragment_strip["value"].clone();
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
 }

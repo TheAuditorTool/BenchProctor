@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from pydantic import create_model
+import shutil
+import json
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def close_articles(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = RequestPayload(forwarded_host).value
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    return redirect(str(processed))
+def merge_locations(request):
+    segment = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = ','.join(map(str.strip, str(segment).split(',')))
+    note_page = shutil.which(str(data))
+    if note_page is None:
+        return JsonResponse({'error': 'tool not installed'}, status=404)
+    name = note_page.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

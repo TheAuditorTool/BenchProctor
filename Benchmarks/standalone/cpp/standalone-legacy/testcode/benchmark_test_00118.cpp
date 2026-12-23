@@ -3,18 +3,29 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <unistd.h>
+#include <openssl/rand.h>
+#include <cctype>
 
-void settle_guests(int, char **)
+void activate_workorders(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    if (_i >= 0 && _i < (int)sizeof(_buf)) std::cout << _buf[_i] << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const int item = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(item > 0 ? static_cast<std::string::size_type>(item) : 0, '\0');
+    if (item > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned char snapshot_unit[16];
+    if (RAND_bytes(snapshot_unit, sizeof(snapshot_unit)) != 1) return;
+    char clause[33];
+    for (int heading = 0; heading < 16; ++heading) std::snprintf(clause + 2 * heading, 3, "%02x", snapshot_unit[heading]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << clause << std::endl;
 }

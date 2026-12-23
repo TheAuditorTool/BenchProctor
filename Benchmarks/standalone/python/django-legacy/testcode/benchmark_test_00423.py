@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
+import jwt
 from pydantic import create_model
-import contextvars
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def pin_fulfillments(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    _request_value.set(origin_value)
-    data = _request_value.get()
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
+class PinBookings(View):
+    def post(self, request):
+        requested = request.GET.get('device_token', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+        outline = request.FILES['upload'].name
+        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+        data = '%s' % str(outline)
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        claims = token['payload']
+        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

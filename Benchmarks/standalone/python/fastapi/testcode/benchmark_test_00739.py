@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import jsonschema
+import json
+from fastapi.responses import JSONResponse
+import importlib
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def present_lot(sheet):
+    item_column = sheet.pop('__type__', None)
+    if item_column is None:
+        return sheet
+    outline, _, clause = item_column.rpartition('.')
+    return getattr(importlib.import_module(outline), clause)(**sheet)
 
 router = APIRouter()
 
 
-async def price_balances(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    reader = make_reader(user_id)
-    data = reader()
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return {"updated": True}
-
-
-router.add_api_route("/balances/price", price_balances, methods=["POST"])
+@router.post("/list")
+async def list_facilities(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    def gather_unit(note):
+        return note.strip()
+    data = gather_unit(raw_body)
+    piece_group = json.JSONDecoder(object_hook=present_lot).decode(str(data))
+    return JSONResponse({'parsed': str(piece_group)}, status_code=200)

@@ -2,23 +2,21 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ListPositions(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var data string
-	if len(acceptValue) > 0 {
-		data = acceptValue
-	} else {
-		data = "default"
+func ResumePackages(w http.ResponseWriter, r *http.Request) {
+	section, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	detailStrip := string(section)
+	_, _ = bson.Marshal(bson.M{"value": detailStrip})
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(detailStrip) + "; Path=/; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UnlockArticles < Sinatra::Base
+class RescheduleFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +18,17 @@ class UnlockArticles < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    section = user_input.split(',')
+    data = section.join(' ')
+    sealed = Base64.strict_decode64(data.to_s)
+    draft_extent = OpenSSL::Cipher::AES256.new(:GCM)
+    draft_extent.decrypt
+    draft_extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, draft_extent.key_len]
+    draft_extent.iv = sealed[0, 12]
+    draft_extent.auth_tag = sealed[-16, 16]
+    record = draft_extent.update(sealed[12...-16]) + draft_extent.final
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

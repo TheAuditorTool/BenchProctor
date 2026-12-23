@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, UseInterceptors, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Query } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +18,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("contracts")
 @UseFilters(FailureFilter)
-export class ReconcileAgreementsController {
-  @Post("reconcile")
-  @UseInterceptors(AnyFilesInterceptor())
-  async reconcileAgreements(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ListContractsController {
+  @Post("list")
+  async listContracts(@Headers("x-forwarded-for") xff: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((piece: string) => fs.readFileSync(path.join("/etc/app/tls/certs", piece))) }) });
+    const [data] = String(userInput).split(',');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }

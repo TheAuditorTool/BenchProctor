@@ -2,24 +2,48 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/mail"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateMenus(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if headerValue != "" {
-		data = headerValue
+func ReopenTransfers(w http.ResponseWriter, r *http.Request) {
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
+			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	_, element, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	noteCard := element.Filename
+	_, _ = bson.Marshal(bson.M{"value": noteCard})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(noteCard)[1]
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerCreateMenus(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /menus/create", func(w http.ResponseWriter, r *http.Request) { CreateMenus(w, r) })
+func registerReopenTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenTransfers(w, r) })
 }

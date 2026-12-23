@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "sequel"
 
-class PrioritizeWorkorders < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +19,18 @@ class PrioritizeWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/workorders/prioritize/*id" do
-    user_input = params[:id].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+  post "/purchases/reopen" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sheet = []
+    user_input.to_s.split(',', -1).each { |part_slip| sheet << part_slip.strip }
+    data = sheet.join(',')
+    unless data =~ /\Aasc|desc|name|created\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    content_type :html
-    "<div>" + data + "</div>"
+    DB[:users].with_sql("SELECT * FROM users ORDER BY #{data}").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,34 +2,38 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleTimesheets(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func CancelFacilities(c *gin.Context) {
+	element := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(element)
+	condenseGroup := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	data := strings.Map(condenseGroup, element)
+	columnPart := validator.New()
+	columnPart.RegisterValidation("schema", func(caption validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(caption.Field().String())
+	})
+	if err := columnPart.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", nestedValue)
-	data := relayBuilder.String()
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer ldapConn.Close()

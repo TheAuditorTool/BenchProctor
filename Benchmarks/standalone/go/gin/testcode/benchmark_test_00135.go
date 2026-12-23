@@ -2,34 +2,44 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ListAgreements(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	segments := strings.Split(refererValue, ",")
-	data := strings.Join(segments, " ")
+type LockToursHandler struct{}
+
+func (LockToursHandler) handle(c *gin.Context) {
+	pathValue := c.Param("id")
+	remark := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(remark, r) {
+			return -1
+		}
+		return r
+	}, pathValue)
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	outlineSlip, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(outlineSlip, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

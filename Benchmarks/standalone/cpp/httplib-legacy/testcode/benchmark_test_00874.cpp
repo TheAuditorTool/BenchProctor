@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-void rate_leases(const httplib::Request &req, httplib::Response &res)
+struct MergeForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void MergeForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::ostringstream clause;
+    clause << user_input;
+    std::string data = clause.str();
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
     res.set_content("ok", "text/plain");
 }

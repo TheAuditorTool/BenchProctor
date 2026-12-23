@@ -2,20 +2,34 @@
 package testcode
 
 import (
-	"net/url"
+	"crypto"
+	"encoding/hex"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	_ "golang.org/x/crypto/sha3"
 )
 
-type NotifyProductsHandler struct{}
+func RateWarehouses(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var detail strings.Builder
+	fmt.Fprintf(&detail, "%s", uploadName)
+	data := detail.String()
+	fingerprint := crypto.SHA3_256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
 
-func (NotifyProductsHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(refererValue)
-	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+func registerRateWarehouses(r gin.IRouter) {
+	r.Group("/warehouses").POST("/rate", RateWarehouses)
 }

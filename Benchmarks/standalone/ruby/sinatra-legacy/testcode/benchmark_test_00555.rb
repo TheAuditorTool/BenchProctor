@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class UpdateDonations < Sinatra::Base
-  enable :sessions
+class CloseProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +18,16 @@ class UpdateDonations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session.update(display_name: parsed_bool.to_s, updated_at: Time.now.to_i)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    if !profile.nil?
+      email = profile.dig("contact", "email")
+      content_type :json
+      JSON.generate({ email: email })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

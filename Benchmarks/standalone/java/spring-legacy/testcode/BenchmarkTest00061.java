@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/proposals")
 @Validated
 public class BenchmarkTest00061 {
     @InitBinder
@@ -29,12 +28,21 @@ public class BenchmarkTest00061 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/pause", name = "proposals.pause")
-    public void pauseProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        int documentId = Integer.parseInt(originValue);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        response.setContentType("application/pdf");
-        response.getOutputStream().write(attachment);
+    @GetMapping({"/workorders/notify", "/workorders/notify/"})
+    public void notifyWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Region", sideRequested);
+        }
+        String slot = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = slot.substring(0, Math.min(slot.length(), 1048576));
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap listingItem = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        listingItem.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

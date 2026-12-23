@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn reconcile_devices(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", accept_value.clone())]);
-    let data = options["value"].clone();
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    tokio::fs::copy(&checked_path, "/var/app/exports/report.copy").await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn confirm_warranties(headers: HeaderMap) -> impl IntoResponse {
+    let caption = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct LogbookSlip<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&LogbookSlip { value: &caption });
+    let data = caption.replace("\t", " ");
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/warranties/confirm", axum::routing::post(confirm_warranties))
 }

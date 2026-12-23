@@ -2,29 +2,24 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"bytes"
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeBids(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	bodyDigest := sha256.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(uploadName)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+type CloseLeasesHandler struct{}
+
+func (CloseLeasesHandler) handle(c *gin.Context) {
+	remark := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(remark)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(remark)
+	data := draftBuf.String()
+	contentSum := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", contentSum)
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

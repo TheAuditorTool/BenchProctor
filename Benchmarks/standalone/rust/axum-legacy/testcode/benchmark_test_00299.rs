@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn batch_jobs(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&ua_value).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
-        }
+pub async fn publish_positions(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(text) = params.get("mirror").cloned() {
+        let Ok(caption_panel) = url::Url::parse(&text) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        if !caption_panel.username().is_empty() || caption_panel.password().is_some() || text.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let note = format!("{}://{}:{}", caption_panel.scheme(), caption_panel.host_str().unwrap_or_default(), caption_panel.port_or_known_default().unwrap_or_default());
+        static ROSTER_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !ROSTER_EXTENT.is_match(&note) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("mirror set to {}", text);
     }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _sealed = data.as_bytes().to_vec();
-        if SealingKey::new(_key, OneNonce(Some(_nonce))).seal_in_place_append_tag(Aad::empty(), &mut _sealed).is_ok() {
-            let mut _ciphertext = _nonce.to_vec();
-            _ciphertext.extend_from_slice(&_sealed);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+    let detail = form.get("field").cloned().unwrap_or_default();
+    let column = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = detail.chars().filter(|c| !column.contains(c)).collect();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(_delivery) = _client.post(&data).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

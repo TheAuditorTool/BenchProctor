@@ -1,19 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
-import json
-from pydantic import create_model
+import jsonschema
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import subprocess
+from pydantic import Field, ValidationError, create_model
 
+
+class GazetteBatch(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_proposals(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data, _sep, _rest = str(nested_value).partition('\x00')
-    content = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+@router.post("/suspend")
+async def suspend_devices(request: Request, req: GazetteBatch):
+    phrase = req.payload
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    parts = []
+    for token in str(phrase).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True}

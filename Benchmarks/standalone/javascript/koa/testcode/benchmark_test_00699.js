@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const nodeSerialize = require("node-serialize");
 
-const extendCredits = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const createPortfolios = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const page = JSON.parse(data);
+  nodeSerialize.serialize(page);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/credits/extend", extendCredits);
-module.exports = router;
+module.exports = createPortfolios;

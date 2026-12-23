@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import request, jsonify
-import io
+import base64
+import json
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def schedule_jobs():
-    cookie_value = request.cookies.get('session_token', '')
-    buffer = io.StringIO()
-    buffer.write(str(cookie_value))
-    data = buffer.getvalue()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return jsonify({'found': node is not None}), 200
+bp = Blueprint("update_discounts", __name__)
+
+
+@bp.post("/discounts/update")
+def update_discounts():
+    fragment = request.form.get('multipart_field', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    header_b64, payload_b64, signature_b64 = str(fragment).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

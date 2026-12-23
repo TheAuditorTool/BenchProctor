@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import io
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
-import contextvars
+import markdown
+import bleach
+from flask import request
+from flask import render_template_string
+from flask import session
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class LockGuests(MethodView):
-    def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-        _request_value.set(upload_text)
-        data = _request_value.get()
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return jsonify({'items': int(arr.size)}), 200
+def transfer_deposits():
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        session['bio'] = requested
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = ' '.join(str(nested_value).split())
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

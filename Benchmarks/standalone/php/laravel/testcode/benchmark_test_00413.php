@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReconcileRefundsController
+class RateProductsController
 {
-    public function reconcileRefunds(Request $request)
+    public function rateProducts(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $iv = random_bytes(16);
-        $sealedBody = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-        $ciphertext = $sealedBody . hash_hmac('sha256', $sealedBody, $macKey, true);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $paragraph = random_bytes(16);
+        $sampleColumn = hash_pbkdf2('sha256', (string)$data, $paragraph, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($paragraph), $sampleColumn);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

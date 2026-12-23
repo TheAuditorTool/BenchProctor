@@ -2,34 +2,27 @@
 package testcode
 
 import (
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchCategories(w http.ResponseWriter, r *http.Request) {
+func SummarizeJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/batch/")
-	_ = jwt.MapClaims{"value": pathValue}
-	var fields []string
-	for _, field := range strings.Split(pathValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	chunk := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := strings.Join(strings.FieldsFunc(chunk, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cardField := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", cardField)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSummarizeJobs(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/jobs/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeJobs(w, r) })
 }

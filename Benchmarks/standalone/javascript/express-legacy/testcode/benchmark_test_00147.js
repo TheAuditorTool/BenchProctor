@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const vm = require("node:vm");
 
-async function reviewBalances(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
+async function reconcileReturns(req, res) {
+  const userInput = req.headers.accept || "";
+  const heading = String(req.query.ratio ?? "0.5");
+  const topicSheet = parseFloat(String(heading));
+  res.set("X-Ratio", String(topicSheet));
+  function condensePage(cell) { return String(cell).normalize("NFC"); }
+  const data = condensePage(userInput);
+  const strip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.compileFunction(String(strip))();
   res.json({ done: true });
 }
 
-module.exports = { reviewBalances };
+module.exports = { reconcileReturns };

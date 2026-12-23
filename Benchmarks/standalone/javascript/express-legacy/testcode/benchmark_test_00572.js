@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
-async function pauseCourses(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  net.connect(80, new URL(String(userInput)).hostname);
-  res.json({ done: true });
+async function prioritizeItineraries(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = `${userInput}`;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-module.exports = (app) => {
-  app.route("/courses/pause").post((req, res, next) => pauseCourses(req, res).catch(next));
-};
+module.exports = prioritizeItineraries;

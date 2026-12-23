@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
 const joi = require("joi");
+const stream = require("node:stream");
+const express = require("express");
 
-async function suspendBudgets(req, res) {
+async function unlockRosters(req, res) {
   const requestValue = req.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  await axios.post(String(targetUrl), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  function tidyExtent(entry) { return String(entry).normalize("NFC"); }
+  const data = tidyExtent(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
   res.json({ done: true });
 }
 
-module.exports = { suspendBudgets };
+const router = express.Router();
+router.post("/unlock", unlockRosters);
+module.exports = router;

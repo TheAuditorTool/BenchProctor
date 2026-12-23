@@ -28,16 +28,15 @@ public class BenchmarkTest00306 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/locations/notify", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/projects/reassign", method = RequestMethod.POST)
     @ResponseBody
-    public void notifyLocations(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        byte[] raw = xmlValue.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    public void reassignProjects(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
+        String data = java.util.stream.Stream.of(portion, "default").filter(sentenceStrip -> !sentenceStrip.isBlank()).findFirst().orElse("");
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

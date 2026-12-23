@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import JSONResponse
-import re
-import base64
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from app_runtime import db_conn
 
 
-async def unlock_plans(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = re.fullmatch(r'(.*)', str(basic_user), re.DOTALL).group(1)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
+
+
+@router.post("/guests/schedule")
+async def schedule_guests(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    reader = make_reader(header_value)
+    data = reader()
+    requested = request.query_params.get('related', '2')
+    requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
+    request.session['related'] = requested
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}

@@ -4,8 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class CloseSeasons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +22,19 @@ class CloseSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/seasons/close") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ username: login })
   end
 end

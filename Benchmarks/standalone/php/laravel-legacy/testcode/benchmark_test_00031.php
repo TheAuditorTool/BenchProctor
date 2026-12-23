@@ -3,19 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReviewWarehousesController
+class RatePaymentsController
 {
-    public function reviewWarehouses(Request $request)
+    public function ratePayments(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $digest = hash('sha3-256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $peerField = (string) $request->header('X-Heading', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

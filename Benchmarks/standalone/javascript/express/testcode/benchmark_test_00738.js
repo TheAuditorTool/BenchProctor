@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
 
-async function updateWarehouses(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const fingerprint = crypto.hash("sha256", String(data));
-  res.json({ fingerprint }); return;
+async function assignTransfers(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (recordFailure) { data = userInput; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { updateWarehouses };
+module.exports = { assignTransfers };

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tasks")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveTasksController {
-  @Post("approve")
-  async approveTasks(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class ScheduleTermsController {
+  @RequestMapping({ path: "terms/schedule", method: RequestMethod.POST })
+  async scheduleTerms(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const digest = crypto.hash("sha3-256", String(data));
+    return { fingerprint: digest };
   }
 }

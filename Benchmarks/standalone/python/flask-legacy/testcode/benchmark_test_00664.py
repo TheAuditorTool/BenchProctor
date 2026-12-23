@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from flask import jsonify
-import contextvars
+import httpx
+import requests
+from flask import Blueprint, request, jsonify
+import io
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("resume_reservations", __name__)
 
-def tally_timesheets(path_param):
-    path_value = path_param
-    _request_value.set(path_value)
-    data = _request_value.get()
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+
+@bp.post("/reservations/resume")
+def resume_reservations():
+    entry = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    slot_tile = io.StringIO()
+    slot_tile.write(str(entry))
+    data = slot_tile.getvalue()
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success", "quote": requested})

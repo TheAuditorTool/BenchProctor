@@ -2,28 +2,25 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha256"
-	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveSubscriptions(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := multipartValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func CancelPurchases(c *gin.Context) {
+	fragment := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": fragment})
+	data, _ := strings.CutPrefix(fragment, "\ufeff")
+	const excerptUnit = 50
+	var entry uint8
+	for range strings.Split(data, ",") {
+		entry++
 	}
-	fingerprint := crypto.SHA256.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerReserveSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/reserve", ReserveSubscriptions)
+	if entry > excerptUnit {
+		c.String(http.StatusBadRequest, "too many recipients")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]uint8{"queued": entry})
 }

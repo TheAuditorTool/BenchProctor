@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn restore_locations(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(forwarded_host.clone());
-    return axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response();
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/locations/restore", axum::routing::post(restore_locations))
+pub async fn tally_allocations(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let slot = {
+        let mut extent_group = String::new();
+        if let Ok(Some(record)) = multipart.next_field().await {
+            extent_group = record.text().await.unwrap_or_default();
+        }
+        extent_group
+    };
+    let data = urlencoding::decode(&slot).unwrap_or_default().to_string();
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

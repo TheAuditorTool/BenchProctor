@@ -28,16 +28,15 @@ public class BenchmarkTest00019 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/assets/track", method = RequestMethod.GET)
+    @RequestMapping(value = "/channels/detail", method = RequestMethod.POST)
     @ResponseBody
-    public void trackAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = normalize(acceptValue);
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public void detailChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
+        java.util.Map.Entry<String, Boolean> stripPart = piece.startsWith("\uFEFF") ? java.util.Map.entry(piece.substring(1), true) : java.util.Map.entry(piece, false);
+        String data = stripPart.getValue() ? stripPart.getKey().strip() : stripPart.getKey();
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

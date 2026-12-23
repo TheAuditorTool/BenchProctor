@@ -2,32 +2,27 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendDonations(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := forwardedHost
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func SettleBadges(w http.ResponseWriter, r *http.Request) {
+	content := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(content)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(content)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

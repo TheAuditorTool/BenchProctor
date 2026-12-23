@@ -2,29 +2,39 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type BatchTasksHandler struct{}
-
-func (BatchTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func BatchAddresses(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(tagHeader)
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+	summary := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": summary})
+	var data string
+	switch noticeTile := strings.TrimSpace(summary); {
+	case noticeTile == "":
+		data = ""
+	case len(noticeTile) > 65536:
+		data = noticeTile[:65536]
+	default:
+		data = noticeTile
+	}
+	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerBatchTasks(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tasks/batch", BatchTasksHandler{})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

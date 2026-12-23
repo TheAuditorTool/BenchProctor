@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class LockInvoicesController
+class ResumeDepartmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return response()->json(['moved' => $moved], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $remark = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $remark->payload;
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_view' => $peerField]);
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

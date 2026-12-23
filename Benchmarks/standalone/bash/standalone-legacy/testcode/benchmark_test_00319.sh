@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_budgets() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input:-default}"
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+activate_projects() {
+  user_input="`cat /dev/stdin`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  eval echo "~$data"
 }
 
-detail_budgets "$@"
+activate_projects "$@"

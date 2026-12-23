@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Post, Query, Req, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreAddressesController {
-  @RequestMapping({ path: "restore", method: RequestMethod.POST })
-  async restoreAddresses(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+export class ConfirmSurveysController {
+  @Post()
+  async confirmSurveys(@Req() req: Request, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const [data] = String(userInput).split(',');
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
 
-@Module({ controllers: [RestoreAddressesController] })
-export class RestoreAddressesModule {}
+@Module({ controllers: [ConfirmSurveysController] })
+export class ConfirmSurveysModule {}

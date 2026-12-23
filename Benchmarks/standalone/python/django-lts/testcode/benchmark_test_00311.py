@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ctypes
-from marshmallow import Schema, fields
+import jwt
+import json
+from pydantic import create_model
 
 
-def finalize_addresses(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': origin_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(origin_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
-
-
-urlpatterns = [
-    path("addresses/finalize", finalize_addresses, name="addresses-finalize"),
-]
+def split_badges(request):
+    sentence = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = '%s' % (sentence,)
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

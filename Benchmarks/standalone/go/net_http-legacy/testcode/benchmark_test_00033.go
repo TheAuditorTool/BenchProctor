@@ -3,24 +3,30 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
-func CancelItineraries(w http.ResponseWriter, r *http.Request) {
+func FinalizeSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := strings.TrimFunc(userID, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	theme := r.URL.Query().Get("theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	hostValue := r.Host
+	posting := strings.Split(hostValue, ",")
+	for i, fragmentRecord := range posting {
+		posting[i] = strings.TrimSpace(fragmentRecord)
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	data := strings.Join(posting, ",")
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerFinalizeSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/subscriptions/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeSubscriptions(w, r) })
 }

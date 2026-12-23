@@ -2,17 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <map>
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-
-void reschedule_locations(int, char **)
+void resume_listings(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string _opt = (argc > 3) ? argv[3] : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Secure-sort=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::map<std::string, std::string> page = {{"value", user_input}};
+    const std::map<std::string, std::string> subject_block = {{"value", ""}, {"mode", "plain"}};
+    page.insert(subject_block.begin(), subject_block.end());
+    std::string data = page["value"];
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
 }

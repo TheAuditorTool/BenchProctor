@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class AssignSurveysController
+class RankDonationsController
 {
-    public function assignSurveys(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $clause = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $clause->payload;
+        $peerField = (string) $request->query('layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $detailPiece = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($detailPiece === false || dom_import_simplexml($detailPiece)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'ok' => 1]);
     }
 }

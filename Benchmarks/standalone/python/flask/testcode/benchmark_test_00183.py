@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import logging
 import re
-from flask import jsonify
+from flask import request, jsonify
+import subprocess
 from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-logging.basicConfig(level=logging.INFO)
+def pin_bids():
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data = '{}'.format(basic_user)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})
 
-class AssignWorkorders(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        data = RequestPayload(path_value).value
-        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        logging.info('User action: ' + str(processed))
-        return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/bids/pin", view_func=pin_bids, methods=["POST"])

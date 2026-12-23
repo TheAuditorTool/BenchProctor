@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+import hashlib
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("rank_budgets", __name__)
+def reschedule_quotes():
+    outline = request.files['upload'].filename
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    combine_entry = lambda block_item: block_item.strip()
+    data = combine_entry(outline)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@bp.post("/budgets/rank")
-def rank_budgets():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = '{}'.format(cookie_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/quotes/reschedule", view_func=reschedule_quotes, methods=["POST"])

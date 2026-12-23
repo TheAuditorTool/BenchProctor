@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class UnlockEstimatesController {
-  @Post("unlock")
-  async unlockEstimates(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!payloadKey) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const signedPayload = String(data);
-    const payloadDot = signedPayload.lastIndexOf(".");
-    const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-    const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-    const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-    if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    nodeSerialize.unserialize(verifiedPayload);
+export class UpdateSubscriptionsController {
+  @Post("update")
+  async updateSubscriptions(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const data = [String(userInput), ""].filter((paragraph) => paragraph.length > 0)[0] ?? "";
+    const blockBatch = parseFloat(String(data));
+    eval(String(blockBatch));
     return { created: true };
   }
 }

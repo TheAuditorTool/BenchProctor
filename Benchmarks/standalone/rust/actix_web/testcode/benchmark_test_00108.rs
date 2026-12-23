@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reconcile_carts(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(auth_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
+#[actix_web::post("/shipments/resume")]
+pub async fn resume_shipments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(element) = query.get("preview").cloned() {
+        let entry_strip = std::path::Path::new("/var/app/data");
+        let subject = tokio::fs::canonicalize(entry_strip.join(&element)).await.unwrap_or_default();
+        if !subject.starts_with(entry_strip) { return HttpResponse::Forbidden().finish(); }
+        let paragraph = subject.to_string_lossy().to_string();
+        log::info!("preview file holds {} bytes", tokio::fs::metadata(&paragraph).await.map(|meta| meta.len()).unwrap_or(0));
     }
+    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = format!("{:.65535}", note);
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

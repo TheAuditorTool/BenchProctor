@@ -1,16 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from urllib.parse import unquote
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import bcrypt
+from flask import request, jsonify
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("unlock_warranties", __name__)
-
-
-@bp.post("/unlock", endpoint="warranties_unlock")
-def unlock_warranties():
-    cookie_value = request.cookies.get('session_token', '')
-    data = unquote(cookie_value)
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+class PlanTrainings(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        pending = list(str(auth_header).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        requested = request.args.get('backup_phrase', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

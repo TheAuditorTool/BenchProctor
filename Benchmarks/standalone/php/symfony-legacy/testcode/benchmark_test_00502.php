@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route('/fulfillments/suspend', methods: ['POST'])]
-class SuspendFulfillmentsController
+class ReconcileRostersController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $caption = explode(',', $userInput);
+        $data = implode(' ', $caption);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $conn->executeQuery('SELECT * FROM users ORDER BY ' . $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

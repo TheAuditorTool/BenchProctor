@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+import csv
 import json
-import jsonschema
+from pydantic import create_model
 
 
-def reassign_parcels(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(nested_value)
-    cache.set('active_tenant', str(data), None)
+def split_grants(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        request.session['bio'] = requested
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(graphql_var), 'status': 'active'}])
     return JsonResponse({"saved": True})

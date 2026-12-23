@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class DetailBudgets < Sinatra::Base
+class UnlockCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +16,17 @@ class DetailBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/budgets/detail") do
-    user_input = request.body.read
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    limit = Integer(user_input.to_s, exception: false)
-    if !limit.nil?
-      page_size = limit.clamp(1, 100)
-      content_type :json
-      JSON.generate({ page_size: page_size })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+    data = [user_input, nil].compact.first
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
     end
+    headers["Location"] = data
+    halt 302
   end
 end

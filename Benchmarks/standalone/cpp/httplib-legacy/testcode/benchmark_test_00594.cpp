@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void archive_leases(const httplib::Request &req, httplib::Response &res)
+void resume_surveys(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data = user_input.substr(0, 1048576);
-    std::istringstream _terms(data);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    const std::string _opt = req.get_param_value("lang");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    std::string user_input = req.matches[1].str();
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + user_input;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
-}
-
-void register_archive_leases(httplib::Server &svr)
-{
-    svr.Post("/leases/archive", [](const httplib::Request &req, httplib::Response &res) { archive_leases(req, res); });
 }

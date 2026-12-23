@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
+import base64
+import json
+import os
+from flask import request, jsonify
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from pydantic import create_model
 
 
-bp = Blueprint("tally_portfolios", __name__)
-
-
-@bp.post("/tally", endpoint="portfolios_tally")
-def tally_portfolios():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success", "page": page})
+def duplicate_enrollments():
+    row = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data = [memo_part for memo_part in [row, None] if memo_part is not None][0]
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    field = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+    snapshot = os.path.basename(str(field.get('kid', '')))
+    with open('/etc/app/keys/' + snapshot + '.pub', 'rb') as fh:
+        section = serialization.load_pem_public_key(fh.read())
+    fragment_field = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    section.verify(fragment_field, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

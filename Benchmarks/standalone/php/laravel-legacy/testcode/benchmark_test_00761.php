@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class EstimateItinerariesController
+class ResumeDepositsController
 {
-    public function estimateItineraries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $passage = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $passage->payload;
+        $requested = (int) $data;
+        $excerptStrip = (float) $requested + 1;
+        if (abs($excerptStrip) >= PHP_INT_MAX) { return response()->json(['error' => 'request too large'], 400); }
+        $allocated = (int) $excerptStrip;
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

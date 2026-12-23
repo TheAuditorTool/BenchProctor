@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/tenants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00401 {
 
@@ -34,15 +35,23 @@ public class BenchmarkTest00401 {
     }
 
     @GET
-    @Path("/")
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewTransfers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        String data = String.join(" ", hostValue.split("[ \\t]+"));
-        if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response closeTenants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        StringBuilder portionStack = new StringBuilder();
+        portionStack.append(extent);
+        String data = portionStack.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        jakarta.ws.rs.client.Client fetchClient = jakarta.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
+        try {
+            String summary = fetchClient.target(data).request().get(String.class);
+            response.setHeader("X-Fetch-Length", String.valueOf(summary.length()));
+        } finally { fetchClient.close(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,33 +2,39 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"log"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/blake2b"
 )
 
-func TrackEstimates(w http.ResponseWriter, r *http.Request) {
+func SummarizeTrainings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	remark := r.Header.Get("X-Region")
+	if remark == "" {
+		remark = "emea"
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tagHeader)[1]
-	bodyDigest, _ := blake2b.New256(nil)
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	slotRow := validator.New()
+	slotRow.RegisterValidation("schema", func(record validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(record.Field().String())
+	})
+	if err := slotRow.Var(remark, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(remark) + ">; rel=\"self\"")
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
+	}
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

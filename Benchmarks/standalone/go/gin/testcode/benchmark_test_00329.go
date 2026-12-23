@@ -2,57 +2,62 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackBids(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(multipartValue)
-	data := draftBuf.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+func PrioritizeVouchers(c *gin.Context) {
+	excerpt := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	partRecord := strings.Split(excerpt, ",")
+	for i, chunk := range partRecord {
+		partRecord[i] = strings.TrimSpace(chunk)
+	}
+	data := strings.Join(partRecord, ",")
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	sentence := os.Getenv("JWT_SIGNING_KEY")
+	if sentence == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(sentence))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	tokenEncMac := hmac.New(sha256.New, keyHash[:])
-	tokenEncMac.Write([]byte("enc"))
-	tokenMacMac := hmac.New(sha256.New, keyHash[:])
-	tokenMacMac.Write([]byte("mac"))
-	tokenTag := hmac.New(sha256.New, tokenMacMac.Sum(nil))
-	tokenTag.Write(sealed[:len(sealed)-sha256.Size])
-	if !hmac.Equal(tokenTag.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	tokenBlock, err := aes.NewCipher(tokenEncMac.Sum(nil))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	body := sealed[aes.BlockSize : len(sealed)-sha256.Size]
-	padded := make([]byte, len(body))
-	cipher.NewCBCDecrypter(tokenBlock, sealed[:aes.BlockSize]).CryptBlocks(padded, body)
-	if int(padded[len(padded)-1]) == 0 || int(padded[len(padded)-1]) > aes.BlockSize {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	plainOut := padded[:len(padded)-int(padded[len(padded)-1])]
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

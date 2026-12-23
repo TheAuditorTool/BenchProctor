@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SummarizeRewardsController
+#[Route(name: 'contacts_', path: '/contacts')]
+class PinContactsController
 {
-    public function summarizeRewards(Request $request)
+    #[Route('/pin/{id<.+>}', methods: ['POST'])]
+    public function pinContacts(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $upload = $request->files->get((string)$data);
-        if ($upload !== null) {
-            $value = $upload->getClientOriginalName();
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $panel = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['updated' => $panel], 200);
     }
 }

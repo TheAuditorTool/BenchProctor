@@ -6,30 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <ctype.h>
+#include <pthread.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
-
-void update_tasks(int argc, char **argv)
+void pin_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", data);
-    xmlNodePtr _root = xmlDocGetRootElement(_doc);
-    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long slot = 0;
+    const char *note_part = getenv("CONTENT_LENGTH");
+    if (note_part != NULL) slot = strtol(note_part, NULL, 10);
+    if (slot > 0) {
+        size_t piece = (size_t)slot < sizeof(user_input_buf) - 1 ? (size_t)slot : sizeof(user_input_buf) - 1;
+        size_t subject = fread(user_input_buf, 1, piece, stdin);
+        user_input_buf[subject] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    pthread_key_t memo;
+    if (pthread_key_create(&memo, NULL) == 0) {
+        if (pthread_setspecific(memo, user_input) == 0) data = (const char *)pthread_getspecific(memo);
+        pthread_key_delete(memo);
+    }
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("view=%s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[16];
+    strcpy(_dst, data);
+    printf("%s\n", _dst);
 }

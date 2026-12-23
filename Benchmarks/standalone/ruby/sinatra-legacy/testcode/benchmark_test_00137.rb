@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "erb"
+require "jwt"
 
-class PublishWarranties < Sinatra::Base
+class RateEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +20,10 @@ class PublishWarranties < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = +""
-    data << user_input.to_s
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
-    content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+from flask.views import MethodView
+import io
+import defusedxml.ElementTree
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def list_carriers():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data = ','.join(map(str.strip, str(host_value).split(',')))
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+class ScheduleLocations(MethodView):
+    def post(self):
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+        requested = request.args.get('widgets', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+            element.clear()
+        return jsonify({"result": "success", "widgets": requested})

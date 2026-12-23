@@ -1,11 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn pause_collections(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let data = tag_field.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+pub async fn create_segments(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let office_account = urlencoding::encode(&asked_office).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut part = native_tls::TlsConnector::builder();
+            part.danger_accept_invalid_certs(false);
+            let fragment_page = part.build().ok()?;
+            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut office_stream = fragment_page.connect("status-api.edgecdn.io", office_socket).ok()?;
+            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
+            let mut office_reply = Vec::new();
+            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
+            Some(())
+        }).await;
+    }
+    let slot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
+    let mut remark = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    remark.extend([("value", slot.clone())]);
+    let data = remark["value"].clone();
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

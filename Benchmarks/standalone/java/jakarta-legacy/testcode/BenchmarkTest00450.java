@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -13,6 +16,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00450 {
+    private static class LeafletRow {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LeafletRow() {}
+        public LeafletRow(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,19 +42,20 @@ public class BenchmarkTest00450 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelBadges(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uaValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uaValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        javax.crypto.Mac fingerprintMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        fingerprintMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] contentFingerprint = fingerprintMac.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    public Response reopenTeams(@Valid LeafletRow req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = req.payload;
+        String data;
+        switch (section.isEmpty() ? '\0' : section.charAt(0)) {
+            case '\uFEFF': data = section.substring(1); break;
+            case ' ': case '\t': data = section.strip(); break;
+            default: data = section; break;
+        }
+        String passageEntry = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(passageEntry.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

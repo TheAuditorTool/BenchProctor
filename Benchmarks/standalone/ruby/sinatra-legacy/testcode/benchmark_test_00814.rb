@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "dry/schema"
+require "base64"
+require "rexml/document"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReopenBenefits < Sinatra::Base
+class SummarizePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +19,14 @@ class ReopenBenefits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/benefits/reopen" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/patients/summarize") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = Base64.decode64(user_input)
+    title = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + title.to_s + "']")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ found: !account.nil? })
   end
 end

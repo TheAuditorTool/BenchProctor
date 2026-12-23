@@ -4,21 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'appointments_', path: '/appointments')]
-class ReserveAppointmentsController
+class PrioritizeContractsController
 {
-    #[Route('/reserve', methods: ['POST'])]
-    public function reserveAppointments(Request $request)
+    public function prioritizeContracts(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $summary = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($summary) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $sectionColumn = realpath('/var/app/data/' . $data);
+        if ($sectionColumn === false || strpos($sectionColumn, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $slot = (string)$sectionColumn;
+        if (!is_file($slot) || !is_readable($slot)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $part = fopen($slot, 'rb');
+        $content = (string) stream_get_contents($part, 65536);
+        fclose($part);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

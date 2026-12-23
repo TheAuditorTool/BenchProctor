@@ -1,20 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import json
-import base64
-import pickle
-from pydantic import create_model
+from django.http import FileResponse
+from marshmallow import Schema, fields
 
 
-def activate_courses(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '%s' % str(nested_value)
-    pickle.loads(base64.b64decode(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("courses/activate", activate_courses, name="courses-activate"),
-]
+def summarize_tenants(request):
+    panel = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = f'{panel!s}'
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))

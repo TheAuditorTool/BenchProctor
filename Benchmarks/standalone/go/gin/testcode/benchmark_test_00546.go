@@ -6,25 +6,14 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelPromotions(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := headerValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerCancelPromotions(r gin.IRouter) {
-	r.Group("/promotions").POST("/cancel", CancelPromotions)
+func DuplicateKits(c *gin.Context) {
+	block := c.PostForm("field")
+	_ = validator.New().Var(block, "omitempty")
+	data := strings.ReplaceAll(block, "\x00", "")
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

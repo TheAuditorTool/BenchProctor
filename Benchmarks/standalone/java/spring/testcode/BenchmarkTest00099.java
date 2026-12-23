@@ -28,14 +28,15 @@ public class BenchmarkTest00099 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/invoices/reassign", "/invoices/reassign/"}, method = RequestMethod.GET)
-    public void reassignInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = originValue.replace("\u0000", "");
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @PostMapping({"/leases/assign", "/leases/assign/"})
+    public void assignLeases(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        java.util.function.Function<String,String> captionBlock = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = captionBlock.apply(title);
+        java.nio.file.Path sheet = java.nio.file.Paths.get(data).getParent();
+        int card = sheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(card));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

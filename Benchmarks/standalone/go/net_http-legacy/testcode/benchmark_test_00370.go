@@ -2,47 +2,53 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ReviewClaimsHandler struct{}
+type FinalizeDevicesHandler struct{}
 
-func (ReviewClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (FinalizeDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	posting := r.Header.Values("X-Tag")
+	var textExtent string
+	if len(posting) > 0 {
+		textExtent = posting[0]
 	}
-	data := strings.Join(fields, ",")
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
+	_ = (&yaml.Node{}).Encode(textExtent)
+	var data string
+	if len(textExtent) > 0 {
+		data = textExtent
+	} else {
+		data = "default"
+	}
+	block := validator.New()
+	block.RegisterValidation("schema", func(strip validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(strip.Field().String())
+	})
+	if err := block.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewClaims(serveMux *http.ServeMux) {
-	serveMux.Handle("/claims/review", ReviewClaimsHandler{})
+func registerFinalizeDevices(serveMux *http.ServeMux) {
+	serveMux.Handle("/devices/finalize", FinalizeDevicesHandler{})
 }

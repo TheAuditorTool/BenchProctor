@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'estimates_', path: '/estimates')]
-class ScheduleEstimatesController
+class ListReviewsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleEstimates(Request $request)
+    public function listReviews(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $excerpt->payload;
+        $textBlock = (int) $data;
+        $section = (int) ($textBlock + 1);
+        return new JsonResponse(['allocated' => $section], 200);
     }
 }

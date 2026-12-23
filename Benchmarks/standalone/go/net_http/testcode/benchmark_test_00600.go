@@ -2,40 +2,45 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
-	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SubmitClinicsHandler struct{}
-
-func (SubmitClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizeCategories(w http.ResponseWriter, r *http.Request) {
+	chunk := r.FormValue("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	data := strings.ReplaceAll(chunk, "\x00", "")
+	template := r.URL.Query().Get("template")
+	if template == "" {
+		template = "readme.md"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, graphqlVar)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	extentLeaf := "/var/app/data"
+	templateCheckedPath := filepath.Clean(filepath.Join(extentLeaf, template))
+	if templateCheckedPath != extentLeaf && !strings.HasPrefix(templateCheckedPath, extentLeaf+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSubmitClinics(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /clinics/submit", SubmitClinicsHandler{})
+func registerFinalizeCategories(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /categories/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeCategories(w, r) })
 }

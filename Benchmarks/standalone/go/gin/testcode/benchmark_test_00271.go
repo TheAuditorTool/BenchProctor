@@ -2,45 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"math/bits"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CreateFacilities(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PublishCampaigns(c *gin.Context) {
+	var phrase string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PublishCampaigns").Scan(&phrase)
+	data := strings.TrimFunc(phrase, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", nestedValue)
-	data := relayBuilder.String()
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var carry uint32
-		recipientCount, carry = bits.Add32(recipientCount, 1, 0)
-		if carry != 0 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
+	c.Data(200, "text/html", pageBuf.Bytes())
 }
 
-func registerCreateFacilities(r gin.IRouter) {
-	r.Group("/facilities").POST("/create", CreateFacilities)
+func StorePublishCampaigns(c *gin.Context) {
+	sentencePage := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PublishCampaigns", sentencePage); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

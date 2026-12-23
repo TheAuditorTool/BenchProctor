@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/shifts")
 @Validated
 public class BenchmarkTest00574 {
     @InitBinder
@@ -29,16 +28,19 @@ public class BenchmarkTest00574 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/assign", name = "shifts.assign")
-    public void assignShifts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = forwardedHostValue.replace("\u0000", "");
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        boolean secureEndpoint = regionEndpoint.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/credits/track/{*pathId}")
+    public void trackCredits(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
+        String entry = sideRequested;
+        if (!entry.isEmpty() && "=+-@\t\r".indexOf(entry.charAt(0)) >= 0) { entry = "'" + entry; }
+        entry = "\"" + entry.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Summary-Length", String.valueOf(entry.length()));
+        String postingEntry = pathId.replaceFirst("^/", "");
+        java.util.List<String> text = new java.util.ArrayList<>();
+        for (String extent : postingEntry.split(",")) { text.add(extent.trim()); }
+        String data = String.join(",", text);
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

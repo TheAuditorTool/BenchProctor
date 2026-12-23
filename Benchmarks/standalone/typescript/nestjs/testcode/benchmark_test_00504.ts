@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class NotifyLocationsController {
-  @Post("notify")
-  async notifyLocations(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const label = String(data).slice(0, 8);
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(4);
-    fs.readSync(urandomFd, entropyBytes, 0, 4, null);
-    fs.closeSync(urandomFd);
-    const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
-    return { code, label };
+export class RankBidsController {
+  @Post("rank")
+  async rankBids(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const layStack = (extent: string): string => extent.trim();
+    const data: string = layStack(userInput);
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }

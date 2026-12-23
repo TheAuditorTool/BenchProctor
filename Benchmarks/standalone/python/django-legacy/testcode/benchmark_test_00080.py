@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.views import View
+from django.http import JsonResponse
+import re
+from pydantic import create_model
 
 
-def create_departments(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    def values(item):
-        yield item
-    data = next(values(raw_body))
-    return HttpResponse(status=302, headers={'Location': str(data)})
+class NotifyRewards(View):
+    def post(self, request, path_param):
+        portion = path_param
+        portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+        data = re.fullmatch(r'(.*)', str(portion), re.DOTALL).group(1)
+        portion_batch = int(str(data))
+        notice = portion_batch + 1
+        if not -2147483648 <= notice <= 2147483647:
+            return JsonResponse({'error': 'requested size too large'}, status=400)
+        posting = notice
+        return JsonResponse({'allocated': int(posting)}, status=200)

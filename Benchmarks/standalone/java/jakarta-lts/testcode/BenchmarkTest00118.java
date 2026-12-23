@@ -36,15 +36,12 @@ public class BenchmarkTest00118 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveLeases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : forwardedIp.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response duplicatePledges(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = host != null ? host : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data = posting.isEmpty() ? "default" : posting;
+        String digestHex = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(data);
+        response.setHeader("X-Hash", digestHex);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

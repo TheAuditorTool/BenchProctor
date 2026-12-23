@@ -6,38 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void detail_vouchers(int argc, char **argv)
+struct binder_batch { const char *panel; };
+
+void update_lots(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct binder_batch posting_block;
+    posting_block.panel = user_input;
+    const char *data = posting_block.panel;
+    regex_t _re;
+    const char *slot = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) slot = data;
+        regfree(&_re);
     }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long _blen = 0;
-    unsigned char *_blob = OPENSSL_hexstr2buf(data, &_blen);
-    if (_blob == NULL) return;
-    if (_blen < 8 + 8 || _blen > 520) { OPENSSL_free(_blob); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _plain[528];
-    int _plen = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, _blob);
-    int _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _blob + 8, (int)_blen - 8) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(_blob);
-    printf("opened %d bytes\n", _opened ? _plen + _fin : 0);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", slot);
+    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
+    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
+    if (_comp) xmlXPathFreeCompExpr(_comp);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
 }

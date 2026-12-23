@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
+require "base64"
 
-class TransferReviews < Sinatra::Base
+class CancelInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,23 @@ class TransferReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+  post Mustermann.new("/invoices/cancel") do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    excerpt = user_input.to_s.split(',', -1)
+    piece_lot = []
+    piece_lot << excerpt.shift.strip until excerpt.empty?
+    data = piece_lot.join(',')
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    section = OpenSSL::Random.random_bytes(32)
+    detail = OpenSSL::Cipher::AES256.new(:GCM)
+    detail.encrypt
+    detail.key = section[0, detail.key_len]
+    extent = detail.random_iv
+    detail.auth_data = ""
+    draft_sheet = extent + detail.update(data.to_s) + detail.final + detail.auth_tag
+    item = partner.public_key.encrypt(section, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ envelope: Base64.strict_encode64(item + draft_sheet) })
   end
 end

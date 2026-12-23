@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/fleets")
 @Validated
 public class BenchmarkTest00551 {
     @InitBinder
@@ -29,14 +28,14 @@ public class BenchmarkTest00551 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reassign", name = "fleets.reassign")
-    public void reassignFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(basicUser);
-        String data = dataBuilder.toString();
-        request.getServletContext().setAttribute("siteBanner", data);
+    @GetMapping("/tasks/restore")
+    public void restoreTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = forwardedHost != null ? forwardedHost : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(row)); }
+        catch (NumberFormatException readFailure) { data = row; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

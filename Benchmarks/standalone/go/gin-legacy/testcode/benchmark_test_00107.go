@@ -2,34 +2,46 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/pbkdf2"
 	"gopkg.in/yaml.v3"
 )
 
-func ReconcileKits(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ConfirmInstallments(c *gin.Context) {
+	clause := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(clause)
+	data, _ := strings.CutPrefix(clause, "\ufeff")
+	var portionPage float64
+	if _, err := fmt.Sscanf(data, "%f", &portionPage); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(rawBody))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	chunk := strconv.FormatFloat(portionPage, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + chunk + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

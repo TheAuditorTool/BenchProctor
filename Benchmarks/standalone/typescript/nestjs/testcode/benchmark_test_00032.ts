@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class SchedulePaymentsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async schedulePayments(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class DuplicateSegmentsController {
+  @Post("duplicate")
+  @UseInterceptors(FileInterceptor("file"))
+  async duplicateSegments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+    const data = String(userInput).replace(/\u0000/g, "");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await fetch(String(data), { redirect: "manual" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SchedulePaymentsController] })
-export class SchedulePaymentsModule {}

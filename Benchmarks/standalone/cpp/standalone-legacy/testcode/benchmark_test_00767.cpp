@@ -3,10 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <curl/curl.h>
+#include <stdexcept>
+#include <limits>
 
-void list_timesheets(int, char **)
+void restore_projects(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,12 +18,16 @@ void list_timesheets(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "page=" << (1000 / _opt_n) << '\n';
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
 }

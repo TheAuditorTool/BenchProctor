@@ -8,19 +8,20 @@
 #include <time.h>
 #include <limits.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void review_transfers(int argc, char **argv)
+void batch_vendors(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("showing width %ld\n", 1000 / _opt_n);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
     long _parsed = strtol(data, NULL, 10);
     if (_parsed < INT_MIN || _parsed > INT_MAX) return;
     int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    if (_d <= 0) _d = 25;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
 }

@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class PinCoupons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TallyLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,9 +20,13 @@ class PinCoupons < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    sheet = lambda do |quote_panel|
+      quote_panel.to_s.strip
+    end
+    data = sheet.call(user_input)
+    matches = DB[:users].where(Sequel.lit("name = ?", data)).to_a
+    content_type :json
+    JSON.generate({ matches: matches.size })
   end
 end

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,17 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ExtendEnrollmentsController {
-  @Post()
-  async extendEnrollments(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+export class ActivateCouponsController {
+  @RequestMapping({ path: "coupons/activate", method: RequestMethod.POST })
+  async activateCoupons(@Headers("user-agent") ua: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const block = String(reportQuery ?? "date");
+    if (!["ls", "cat", "date", "whoami"].includes(block)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Report", block);
+    const data = String(userInput).replace(/\u0000/g, "");
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendEnrollmentsController] })
-export class ExtendEnrollmentsModule {}

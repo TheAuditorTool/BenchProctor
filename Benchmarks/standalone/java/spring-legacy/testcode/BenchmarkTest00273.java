@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00273 {
     @InitBinder
@@ -28,15 +28,15 @@ public class BenchmarkTest00273 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/tours/reserve", consumes="application/xml")
-    public void reserveTours(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(xmlValue);
-        String data = dataBuilder.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/enrollments/approve", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void approveEnrollments(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = java.util.Optional.ofNullable(extent).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> extent);
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

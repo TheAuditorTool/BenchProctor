@@ -2,41 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <syslog.h>
 #include "httplib.h"
 
-void confirm_rosters(const httplib::Request &req, httplib::Response &res)
+void lock_facilities(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$1000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const std::string _opt = req.get_param_value("view");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input.substr(0, 1048576);
+    openlog("app", LOG_PID, LOG_USER);
+    std::string memo;
+    memo.reserve(data.size() * 2);
+    for (const char topic_row : data) { if (topic_row == '%') memo += '%'; memo += topic_row; }
+    syslog(LOG_NOTICE, memo.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }
 
-void register_confirm_rosters(httplib::Server &svr)
+void register_lock_facilities(httplib::Server &svr)
 {
-    svr.Post("/rosters/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_rosters(req, res); });
+    svr.Post("/facilities/lock", [](const httplib::Request &req, httplib::Response &res) { lock_facilities(req, res); });
 }

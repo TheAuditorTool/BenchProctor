@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn price_purchases(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match json_value.chars().next() { Some(_) => json_value.clone(), None => "default".to_string() };
-    crate::shared::store_session("data", &data);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn summarize_packages(headers: HeaderMap) -> impl IntoResponse {
+    let block = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static PRESET_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PRESET_RECORD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _chunk = format!("<div>{}</div>", data);
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
 }

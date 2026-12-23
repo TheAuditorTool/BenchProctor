@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn transfer_events(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let data = multipart_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    crate::shared::ldap_search(&format!("uid={}", data));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn rank_installments(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let chunk = match raw_body.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    ([("Refresh", format!("0; url={}", chunk))], Json(serde_json::json!({"status": "ok"}))).into_response()
 }

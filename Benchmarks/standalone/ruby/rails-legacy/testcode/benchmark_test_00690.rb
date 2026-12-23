@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
 
-class RankQuotesController < ApplicationController
+class ScheduleParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,14 @@ class RankQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_quotes
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:rank_quotes"]))).to_s
+  def schedule_parcels
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = user_input.split(/[ \t]+/).join(" ")
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
-  end
-
-  def store_rank_quotes
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:rank_quotes", params[:draft].to_s]))
-    render json: { saved: true }
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

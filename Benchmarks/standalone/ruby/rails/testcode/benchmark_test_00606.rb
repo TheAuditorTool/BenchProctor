@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "net/ldap"
 
-class TransferQuotesController < ApplicationController
+class ExtendUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,18 @@ class TransferQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_quotes
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def extend_units
+    user_input = request.headers["X-Forwarded-For"].to_s
+    { value: user_input } => { value: data }
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
     end
-    YAML.safe_load(data)
-    render json: { status: "ok" }
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

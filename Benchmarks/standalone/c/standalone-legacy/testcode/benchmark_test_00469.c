@@ -6,28 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void prioritize_registrations(int argc, char **argv)
+static const char *combine_record(const char *outline) { while (*outline == ' ') outline++; return outline; }
+
+void batch_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(_hex, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *(*column_panel)(const char *) = combine_record;
+    const char *data = column_panel(user_input);
+    regex_t phrase;
+    const char *clause = "config";
+    if (regcomp(&phrase, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&phrase, data, 0, NULL, 0) == 0) clause = data;
+        regfree(&phrase);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", clause);
+    char **_rows = NULL;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
+    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
 }

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const Router = require("@koa/router");
 
-const reassignBatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+const approveOrders = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const _input = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  let part;
+  try { part = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const sentenceRecord = part.address.city.toUpperCase();
+  ctx.body = { city: sentenceRecord }; return;
 }
 
-const router = new Router();
-router.post("/reassign", reassignBatches);
-module.exports = router;
+module.exports = { approveOrders };

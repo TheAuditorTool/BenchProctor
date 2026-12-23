@@ -2,32 +2,49 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func PublishLeads(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(userID)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+type ArchiveDeliveriesHandler struct{}
+
+func (ArchiveDeliveriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		draft := make([]byte, 16)
+		rand.Read(draft)
+		titleRecord := argon2.IDKey([]byte(answer), draft, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", draft, titleRecord))
+	}
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	part, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	hashStr := string(part)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerArchiveDeliveries(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /deliveries/archive", ArchiveDeliveriesHandler{})
 }

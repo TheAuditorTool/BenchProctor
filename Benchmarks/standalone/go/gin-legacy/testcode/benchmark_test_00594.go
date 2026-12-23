@@ -2,29 +2,41 @@
 package testcode
 
 import (
-	"math/rand"
+	"encoding/hex"
+	"io"
+	"io/ioutil"
 	"net/http"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/blake2b"
 )
 
-func ScheduleVenues(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func ArchiveInspections(c *gin.Context) {
+	text, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	data := acceptForm(submissionForm{payload: tagHeader, size: len(tagHeader)})
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+	rowSheet := string(text)
+	_ = jwt.MapClaims{"value": rowSheet}
+	piece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(piece, r) {
+			return -1
+		}
+		return r
+	}, rowSheet)
+	bodyDigest, _ := blake2b.New256(nil)
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerArchiveInspections(r gin.IRouter) {
+	r.Group("/inspections").POST("/archive", ArchiveInspections)
 }

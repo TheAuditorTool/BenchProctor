@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import { Router } from "express";
-import Ajv from "ajv";
+import { Script } from "node:vm";
 
-const showOrders = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+export const estimateDonations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const chunk = String(req.query.archived ?? "false");
+  const snapshotField = ["true", "1", "yes", "on"].includes(String(chunk).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", snapshotField);
+  const data = userInput != null ? userInput : '';
+  new Script(String(data)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/show", showOrders);
-export default router;

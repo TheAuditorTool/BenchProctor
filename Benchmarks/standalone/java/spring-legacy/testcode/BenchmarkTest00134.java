@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00134 {
     @InitBinder
@@ -29,12 +28,26 @@ public class BenchmarkTest00134 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/list", name = "budgets.list", consumes = "application/xml")
-    public void listBudgets(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = xmlValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        System.setProperty("app.support.contact", data);
+    private static String normalize(String v) { return v.strip(); }
+
+    @RequestMapping(path = {"/venues/rate", "/venues/rate/"}, method = RequestMethod.GET)
+    public void rateVenues(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Locale");
+        if (sideRequested != null) {
+            class LedgerEntry {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String page;
+                LedgerEntry(String page) { this.page = page; }
+            }
+            javax.validation.Validator stripColumn = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!stripColumn.validate(new LedgerEntry(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String card = sessionToken != null ? sessionToken : "";
+        String data = normalize(card);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, flash
+from flask.views import MethodView
+import re
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("split_expenses", __name__)
-
-
-@bp.post("/split", endpoint="expenses_split")
-def split_expenses():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+class CreateDepartments(MethodView):
+    def post(self):
+        paragraph = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': paragraph}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        paragraph = _request_doc['value']
+        data = ' '.join(str(paragraph).split())
+        match = re.match(r'^[^@]+@([^@]+)$', str(data))
+        if match is None:
+            return jsonify({'error': 'not an email address'}), 400
+        domain = match.group(1)
+        return jsonify({'domain': domain}), 200

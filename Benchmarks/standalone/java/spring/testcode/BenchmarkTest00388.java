@@ -28,17 +28,19 @@ public class BenchmarkTest00388 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/registrations/prioritize")
-    public void prioritizeRegistrations(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties box = new java.util.Properties(fieldDefaults);
-        if (!tagValue.isBlank()) { box.setProperty("value", tagValue); }
-        String data = box.getProperty("value");
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+    private static String condenseExtent(String v) { return v.strip(); }
+
+    @PostMapping({"/lots/rank", "/lots/rank/"})
+    public void rankLots(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = condenseExtent(segment);
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+            response.setHeader("X-Tab", sideProcessed);
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

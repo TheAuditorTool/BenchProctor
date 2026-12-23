@@ -3,27 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PublishAllocationsController
+class ShowVouchersController
 {
-    public function publishAllocations()
+    public function showVouchers(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishAllocations'])?->value ?? '';
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishAllocations', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->header('X-Next', '/orders');
+        $heading = (string) $peerField;
+        if (!str_starts_with($heading, '/') || str_starts_with($heading, '//') || str_contains($heading, '\\') || preg_match('/[\x00-\x20]/', $heading)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_next' => $heading]);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

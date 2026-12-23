@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class ScheduleBudgets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ListEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,25 +22,21 @@ class ScheduleBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/budgets/schedule" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    declared = false
-    values = reader.each_with_object([]) do |node, found|
-      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      found << node.value if node.value?
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    if declared
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = peppered.unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ username: login })
   end
 end

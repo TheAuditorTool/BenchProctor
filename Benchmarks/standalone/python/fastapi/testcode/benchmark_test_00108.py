@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
+from starlette.responses import HTMLResponse
 from fastapi.responses import JSONResponse
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/lock")
-async def lock_ratings(request: Request):
-    user_id = request.query_params.get('id', '')
-    def values(item):
-        yield item
-    data = next(values(user_id))
-    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+@router.post("/itineraries/price")
+async def price_itineraries(request: Request):
+    remark = request.headers.get('x-custom-header', '')
+    parts = str(remark).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return HTMLResponse('<div>' + str(data) + '</div>')

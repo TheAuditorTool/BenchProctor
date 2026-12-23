@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const duplicateMenus = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const reserveMemberships = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = duplicateMenus;
+const router = new Router();
+router.post("/reserve", reserveMemberships);
+module.exports = router;

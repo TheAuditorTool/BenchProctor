@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class ArchivePositions < Sinatra::Base
-  enable :logging
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class EstimateShipments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +20,25 @@ class ArchivePositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/positions/archive") do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/" do
+    user_input = request.body.read
+    data = +""
+    data << user_input.to_s
+    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    processed = data
-    logger.info("Action: " + processed)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    send_file(document_path, type: "application/pdf")
   end
 end

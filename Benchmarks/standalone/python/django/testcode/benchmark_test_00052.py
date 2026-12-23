@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap3
+import os
 from pydantic import create_model
 
 
-def schedule_proposals(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
-    data = options['value']
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+def list_pledges(request):
+    content = request.META.get('HTTP_USER_AGENT', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    def condense_field(note_tile):
+        return note_tile.strip()
+    data = condense_field(content)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return JsonResponse({"saved": True})

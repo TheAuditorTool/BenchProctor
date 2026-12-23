@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class SplitProductsController < ApplicationController
+class ExtendFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,13 @@ class SplitProductsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_products
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_bool.to_s) }
-    render json: { logged: true }
+  def extend_fulfillments
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    eval(data)
+    render json: { status: "ok", compact: peer_parsed_bool }
   end
 end

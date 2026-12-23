@@ -7,17 +7,16 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class RestoreMenusController
+#[Route(name: 'events_', path: '/events')]
+class UpdateEventsController
 {
-    #[Route(path: '/menus/restore', name: 'menus_restore', methods: ['POST'])]
-    public function restoreMenus(Request $request)
+    #[Route('/update', methods: ['POST'])]
+    public function updateEvents(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        unserialize($data);
+        [$data] = explode("\0", (string) $userInput, 2);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -28,12 +28,17 @@ public class BenchmarkTest00105 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/courses/assign", "/courses/assign/"}, method = RequestMethod.GET)
-    public void assignCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.util.Map.Entry<String, Boolean> pair = refererValue.startsWith("\uFEFF") ? java.util.Map.entry(refererValue.substring(1), true) : java.util.Map.entry(refererValue, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        response.getWriter().print("<div>" + data + "</div>");
+    @PostMapping(path="/registrations/finalize", consumes="multipart/form-data")
+    public void finalizeRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        java.util.Map.Entry<String, Boolean> rowSheet = content.startsWith("\uFEFF") ? java.util.Map.entry(content.substring(1), true) : java.util.Map.entry(content, false);
+        String data = rowSheet.getValue() ? rowSheet.getKey().strip() : rowSheet.getKey();
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParser block = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
+        block.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] text, int phrase, int pieceRow) { xmlText.append(text, phrase, pieceRow); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

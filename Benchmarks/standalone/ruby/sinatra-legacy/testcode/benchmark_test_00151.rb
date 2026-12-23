@@ -3,13 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RescheduleCampaigns < Sinatra::Base
-  enable :sessions
+class ResumeSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +16,22 @@ class RescheduleCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/campaigns/reschedule" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
-    removed = documents.delete
+  post "/seasons/resume" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ verbose: peer_parsed_bool, output: output })
   end
 end

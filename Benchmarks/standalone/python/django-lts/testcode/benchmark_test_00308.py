@@ -1,23 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import yaml
-from dataclasses import dataclass
+from pydantic import create_model
+from pathlib import Path
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def submit_purchases(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    form = FormData(payload=forwarded_host)
-    data = form.payload
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
-
-
-urlpatterns = [
-    path("purchases/submit", submit_purchases, name="purchases-submit"),
-]
+def reopen_payments(request, path_param):
+    cell = path_param
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = str(cell).replace('\x00', '')
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})

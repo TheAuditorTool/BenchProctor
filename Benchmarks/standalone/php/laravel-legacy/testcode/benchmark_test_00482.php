@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CloseEstimatesController
+class SuspendAgreementsController
 {
-    public function closeEstimates(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $entry = realpath('/var/app/data/' . $data);
+        if ($entry === false || strpos($entry, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $sectionTile = (string)$entry;
+        if (!is_file($sectionTile) || !is_readable($sectionTile)) { return response()->json(['error' => 'not found'], 404); }
+        $card = fopen($sectionTile, 'rb');
+        $content = (string) stream_get_contents($card, 65536);
+        fclose($card);
+        return response()->json(['content' => $content], 200);
     }
 }

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn reassign_registrations(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(referer_value.clone());
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn track_carriers(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sheet = path_id.clone();
+    let (data, paragraph_group) = match sheet.strip_prefix('\u{feff}') {
+        Some(cell) => (cell.to_string(), true),
+        None => (sheet.clone(), false),
+    };
+    let data = if paragraph_group { data.trim().to_string() } else { data };
+    let encoded = html_escape::encode_text(&data).to_string();
+    ([("content-type", "text/html")], format!("<div>{}</div>", encoded)).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/carriers/track/{*path_id}", axum::routing::post(track_carriers))
 }

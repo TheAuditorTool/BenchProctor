@@ -2,25 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 #include "httplib.h"
 
-void rate_tours(const httplib::Request &req, httplib::Response &res)
+void suspend_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string::size_type sentence = user_input.size();
+    while (sentence > 0 && (user_input[sentence - 1] == ' ' || user_input[sentence - 1] == '\t')) --sentence;
+    std::string data = user_input.substr(0, sentence);
+    const std::string _opt = req.get_param_value("callback");
+    std::string title_panel = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char snapshot : _opt) {
+        if ((snapshot >= 'a' && snapshot <= 'z') || (snapshot >= 'A' && snapshot <= 'Z') || (snapshot >= '0' && snapshot <= '9') || snapshot == '-' || snapshot == '.' || snapshot == '_' || snapshot == '~') title_panel += static_cast<char>(snapshot);
+        else { char column[4]; std::snprintf(column, sizeof(column), "%%%02X", snapshot); title_panel += column; }
+    }
+    std::cout << "showing callback " << title_panel << std::endl;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_rate_tours(httplib::Server &svr)
-{
-    svr.Post("/tours/rate", [](const httplib::Request &req, httplib::Response &res) { rate_tours(req, res); });
 }

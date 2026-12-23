@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00213 {
     @InitBinder
@@ -29,16 +28,17 @@ public class BenchmarkTest00213 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/devices/publish", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void publishDevices(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", uploadName));
-        String data = options.get("value");
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    private static String assembleBlock(String v) { return v.strip(); }
+
+    @PostMapping({"/coupons/pause", "/coupons/pause/"})
+    public void pauseCoupons(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String titleLeaf = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(titleLeaf);
+        String data = assembleBlock(titleLeaf);
+        String detail = data.matches("^(config|data|index|schema)$") ? data : "config";
+        try (java.io.InputStream entry = new java.io.FileInputStream("/var/app/data/" + detail)) {
+            response.setHeader("X-File-Bytes", String.valueOf(entry.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

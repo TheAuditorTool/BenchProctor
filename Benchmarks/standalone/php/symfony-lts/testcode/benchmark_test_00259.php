@@ -4,30 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route(name: 'facilities_', path: '/facilities')]
-class ShowFacilitiesController
+class ReassignRostersController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showFacilities(Connection $conn)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ShowFacilities']) ?: '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReassignRosters']) ?: '';
+        $chunk = explode(',', (string) $userInput);
+        $phraseStrip = [];
+        while (count($chunk)) { $phraseStrip[] = trim(array_shift($chunk)); }
+        $data = implode(',', $phraseStrip);
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 
     public function storeDraft(Request $request, Connection $conn)
     {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ShowFacilities', (string) $request->request->get('draft', '')]);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReassignRosters', (string) $request->request->get('draft', '')]);
         return new JsonResponse(['saved' => true], 200);
     }
 }

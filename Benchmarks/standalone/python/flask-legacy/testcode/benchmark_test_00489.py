@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+from flask import current_app
 from flask import request, jsonify
-import jsonschema
+import re
 
 
-class SubmitDiscounts(MethodView):
+class HoldRatings(MethodView):
     def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': header_value}
-        data = options['value']
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-        return resp
+        requested = request.args.get('zoom', '')
+        if requested:
+            try:
+                requested = float(requested)
+            except (TypeError, ValueError):
+                return jsonify({'error': 'invalid number'}), 400
+        raw_body = request.get_data(as_text=True)
+        data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
+        current_app.config['ACTIVE_TENANT'] = str(data)
+        return jsonify({"result": "success", "zoom": requested})

@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+import defusedxml.ElementTree
 from marshmallow import Schema, fields
 
 
-def suspend_quotes(request):
+def reassign_venues(request):
     xml_value = request.body.decode('utf-8')
     xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '%s' % (xml_value,)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
+    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
     return JsonResponse({"saved": True})

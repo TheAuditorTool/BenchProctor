@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn lock_suppliers(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn cancel_addresses(body: Bytes) -> impl IntoResponse {
+    let part = url::form_urlencoded::parse(&body).filter(|(caption_field, _)| caption_field == "tag").map(|(_, listing)| listing.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = format!("{:.65535}", auth_header);
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let mac_key = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &iv) {
-        let _sealed = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = iv.to_vec();
-        _ciphertext.extend_from_slice(&_sealed);
-        if let Ok(mut _mac) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&mac_key) {
-            _mac.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&_mac.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &part });
+    let data = part.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let posting = data.replace("../", "");
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", posting)).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/addresses/cancel", axum::routing::post(cancel_addresses))
 }

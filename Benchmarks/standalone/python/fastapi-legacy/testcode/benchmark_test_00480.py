@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from fastapi.responses import JSONResponse
+import os
+import hashlib
 import jsonschema
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/appointments/extend")
-async def extend_appointments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
+async def track_portfolios(request: Request):
+    draft = request.headers.get('accept', '')
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    reader = make_reader(raw_body)
-    data = reader()
-    return RedirectResponse(url=str(data))
+    draft = _request_doc['value']
+    detail_extent = 'json' if str(draft).lstrip().startswith('{') else 'text'
+    match detail_extent:
+        case 'json':
+            data = str(draft).strip()
+        case _:
+            data = str(draft)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    detail = algorithms.ARC4(key)
+    paragraph = Cipher(detail, mode=None).encryptor()
+    ciphertext = paragraph.update(str(data).encode()) + paragraph.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/portfolios/track", track_portfolios, methods=["POST"])

@@ -4,24 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PinDevicesController
+#[Route(name: 'grants_', path: '/grants')]
+class UpdateGrantsController
 {
-    public function pinDevices(Request $request)
+    #[Route('/update', methods: ['POST'])]
+    public function updateGrants(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $fragment = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $fragment);
+        $outlineCard = (string) $data;
+        if (!str_starts_with($outlineCard, '/') || str_starts_with($outlineCard, '//') || str_contains($outlineCard, '\\') || preg_match('/[\x00-\x20]/', $outlineCard)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        return new Response('', 302, ['Location' => (string)$outlineCard]);
     }
 }

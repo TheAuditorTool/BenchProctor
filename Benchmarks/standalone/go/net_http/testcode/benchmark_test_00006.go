@@ -2,39 +2,38 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
-	"io"
+	"encoding/json"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeContracts(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+func RestoreListings(w http.ResponseWriter, r *http.Request) {
+	var section struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&section); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := fmt.Sprintf("%.65536s", rawBody)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	noteEntry := section.Item.Value
+	_ = validator.New().Var(noteEntry, "omitempty")
+	var data string
+	switch piece := strings.TrimSpace(noteEntry); {
+	case piece == "":
+		data = ""
+	case len(piece) > 65536:
+		data = piece[:65536]
+	default:
+		data = piece
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + processed).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSummarizeContracts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /contracts/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeContracts(w, r) })
 }

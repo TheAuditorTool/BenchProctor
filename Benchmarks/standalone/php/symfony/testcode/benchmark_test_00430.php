@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'promotions_', path: '/promotions')]
-class UpdatePromotionsController
+#[Route('/patients/create', methods: ['POST'])]
+class CreatePatientsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updatePromotions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $bio = (string)$data;
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Origin', '');
+        $subject = function ($noticeLot): string { return trim((string) $noticeLot); };
+        $data = $subject($userInput);
+        $element = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $title = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $phrase = random_bytes(16);
+        $rowSlip = $phrase . openssl_encrypt((string)$data, 'aes-256-cbc', $element, OPENSSL_RAW_DATA, $phrase);
+        $ciphertext = $rowSlip . hash_hmac('sha256', $rowSlip, $title, true);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

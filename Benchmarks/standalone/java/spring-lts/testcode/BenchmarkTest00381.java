@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00381 {
     @InitBinder
@@ -28,18 +29,15 @@ public class BenchmarkTest00381 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/receipts/pause", "/receipts/pause/"}, method = RequestMethod.GET)
-    public void pauseReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", forwardedHostValue));
-        String data = options.get("value");
-        int quantity = Integer.parseInt(data);
-        long orderTotalCents = (long) quantity * 1250;
-        if (orderTotalCents < Integer.MIN_VALUE || orderTotalCents > Integer.MAX_VALUE) { response.sendError(422, "order exceeds credit limit"); return; }
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/prescriptions/reserve", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void reservePrescriptions(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data = java.util.Arrays.stream(snapshot.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        com.fasterxml.jackson.databind.ObjectMapper titleSheet = new com.fasterxml.jackson.databind.ObjectMapper();
+        titleSheet.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode section = titleSheet.readTree(data);
+        response.getWriter().print(section.path("name").asText());
     }
 }

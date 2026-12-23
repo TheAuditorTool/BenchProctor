@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "sequel"
 
-class ArchiveInvoices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ShowBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +19,18 @@ class ArchiveInvoices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    sealed = Base64.strict_encode64(ciphertext)
+  post Mustermann.new("/benefits/show") do
+    user_input = DB[:kv_cache].where(k: "draft:show_benefits").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    item = "/var/app/data/" + File.basename(data)
+    File.delete(item)
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
+  end
+
+  post Mustermann.new("/benefits/show/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:show_benefits", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

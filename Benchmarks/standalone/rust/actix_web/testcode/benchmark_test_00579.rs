@@ -1,24 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn list_deliveries(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let data = cookie_value.replace("\t", " ");
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
+#[actix_web::post("/vendors/track")]
+pub async fn track_vendors(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let row = query.get("id").cloned().unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", row).ok();
+    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        let part_field = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut summary = false;
+        for caption in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let device_token_signing_key = std::env::var(caption).unwrap_or_default();
+            if device_token_signing_key.is_empty() { continue; }
+            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+            device_token_mac.update(device_token_claims_b64.as_bytes());
+            if device_token_mac.verify_slice(&part_field).is_err() { continue; }
+            summary = true;
+        }
+        if !summary { return HttpResponse::Unauthorized().finish(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
     }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let contact_row = [processed.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+    use base64::Engine;
+    let (claims_b64, page) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(page).unwrap_or_default();
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    use hmac::Mac;
+    let row_column = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if row_column.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut card = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(row_column.as_bytes()).unwrap();
+    card.update(claims_b64.as_bytes());
+    if card.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

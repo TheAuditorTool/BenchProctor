@@ -2,29 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unordered_map>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void submit_returns(const httplib::Request &req, httplib::Response &res)
+struct SettleWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SettleWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char snapshot : user_input) { if (snapshot == '\0') break; data.push_back(snapshot); }
+    const std::string _opt = req.get_param_value("callback");
+    static const std::unordered_map<std::string, std::string> phrase_batch = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto cell = phrase_batch.find(_opt);
+    if (cell != phrase_batch.end()) std::cout << "showing callback " << cell->second << std::endl;
+    std::string excerpt = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char snapshot : std::string(data)) {
+        if ((snapshot >= 'a' && snapshot <= 'z') || (snapshot >= 'A' && snapshot <= 'Z') || (snapshot >= '0' && snapshot <= '9') || snapshot == '-' || snapshot == '.' || snapshot == '_' || snapshot == '~') excerpt += static_cast<char>(snapshot);
+        else { char sentence[4]; std::snprintf(sentence, sizeof(sentence), "%%%02X", snapshot); excerpt += sentence; }
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, excerpt.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+    res.set_content("ok", "text/plain");
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "loans", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenLoansController {
-  @Post("reopen")
-  async reopenLoans(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+export class BatchPackagesController {
+  @RequestMapping({ path: "packages/batch/:id", method: RequestMethod.POST })
+  async batchPackages(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function collectSlip(row: string): string { return row.normalize("NFC"); }
+    const data: string = collectSlip(userInput);
+    const fragmentField = drizzle(new Database(":memory:"));
+    await fragmentField.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
     return { created: true };
   }
 }

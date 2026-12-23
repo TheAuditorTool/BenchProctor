@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const ldapjs = require("ldapjs");
 
-async function confirmPayouts(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "hex").toString();
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+async function ratePortfolios(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
 
-module.exports = confirmPayouts;
+module.exports = { ratePortfolios };

@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const zod = require("zod");
-const express = require("express");
+const nodeUtil = require("util");
+const stream = require("node:stream");
 
-async function prioritizeDispatches(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+async function resumeAccounts(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/prioritize/:id", prioritizeDispatches);
-module.exports = router;
+module.exports = { resumeAccounts };

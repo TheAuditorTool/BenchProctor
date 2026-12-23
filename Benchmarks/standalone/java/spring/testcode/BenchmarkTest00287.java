@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00287 {
+    private static class RosterSheet {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterSheet() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +33,14 @@ public class BenchmarkTest00287 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/credits/batch", consumes="text/plain")
-    public void batchCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @PostMapping(value = {"/projects/hold", "/projects/hold/"}, consumes = "application/json")
+    public void holdProjects(@RequestBody RosterSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        String data = column.substring(0, Math.min(column.length(), 1048576));
+        java.util.zip.Checksum blockBatch = new java.util.zip.CRC32();
+        blockBatch.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(blockBatch.getValue()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

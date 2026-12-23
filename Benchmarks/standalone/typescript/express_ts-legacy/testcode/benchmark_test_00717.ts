@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
 import { NextFunction, Router } from "express";
 
-const rateInstallments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+const reserveEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const memo = String(req.query.layout ?? "index.html");
+  const portionUnit = "/var/app/data/" + path.basename(memo);
+  res.set("X-Layout", fs.existsSync(portionUnit) ? "custom" : "standard");
+  const text = new Map([["value", String(userInput)]]);
+  const data = text.get("value") ?? "";
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  res.send(fileContent);
 }
 
 const router = Router();
-router.post("/rate", (req: Request, res: Response, next: NextFunction): void => { rateInstallments(req, res).catch(next); });
+router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveEstimates(req, res).catch(next); });
 export default router;

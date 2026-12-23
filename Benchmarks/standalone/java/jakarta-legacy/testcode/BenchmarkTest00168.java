@@ -5,15 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/registrations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00168 {
 
@@ -36,18 +34,20 @@ public class BenchmarkTest00168 {
         }
     }
 
-    @GET
-    @Path("/unlock")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockRegistrations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : basicUser.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String content = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    public Response notifyInvoices(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data = part.substring(0, Math.min(part.length(), 1048576));
+        String excerptLot;
+        try (java.util.Scanner panel = new java.util.Scanner(data)) {
+            excerptLot = panel.findInLine("TCK-[0-9]{6}");
+        }
+        String tile = excerptLot.substring(4);
+        response.setHeader("X-Ticket-Number", tile);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

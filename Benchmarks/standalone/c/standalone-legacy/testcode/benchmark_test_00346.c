@@ -6,11 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
 
-void resume_segments(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void restore_trips(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("view=%s\n", _opt_owner);
+    free(_opt_owner);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/etc/app/config", "r");
@@ -20,14 +27,12 @@ void resume_segments(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    unsigned int _dlen = sizeof(_digest);
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data, strlen(data));
-    MD5_Final(_digest, &_md5ctx);
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    char _first = _p[0];
+    printf("%c\n", _first);
 }

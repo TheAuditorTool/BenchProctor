@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
 
-class RestoreReceiptsController < ApplicationController
+class RescheduleMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,17 @@ class RestoreReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_receipts
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [cell, "data"] }
-    render json: { status: "ok" }
+  def reschedule_menus
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    clause = -> { user_input.to_s.strip }
+    data = clause.call
+    requested = "/var/app/data/" + data.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

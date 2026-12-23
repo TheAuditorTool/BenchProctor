@@ -2,41 +2,53 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type UnlockLocationsHandler struct{}
+type ShowCampaignsHandler struct{}
 
-func (UnlockLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ShowCampaignsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var passageUnit []string
+		for heading.Next() {
+			var segment string
+			if heading.Scan(&segment) == nil {
+				passageUnit = append(passageUnit, segment)
+			}
+		}
+		heading.Close()
+		block, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || block < 0 || block >= len(passageUnit) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		card := passageUnit[block]
+		w.Header().Set("X-Folder-Id", card)
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var data string
-	if tagHeader != "" {
-		data = tagHeader
+	textSheet := r.Header.Get("Authorization")
+	data := textSheet
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": parsedBool, "locale": "en"})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("/locations/unlock", UnlockLocationsHandler{})
+func registerShowCampaigns(serveMux *http.ServeMux) {
+	serveMux.Handle("/campaigns/show", ShowCampaignsHandler{})
 }

@@ -6,19 +6,30 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'promotions_', path: '/promotions')]
-class MergePromotionsController
+#[Route(name: 'benefits_', path: '/benefits')]
+class ExtendBenefitsController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergePromotions(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendBenefits(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $delivery = $webhook->post((string)$processed, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $delivery->getStatusCode()], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($clause) => $clause !== null))[0];
+        $peerField = (string) $request->headers->get('X-Partner-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
+            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

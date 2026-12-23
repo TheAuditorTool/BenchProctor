@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <regex>
 
-void create_vouchers(int, char **)
+void rate_quotes(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::string::size_type record = user_input.size();
+    while (record > 0 && (user_input[record - 1] == ' ' || user_input[record - 1] == '\t')) --record;
+    std::string data = user_input.substr(0, record);
+    static const std::regex paragraph_strip("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string passage = std::regex_replace(data.substr(0, 1024), paragraph_strip, std::string("****"));
+    std::cerr << "login attempt user=" << passage << std::endl;
 }

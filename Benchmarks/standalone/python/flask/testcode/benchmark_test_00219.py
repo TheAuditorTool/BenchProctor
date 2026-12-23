@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
-import re
+import io
+from flask import request
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def detail_inspections():
+    notice_entry = request.cookies.get('session_token', '')
+    notice_entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice_entry})['value']
+    data, column, row = str(notice_entry).partition('\x00')
+    listing = io.StringIO()
+    listing.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return listing.getvalue(), 200, {'Content-Type': 'text/html'}
 
-def approve_teams():
-    user_id = request.args.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    timeit.timeit(stmt=str(processed), number=1)
-    return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/inspections/detail", view_func=detail_inspections, methods=["POST"])

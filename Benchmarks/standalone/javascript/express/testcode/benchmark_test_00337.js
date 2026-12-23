@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function planKits(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+async function confirmProjects(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const piece = String(req.query.expanded ?? "true");
+  const cellSheet = ["true", "1", "yes", "on"].includes(String(piece).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", cellSheet);
+  const detail = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = detail.value;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  eval(data);
   res.json({ done: true });
 }
 
-module.exports = { planKits };
+module.exports = { confirmProjects };

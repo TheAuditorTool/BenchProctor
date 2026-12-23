@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
+import Handlebars from "handlebars";
 
-const rankShipments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  res.json({ username }); return;
+const lockMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part = String(req.query.note ?? "");
+  if (part) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: part })); return;
+  }
+  const captionLine = userInput;
+  const data = (captionLine && captionLine.length > 0) ? captionLine : 'default';
+  const processed = shared.sanitizeHtml(data);
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-export default rankShipments;
+export default lockMemberships;

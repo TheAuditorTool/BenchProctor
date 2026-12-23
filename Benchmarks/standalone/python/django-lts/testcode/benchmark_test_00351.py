@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import os
-import hashlib
-from app_runtime import db
+import numpy as np
+import base64
+from marshmallow import Schema, fields
 
 
-def settle_fleets(request):
-    user_id = request.GET.get('id', '')
-    data = '%s' % (user_id,)
-    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("fleets/settle", settle_fleets, name="fleets-settle"),
-]
+class LockPromotions(View):
+    def post(self, request):
+        snapshot = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+        data = '%s' % (snapshot,)
+        count = int(str(data))
+        paragraph_batch = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+        return JsonResponse({'allocated': int(paragraph_batch.size)}, status=200)

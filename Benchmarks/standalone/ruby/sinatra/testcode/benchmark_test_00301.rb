@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi/escape"
+require "active_model"
+require "nokogiri"
 
-class ReconcilePeriods < Sinatra::Base
+class SubmitBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +19,22 @@ class ReconcilePeriods < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    processed = CGI.escapeHTML(data)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
+    content_type :json
+    JSON.generate({ text: handler.text })
   end
 end

@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewAllocationsController {
-  @RequestMapping({ path: "allocations/review", method: RequestMethod.POST })
-  async reviewAllocations(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ArchiveTransfersController {
+  @Post("archive")
+  async archiveTransfers(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    class ChronicleRow {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const detail = new ChronicleRow();
+    detail.value = String(data);
+    const pageColumn = validateSync(detail);
+    if (pageColumn.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const passage = detail.value;
+    const cell = String(passage);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
+    return { created: true };
   }
 }

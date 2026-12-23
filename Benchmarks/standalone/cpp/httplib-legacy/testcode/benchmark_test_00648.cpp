@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void rate_projects(const httplib::Request &req, httplib::Response &res)
+struct UpdateProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void UpdateProjectsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
-    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
-    const char *_vals[] = { user_input.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string snapshot = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string outline_entry = std::string("grep -- ") + snapshot + " /var/log/app.log";
+    FILE *_p = popen(outline_entry.c_str(), "r");
+    if (_p) pclose(_p);
+    res.set_content("ok", "text/plain");
 }

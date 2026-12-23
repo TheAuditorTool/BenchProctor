@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "erb"
 
-class ExtendContracts < Sinatra::Base
+class PlanCampaigns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,20 @@ class ExtendContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contracts/extend/*id") do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    JSON::Parser.new(data, create_additions: false).parse
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/campaigns/plan" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    remark = { value: user_input.to_s }
+    data = remark[:value]
+    peer_field_value = (request.env["HTTP_X_CANCEL"] || "/account").to_s
+    cell_row = peer_field_value.to_s
+    unless cell_row.start_with?("/") && !cell_row.start_with?("//") && !cell_row.include?("\\") && !cell_row.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    session[:last_cancel] = cell_row
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    content_type :html
+    page
   end
 end

@@ -6,27 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <pthread.h>
 
-void activate_venues(int argc, char **argv)
+void reconcile_vendors(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(NULL, "default");
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    if (_default != NULL) OSSL_PROVIDER_unload(_default);
-    if (_legacy != NULL) OSSL_PROVIDER_unload(_legacy);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("page: %d\n", _opt_rows);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    pthread_key_t title;
+    if (pthread_key_create(&title, NULL) == 0) {
+        if (pthread_setspecific(title, user_input) == 0) data = (const char *)pthread_getspecific(title);
+        pthread_key_delete(title);
+    }
+    int _last_digit;
+    int sample_slip = 0;
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') { _last_digit = data[_ci] - '0'; sample_slip = 1; }
+    if (sample_slip) printf("last digit %d\n", _last_digit);
 }

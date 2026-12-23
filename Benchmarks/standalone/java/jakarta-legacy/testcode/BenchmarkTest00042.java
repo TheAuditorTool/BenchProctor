@@ -33,20 +33,16 @@ public class BenchmarkTest00042 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleCourses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        String data = normalize(forwardedHostValue);
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        int boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int recordCount = boundedVal;
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response duplicateDispatches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = String.format("%.65536s", outline);
+        com.fasterxml.jackson.databind.ObjectMapper listingPage = new com.fasterxml.jackson.databind.ObjectMapper();
+        listingPage.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode sample = listingPage.readTree(data);
+        return Response.ok(sample.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

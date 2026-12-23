@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "cgi"
+require "sanitize"
 
-class LockVouchersController < ApplicationController
+class PriceVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,20 @@ class LockVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_vouchers
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    matches = User.where("name = '#{data}'").to_a
-    render json: { matches: matches.size }
+  def price_visits
+    user_input = request.headers["X-Forwarded-For"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = request.query_parameters[:heading].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      render html: peer_processed.html_safe
+      return
+    end
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

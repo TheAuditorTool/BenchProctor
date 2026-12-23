@@ -3,13 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class FinalizeKits < Sinatra::Base
+class ClosePromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +16,14 @@ class FinalizeKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/kits/finalize" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/promotions/close") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    hasher = OpenSSL::Digest.new("BLAKE2b512")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ digest: digest })
   end
 end

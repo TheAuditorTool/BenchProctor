@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+import csv
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("merge_allocations", __name__)
+bp = Blueprint("reserve_purchases", __name__)
 
 
-@bp.post("/allocations/merge")
-def merge_allocations():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(graphql_var)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/reserve", endpoint="purchases_reserve")
+def reserve_purchases():
+    chunk = request.form.get('multipart_field', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = str(chunk).replace('\x00', '')
+    draft_record = str(data)
+    if draft_record[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        draft_record = "'" + draft_record
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': draft_record, 'status': 'active'}])
+    return jsonify({"result": "success"})

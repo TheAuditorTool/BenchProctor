@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_quotes() {
-  user_input="$QUERY_STRING"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+create_carriers() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  cell="${user_input}"
+  derive_strip() { printf "%s" "$cell" | sed 's/[[:space:]]*$//'; }
+  data=$(derive_strip)
+  extent_batch='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $extent_batch ]]; then echo "invalid"; exit 1; fi
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-pause_quotes "$@"
+create_carriers "$@"

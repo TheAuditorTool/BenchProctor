@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00449 {
     @InitBinder
@@ -28,15 +28,21 @@ public class BenchmarkTest00449 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/rewards/submit", method = RequestMethod.GET)
-    @ResponseBody
-    public void submitRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = normalize(refererValue);
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @GetMapping("/locations/tally")
+    public void tallyLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String textField = accept != null ? accept : "";
+        String data;
+        switch (textField.isEmpty() ? '\0' : textField.charAt(0)) {
+            case '\uFEFF': data = textField.substring(1); break;
+            case ' ': case '\t': data = textField.strip(); break;
+            default: data = textField; break;
+        }
+        try (java.io.ObjectInputStream detail = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
+            detail.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
+            Object column = detail.readObject();
+            response.setHeader("X-Draft-Class", column != null ? column.getClass().getName() : "null");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

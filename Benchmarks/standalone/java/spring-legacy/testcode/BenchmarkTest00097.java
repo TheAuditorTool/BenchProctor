@@ -28,18 +28,24 @@ public class BenchmarkTest00097 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/ratings/cancel")
-    public void cancelRatings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String data = String.format("%.65536s", forwardedHostValue);
-        org.bouncycastle.crypto.Mac contentMac = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        contentMac.init(new org.bouncycastle.crypto.params.KeyParameter(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentMac.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentMac.getMacSize()];
-        contentMac.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @PostMapping("/listings/lock")
+    public void lockListings(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        String sideRequested = request.getParameter("widget");
+        if (sideRequested != null) {
+            javax.xml.transform.TransformerFactory tileExtent = javax.xml.transform.TransformerFactory.newInstance();
+            tileExtent.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.transform.Transformer clause = tileExtent.newTransformer();
+            java.io.StringWriter section = new java.io.StringWriter();
+            clause.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(section));
+            response.setHeader("X-Widget-Length", String.valueOf(section.getBuffer().length()));
+        }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(tile));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

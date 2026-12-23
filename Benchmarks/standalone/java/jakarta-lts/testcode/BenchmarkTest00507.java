@@ -33,15 +33,16 @@ public class BenchmarkTest00507 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignRatings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", refererValue);
-        String data = sw.toString();
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response createDepartments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        java.util.function.Function<String,String> portionPanel = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = portionPanel.apply(paragraph);
+        System.err.println("user action: " + data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

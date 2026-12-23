@@ -7,19 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void detail_rewards(int argc, char **argv)
+void transfer_prescriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    size_t _size = strlen(user_input) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, user_input, _size);
-    size_t _keep = strcspn(_p, ";");
-    char *_head = realloc(_p, _keep);
-    if (_head == NULL) { free(_p); return; }
-    fwrite(_head, 1, _keep, stdout);
-    putchar('\n');
-    free(_head);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _n = strlen(data);
+    char *_dst = malloc(_n + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, data, _n + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

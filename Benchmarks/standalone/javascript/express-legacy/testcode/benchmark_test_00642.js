@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function resumeVouchers(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.location(String(processed)).sendStatus(303); return;
+async function updatePatients(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = resumeVouchers;
+module.exports = (app) => {
+  app.route("/patients/update").post((req, res, next) => updatePatients(req, res).catch(next));
+};

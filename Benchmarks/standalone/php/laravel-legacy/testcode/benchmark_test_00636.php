@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class TrackLocationsController
+class ResumeInspectionsController
 {
-    public function trackLocations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->json('variables.input', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = urldecode($userInput);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        $token = '';
-        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $panel = [];
+        foreach (explode(',', (string) $userInput) as $partBlock) { $panel[] = trim($partBlock); }
+        $data = implode(',', $panel);
+        $column = (string) $data;
+        if (!str_starts_with($column, '/') || str_starts_with($column, '//') || str_contains($column, '\\') || preg_match('/[\x00-\x20]/', $column)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return redirect($column);
     }
 }

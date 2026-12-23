@@ -2,22 +2,28 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanPlans(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	data := refererValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func PrioritizeClaims(w http.ResponseWriter, r *http.Request) {
+	part, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fieldRow := part.Value
+	_ = (&yaml.Node{}).Encode(fieldRow)
+	data := fmt.Sprintf("%.65536s", fieldRow)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

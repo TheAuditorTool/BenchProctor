@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn pause_receipts(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    let (data, had_bom) = match origin_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (origin_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn merge_rentals(body: Bytes) -> impl IntoResponse {
+    let excerpt = String::from_utf8_lossy(&body).to_string();
+    struct JournalLot { payload: String, received_bytes: usize }
+    fn rework_page(panel_item: JournalLot) -> String { if panel_item.received_bytes > 1_048_576 { String::new() } else { panel_item.payload } }
+    let data = rework_page(JournalLot { received_bytes: excerpt.len(), payload: excerpt.clone() });
+    let cell: Option<String> = std::env::var(data.as_str()).ok();
+    let Some(value) = cell else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

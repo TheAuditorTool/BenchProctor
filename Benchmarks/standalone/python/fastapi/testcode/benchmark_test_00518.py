@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-from pydantic import BaseModel
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
+import functools
+import base64
 import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/tasks/price")
-async def price_tasks(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.api_route("/trips/split", methods=["POST"])
+async def split_trips(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    item = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': item}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '{}'.format(json_value)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+    item = _request_doc['value']
+    segment_unit = functools.partial(''.join, [str(item)])
+    data = segment_unit()
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

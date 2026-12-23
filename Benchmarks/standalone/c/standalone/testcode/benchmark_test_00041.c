@@ -6,23 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-struct c_entry { const char *label; };
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct c_profile { int id; char name[16]; };
 
-void summarize_vendors(int argc, char **argv)
+void unlock_returns(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    free(_name);
-    printf("%s\n", _entry.label);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t heading;
+    if (pthread_key_create(&heading, NULL) == 0) {
+        if (pthread_setspecific(heading, user_input) == 0) data = (const char *)pthread_getspecific(heading);
+        pthread_key_delete(heading);
+    }
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strncpy(_prof->name, data, sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
 }

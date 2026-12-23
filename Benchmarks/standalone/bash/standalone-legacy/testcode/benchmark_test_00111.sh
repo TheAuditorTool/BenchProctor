@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_payments() {
-  user_input="$HTTP_ACCEPT"
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$user_input"
+reassign_subscriptions() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  _hash=`printf '%s' "$user_input" | mkpasswd --stdin --method=bcrypt --rounds=12`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reschedule_payments "$@"
+reassign_subscriptions "$@"

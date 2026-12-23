@@ -2,41 +2,40 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"html"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PublishProjectsHandler struct{}
+type DuplicateBranchesHandler struct{}
 
-func (PublishProjectsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(multipartValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func (DuplicateBranchesHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

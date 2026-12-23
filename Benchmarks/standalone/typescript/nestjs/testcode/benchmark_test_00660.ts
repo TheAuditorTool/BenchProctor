@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CloseChannelsController {
+export class PinWarrantiesController {
   @Post()
-  async closeChannels(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = host || "";
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-    return { created: true };
+  async pinWarranties(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [CloseChannelsController] })
-export class CloseChannelsModule {}
+@Module({ controllers: [PinWarrantiesController] })
+export class PinWarrantiesModule {}

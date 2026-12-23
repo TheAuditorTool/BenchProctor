@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileCoursesController
+class UpdatePartnersController
 {
-    public function __invoke(Request $request)
+    public function updatePartners(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $entry = '/var/app/data/' . $data;
+        file_put_contents((string)$entry, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

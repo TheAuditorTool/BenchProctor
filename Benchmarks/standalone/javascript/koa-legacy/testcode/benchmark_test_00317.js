@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
 
-const notifyLessons = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const reserveSuppliers = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const detail = String(userInput);
+  const cellColumn = Object.freeze({ payload: detail, size: Buffer.byteLength(detail) });
+  if (cellColumn.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = cellColumn.payload;
+  const checkedPath = path.normalize(data);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/lessons/notify", notifyLessons);
-module.exports = router;
+module.exports = { reserveSuppliers };

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class SplitPurchases < Sinatra::Base
+class PlanAppointments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +18,21 @@ class SplitPurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/purchases/split" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/appointments/plan") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    peer_field_value = request.env["HTTP_X_TEMPLATE"].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_template] = peer_checked_path
     end
-    processed = data
-    Object.new.instance_eval(processed.to_s)
+    slot = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ content: slot })
   end
 end

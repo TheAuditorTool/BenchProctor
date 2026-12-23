@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchFacilitiesController {
-  @Post("batch")
-  async batchFacilities(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    childProcess.execSync("echo " + processed);
-    return { created: true };
+export class ShowBatchesController {
+  @Post()
+  async showBatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength };
   }
 }
+
+@Module({ controllers: [ShowBatchesController] })
+export class ShowBatchesModule {}

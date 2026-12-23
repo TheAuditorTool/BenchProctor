@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
-from pathlib import Path
 from fastapi.responses import JSONResponse
-import json
+import functools
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def close_timesheets(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    parts = []
-    for token in str(nested_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    return FileResponse(checked_path)
-
-
-router.add_api_route("/timesheets/close", close_timesheets, methods=["POST"])
+@router.post("/segments/finalize")
+async def finalize_segments(request: Request):
+    part = request.headers.get('origin', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    memo_line = functools.partial(''.join, [str(part)])
+    data = memo_line()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

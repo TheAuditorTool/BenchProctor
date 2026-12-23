@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "socket"
 
-class DuplicateTransfers < Sinatra::Base
+class BatchPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +18,14 @@ class DuplicateTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/duplicate") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/" do
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    redirect target_url
+    data, = user_input.to_s.partition("\0")
+    caption = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    tile_column = caption.fetch(data.to_s, "https://api.intra.net/health")
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(tile_column.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sent: sent })
   end
 end

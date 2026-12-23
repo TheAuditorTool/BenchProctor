@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ArchiveBenefits < Sinatra::Base
+class CreateTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,16 @@ class ArchiveBenefits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/benefits/archive" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    headers["Location"] = data
-    halt 302
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

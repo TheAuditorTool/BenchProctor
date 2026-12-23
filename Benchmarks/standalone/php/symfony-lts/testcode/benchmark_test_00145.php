@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class BatchClaimsController
+class SummarizeCategoriesController
 {
-    public function batchClaims(Request $request)
+    public function summarizeCategories(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = urldecode($userInput);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $item = ltrim((string) $data, '/');
+        $content = file_get_contents('/var/app/data/' . (string)$item);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

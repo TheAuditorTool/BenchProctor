@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ResumeTenantsController
+class MergePurchasesController
 {
-    public function resumeTenants(Request $request)
+    #[Route(path: '/purchases/merge', name: 'purchases_merge', methods: ['POST'])]
+    public function mergePurchases(Request $request)
     {
-        $userInput = $request->getContent();
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('scale', '1');
+        $element = (float)$peerField;
+        $request->getSession()->set('last_scale', $element);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $noticeExtent = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $noticeExtent[(string)$data] ?? 'noop';
+        return new JsonResponse(['result' => $result], 200);
     }
 }

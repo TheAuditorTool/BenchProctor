@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from urllib.parse import urlparse
+from fastapi import Request
+import csv
 from fastapi.responses import JSONResponse
 import re
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/jobs/cancel", methods=["POST"])
-async def cancel_jobs(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(headers={'Refresh': '0; url=' + str(target_url)})
+async def notify_trainings(request: Request):
+    requested = request.query_params.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    item = request.headers.get('x-forwarded-for', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    sample_part = {'value': item}
+    data = sample_part.get('value', '')
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True, "direction": requested}

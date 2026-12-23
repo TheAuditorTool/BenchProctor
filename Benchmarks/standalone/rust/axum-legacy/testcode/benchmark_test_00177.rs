@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn review_itineraries(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn pin_vehicles(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(column) = params.get("mirror").cloned() {
+        let Ok(strip_page) = url::Url::parse(&column) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        if !strip_page.username().is_empty() || strip_page.password().is_some() || column.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let entry = format!("{}://{}:{}", strip_page.scheme(), strip_page.host_str().unwrap_or_default(), strip_page.port_or_known_default().unwrap_or_default());
+        static MOTIF_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !MOTIF_FIELD.is_match(&entry) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("mirror set to {}", column);
+    }
+    let draft = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = json_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
+    let data = if draft.len() <= 65_536 { draft.clone() } else { draft.chars().take(65_536).collect() };
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|part| part <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    axum::response::Redirect::to(data.as_str()).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/vehicles/pin", axum::routing::post(pin_vehicles))
 }

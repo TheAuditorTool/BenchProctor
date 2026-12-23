@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeSerialize from "node-serialize";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const resumeLessons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  nodeSerialize.unserialize(verifiedPayload);
-  res.json({ accepted: true });
+export const archiveGuests = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const segment: string[] = [];
+  const resolvePiece = (noteLeaf: string): void => { segment.push(noteLeaf); };
+  String(userInput).split("\n").forEach(resolvePiece);
+  const data: string = segment.join("\n");
+  const quantity = parseInt(String(data), 10);
+  const totalCents = quantity * 1999;
+  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents }); return;
 }

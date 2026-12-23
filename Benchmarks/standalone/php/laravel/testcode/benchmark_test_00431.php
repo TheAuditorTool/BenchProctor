@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BatchSubscriptionsController
+class NotifyWishlistsController
 {
-    public function batchSubscriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
+        $userInput = $request->header('Accept', '');
+        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $excerpt->payload;
+        $peerField = (string) $request->query('unit', 'metric');
+        $memoSlip = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($memoSlip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_unit' => $peerField]);
         \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }

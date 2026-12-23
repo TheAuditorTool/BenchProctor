@@ -28,24 +28,19 @@ public class BenchmarkTest00199 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vehicles/reserve", method = RequestMethod.POST)
+    @RequestMapping(value = "/memberships/reconcile", method = RequestMethod.GET)
     @ResponseBody
-    public void reserveVehicles(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data;
-        switch (tagValue.isEmpty() ? '\0' : tagValue.charAt(0)) {
-            case '\uFEFF': data = tagValue.substring(1); break;
-            case ' ': case '\t': data = tagValue.strip(); break;
-            default: data = tagValue; break;
+    public void reconcileMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summaryBlock = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String subject = summaryBlock.indexOf(':') >= 0 ? summaryBlock.substring(0, summaryBlock.indexOf(':')) : summaryBlock;
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        String data = subject.replace("\u0000", "");
+        record ChronicleField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String page) {}
+        jakarta.validation.Validator content = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!content.validate(new ChronicleField(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        String targetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(targetUrl);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

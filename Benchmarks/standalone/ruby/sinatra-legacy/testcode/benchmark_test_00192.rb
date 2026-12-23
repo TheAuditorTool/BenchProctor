@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SplitClaims < Sinatra::Base
+class PlanLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +17,15 @@ class SplitClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/claims/split") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    _salt = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    row = OpenSSL::Cipher::AES.new(256, :ECB)
+    row.encrypt
+    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    column_row = row.update(data.to_s) + row.final
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ ciphertext: Base64.strict_encode64(column_row) })
   end
 end

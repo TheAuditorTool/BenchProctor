@@ -3,46 +3,72 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleAddresses(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SettleAddresses").Scan(&storedValue)
-	splitFields := strings.Split(storedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func ReopenCollections(w http.ResponseWriter, r *http.Request) {
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		piece, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var snapshotEntry []string
+		for piece.Next() {
+			var text string
+			if piece.Scan(&text) == nil {
+				snapshotEntry = append(snapshotEntry, text)
+			}
+		}
+		piece.Close()
+		item, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || item < 0 || item >= len(snapshotEntry) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		entry := snapshotEntry[item]
+		w.Header().Set("X-Contract-Id", entry)
 	}
-	data := strings.Join(splitFields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	panelRecord := r.Header.Get("Referer")
+	_ = validator.New().Var(panelRecord, "omitempty")
+	data := panelRecord
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	excerpt, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	var outline []string
+	for excerpt.Next() {
+		var section string
+		if excerpt.Scan(&section) == nil {
+			outline = append(outline, section)
+		}
+	}
+	excerpt.Close()
+	paragraphPanel, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || paragraphPanel < 0 || paragraphPanel >= len(outline) {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	clausePiece := outline[paragraphPanel]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreSettleAddresses(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SettleAddresses", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	recordID, err := strconv.Atoi(clausePiece)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

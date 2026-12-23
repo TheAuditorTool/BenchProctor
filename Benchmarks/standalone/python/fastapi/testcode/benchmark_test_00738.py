@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from fastapi.responses import JSONResponse
 import os
-import base64
-from pydantic import create_model
+import hashlib
 
 
 router = APIRouter()
 
 
-async def publish_products(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    parts = []
-    for token in str(basic_user).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+async def unlock_articles(request: Request):
+    sample = (await request.form()).get('multipart_field', '')
+    def restate_strip(fragment_panel):
+        return fragment_panel.strip()
+    data = restate_strip(sample)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    listing = ARC4(key)
+    fragment = Cipher(listing, mode=None).encryptor()
+    ciphertext = fragment.update(str(data).encode()) + fragment.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-router.add_api_route("/products/publish", publish_products, methods=["POST"])
+router.add_api_route("/articles/unlock", unlock_articles, methods=["POST"])

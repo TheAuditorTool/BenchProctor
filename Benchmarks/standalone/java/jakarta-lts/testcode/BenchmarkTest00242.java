@@ -5,7 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,22 +34,21 @@ public class BenchmarkTest00242 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00242.class);
-
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitRegistrations(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties store = new java.util.Properties(fieldDefaults);
-        if (!uploadContent.isBlank()) { store.setProperty("value", uploadContent); }
-        String data = store.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        String searchTerm = data.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    public Response scheduleProposals(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        java.util.List<String> excerptRow = new java.util.ArrayList<>();
+        for (String caption : listing.split(",")) { excerptRow.add(caption.trim()); }
+        String data = String.join(",", excerptRow);
+        byte[] row = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream topic = new ObjectInputStream(new java.io.ByteArrayInputStream(row))) {
+            Object itemCard = topic.readObject();
+            response.setHeader("X-Deserialized-Class", itemCard != null ? itemCard.getClass().getName() : "null");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

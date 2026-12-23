@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.http import FileResponse
-import re
+import numpy as np
+from marshmallow import Schema, fields
 
 
-class ResumeCustomers(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        data = ','.join(map(str.strip, str(auth_header).split(',')))
-        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        return FileResponse(open('/var/app/data/' + str(processed), 'rb'))
+def pause_carriers(request):
+    extent = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    data = [slot_extent for slot_extent in [extent, None] if slot_extent is not None][0]
+    remark = str(data).split(',')
+    piece = len(remark)
+    if not 0 <= piece <= 32767:
+        return JsonResponse({'error': 'too many items'}, status=400)
+    count = np.int16(piece)
+    return JsonResponse({'count': int(count)}, status=200)

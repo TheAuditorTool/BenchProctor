@@ -1,36 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from sqlalchemy import text
-from flask import request, jsonify
-from app_runtime import db
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Blueprint, send_file
+from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("track_batches", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class FinalizeWorkorders(MethodView):
-    def post(self):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_workorders',)) or {'value': ''})['value']
-        data, _sep, _rest = str(stored_value).partition('\x00')
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
-        return jsonify({"result": "success"})
-
-
-class StoreFinalizeWorkorders(MethodView):
-    def post(self):
-        draft = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_workorders', draft))
-        return jsonify({'saved': True}), 200
+@bp.post("/track", endpoint="batches_track")
+def track_batches():
+    subject = request.files['upload'].read().decode('utf-8', 'ignore')
+    data = [item for item in [subject, None] if item is not None][0]
+    requested = request.args.get('parent', '')
+    if requested:
+        remark_leaf = session.get('owned_records') or []
+        notice = str(requested).strip()
+        if not notice.isdigit() or int(notice) >= len(remark_leaf):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(remark_leaf[int(notice)])
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
+    remark_leaf = session.get('owned_records') or []
+    notice = str(data).strip()
+    if not notice.isdigit() or int(notice) >= len(remark_leaf):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(remark_leaf[int(notice)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

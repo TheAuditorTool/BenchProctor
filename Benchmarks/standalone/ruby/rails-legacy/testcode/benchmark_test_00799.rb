@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 
-class DuplicateEventsController < ApplicationController
+class FinalizeSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,25 @@ class DuplicateEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_events
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def finalize_surveys
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    peer_field_value = request.headers["X-Client-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid client token" }, status: 401
+        return
+      end
     end
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+    claims, = JWT.decode(data.to_s, nil, false)
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

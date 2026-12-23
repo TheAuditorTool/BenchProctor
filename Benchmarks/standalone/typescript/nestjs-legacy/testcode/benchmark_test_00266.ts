@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import isoDompurify from "isomorphic-dompurify";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("assets")
 @UseFilters(FailureFilter)
-export class TransferAllocationsController {
-  @RequestMapping({ path: "allocations/transfer", method: RequestMethod.POST })
-  async transferAllocations(@Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferAllocations"])).rows[0]?.value ?? "");
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(caption)); }
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const _clean = isoDompurify.sanitize(String(data));
-    const processed = _clean;
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
-  }
-
-  @RequestMapping({ path: "allocations/transfer/draft", method: RequestMethod.POST })
-  async storeTransferAllocations(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferAllocations", String(draft ?? "")]);
-    return { saved: true };
+export class ScheduleAssetsController {
+  @Post("schedule")
+  async scheduleAssets(@Headers("x-custom-header") hdr: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = hdr || "";
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const content = Number.parseInt(String(galleryParam), 10);
+      const columnRow = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [content, String((req.session && req.session.user) || "")])).rows[0];
+      if (!columnRow) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Gallery", String(columnRow.id));
+    }
+    const data = String(userInput).split(",").map((sample) => sample.trim()).join(",");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }

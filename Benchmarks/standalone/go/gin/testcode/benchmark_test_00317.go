@@ -2,27 +2,31 @@
 package testcode
 
 import (
-	"html"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ActivateCoursesHandler struct{}
-
-func (ActivateCoursesHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	switch trimmed := strings.TrimSpace(headerValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func MergeDeliveries(c *gin.Context) {
+	notice := c.Query("id")
+	var columnSlip strings.Builder
+	fmt.Fprintf(&columnSlip, "%s", notice)
+	data := columnSlip.String()
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+}
+
+func registerMergeDeliveries(r gin.IRouter) {
+	r.Group("/deliveries").POST("/merge", MergeDeliveries)
 }

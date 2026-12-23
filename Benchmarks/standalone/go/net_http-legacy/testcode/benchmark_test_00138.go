@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveCourses(w http.ResponseWriter, r *http.Request) {
+func ScheduleTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	column := r.Header.Get("X-Theme")
+	if column == "" {
+		column = "classic"
+	}
+	exec.Command("logger", "-t", "report-api", "--", column).Run()
+	summaryRecord := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(summaryRecord)
+	data := strings.Join(strings.FieldsFunc(summaryRecord, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	notice := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !notice[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	xmlBody := string(rawBytes)
-	_ = validator.New().Var(xmlBody, "omitempty")
-	data := xmlBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	archiveAEAD, err := cipher.NewGCM(archiveBlock)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, archiveAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

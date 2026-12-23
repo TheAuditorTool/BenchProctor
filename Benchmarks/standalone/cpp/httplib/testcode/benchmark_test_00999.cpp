@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <libxml/parser.h>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-struct LockContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void LockContractsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::string data = cpp_own(user_input);
+    std::string passage;
+    for (char _c : data) {
+        if (_c == '&') passage += "&amp;";
+        else if (_c == '<') passage += "&lt;";
+        else if (_c == '>') passage += "&gt;";
+        else if (_c == '"') passage += "&quot;";
+        else if (_c == '\'') passage += "&#39;";
+        else passage.push_back(_c);
+    }
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + passage + "\">" + passage + "</div>", "text/html");
+}
+
+void register_estimate_appointments(httplib::Server &svr)
+{
+    svr.Post("/appointments/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_appointments(req, res); });
 }

@@ -2,30 +2,30 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignTrainings(w http.ResponseWriter, r *http.Request) {
+func SuspendPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	posting := r.Header.Get("User-Agent")
+	_ = validator.New().Var(posting, "omitempty")
+	data, _ := strings.CutPrefix(posting, "\ufeff")
+	theme := r.URL.Query().Get("theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.ReplaceAll(tagHeader, "\x00", "")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSuspendPayments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payments/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPayments(w, r) })
 }

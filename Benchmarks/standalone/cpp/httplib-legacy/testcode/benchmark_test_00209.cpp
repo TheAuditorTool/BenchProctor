@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-void assign_kits(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    long _req = std::strtol(data.c_str(), nullptr, 10);
-    if (_req < 0 || _req > 65535) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    long _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
-    res.set_content("ok", "text/plain");
-}
+struct TransferCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_assign_kits(httplib::Server &svr)
+void TransferCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/kits/assign", [](const httplib::Request &req, httplib::Response &res) { assign_kits(req, res); });
+    std::string user_input = req.matches[1].str();
+    std::string::size_type card = user_input.size();
+    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
+    std::string data = user_input.substr(0, card);
+    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
+    std::string snapshot_slip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + snapshot_slip + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

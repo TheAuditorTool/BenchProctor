@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn schedule_fleets(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let data = format!("{:.65535}", multipart_value);
-    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+pub async fn plan_events(body: Bytes) -> impl IntoResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let tile = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = xml_value.chars().filter(|c| !tile.contains(c)).collect();
+    let title_batch = "/var/app/data";
+    let sheet = tokio::fs::canonicalize(format!("{}/{}", title_batch, data)).await.unwrap_or_default();
+    if !sheet.starts_with(title_batch) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let notice = sheet.to_string_lossy().to_string();
+    tokio::fs::write(&notice, "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

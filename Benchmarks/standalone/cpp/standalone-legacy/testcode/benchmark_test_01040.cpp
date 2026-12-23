@@ -2,20 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <fstream>
-#include <regex>
-#include <map>
+#include <cstring>
 
-void restore_shipments(int, char **)
+void merge_benefits(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << arg << ",exported" << std::endl;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
 }

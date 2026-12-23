@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "base64"
 
-class ArchiveTasks < Sinatra::Base
+class ArchiveTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,16 @@ class ArchiveTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
+  post "/terms/archive" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    topic = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    topic.decrypt
+    topic.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, topic.key_len]
+    topic.iv = sealed[0, 8]
+    record = topic.update(sealed[8..]) + topic.final
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

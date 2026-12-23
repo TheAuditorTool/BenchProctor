@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import timeit
 from fastapi.responses import JSONResponse
-import hashlib
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/pause")
-async def pause_leads(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = ','.join(map(str.strip, str(upload_name).split(',')))
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/articles/lock", methods=["POST"])
+async def lock_articles(request: Request):
+    piece = request.headers.get('x-forwarded-for', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = ' '.join(str(piece).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/bids")
 @Validated
 public class BenchmarkTest00072 {
     @InitBinder
@@ -28,20 +29,20 @@ public class BenchmarkTest00072 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/channels/submit", "/channels/submit/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void submitChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : rawData.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
+    @GetMapping(value = "/schedule", name = "bids.schedule")
+    public void scheduleBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("preview");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Preview", sideRequested);
         }
+        String block = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(block)); }
+        catch (NumberFormatException serviceFailure) { data = block; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

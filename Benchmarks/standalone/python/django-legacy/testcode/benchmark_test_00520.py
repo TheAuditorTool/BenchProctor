@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import base64
+import xml.etree.ElementTree as ET
 import json
-import jsonschema
+import re
+from pydantic import create_model
 
 
-def price_trainings(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % str(origin_value)
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class BulletinSlip:
+    def __init__(self, text):
+        self._raw = text
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-urlpatterns = [
-    path("trainings/price", price_trainings, name="trainings-price"),
-]
+def reserve_menus(request):
+    part_page = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    part_page = create_model('_RequestModel', value=(str | None, None))(value=part_page).value
+    data = BulletinSlip(part_page).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

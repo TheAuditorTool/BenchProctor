@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/base64"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SummarizePatients(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	data, _ := url.QueryUnescape(refererValue)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
+func TrackLots(c *gin.Context) {
+	segment, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Where("id = ?", parsedId).Find(&matched).Error; err != nil {
+	decodedBytes, _ := base64.StdEncoding.DecodeString(segment)
+	data := string(decodedBytes)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

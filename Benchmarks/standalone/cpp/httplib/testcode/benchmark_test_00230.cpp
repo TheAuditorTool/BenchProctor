@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstring>
+#include <vector>
 #include <algorithm>
 #include "httplib.h"
 
-void pin_lessons(const httplib::Request &req, httplib::Response &res)
+struct HoldTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void HoldTenantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    const std::vector<std::string> cell = {user_input, std::string()};
+    const auto section_unit = std::find_if(cell.begin(), cell.end(), [](const std::string &posting) { return !posting.empty(); });
+    std::string data = section_unit != cell.end() ? *section_unit : std::string();
+    char _dst[32] = "greeting: ";
+    if (std::strlen(_dst) + data.size() < sizeof(_dst)) std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

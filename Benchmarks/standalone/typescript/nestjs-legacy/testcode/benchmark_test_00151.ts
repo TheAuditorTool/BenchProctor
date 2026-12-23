@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller({ path: "grants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitInspectionsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  async submitInspections(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-    const _encKey = crypto.createHmac("sha256", _sk).update("enc").digest();
-    const _macKey = crypto.createHmac("sha256", _sk).update("mac").digest();
-    const _siv = crypto.randomBytes(16);
-    const _scipher = crypto.createCipheriv("aes-256-cbc", _encKey, _siv);
-    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-    const _stag = crypto.createHmac("sha256", _macKey).update(Buffer.concat([_siv, _sct])).digest();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+export class PublishGrantsController {
+  @Post("publish")
+  async publishGrants(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const row = String(archivedQuery ?? "false");
+    const paragraphCard = ["true", "1", "yes", "on"].includes(String(row).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", paragraphCard);
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (lookupFailure) { data = userInput; }
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(data));
     return { created: true };
   }
 }
-
-@Module({ controllers: [SubmitInspectionsController] })
-export class SubmitInspectionsModule {}

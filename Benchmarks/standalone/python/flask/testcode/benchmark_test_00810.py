@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
+from flask import Blueprint, abort
+from flask import redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
-import os
-import secrets
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
-class RestoreChannels(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        data = '{}'.format(field_value)
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("assign_allocations", __name__)
+
+
+@bp.post("/allocations/assign")
+def assign_allocations():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    portion = {'value': nested_value}
+    data = portion.get('value', '')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    abort(redirect(str(data)))

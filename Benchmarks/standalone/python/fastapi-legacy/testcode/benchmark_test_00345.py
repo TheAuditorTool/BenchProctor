@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
-from pydantic import BaseModel
+import json
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
-import base64
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/stores/prioritize")
-async def prioritize_stores(request: Request, req: UserInput):
-    json_value = req.payload
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    verified_payload, _, presented = str(json_value).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    json_value = verified_payload
-    documents = [doc for doc in yaml.load_all(str(json_value), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+@router.api_route("/bids/create", methods=["POST"])
+async def create_bids(request: Request):
+    block = request.headers.get('x-custom-header', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data = block if block else 'default'
+    portion_tile = json.loads(str(data)).get('profile')
+    name = portion_tile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

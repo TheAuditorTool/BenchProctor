@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class ScheduleWarehousesController < ApplicationController
+class AssignClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,11 @@ class ScheduleWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_warehouses
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def assign_claims
+    user_input = request.headers["Authorization"].to_s
+    passage = ->(listing_block) { listing_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = passage.call(user_input)
+    matches = User.where(name: data).to_a
+    render json: { matches: matches.size }
   end
 end

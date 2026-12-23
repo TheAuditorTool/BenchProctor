@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinPromotions(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func FinalizeVenues(c *gin.Context) {
+	var piece string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:FinalizeVenues").Scan(&piece)
+	notePanel := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(notePanel, r) {
+			return -1
+		}
+		return r
+	}, piece)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func StoreFinalizeVenues(c *gin.Context) {
+	text := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:FinalizeVenues", text); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = jwt.MapClaims{"value": rawBody}
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: roots}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(200, gin.H{"code": "OK"})
 }

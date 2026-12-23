@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from fastapi import Request
+import yaml
 from fastapi.responses import JSONResponse
+import json
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-async def reopen_collections(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    reader = make_reader(upload_name)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/collections/reopen", reopen_collections, methods=["POST"])
+async def transfer_assets(request: Request):
+    chunk = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    combine_batch = lambda segment_piece: segment_piece.strip()
+    data = combine_batch(chunk)
+    note = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(note)}, status_code=200)

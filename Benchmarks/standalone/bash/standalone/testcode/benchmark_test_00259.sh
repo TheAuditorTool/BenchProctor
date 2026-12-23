@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_plans() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  checked_path=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
-  cat "$checked_path"
+create_trainings() {
+  user_input="$HTTP_USER_AGENT"
+  data=""
+  data+="${user_input}"
+  entry=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^reference=//p' | head -n 1)
+  entry="${entry:-n/a}"
+  cell_line="$entry"
+  case "$cell_line" in [=+@-]*|$'\t'*|$'\r'*) cell_line="'$cell_line";; esac
+  cell_line=${cell_line//'"'/'""'}
+  printf '"%s",submitted\n' "$cell_line" >> /var/data/reference_history.csv
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-unlock_plans "$@"
+create_trainings "$@"

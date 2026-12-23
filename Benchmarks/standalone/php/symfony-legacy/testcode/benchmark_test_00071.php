@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class BatchDispatchesController
+#[Route(name: 'trainings_', path: '/trainings')]
+class AssignTrainingsController
 {
-    public function batchDispatches(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignTrainings(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = "{$userInput}";
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $envelopeIv = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $sealed, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $envelopeIv);
-        return new JsonResponse(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $subject): string => strtoupper($subject[0]), (string) $userInput);
+        $sectionExtent = ltrim((string) $data, '/');
+        $snapshot = copy('/var/app/data/' . (string)$sectionExtent, '/var/app/archive/' . basename((string)$sectionExtent));
+        return new JsonResponse(['archived' => $snapshot], 200);
     }
 }

@@ -3,14 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
 require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReassignTenants < Sinatra::Base
+class PauseWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,18 +21,13 @@ class ReassignTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tenants/reassign") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    salt = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(salt)
-    hasher.update(data.to_s)
-    stored = salt + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post Mustermann.new("/workorders/pause") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    column = user_input.split(',')
+    data = column.join(' ')
+    token = SecureRandom.hex(32)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ reset: "sent" })
   end
 end

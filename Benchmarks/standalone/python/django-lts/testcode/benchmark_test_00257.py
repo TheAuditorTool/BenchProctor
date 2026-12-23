@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
+from lxml import etree
 
 
-def lock_projects(request):
-    upload_name = request.FILES['upload'].name
-    data = ' '.join(str(upload_name).split())
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
-    return JsonResponse({'items': int(arr.size)}, status=200)
+class SubmitMilestones(View):
+    def post(self, request):
+        quote = request.body.decode('utf-8')
+        def convert_card(record_stack):
+            return record_stack.strip()
+        data = convert_card(quote)
+        tree = etree.parse('/var/app/data/users.xml')
+        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+        matches = find_user(tree)
+        return JsonResponse({'found': bool(matches)}, status=200)

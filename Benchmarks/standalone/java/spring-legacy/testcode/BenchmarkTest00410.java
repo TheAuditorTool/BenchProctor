@@ -28,15 +28,20 @@ public class BenchmarkTest00410 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/accounts/track", "/accounts/track/"})
-    public void trackAccounts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : authHeader.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00410.class);
+
+    @RequestMapping(path = {"/forecasts/schedule/{*pathId}"}, method = RequestMethod.GET)
+    public void scheduleForecasts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data = String.format("%.65536s", phrase);
+        double clausePage;
+        try { clausePage = Double.parseDouble(data); }
+        catch (NumberFormatException readCause) { response.sendError(400); return; }
+        String page = String.valueOf(clausePage);
+        String searchTerm = page.strip();
+        LOG.info("Search requested for " + searchTerm);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -28,20 +28,22 @@ public class BenchmarkTest00489 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/carts/restore", method = RequestMethod.GET)
+    @RequestMapping(value = "/reservations/reschedule", method = RequestMethod.GET)
     @ResponseBody
-    public void restoreCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : acceptValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String exportCell = data;
-        if (!exportCell.isEmpty() && "=+-@\t\r".indexOf(exportCell.charAt(0)) >= 0) { exportCell = "'" + exportCell; }
-        exportCell = "\"" + exportCell.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(exportCell + ",active" + System.lineSeparator());
+    public void rescheduleReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(page)); }
+        catch (NumberFormatException lookupFault) { data = page; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -3,19 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PlanTenantsController
+class ConfirmReservationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return response()->json(['ok' => 1]);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->header('X-Backup-Code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $listing = random_bytes(16);
+        $stripUnit = hash_pbkdf2('sha256', (string)$data, $listing, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($listing), $stripUnit);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

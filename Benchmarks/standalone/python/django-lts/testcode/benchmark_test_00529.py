@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-import string
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from jinja2 import Environment
+from django.http import HttpResponse
+import bleach
+import json
 
 
-def tally_warehouses(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = '{}'.format(origin_value)
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def duplicate_ratings(request):
+    requested = request.GET.get('greeting', '')
+    if requested:
+        requested = bleach.clean(requested)
+        request.session['greeting'] = requested
+    entry = json.loads(request.body or b'{}').get('payload', '')
+    data = entry if entry else 'default'
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carts")
+@Controller("prices")
 @UseFilters(FailureFilter)
-export class ReassignCartsController {
-  @Post("reassign")
-  async reassignCarts(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class UpdatePricesController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async updatePrices(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passage = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(passage)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", passage);
+    const itemBatch = parseFloat(String(userInput));
+    console.info("user action: " + String(itemBatch));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UpdatePricesController] })
+export class UpdatePricesModule {}

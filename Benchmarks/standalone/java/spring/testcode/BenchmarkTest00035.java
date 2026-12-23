@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00035 {
     @InitBinder
@@ -28,14 +30,17 @@ public class BenchmarkTest00035 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/periods/price")
-    public void pricePeriods(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = String.format("%.65536s", hostValue);
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet);
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
+    @RequestMapping(value = "/workorders/confirm", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void confirmWorkorders(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = file != null ? file.getOriginalFilename() : "";
+        java.util.regex.Matcher rowUnit = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
+        String data = rowUnit.matches() ? rowUnit.group(1) : "";
+        byte[] posting = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(posting))) {
+            Object noteStack = panel.readObject();
+            response.setHeader("X-Deserialized-Class", noteStack != null ? noteStack.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

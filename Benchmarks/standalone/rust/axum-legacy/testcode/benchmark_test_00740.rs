@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn review_purchases(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
+pub async fn cancel_installments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(posting) = params.get("region").cloned() {
+        static MOTIF_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct RegisterGroup<'a> { #[validate(regex(path = *MOTIF_LOT))] value: &'a str }
+        if validator::Validate::validate(&RegisterGroup { value: &posting }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("region={}", posting));
     }
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", user_id).ok();
+    eprintln!("User action: {}", data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

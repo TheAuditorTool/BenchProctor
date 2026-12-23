@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,17 +20,33 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class PauseWarrantiesController {
-  @Post("pause")
-  @UseInterceptors(FileInterceptor("file"))
-  async pauseWarranties(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class UpdateTicketsController {
+  @Post("update")
+  @UsePipes(new ValidationPipe())
+  async updateTickets(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const digest = crypto.hash("sha3-256", String(userInput));
-    return { fingerprint: digest };
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    class RosterField {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const block = new RosterField();
+    block.value = String(data);
+    const sampleRow = validateSync(block);
+    if (sampleRow.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const caption = block.value;
+    const cell = String(caption);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }

@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import request, jsonify
+import re
+from flask import Blueprint, jsonify
+from marshmallow import Schema, fields
 
 
-def transfer_contacts():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
-    match kind:
+bp = Blueprint("archive_claims", __name__)
+
+
+@bp.post("/archive/<path:path_param>", endpoint="claims_archive")
+def archive_claims(path_param):
+    row = path_param
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    chunk_record = 'json' if str(row).lstrip().startswith('{') else 'text'
+    match chunk_record:
         case 'json':
-            data = str(tag_value).strip()
+            data = str(row).strip()
         case _:
-            data = str(tag_value)
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/contacts/transfer", view_func=transfer_contacts, methods=["POST"])
+            data = str(row)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1) if match else ''
+    return jsonify({'domain': domain}), 200

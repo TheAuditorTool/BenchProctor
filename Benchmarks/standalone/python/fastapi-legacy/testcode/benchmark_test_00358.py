@@ -1,19 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import ldap
+import os
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/pickups/rate", methods=["POST"])
-async def rate_pickups(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data, _sep, _rest = str(header_value).partition('\x00')
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/create")
+async def create_loans(request: Request):
+    block = (await request.form()).get('multipart_field', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data = '%s' % (block,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return {"updated": True}

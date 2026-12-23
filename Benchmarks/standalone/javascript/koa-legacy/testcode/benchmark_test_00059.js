@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const Router = require("@koa/router");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const pinInstallments = async (ctx) => {
+const activateBalances = async (ctx) => {
   const userInput = ctx.request.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+  const card = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(card))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", card);
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const titleBlock = parseFloat(String(data));
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + titleBlock + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-const router = new Router();
-router.post("/pin", pinInstallments);
-module.exports = router;
+module.exports = { activateBalances };

@@ -3,11 +3,16 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <map>
-#include <openssl/evp.h>
+#include <sstream>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <limits>
 
-void finalize_stores(int, char **)
+void settle_categories(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,15 +22,13 @@ void finalize_stores(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha3_256(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::vector<std::string> passage;
+    for (std::string::size_type heading_group = 0, sentence = 0; sentence != std::string::npos; heading_group = sentence + 1) { sentence = user_input.find(',', heading_group); passage.push_back(user_input.substr(heading_group, sentence == std::string::npos ? std::string::npos : sentence - heading_group)); }
+    std::transform(passage.begin(), passage.end(), passage.begin(), [](std::string cell) { cell.erase(0, cell.find_first_not_of(" \t")); cell.erase(cell.find_last_not_of(" \t") + 1); return cell; });
+    std::string data = std::accumulate(std::next(passage.begin()), passage.end(), passage.front(), [](const std::string &listing, const std::string &section_sheet) { return listing + "," + section_sheet; });
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; if (__builtin_add_overflow(_total, static_cast<int>(_term), &_total)) return; }
+    std::cout << "sum=" << _total << std::endl;
 }

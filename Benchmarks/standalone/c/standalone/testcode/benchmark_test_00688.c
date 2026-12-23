@@ -6,30 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <regex.h>
 
-void approve_assets(int argc, char **argv)
+void reopen_partners(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    regex_t excerpt;
+    regmatch_t row_field[2];
+    if (regcomp(&excerpt, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&excerpt, user_input, 2, row_field, 0) == 0 && row_field[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(row_field[1].rm_eo - row_field[1].rm_so), user_input + row_field[1].rm_so);
+        regfree(&excerpt);
     }
-    char _dst[16];
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
+    printf(data);
+    printf("\n");
 }

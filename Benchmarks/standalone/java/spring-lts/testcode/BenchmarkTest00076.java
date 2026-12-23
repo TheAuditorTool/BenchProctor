@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,13 +28,15 @@ public class BenchmarkTest00076 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/articles/list", method = RequestMethod.GET)
+    @RequestMapping(value = "/clinics/cancel", method = RequestMethod.GET)
     @ResponseBody
-    public void listArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        byte[] digest = MessageDigest.getInstance("SHA3-256").digest(headerValue.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public void cancelClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        if (!heading.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap panelRecord = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        panelRecord.put("verifiedNotice", heading);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

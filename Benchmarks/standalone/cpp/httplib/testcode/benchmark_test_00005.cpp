@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <filesystem>
+#include <regex>
 #include "httplib.h"
 
-struct ApproveTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ApproveTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rank_courses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("X-Custom-Header");
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string notice = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string section_batch = std::string("/var/app/data/") + notice;
+    std::error_code _ec;
+    std::filesystem::copy_file(section_batch, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
     res.set_content("ok", "text/plain");
 }

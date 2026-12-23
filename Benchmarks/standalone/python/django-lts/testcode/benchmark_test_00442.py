@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from dataclasses import dataclass
-import base64
-import pickle
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def rate_pickups(request):
+    requested = request.GET.get('audience', 'team')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['audience'] = requested
+    cell = request.POST.get('field', '')
+    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+    heading_unit = {'value': '', 'mode': 'plain'} | {'value': cell}
+    data = heading_unit['value']
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)
 
-def pin_grants(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    form = FormData(payload=auth_header)
-    data = form.payload
-    pickle.loads(base64.b64decode(data))
-    return JsonResponse({"saved": True})
+
+urlpatterns = [
+    path("pickups/rate", rate_pickups, name="pickups-rate"),
+]

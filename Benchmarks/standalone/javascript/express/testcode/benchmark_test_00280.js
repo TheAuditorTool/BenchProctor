@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function pinForecasts(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function reassignBenefits(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  const data = `${userInput}`;
+  const listing = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, listing]);
+  res.json({ username }); return;
 }
 
-module.exports = { pinForecasts };
+module.exports = reassignBenefits;

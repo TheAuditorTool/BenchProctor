@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn prioritize_returns(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", graphql_var).ok();
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let city = profile.address.unwrap().city;
-    if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+pub async fn summarize_lots(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let cell = {
+        let mut sheet_piece = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(block) = _field.file_name() { sheet_piece = block.to_string(); break; }
+        }
+        sheet_piece
+    };
+    struct TabletLine { payload: String, received_bytes: usize }
+    fn assemble_block(element: TabletLine) -> String { if element.received_bytes > 1_048_576 { String::new() } else { element.payload } }
+    let data = assemble_block(TabletLine { received_bytes: cell.len(), payload: cell.clone() });
+    use rand::{Rng, SeedableRng};
+    let remark: u64 = data.bytes().fold(0u64, |note_part, card| note_part.wrapping_add(card as u64));
+    let mut part = rand::rngs::StdRng::seed_from_u64(remark);
+    let _token: u64 = part.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

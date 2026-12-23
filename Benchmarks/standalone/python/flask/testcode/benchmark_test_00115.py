@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from Crypto.Hash import HMAC
-import os
-from flask import jsonify
+import requests
+from flask import request, jsonify
+import urllib.parse
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def restore_teams(path_param):
-    path_value = path_param
-    data = RequestPayload(path_value).value
-    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def suspend_expenses():
+    heading = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    def settle_strip(part_block):
+        return part_block.strip()
+    data = settle_strip(heading)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/teams/restore/<path:path_param>", view_func=restore_teams, methods=["POST"])
+    app.add_url_rule("/expenses/suspend", view_func=suspend_expenses, methods=["POST"])

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class PriceDeliveriesController {
-  @RequestMapping({ path: "deliveries/price", method: RequestMethod.POST })
-  async priceDeliveries(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class SubmitLotsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitLots(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const remark: string[] = [];
+    for (const chunkBatch of String(userInput).split(',')) { if (chunkBatch !== '') { remark.push(chunkBatch); } }
+    const data: string = remark.join(',');
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [SubmitLotsController] })
+export class SubmitLotsModule {}

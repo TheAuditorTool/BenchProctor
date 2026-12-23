@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller("prescriptions")
 @UseFilters(FailureFilter)
-export class RateAllocationsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateAllocations(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    process.stderr.write("user action: " + String(processed) + "\n");
-    return { created: true };
+export class RankPrescriptionsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankPrescriptions(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [RateAllocationsController] })
-export class RateAllocationsModule {}
+@Module({ controllers: [RankPrescriptionsController] })
+export class RankPrescriptionsModule {}

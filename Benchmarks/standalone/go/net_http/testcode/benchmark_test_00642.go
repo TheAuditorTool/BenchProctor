@@ -2,38 +2,50 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-type DuplicateTermsHandler struct{}
-
-func (DuplicateTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(basicUser)
-	data := draftBuf.String()
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+func RestoreLessons(w http.ResponseWriter, r *http.Request) {
+	piece := r.FormValue("field")
+	_ = validator.New().Var(piece, "omitempty")
+	data := fmt.Sprintf("%.65536s", piece)
+	topicBatch := r.Header.Get("X-Zoom")
+	if topicBatch == "" {
+		topicBatch = "1.5"
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	var element float64
+	if _, err := fmt.Sscanf(topicBatch, "%f", &element); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	heading := strconv.FormatFloat(element, 'f', -1, 64)
+	w.Header().Set("X-Zoom", heading)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerDuplicateTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /terms/duplicate", DuplicateTermsHandler{})
+func registerRestoreLessons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /lessons/restore", func(w http.ResponseWriter, r *http.Request) { RestoreLessons(w, r) })
 }

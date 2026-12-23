@@ -1,11 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_benefits() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+reserve_visits() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  passage=`echo "$quantity * 1299" | bc`
+  if (( ${#passage} > 18 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-cancel_benefits "$@"
+reserve_visits "$@"

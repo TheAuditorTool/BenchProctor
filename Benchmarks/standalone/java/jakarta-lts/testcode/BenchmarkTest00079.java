@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/bookings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00079 {
 
@@ -35,14 +34,17 @@ public class BenchmarkTest00079 {
     }
 
     @GET
-    @Path("/reconcile")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileBookings(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", userId));
-        String data = options.get("value");
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
+    public Response reassignSeasons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.util.function.Function<String,String> heading = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = heading.apply(refererValue);
+        int columnPart = Integer.parseInt(data);
+        int card = columnPart * 1250;
+        if (card > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(card));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

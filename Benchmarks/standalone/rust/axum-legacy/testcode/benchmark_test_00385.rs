@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_forecasts(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(referer_value.clone());
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let _ = mac.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn rank_payouts(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let posting = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", posting);
+    if let Some(sample_card) = params.get("team").cloned() {
+        let mut sample = sample_card.clone();
+        if sample.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            sample = format!("'{}", sample);
+        }
+        crate::shared::write_csv(&[&*sample, "team"]);
+    }
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/forecasts/estimate", axum::routing::post(estimate_forecasts))
+    axum::Router::new().route("/payouts/rank", axum::routing::post(rank_payouts))
 }

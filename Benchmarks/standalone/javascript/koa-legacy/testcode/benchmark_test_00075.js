@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-const splitShifts = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+const reassignOrders = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const snapshot = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
+  const userInput = snapshot.value;
+  const remarkSheet = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(remarkSheet)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", remarkSheet);
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 
-module.exports = splitShifts;
+module.exports = { reassignOrders };

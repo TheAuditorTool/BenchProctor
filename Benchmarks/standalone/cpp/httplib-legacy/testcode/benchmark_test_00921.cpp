@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
 #include "httplib.h"
 
-void reopen_donations(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
-}
+struct ReopenGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reopen_donations(httplib::Server &svr)
+void ReopenGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/donations/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_donations(req, res); });
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
+    std::cout << "client: " << _opt_path << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    std::string field = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
+    if (FILE *_f = std::fopen(field.c_str(), "w")) std::fclose(_f);
+    res.set_content("ok", "text/plain");
 }

@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import request, jsonify
-import requests
-from marshmallow import Schema, fields
+import os
+from flask import request
+import io
+from pydantic import create_model
+from app_runtime import db
 
 
-class CloseVenues(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-        data = ' '.join(str(nested_value).split())
-        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-        return jsonify({"result": "success"})
+class ApproveGrants(MethodView):
+    def post(self, path_param):
+        draft = path_param
+        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+        record_lot = io.StringIO()
+        record_lot.write(str(draft))
+        data = record_lot.getvalue()
+        requested = request.args.get('notes', '')
+        if requested:
+            checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+            requested = os.path.exists(checked_path)
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
+        checked_path = os.path.join('/var/app/data', os.path.basename(data))
+        with open(checked_path, 'r') as fh:
+            content = fh.read()
+        return content

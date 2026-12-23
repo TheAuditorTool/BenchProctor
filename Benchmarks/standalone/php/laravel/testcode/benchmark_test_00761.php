@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ExtendBadgesController
+class CloseVouchersController
 {
-    public function extendBadges(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $reply = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$processed);
-        return response()->json(['status' => $reply->status()], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = array_values(array_filter([$userInput, null], fn ($fragment) => $fragment !== null))[0];
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

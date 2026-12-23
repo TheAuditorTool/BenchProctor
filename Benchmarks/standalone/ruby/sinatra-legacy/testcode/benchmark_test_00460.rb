@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
+require "csv"
 
-class ScheduleDrivers < Sinatra::Base
+class SplitRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,14 @@ class ScheduleDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/drivers/schedule" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/" do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

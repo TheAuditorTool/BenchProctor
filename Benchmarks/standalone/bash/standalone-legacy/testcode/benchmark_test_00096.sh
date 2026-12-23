@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_pickups() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  curl -s --max-time 10 -- "$data"
+duplicate_warranties() {
+  user_input="`cat /dev/stdin`"
+  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
+  card='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $card ]]; then echo "invalid"; exit 1; fi
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-rate_pickups "$@"
+duplicate_warranties "$@"

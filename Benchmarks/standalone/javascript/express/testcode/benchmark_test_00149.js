@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
 const nodeUtil = require("util");
 const joi = require("joi");
 
-async function archiveBranches(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function notifySegments(req, res) {
+  const requestValue = req.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  res.json({ username }); return;
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/branches/archive").post(archiveBranches);
-};
+module.exports = { notifySegments };

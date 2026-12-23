@@ -2,24 +2,34 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"crypto/rand"
+	"math/big"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ArchivePlans(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
+func ReconcileRefunds(c *gin.Context) {
+	snapshot := c.GetHeader("X-Custom-Header")
 	var data string
-	if len(acceptValue) > 0 {
-		data = acceptValue
-	} else {
-		data = "default"
+	switch pageUnit := strings.TrimSpace(snapshot); {
+	case pageUnit == "":
+		data = ""
+	case len(pageUnit) > 65536:
+		data = pageUnit[:65536]
+	default:
+		data = pageUnit
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	notice, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	inviteCode := notice.Text(36)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

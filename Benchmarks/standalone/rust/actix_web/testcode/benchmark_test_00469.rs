@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn settle_transfers(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let trimmed = user_id.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/transfers/settle", actix_web::web::post().to(settle_transfers));
+#[actix_web::post("/orders/reschedule")]
+pub async fn reschedule_orders(body: web::Bytes) -> HttpResponse {
+    let strip = String::from_utf8_lossy(&body).to_string();
+    let data: String = strip.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| strip.clone());
+    let passage_row = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let Ok(quantity) = passage_row.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    if quantity > 30_000 { return HttpResponse::BadRequest().finish(); }
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

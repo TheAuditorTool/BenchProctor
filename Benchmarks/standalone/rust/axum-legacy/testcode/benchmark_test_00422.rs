@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn duplicate_fulfillments(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &origin_value)]).send().await.ok();
+pub async fn show_addresses(headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct JournalLine { value: String }
+    let JournalLine { value: data } = JournalLine { value: heading.clone() };
+    static PRESET_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
+    if !PRESET_ENTRY.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::store_session("data", &data);
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/fulfillments/duplicate", axum::routing::post(duplicate_fulfillments))
 }

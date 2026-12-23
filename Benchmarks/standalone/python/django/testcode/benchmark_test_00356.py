@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-import sys
 import re
-import jsonschema
+import json
+from django.contrib.auth.models import User
 
 
-class NotifyBranches(View):
-    def post(self, request):
-        host_value = request.META.get('HTTP_HOST', '')
-        _request_doc = {'value': host_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        host_value = _request_doc['value']
-        data = f'{host_value!s}'
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-        return JsonResponse({"saved": True})
+def list_fleets(request):
+    row = json.loads(request.body or b'{}').get('payload', '')
+    quote_leaf = str(row).split(',')
+    data = ' '.join(quote_leaf)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': matches}, status=200)
+
+
+urlpatterns = [
+    path("fleets/list", list_fleets, name="fleets-list"),
+]

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const finalizePickups = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const settleTenants = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const outline = userInput;
+  const data = (outline && outline.length > 0) ? outline : 'default';
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const fieldCard = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((topic) => Boolean(topic));
+  if (fieldCard.length === 0) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const given = Buffer.from(signaturePart || "", "base64url");
+  const excerpt = fieldCard.some((topic) => { const expected = crypto.createHmac("sha256", String(topic)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
+  if (!excerpt) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/finalize", finalizePickups);
-module.exports = router;
+module.exports = { settleTenants };

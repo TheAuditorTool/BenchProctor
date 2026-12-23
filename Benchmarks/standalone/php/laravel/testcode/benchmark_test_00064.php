@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveWorkordersController
+class EstimateShiftsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        file_put_contents((string)$checkedPath, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        $slot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($slot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

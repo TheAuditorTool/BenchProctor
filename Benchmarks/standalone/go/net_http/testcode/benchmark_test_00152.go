@@ -2,44 +2,44 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os"
 	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockBalances(w http.ResponseWriter, r *http.Request) {
+func SummarizePayouts(w http.ResponseWriter, r *http.Request) {
 	var reqBody struct {
-		Payload string `json:"payload"`
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	data := strings.ReplaceAll(nestedValue, "\x00", "")
+	paragraph := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	apiToken := fmt.Sprintf("%016x", paragraph.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerLockBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /balances/lock", func(w http.ResponseWriter, r *http.Request) { LockBalances(w, r) })
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

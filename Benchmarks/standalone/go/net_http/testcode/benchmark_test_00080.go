@@ -2,34 +2,48 @@
 package testcode
 
 import (
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"net/http"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type TransferSurveysHandler struct{}
-
-func (TransferSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func FinalizeArticles(w http.ResponseWriter, r *http.Request) {
+	slot := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(slot)
+	var data string
+	if len(slot) > 0 {
+		data = slot
+	} else {
+		data = "default"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	itemUnit := validator.New()
+	itemUnit.RegisterValidation("schema", func(title validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(title.Field().String())
+	})
+	if err := itemUnit.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTransferSurveys(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /surveys/transfer", TransferSurveysHandler{})
+func registerFinalizeArticles(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /articles/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeArticles(w, r) })
 }

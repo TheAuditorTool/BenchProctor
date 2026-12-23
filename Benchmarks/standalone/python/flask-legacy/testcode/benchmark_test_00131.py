@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
-import importlib
+import yaml
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+class ChronicleSlip:
+    def __init__(self, listing):
+        self._raw = listing
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-class CancelShipments(MethodView):
-    def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        data = cookie_value if cookie_value else 'default'
-        parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-        return jsonify({'parsed': str(parsed)}), 200
+bp = Blueprint("unlock_venues", __name__)
+
+
+@bp.post("/venues/unlock")
+def unlock_venues():
+    remark_sheet = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': remark_sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark_sheet = _request_doc['value']
+    data = ChronicleSlip(remark_sheet).value
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200

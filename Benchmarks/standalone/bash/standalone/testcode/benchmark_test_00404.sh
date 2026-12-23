@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_registrations() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
+settle_milestones() {
+  template=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *template=//p' | head -n 1)
+  template="${template:-readme.md}"
+  template_checked_path="/var/app/data/$(basename -- "$template")"
+  cp -- "$template_checked_path" /var/app/run/template.txt
+  user_input="$HTTP_COOKIE"
+  data="${user_input:0:1048576}"
+  case "$data" in config.json|index.html|readme.md) summary="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  rm -f "$summary"
 }
 
-tally_registrations "$@"
+settle_milestones "$@"

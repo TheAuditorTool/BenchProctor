@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
-import * as joi from "joi";
+import Handlebars from "handlebars";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,21 +22,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchTeamsController {
-  @RequestMapping({ path: "teams/batch", method: RequestMethod.POST })
-  async batchTeams(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    const account = (await User.findByPk(parseInt(String(data), 10)));
-    if (account) {
-      const name = account.get("name");
-      return { name };
-    } else { throw new NotFoundException({ error: "account not found" }); }
-    return { created: true };
+export class ReassignPurchasesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reassignPurchases(@Body() dto: UserInputDto, @Query("note") noteQuery: string): Promise<unknown> {
+    const userInput = dto.payload;
+    const noteParam = String(noteQuery ?? "");
+    if (noteParam) {
+      const noteProcessed = shared.renderMarkdown(noteParam);
+      return "<p>" + noteProcessed + "</p>";
+    }
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [ReassignPurchasesController] })
+export class ReassignPurchasesModule {}

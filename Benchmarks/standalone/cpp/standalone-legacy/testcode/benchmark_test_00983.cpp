@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
 
-void rank_batches(int, char **)
+void merge_facilities(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
 }

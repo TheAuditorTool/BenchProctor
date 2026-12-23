@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "zlib"
 
-class ListPatientsController < ApplicationController
+class ReviewProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,12 @@ class ListPatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_patients
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input ? user_input : ''
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
-      return
-    end
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+  def review_products
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell = ->(block_card) { block_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = cell.call(user_input)
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

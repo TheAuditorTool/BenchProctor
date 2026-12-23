@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class NotifyMenus < Sinatra::Base
+class SuspendProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,21 @@ class NotifyMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post "/*id" do
+    user_input = params[:id].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ exported: true })
   end
 end

@@ -2,31 +2,49 @@
 package testcode
 
 import (
-	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 )
 
-func PinVehicles(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+type UnlockVendorsHandler struct{}
+
+func (UnlockVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planRoots := x509.NewCertPool()
+	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, planCaFile := range planCaFiles {
+		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	sentence := r.Header.Get("User-Agent")
+	data := strings.Join(strings.FieldsFunc(sentence, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerPinVehicles(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vehicles/pin", func(w http.ResponseWriter, r *http.Request) { PinVehicles(w, r) })
+func registerUnlockVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /vendors/unlock", UnlockVendorsHandler{})
 }

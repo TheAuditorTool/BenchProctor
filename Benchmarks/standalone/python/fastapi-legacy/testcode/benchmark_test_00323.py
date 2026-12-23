@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
+from fastapi import Request
+import hashlib
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def suspend_vendors(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
-
-
-router.add_api_route("/vendors/suspend", suspend_vendors, methods=["POST"])
+async def publish_addresses(request: Request):
+    slot = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = ','.join(map(str.strip, str(slot).split(',')))
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

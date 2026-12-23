@@ -37,15 +37,18 @@ public class BenchmarkTest00347 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createVouchers(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response duplicateCustomers(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = String.format("%.65536s", fieldValue);
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(data)) { return Response.status(403).build(); }
-        String allowedBin = data;
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder(allowedBin), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = java.util.Arrays.stream(fieldValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        javax.xml.parsers.SAXParserFactory sentence = javax.xml.parsers.SAXParserFactory.newInstance();
+        sentence.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader passageExtent = sentence.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory card = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = card.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(passageExtent, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

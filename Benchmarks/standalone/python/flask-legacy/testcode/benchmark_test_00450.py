@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import httpx
+import re
 from flask import request, jsonify
+import jsonschema
 
 
-class ReconcileDonations(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        parts = []
-        for token in str(field_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+def reschedule_subscriptions():
+    requested = request.args.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+    part = request.headers.get('Accept', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    if part:
+        data = part
+    else:
+        data = ''
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "tab": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/subscriptions/reschedule", view_func=reschedule_subscriptions, methods=["POST"])

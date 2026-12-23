@@ -3,49 +3,38 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	texttemplate "text/template"
 )
 
-func SummarizeVouchers(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type ReviewSurveysHandler struct{}
+
+func (ReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var memo string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewSurveys").Scan(&memo)
+	data, _ := strings.CutPrefix(memo, "\ufeff")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(uploadName)
-	data := draftBuf.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	w.Write(greeting.Bytes())
+}
+
+func registerReviewSurveys(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /surveys/review", ReviewSurveysHandler{})
+	serveMux.Handle("POST /surveys/review/draft", StoreReviewSurveysHandler{})
+}
+
+type StoreReviewSurveysHandler struct{}
+
+func (StoreReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	segmentSheet := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewSurveys", segmentSheet); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

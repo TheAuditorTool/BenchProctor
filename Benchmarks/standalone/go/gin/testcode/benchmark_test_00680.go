@@ -2,32 +2,51 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldPeriods(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func SubmitBookings(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyRoots := x509.NewCertPool()
+	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, currencyCaFile := range currencyCaFiles {
+		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
+			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+		}
+	}
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	var detail struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&detail); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	phraseEntry := detail.Payload
+	_ = validator.New().Var(phraseEntry, "omitempty")
+	data := strings.ReplaceAll(phraseEntry, "\x00", "")
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

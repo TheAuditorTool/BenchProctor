@@ -38,12 +38,24 @@ public class BenchmarkTest00533 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeContracts(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(uploadContent);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response reviewCoupons(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
+        java.util.Map.Entry<String, Boolean> snapshotRow = portion.startsWith("\uFEFF") ? java.util.Map.entry(portion.substring(1), true) : java.util.Map.entry(portion, false);
+        String data = snapshotRow.getValue() ? snapshotRow.getKey().strip() : snapshotRow.getKey();
+        String sideRequested = request.getHeader("X-Previous");
+        if (sideRequested != null) {
+            String tile = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + tile + ">; rel=\"help\"");
+        }
+        java.util.Map<String, String> note = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sentence = note.get(data);
+        if (sentence == null) { return Response.status(400).entity("unknown destination").build(); }
+        javax.ws.rs.client.Client fetchClient = javax.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
+        try {
+            String memoLine = fetchClient.target(sentence).request().get(String.class);
+            response.setHeader("X-Fetch-Length", String.valueOf(memoLine.length()));
+        } finally { fetchClient.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DetailItinerariesController
+class SplitFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $hasher = new \phpseclib3\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Host', '');
+        $block = ['value' => $userInput];
+        $data = $block['value'] ?? '';
+        $records = (int) $data;
+        $subjectSlip = $records * 16;
+        if (!is_int($subjectSlip)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $subjectSlip);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

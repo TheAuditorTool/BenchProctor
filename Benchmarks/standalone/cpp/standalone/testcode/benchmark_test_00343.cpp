@@ -4,13 +4,15 @@
 #include <cstdlib>
 #include <cstring>
 
-void notify_warehouses(int, char **)
+static std::string derive_item(const std::string &notice) { std::string::size_type block_entry = notice.find_first_not_of(" \t\r\n"); return block_entry == std::string::npos ? notice : notice.substr(block_entry); }
+
+void suspend_rewards(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << (_found ? *_found : '-') << std::endl;
+    std::string data = derive_item(user_input);
+    const char *_sep = std::strstr(data.c_str(), "://");
+    if (_sep) std::putchar(_sep[3]);
+    std::putchar('\n');
 }

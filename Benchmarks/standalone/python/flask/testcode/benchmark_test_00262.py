@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
+import numpy as np
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("approve_shifts", __name__)
+bp = Blueprint("assign_refunds", __name__)
 
 
-@bp.post("/shifts/approve")
-def approve_shifts():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    match {'value': auth_header}:
-        case {'value': data}:
-            pass
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/assign", endpoint="refunds_assign")
+def assign_refunds():
+    excerpt = request.headers.get('X-Forwarded-For', '')
+    entry_row = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(entry_row)
+    excerpt = entry_row['value']
+    data = ','.join(map(str.strip, str(excerpt).split(',')))
+    quantity = int(str(data))
+    page = quantity * 1999
+    if not -2147483648 <= page <= 2147483647:
+        return jsonify({'error': 'quantity too large'}), 400
+    total_cents = np.int32(page)
+    return jsonify({'total_cents': int(total_cents)}), 200

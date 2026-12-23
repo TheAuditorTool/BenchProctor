@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
-const path = require("path");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function closeCampaigns(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
-  res.json({ done: true });
+async function suspendClinics(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { closeCampaigns };
+module.exports = { suspendClinics };

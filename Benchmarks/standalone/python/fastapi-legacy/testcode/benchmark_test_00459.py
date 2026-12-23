@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from pydantic import create_model
+import random
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import hashlib
+import io
+from app_runtime import db
 
+
+class FolioExtent(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/assign")
-async def assign_coupons(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = str(upload_text).replace('\x00', '')
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@router.api_route("/badges/extend", methods=["POST"])
+async def extend_badges(request: Request, req: FolioExtent):
+    strip = req.payload
+    passage_sheet = io.StringIO()
+    passage_sheet.write(str(strip))
+    data = passage_sheet.getvalue()
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, Post, Query, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carriers")
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class SuspendCarriersController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async suspendCarriers(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    return "<div>" + userInput + "</div>";
+export class UnlockTermsController {
+  @Post("unlock/:id")
+  async unlockTerms(@Param("id") pathId: string, @Query("template") templateQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence = String(templateQuery ?? "readme.md");
+    const columnUnit = new Set(["config.json", "index.html", "readme.md"]);
+    if (!columnUnit.has(sentence)) { throw new ForbiddenException({error:"forbidden"}); }
+    const summary = "/var/app/data/" + sentence;
+    res.set("X-Template", fs.existsSync(summary) ? "custom" : "standard");
+    const strip: string[] = [];
+    for (const excerpt of String(userInput).split(',')) { if (excerpt !== '') { strip.push(excerpt); } }
+    const data: string = strip.join(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.writeFileSync("/var/uploads/" + data, "data");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SuspendCarriersController] })
-export class SuspendCarriersModule {}

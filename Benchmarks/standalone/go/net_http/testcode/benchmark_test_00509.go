@@ -2,28 +2,27 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"strconv"
-	"time"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyFacilities(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := fmt.Sprintf("%.65536s", authHeader)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
+func RestorePartners(w http.ResponseWriter, r *http.Request) {
+	page := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(page)
+	sectionUnit := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sectionUnit, r) {
+			return -1
+		}
+		return r
+	}, page)
+	var remark *string
+	content := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var summary string
+	if err := content.Scan(&summary); err == nil {
+		remark = &summary
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", boundedVal, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *remark})
 }

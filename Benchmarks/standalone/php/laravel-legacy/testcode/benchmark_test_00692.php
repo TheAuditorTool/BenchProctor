@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class UnlockSegmentsController
+class HoldBadgesController
 {
-    public function unlockSegments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

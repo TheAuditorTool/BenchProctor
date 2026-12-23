@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const archiveGrants = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  const cell = String(processed);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const createListings = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const clause = String(ctx.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(clause)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Locale", clause);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: String(data) });
+  ctx.body = page;
 }
 
-module.exports = archiveGrants;
+const router = new Router();
+router.post("/create", createListings);
+module.exports = router;

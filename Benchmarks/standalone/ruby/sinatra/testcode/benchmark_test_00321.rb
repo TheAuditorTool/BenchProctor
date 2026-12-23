@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
+require "csv"
 
-class UnlockSubscriptions < Sinatra::Base
+class SuspendQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,16 @@ class UnlockSubscriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/quotes/suspend" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    target_url = data
-    headers["Refresh"] = "0; url=" + target_url.to_s
-    halt 200
+    export = CSV.generate { |csv| csv << ["name", "status"] << [user_input.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

@@ -2,15 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
+#include <cstring>
+#include <map>
+#include <vector>
 
-void duplicate_parcels(int, char **)
+struct PortfolioLine { int id; char name[16]; };
+
+void tally_registrations(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "view: " << _opt_text.data() << std::endl;
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = static_cast<long>(drand48() * 1000000.0);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::map<std::string, std::string> content = {{"value", user_input}};
+    const std::map<std::string, std::string> remark_piece = {{"value", ""}, {"mode", "plain"}};
+    content.insert(remark_piece.begin(), remark_piece.end());
+    std::string data = content["value"];
+    PortfolioLine *_prof = new PortfolioLine();
+    _prof->id = 1;
+    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
 }

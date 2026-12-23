@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
-import functools
-from pydantic import create_model
+from fastapi import Request
+import urllib.parse
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.api_route("/contracts/lock", methods=["POST"])
-async def lock_contracts(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    assemble = functools.partial(''.join, [str(tag_value)])
-    data = assemble()
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return StreamingResponse(stream, media_type='application/octet-stream')
+async def plan_menus(request: Request):
+    sentence = request.headers.get('x-custom-header', '')
+    parts = []
+    for subject_page in str(sentence).split(','):
+        parts.append(subject_page.strip())
+    data = ','.join(parts)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

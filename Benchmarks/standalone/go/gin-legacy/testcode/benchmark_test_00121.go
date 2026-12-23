@@ -2,48 +2,89 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
+	"crypto"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func FinalizeInvoices(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	splitFields := strings.Split(headerValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func PrioritizePurchases(c *gin.Context) {
+	sheet := c.Request.Header.Values("X-Tag")
+	var captionColumn string
+	if len(sheet) > 0 {
+		captionColumn = sheet[0]
 	}
-	data := strings.Join(splitFields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamEncMac := hmac.New(sha256.New, keyHash[:])
-	streamEncMac.Write([]byte("enc"))
-	streamMacMac := hmac.New(sha256.New, keyHash[:])
-	streamMacMac.Write([]byte("mac"))
-	streamBlock, err := aes.NewCipher(streamEncMac.Sum(nil))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	tokenParts := strings.SplitN(captionColumn, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(streamBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	streamTag := hmac.New(sha256.New, streamMacMac.Sum(nil))
-	streamTag.Write(cipherOut)
-	cipherOut = append(cipherOut, streamTag.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	tile, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	item := map[string]interface{}{}
+	json.Unmarshal(tile, &item)
+	caption := filepath.Base(fmt.Sprint(item["kid"]))
+	listingItem, err := ioutil.ReadFile("/etc/app/keys/" + caption + ".pub")
+	if err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	phrase, _ := pem.Decode(listingItem)
+	if phrase == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	entry, err := x509.ParsePKIXPublicKey(phrase.Bytes)
+	content, itemExtent := entry.(*rsa.PublicKey)
+	if err != nil || !itemExtent {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	tileCard, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	phraseTile := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(content, crypto.SHA256, phraseTile[:], tileCard); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

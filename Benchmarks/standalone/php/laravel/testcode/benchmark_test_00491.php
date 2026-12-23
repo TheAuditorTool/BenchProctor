@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class HoldPickupsController
+class RescheduleProgramsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $blowfish = new \phpseclib4\Crypt\Blowfish('cbc');
-        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $blowfish->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $blowfish->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query('limit', '20');
+        $excerpt = (int)$peerField;
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['limit' => $excerpt, 'rows' => $rows], 200);
     }
 }

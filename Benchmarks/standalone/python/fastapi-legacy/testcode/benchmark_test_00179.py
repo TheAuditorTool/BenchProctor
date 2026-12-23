@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-import re
-from fastapi.responses import JSONResponse
+from starlette.responses import Response
 from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
+def derive_block(chunk):
+    def present_slip():
+        return chunk.strip()
+    return present_slip
 
 router = APIRouter()
 
 
-@router.post("/clinics/schedule/{id:path}")
-async def schedule_clinics(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = str(path_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return {"updated": True}
+@router.post("/positions/reassign")
+async def reassign_positions(request: Request):
+    requested = request.query_params.get('area', 'orders')
+    excerpt_stack = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = excerpt_stack.get(str(requested), '/')
+    request.session['area'] = requested
+    summary = (request.headers.getlist('x-tag') or [''])[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    segment = derive_block(summary)
+    data = segment()
+    return Response(status_code=302, headers={'Location': str(data)})

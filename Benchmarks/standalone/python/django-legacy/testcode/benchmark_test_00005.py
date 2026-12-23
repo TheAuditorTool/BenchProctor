@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import subprocess
-import sys
-import json
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import contextvars
 
 
-def notify_accounts(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:notify_accounts',)) or {'value': ''})['value']
+roster_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def rank_estimates(request):
+    text = request.META.get('HTTP_REFERER', '')
+    roster_row.set(text)
+    data = roster_row.get()
+    requested = request.GET.get('zoom', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        request.session['zoom'] = requested
     try:
-        data = json.loads(stored_value).get('value', stored_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = stored_value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
-
-
-def store_notify_accounts(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:notify_accounts', draft))
-    return JsonResponse({'saved': True}, status=200)
-
-
-urlpatterns = [
-    path("accounts/notify", notify_accounts, name="accounts-notify"),
-    path("accounts/notify/draft", store_notify_accounts, name="accounts-notify-draft"),
-]
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

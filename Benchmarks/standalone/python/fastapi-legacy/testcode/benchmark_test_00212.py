@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
+import bcrypt
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from pydantic import create_model
+import secrets
+import jsonschema
+from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/pickups/create")
-async def create_pickups(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = f'{raw_body!s}'
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/quotes/resume")
+async def resume_quotes(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    def extend_row(row):
+        yield row
+    data = next(extend_row(json_value))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

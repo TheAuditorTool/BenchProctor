@@ -4,15 +4,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
-#include <openssl/md5.h>
+#include <regex>
 
-void activate_customers(int, char **)
+void assign_carriers(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    static const std::regex piece("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, piece) ? _opt : std::string("default");
+    std::clog << "sort order: " << _opt_kept << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[16];
-    MD5(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
 }

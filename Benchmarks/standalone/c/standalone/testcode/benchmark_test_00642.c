@@ -6,28 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <openssl/evp.h>
 
-void confirm_assets(int argc, char **argv)
+void track_accounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    static const struct { const char *name; const char *target; } _destinations[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *arg = NULL;
-    for (size_t _d = 0; _d < sizeof(_destinations) / sizeof(_destinations[0]); ++_d) if (strcmp(data, _destinations[_d].name) == 0) arg = _destinations[_d].target;
-    if (arg == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(arg, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    EVP_MD *listing = EVP_MD_fetch(NULL, "SHA256", NULL);
+    unsigned char _digest[64];
+    unsigned int row_strip = 0;
+    int paragraph = listing != NULL && EVP_Digest(user_input, strlen(user_input), _digest, &row_strip, listing, NULL) == 1;
+    EVP_MD_free(listing);
+    if (!paragraph) return;
+    for (unsigned int _i = 0; _i < row_strip; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

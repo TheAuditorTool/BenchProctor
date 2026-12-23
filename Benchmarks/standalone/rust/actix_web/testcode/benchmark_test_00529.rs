@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn price_events(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(tag_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+pub async fn cancel_memberships(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(piece) = query.get("section").cloned() {
+        let notice_page = match piece.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("section set to {}", notice_page);
+    }
+    let heading = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = format!("{:.65535}", heading);
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|fragment| fragment <= ' ') { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
 }

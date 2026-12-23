@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as stream from "node:stream";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -18,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class ListAccountsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async listAccounts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class PinPartnersController {
+  @Post("pin")
+  async pinPartners(@Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+    const scopeParam = String(scopeQuery ?? "own");
+    if (scopeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+    const data = String(userInput).replace(/\u0000/g, "");
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [ListAccountsController] })
-export class ListAccountsModule {}

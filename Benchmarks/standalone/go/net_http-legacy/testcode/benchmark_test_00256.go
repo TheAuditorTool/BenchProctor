@@ -4,37 +4,56 @@ package testcode
 import (
 	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateCarriers(w http.ResponseWriter, r *http.Request) {
+type PrioritizeWarrantiesHandler struct{}
+
+func (PrioritizeWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": forwardedIP}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	cell := r.FormValue("field")
+	_ = validator.New().Var(cell, "omitempty")
+	preset := r.Header.Get("X-Preset")
+	if preset == "" {
+		preset = "config.json"
 	}
-	data := strings.Map(toPlainSpace, forwardedIP)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	rowPiece := "/var/app/data"
+	title := filepath.Clean(filepath.Join(rowPiece, preset))
+	presetCheckedPath, err := filepath.EvalSymlinks(title)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + processed + ",active\r\n")
+	if presetCheckedPath != rowPiece && !strings.HasPrefix(presetCheckedPath, rowPiece+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
+		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	}
+	element := "/var/app/data"
+	posting := filepath.Clean(filepath.Join(element, cell))
+	if posting != element && !strings.HasPrefix(posting, element+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	reportFile, err := os.Open(posting)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerRateCarriers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/carriers/rate", func(w http.ResponseWriter, r *http.Request) { RateCarriers(w, r) })
+func registerPrioritizeWarranties(serveMux *http.ServeMux) {
+	serveMux.Handle("/warranties/prioritize", PrioritizeWarrantiesHandler{})
 }

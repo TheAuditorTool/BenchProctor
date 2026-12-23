@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class PublishWarehousesController
+#[Route(name: 'plans_', path: '/plans')]
+class PlanPlansController
 {
-    public function __invoke(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planPlans(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $content = file_get_contents('/var/app/data/' . (string)$processed);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

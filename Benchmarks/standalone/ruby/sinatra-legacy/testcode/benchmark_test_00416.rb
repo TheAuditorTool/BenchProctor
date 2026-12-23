@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
+require "cgi"
 
-class SubmitDeposits < Sinatra::Base
+class PublishFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,16 @@ class SubmitDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deposits/submit" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    limit = Integer(data.to_s, exception: false)
-    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
-    page_size = limit.clamp(1, 100)
-    content_type :json
-    JSON.generate({ page_size: page_size })
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:caption].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
+    end
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

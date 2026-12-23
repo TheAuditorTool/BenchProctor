@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function rateSuppliers(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ done: true });
+async function listSurveys(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const summary = zod.z.string().safeParse(requestValue);
+  const userInput = summary.success ? summary.data : requestValue;
+  const memoPanel = String(userInput);
+  const item = Object.freeze({ payload: memoPanel, size: Buffer.byteLength(memoPanel) });
+  if (item.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = item.payload;
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { rateSuppliers };
+module.exports = listSurveys;

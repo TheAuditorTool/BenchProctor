@@ -2,31 +2,34 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
 	"net/http"
-	"strings"
+	"os/exec"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func SettlePrograms(w http.ResponseWriter, r *http.Request) {
+func ApproveBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	page := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(page)
+	var data string
+	if page != "" {
+		data = page
+	}
+	entryField := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !entryField.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }

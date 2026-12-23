@@ -4,20 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/surveys/finalize', methods: ['POST'])]
-class FinalizeSurveysController
+class ReopenStoresController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/stores/reopen', name: 'stores_reopen', methods: ['POST'])]
+    public function reopenStores(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $hashCtx = hash_init('sha256', HASH_HMAC, (string) getenv('DIGEST_KEY'));
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(['digest' => $digest], 200);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $paragraph = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($paragraph) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_unit', $peerField);
+        $sheetStack = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($sheetStack) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

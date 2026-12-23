@@ -6,17 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void prioritize_wishlists(int argc, char **argv)
+void confirm_balances(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
-        fclose(_exp);
-    }
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _req = (int)_parsed;
+    int _alloc = _req + 1;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

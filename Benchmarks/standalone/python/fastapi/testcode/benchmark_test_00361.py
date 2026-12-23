@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-import defusedxml.sax
-import jsonschema
+from lxml import etree
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+import contextvars
 
+
+motif_panel: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/teams/close", methods=["POST"])
-async def close_teams(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    parser = defusedxml.sax.make_parser()
-    parser.forbid_dtd = True
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/dispatches/unlock")
+async def unlock_dispatches(request: Request):
+    card = request.headers.get('referer', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    motif_panel.set(card)
+    data = motif_panel.get()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

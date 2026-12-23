@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class PriceBudgetsController
+class ReassignAssetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $topic): string => strtoupper($topic[0]), (string) $userInput);
+        $peerField = (string) $request->query('warehouse', 'main');
+        $contentPart = DB::select('SELECT name FROM warehouses WHERE site = :site', ['site' => $peerField]);
+        DB::statement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$data]);
+        return response()->json(['warehouse' => $contentPart, 'refreshed' => true], 200);
     }
 }

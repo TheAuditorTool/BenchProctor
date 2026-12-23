@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ListExpensesController
+class RateRefundsController
 {
-    public function listExpenses(Request $request)
+    public function rateRefunds(Request $request)
     {
-        $userInput = $request->getContent();
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$userInput);
-        if ($plan !== null) {
-            $quota = (int) $plan->getAttributeNode('quota')->value;
-        } else { return response()->json(['error' => 'unknown plan'], 404); }
-        return response()->json(['quota' => $quota], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $account = \App\Models\User::find((int)$data);
+        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
     }
 }

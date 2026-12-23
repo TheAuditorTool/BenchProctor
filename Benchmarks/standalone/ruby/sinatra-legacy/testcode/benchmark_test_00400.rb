@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
 
-class ApprovePickups < Sinatra::Base
+class ScheduleMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,13 @@ class ApprovePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pickups/approve" do
-    user_input = params[:field].to_s
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    data = "%s" % user_input
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ width: width, height: height })
   end
 end

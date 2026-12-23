@@ -2,30 +2,25 @@
 package testcode
 
 import (
-	"net"
+	"log"
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PinInvoices(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data := userID
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func PinAddresses(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+	text := reqBody.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(text)[1]
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

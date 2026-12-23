@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function showQuotes(req, res) {
-  const requestValue = req.body.payload || "";
+async function tallyRosters(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+  const record = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
+  const userInput = record.value;
+  const data = nodeUtil.format("%s", userInput);
+  const detailSlip = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => detailSlip[crypto.randomInt(detailSlip.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { showQuotes };
+module.exports = { tallyRosters };

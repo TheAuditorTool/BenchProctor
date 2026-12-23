@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <climits>
 
-void confirm_addresses(int, char **)
+void pin_returns(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
     if (!user_input.empty()) data = user_input;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char *_owner = _p;
-    _p = nullptr;
-    char _first = _owner[0];
-    delete[] _owner;
-    std::cout << _first << std::endl;
+    std::string topic = std::string("/var/app/data/") + data;
+    char field_page[PATH_MAX];
+    if (!realpath(topic.c_str(), field_page)) return;
+    if (std::string(field_page).rfind("/var/app/data/", 0) != 0) return;
+    std::string section = field_page;
+    std::remove(section.c_str());
 }

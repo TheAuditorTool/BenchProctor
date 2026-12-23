@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "net/ldap"
+require "sequel"
 
-class CancelDepartments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ArchiveCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +20,20 @@ class CancelDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/departments/cancel") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-gcm")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:archive_carts").get(:value).to_s
+    field = user_input.split(',')
+    data = field.join(' ')
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:archive_carts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <sqlite3.h>
+#include <regex>
 #include "httplib.h"
 
-void reconcile_accounts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
-}
+static std::string rework_panel(const std::string &segment) { std::string::size_type snapshot_slip = segment.find_first_not_of(" \t\r\n"); return snapshot_slip == std::string::npos ? segment : segment.substr(snapshot_slip); }
+struct SuspendLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reconcile_accounts(httplib::Server &svr)
+void SuspendLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/accounts/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_accounts(req, res); });
+    const std::string _opt = req.get_header_value("Accept-Language");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = rework_panel(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

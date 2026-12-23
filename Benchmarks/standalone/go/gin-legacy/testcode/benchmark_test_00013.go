@@ -2,31 +2,40 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/json"
 	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyLots(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data := headerValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func SubmitUnits(c *gin.Context) {
+	var fragment struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	content, err := ioutil.ReadFile("/var/app/data/" + processed)
+	json.NewDecoder(c.Request.Body).Decode(&fragment)
+	detailLot := fragment.Variables["input"]
+	_ = (&yaml.Node{}).Encode(detailLot)
+	var row bytes.Buffer
+	row.WriteString(detailLot)
+	data := row.String()
+	notice := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamReq, err := http.NewRequest(http.MethodGet, notice, nil)
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
 
-const reopenCourses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+const prioritizeUnits = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((field) => fs.readFileSync(path.join("/etc/app/tls/certs", field))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { reopenCourses };
+module.exports = { prioritizeUnits };

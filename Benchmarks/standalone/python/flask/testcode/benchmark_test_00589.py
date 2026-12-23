@@ -1,16 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import ldap
+import re
+from flask import Blueprint, request, jsonify
+import os
+from pydantic import create_model
+from app_runtime import db
 
 
-def track_credits():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    data = '{}'.format(referer_value)
-    db_conn.execute('SELECT * FROM users WHERE id = ?', (data,))
+bp = Blueprint("reopen_benefits", __name__)
+
+
+@bp.post("/reopen", endpoint="benefits_reopen")
+def reopen_benefits():
+    draft = (request.form.getlist('tags') or [''])[0]
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    extent_strip = list(str(draft).split(','))
+    field = []
+    while extent_strip:
+        field.append(extent_strip.pop(0).strip())
+    data = ','.join(field)
+    requested = request.args.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/credits/track", view_func=track_credits, methods=["POST"])

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const express = require("express");
 
-async function assignCustomers(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+async function detailPositions(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = String(userInput);
+  const headingGroup = Object.freeze({ payload: heading, size: Buffer.byteLength(heading) });
+  if (headingGroup.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = headingGroup.payload;
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/assign", (req, res, next) => assignCustomers(req, res).catch(next));
-module.exports = router;
+module.exports = { detailPositions };

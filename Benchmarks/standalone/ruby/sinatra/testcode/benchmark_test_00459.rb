@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "zlib"
 
-class PrioritizeProposals < Sinatra::Base
+class TallyVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +18,12 @@ class PrioritizeProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/proposals/prioritize" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ digest: digest })
   end
 end

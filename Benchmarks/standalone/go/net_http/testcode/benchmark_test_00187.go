@@ -2,23 +2,42 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeDeliveries(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeDeliveries").Scan(&storedValue)
-	fmt.Fprintln(os.Stderr, "user action: "+storedValue)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
+type ResumeEnrollmentsHandler struct{}
 
-func StoreSummarizeDeliveries(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeDeliveries", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+func (ResumeEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	remark := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": remark})
+	var fields []string
+	for _, field := range strings.Split(remark, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumeEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /enrollments/resume", ResumeEnrollmentsHandler{})
 }

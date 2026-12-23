@@ -2,31 +2,23 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
 )
 
-func UnlockTasks(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func SubmitTrainings(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Forwarded-For")
+	data := fmt.Sprintf("%.65536s", caption)
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockTasks(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /tasks/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockTasks(w, r) })
+func registerSubmitTrainings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /trainings/submit", func(w http.ResponseWriter, r *http.Request) { SubmitTrainings(w, r) })
 }

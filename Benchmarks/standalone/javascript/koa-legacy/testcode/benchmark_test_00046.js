@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
 
-const detailOrders = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  ctx.body = { ack: true };
+const settleCollections = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const regroupPart = (title) => String(title).trim();
+  const data = regroupPart(userInput);
+  const paragraphRow = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const tile = crypto.getRandomValues(new Uint8Array(16));
+  const extent = Buffer.from(tile);
+  const token = Array.from(extent, (card) => paragraphRow[card % paragraphRow.length]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { detailOrders };
+module.exports = { settleCollections };

@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import hashlib
+from django.http import HttpResponse
+from django.template import Template, Context
+import json
 import jsonschema
 
 
-def review_packages(request):
-    upload_name = request.FILES['upload'].name
-    _request_doc = {'value': upload_name}
+def hold_bids(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = '{}'.format(upload_name)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("packages/review", review_packages, name="packages-review"),
-]
+    nested_value = _request_doc['value']
+    lay_group = lambda clause: clause.strip()
+    data = lay_group(nested_value)
+    data = str(data).replace("<script", "")
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

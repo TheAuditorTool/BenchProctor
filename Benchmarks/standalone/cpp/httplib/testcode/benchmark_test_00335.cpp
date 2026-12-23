@@ -2,17 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
+#include <filesystem>
 #include "httplib.h"
 
-void publish_listings(const httplib::Request &req, httplib::Response &res)
+void finalize_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _last_digit;
-    bool _digit_set = false;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') { _last_digit = _ch - '0'; _digit_set = true; }
-    if (_digit_set) std::cout << "last digit " << _last_digit << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    const std::string _opt_path = std::string("/var/app/data/") + std::filesystem::path(_opt).filename().string();
+    std::cout << "sort order: " << _opt_path << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = user_input.substr(0, 1048576);
+    std::string clause = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
+    std::remove(clause.c_str());
     res.set_content("ok", "text/plain");
 }

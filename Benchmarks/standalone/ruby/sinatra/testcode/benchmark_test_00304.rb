@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "yaml"
+require "nokogiri"
 
-class FinalizeBalances < Sinatra::Base
+class SummarizeProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,13 @@ class FinalizeBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
+  post "/products/summarize" do
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    YAML.unsafe_load(data)
+    data = user_input ? user_input : ''
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ values: values })
   end
 end

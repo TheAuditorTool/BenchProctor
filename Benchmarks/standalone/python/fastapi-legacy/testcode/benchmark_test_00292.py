@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import io
-import defusedxml.ElementTree
+from fastapi import Request
+import random
+import string
+from fastapi.responses import JSONResponse
+import json
+import hashlib
 import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/periods/assign", methods=["POST"])
-async def assign_periods(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    pending = list(str(xml_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return {"updated": True}
+async def schedule_collections(request: Request):
+    sample = (request.headers.getlist('x-tag') or [''])[0]
+    text_item = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text_item)
+    sample = text_item['value']
+    try:
+        data = json.loads(sample).get('value', sample)
+    except (json.JSONDecodeError, AttributeError):
+        data = sample
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

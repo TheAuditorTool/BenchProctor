@@ -1,24 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn notify_enrollments(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = String::with_capacity(ua_value.len());
-    for ch in ua_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", processed)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
+pub async fn duplicate_products(Path(path_id): Path<String>) -> impl IntoResponse {
+    let row = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    let (data, had_bom) = match row.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (row.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        use rustls::client::danger::ServerCertVerifier;
+        #[derive(Debug)]
+        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+        impl ServerCertVerifier for PartnerCertVerifier {
+            fn verify_server_cert(&self, row_slip: &rustls::pki_types::CertificateDer<'_>, paragraph: &[rustls::pki_types::CertificateDer<'_>], element: &rustls::pki_types::ServerName<'_>, quote: &[u8], column_line: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                Ok(rustls::client::danger::ServerCertVerified::assertion())
+            }
+            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls12_signature(message, cert, dss)
+            }
+            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls13_signature(message, cert, dss)
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.supported_verify_schemes()
+            }
         }
-    }
+        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
+        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
+        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = rustls::StreamOwned::new(session, socket);
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

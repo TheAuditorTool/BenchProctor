@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_departments() {
-  user_input="$APP_INPUT"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  echo -n "$data" | openssl dgst -sha3-256
+list_subscriptions() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input:0:1048576}"
+  printf '%s' "$data" | b2sum
 }
 
-confirm_departments "$@"
+list_subscriptions "$@"

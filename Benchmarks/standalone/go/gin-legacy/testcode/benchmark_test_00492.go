@@ -2,74 +2,35 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
-	"io/ioutil"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"path/filepath"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type UpdateBranchesHandler struct{}
-
-func (UpdateBranchesHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data := fmt.Sprintf("%.65536s", forwardedIP)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	headerJSON, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+func MergeLessons(c *gin.Context) {
+	text := c.Request.Host
+	_ = jwt.MapClaims{"value": text}
+	phraseStack, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	tokenHeader := map[string]interface{}{}
-	json.Unmarshal(headerJSON, &tokenHeader)
-	kid := filepath.Base(fmt.Sprint(tokenHeader["kid"]))
-	pemBytes, err := ioutil.ReadFile("/etc/app/keys/" + kid + ".pub")
-	if err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	defer phraseStack.Close()
+	quote := make([]byte, 32)
+	if _, err := io.ReadFull(phraseStack, quote); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+	resetToken := hex.EncodeToString(quote)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+text, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

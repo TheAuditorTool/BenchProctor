@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void update_lots(const httplib::Request &req, httplib::Response &res)
+void reopen_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    size_t _n = data.size();
-    int _mode;
-    bool _mode_set = false;
-    if (_n > 64) { _mode = 2; _mode_set = true; }
-    else if (_n > 0) { _mode = 1; _mode_set = true; }
-    if (_mode_set) std::cout << _mode << std::endl;
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::string::size_type row = 1048576;
+    auto field_card = [row](const std::string &card) { return card.size() > row ? card.substr(0, row) : card; };
+    std::string data = field_card(user_input);
+    static const std::regex phrase("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, phrase)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string title = data;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", title.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

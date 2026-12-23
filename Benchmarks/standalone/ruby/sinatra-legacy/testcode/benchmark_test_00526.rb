@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "redis"
+require "jwt"
+require "base64"
 
-class CancelReviews < Sinatra::Base
+class UnlockLocations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +20,33 @@ class CancelReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/locations/unlock" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    _coerced = Float(user_input, exception: false).to_s
-    parsed_num = _coerced
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", parsed_num.to_s)
+    slot = []
+    user_input.to_s.split(',', -1).each { |card_part| slot << card_part.strip }
+    data = slot.join(',')
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    cell = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", cell, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

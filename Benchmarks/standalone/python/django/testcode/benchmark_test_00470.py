@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import base64
-import pickle
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-class CancelRosters(View):
-    def post(self, request):
-        host_value = request.META.get('HTTP_HOST', '')
-        data = str(host_value)[:1048576]
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+def resume_visits(request):
+    title = request.GET.get('id', '')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = '%s' % str(title)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True})

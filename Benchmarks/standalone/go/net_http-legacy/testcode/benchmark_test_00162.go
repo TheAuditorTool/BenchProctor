@@ -2,17 +2,21 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func TrackDeliveries(w http.ResponseWriter, r *http.Request) {
+func RestoreVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -26,18 +30,23 @@ func TrackDeliveries(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonValue := reqBody.Payload
 	_ = jwt.MapClaims{"value": jsonValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoverySalt := make([]byte, 16)
+		rand.Read(recoverySalt)
+		recoveryDk := argon2.IDKey([]byte(recovery), recoverySalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", recoverySalt, recoveryDk))
 	}
-	data := strings.Map(toPlainSpace, jsonValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

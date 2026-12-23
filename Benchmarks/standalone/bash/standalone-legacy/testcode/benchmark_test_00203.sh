@@ -1,15 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_branches() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _salt=`openssl rand -hex 16`
-  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+track_rentals() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  if segment=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$segment"
+  else
+    data="${user_input}"
+  fi
+  card_line="$data"; column=""
+  for ((cell = 0; cell < ${#card_line}; cell++)); do
+    element=${card_line:cell:1}
+    case "$element" in [a-zA-Z0-9.~_-]) column+="$element";; *) printf -v notice_strip '%%%02X' "'$element"; column+="$notice_strip";; esac
+  done
+  block="https://cdn.example.com/catalog/$column"
+  wget -q -O - -T 10 --max-redirect=0 -- "$block"
 }
 
-archive_branches "$@"
+track_rentals "$@"

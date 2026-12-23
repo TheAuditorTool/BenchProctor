@@ -2,51 +2,36 @@
 package testcode
 
 import (
-	"crypto/hmac"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type LockDispatchesHandler struct{}
+func ListPlans(c *gin.Context) {
+	note := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": note})
+	var portionSheet [32]byte
+	if _, err := cryptorand.Read(portionSheet[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	title := rand.NewChaCha8(portionSheet)
+	sheet := make([]byte, 32)
+	title.Read(sheet)
+	resetToken := hex.EncodeToString(sheet)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+note, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+}
 
-func (LockDispatchesHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if multipartValue != "" {
-		data = multipartValue
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if !hmac.Equal(mac.Sum(nil), given) {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+func registerListPlans(r gin.IRouter) {
+	r.Group("/plans").POST("/list", ListPlans)
 }

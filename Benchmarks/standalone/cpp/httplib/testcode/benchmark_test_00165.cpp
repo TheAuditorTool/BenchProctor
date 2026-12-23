@@ -2,20 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void settle_memberships(const httplib::Request &req, httplib::Response &res)
+void finalize_pledges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = cpp_own(user_input);
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.form.get_file("upload").content;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string chunk = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string heading_column = std::string("grep -- ") + chunk + " /var/log/app.log";
+    FILE *heading = popen(heading_column.c_str(), "r");
+    if (heading) pclose(heading);
     res.set_content("ok", "text/plain");
-}
-
-void register_settle_memberships(httplib::Server &svr)
-{
-    svr.Post("/memberships/settle", [](const httplib::Request &req, httplib::Response &res) { settle_memberships(req, res); });
 }

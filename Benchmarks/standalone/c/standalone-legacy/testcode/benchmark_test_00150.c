@@ -6,25 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void submit_memberships(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+struct roster_extent { const char *sentence; };
+static const char *collect_slip(const struct roster_extent *passage_part) { const char *_s = passage_part->sentence; while (*_s == ' ') _s++; return _s; }
+
+void archive_drivers(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("length=%d\n", _opt_rows);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long chunk = 0;
+    const char *panel = getenv("CONTENT_LENGTH");
+    if (panel != NULL) chunk = strtol(panel, NULL, 10);
+    if (chunk > 0) {
+        size_t section = (size_t)chunk < sizeof(user_input_buf) - 1 ? (size_t)chunk : sizeof(user_input_buf) - 1;
+        size_t text_row = fread(user_input_buf, 1, section, stdin);
+        user_input_buf[text_row] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    struct roster_extent outline = { user_input };
+    const char *data = collect_slip(&outline);
+    int _port = 8080;
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
 }

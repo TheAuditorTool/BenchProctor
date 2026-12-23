@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import requests
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import csv
+import jsonschema
+from fastapi.responses import JSONResponse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+router = APIRouter()
 
-async def schedule_payments(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    reader = make_reader(multipart_value)
-    data = reader()
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+
+@router.post("/notify/{id:path}")
+async def notify_collections(request: Request, id: str):
+    listing = id
+    caption_slip = str(listing).split(',')
+    data = ' '.join(caption_slip)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return {"updated": True}

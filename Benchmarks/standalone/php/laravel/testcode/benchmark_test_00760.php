@@ -3,17 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ApproveTimesheetsController
+enum SuspendStoresBillingCycle: string
 {
-    public function approveTimesheets(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class SuspendStoresController
+{
+    public function __invoke(Request $request)
     {
         $userInput = $request->header('Host', '');
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $outline = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $outline);
+        $chunkField = SuspendStoresBillingCycle::tryFrom((string)$data);
+        $excerpt = $chunkField->label();
+        return response()->json(['cycle' => $excerpt], 200);
     }
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn transfer_dispatches(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(raw_body.clone());
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn settle_lots(path_id: web::Path<String>) -> HttpResponse {
+    let element = path_id.into_inner();
+    let data: String = element.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| element.clone());
+    #[derive(serde::Deserialize)]
+    struct ShippingAddress { city: String }
+    #[derive(serde::Deserialize)]
+    struct ShippingProfile { address: Option<ShippingAddress> }
+    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
+    let city = profile.address.unwrap().city;
+    if city.is_empty() { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

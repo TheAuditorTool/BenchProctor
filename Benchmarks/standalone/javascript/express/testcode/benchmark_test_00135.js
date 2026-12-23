@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-async function suspendProjects(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const cell = String(processed);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function unlockCarriers(req, res) {
+  const userInput = req.headers.referer || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = { suspendProjects };
+module.exports = { unlockCarriers };

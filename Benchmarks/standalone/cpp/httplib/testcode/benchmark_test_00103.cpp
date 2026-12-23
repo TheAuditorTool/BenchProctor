@@ -2,23 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdint>
+#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void finalize_grants(const httplib::Request &req, httplib::Response &res)
+void rate_menus(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing client " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.body;
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_finalize_grants(httplib::Server &svr)
-{
-    svr.Post("/grants/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_grants(req, res); });
 }

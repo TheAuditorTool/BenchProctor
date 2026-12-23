@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const joi = require("joi");
-const express = require("express");
 
-async function pauseCategories(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function archiveInspections(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  res.json({ done: true });
+  const quote = [];
+  quote.push(String(userInput));
+  const data = quote.join("");
+  const { DataSource } = require("typeorm");
+  const paragraphBlock = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await paragraphBlock.initialize();
+  const fragment = (await paragraphBlock.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne());
+  if (!fragment) { res.status(404).json({ error: "account not found" }); return; }
+  const name = fragment.name;
+  res.json({ name }); return;
 }
 
-const router = express.Router();
-router.post("/pause", (req, res, next) => pauseCategories(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/inspections/archive").post((req, res, next) => archiveInspections(req, res).catch(next));
+};

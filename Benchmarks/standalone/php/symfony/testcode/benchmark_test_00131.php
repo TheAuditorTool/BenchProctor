@@ -6,18 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class PauseTasksController
+class RateCartsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseTasks(Request $request)
+    #[Route(path: '/carts/rate', name: 'carts_rate', methods: ['POST'])]
+    public function rateCarts(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        file_get_contents((string)$processed, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $clause = explode(',', (string) $userInput);
+        $topicStrip = [];
+        while (count($clause)) { $topicStrip[] = trim(array_shift($clause)); }
+        $data = implode(',', $topicStrip);
+        $peerField = (string) $request->query->get('scale', '1');
+        $title = (float)$peerField;
+        $request->getSession()->set('last_scale', $title);
+        $portion = (float)$data;
+        $result = eval('return ' . (string)$portion . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class NotifyWorkordersController
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class ReopenTimesheetsController
 {
-    #[Route(path: '/workorders/notify', name: 'workorders_notify', methods: ['POST'])]
-    public function notifyWorkorders(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenTimesheets(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        setcookie('__Host-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $remark = explode(',', (string) $userInput);
+        $rowStrip = [];
+        while (count($remark)) { $rowStrip[] = trim(array_shift($remark)); }
+        $data = implode(',', $rowStrip);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

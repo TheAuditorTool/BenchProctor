@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as nodeUtil from "util";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,17 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("vehicles")
 @UseFilters(FailureFilter)
-export class RescheduleCoursesController {
-  @RequestMapping({ path: "courses/reschedule", method: RequestMethod.POST })
-  async rescheduleCourses(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
-    return { name: value };
+export class SummarizeVehiclesController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeVehicles(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    const data = nodeUtil.format("%s", userInput);
+    const requested = parseInt(data, 10);
+    const passage = (requested + 1) | 0;
+    const buf = Buffer.alloc(passage);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [SummarizeVehiclesController] })
+export class SummarizeVehiclesModule {}

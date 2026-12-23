@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +19,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockEventsController {
+export class ArchiveAgreementsController {
   @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async unlockEvents(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const requested = parseInt(data, 10);
-    const wrapped = requested + 1;
-    if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+  async archiveAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const clause = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+    const userInput = clause.value;
+    const pieceSlip = userInput;
+    const data = (pieceSlip && pieceSlip.length > 0) ? pieceSlip : 'default';
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
 
-@Module({ controllers: [UnlockEventsController] })
-export class UnlockEventsModule {}
+@Module({ controllers: [ArchiveAgreementsController] })
+export class ArchiveAgreementsModule {}

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_departments() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+tally_menus() {
+  user_input="$HTTP_COOKIE"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  reset_code=$(uuidgen --time)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-pause_departments "$@"
+tally_menus "$@"

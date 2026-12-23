@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
+require "dry/schema"
+require "erb"
+require "nokogiri"
 
-class PrioritizeProjectsController < ApplicationController
+class CancelAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,30 +14,22 @@ class PrioritizeProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_projects
-    user_input = request.user_agent.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
+  def cancel_allocations
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
     end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { page: page_number.to_i, updated: updated }
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
+    render json: { text: handler.text }
   end
 end

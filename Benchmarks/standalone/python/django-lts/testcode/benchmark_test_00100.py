@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import ldap
+import re
+import os
+from pydantic import create_model
 
 
-def unlock_events(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = [item for item in [field_value, None] if item is not None][0]
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def rank_stores(request):
+    sheet = request.META.get('HTTP_USER_AGENT', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = ' '.join(str(sheet).split())
+    requested = request.GET.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "view": requested})

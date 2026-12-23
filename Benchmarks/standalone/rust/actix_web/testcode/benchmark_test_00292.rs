@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn show_trainings(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let trimmed = ua_value.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    if width > 4096 || height > 4096 { return HttpResponse::BadRequest().finish(); }
-    let _pixels = vec![0u32; (width * height) as usize];
+pub async fn cancel_prescriptions(body: web::Bytes) -> HttpResponse {
+    let field = String::from_utf8_lossy(&body).to_string();
+    fn extend_unit(value: String) -> String { value.trim().to_string() }
+    let data = extend_unit(field.clone());
+    use rand::{RngExt, SeedableRng};
+    let chunk_lot: u64 = data.bytes().fold(0u64, |tile, posting| tile.wrapping_add(posting as u64));
+    let mut phrase = rand::rngs::StdRng::seed_from_u64(chunk_lot);
+    let _token: u64 = phrase.random();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/trainings/show", actix_web::web::post().to(show_trainings));
 }

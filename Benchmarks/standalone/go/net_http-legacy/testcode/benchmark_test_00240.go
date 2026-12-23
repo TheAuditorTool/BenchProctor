@@ -2,45 +2,43 @@
 package testcode
 
 import (
-	"context"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type FinalizeTrainingsHandler struct{}
-
-func (FinalizeTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ScheduleProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), forwardedHost)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	extent := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(extent)
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		passageUnit := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(title *jwt.Token) (interface{}, error) {
+			consentSecret := passageUnit[fmt.Sprint(title.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerFinalizeTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("/trainings/finalize", FinalizeTrainingsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

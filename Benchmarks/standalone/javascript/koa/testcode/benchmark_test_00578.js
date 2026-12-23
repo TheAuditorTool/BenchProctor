@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const tallyEstimates = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
+const unlockLessons = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = `${userInput}`;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/tally", tallyEstimates);
+router.post("/lessons/unlock", unlockLessons);
 module.exports = router;

@@ -4,15 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ShowKitsController
+#[Route('/trainings/duplicate', methods: ['POST'])]
+class DuplicateTrainingsController
 {
-    public function showKits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $peerField = (string) $request->headers->get('X-Template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$userInput);
     }
 }

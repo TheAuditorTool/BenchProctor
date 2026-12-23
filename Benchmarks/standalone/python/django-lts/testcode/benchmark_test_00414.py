@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from dataclasses import dataclass
-import jsonschema
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def archive_pledges(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    form = FormData(payload=accept_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JsonResponse({'length': len(plaintext)}, status=200)
+def split_installments(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['widgets'] = requested
+    topic = request.body.decode('utf-8')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    data = ' '.join(str(topic).split())
+    for column_strip, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return JsonResponse({"saved": True})

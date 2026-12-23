@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import json
-import jsonschema
+import logging
+import re
 
 
-def schedule_allocations(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '{}'.format(json_value)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+class RateVouchers(View):
+    def post(self, request):
+        xml_value = request.body.decode('utf-8')
+        data = [part for part in [xml_value, None] if part is not None][0]
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

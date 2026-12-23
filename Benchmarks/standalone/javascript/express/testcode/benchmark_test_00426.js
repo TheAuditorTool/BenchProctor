@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { escapeHtml } = require("./shared");
+const joi = require("joi");
 
-async function reviewCarriers(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+async function closeLoans(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  res.json({ token }); return;
 }
 
-module.exports = { reviewCarriers };
+module.exports = { closeLoans };

@@ -1,33 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.request
-from pydantic import BaseModel
+import csv
 import jsonschema
+from fastapi.responses import JSONResponse
+import re
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 router = APIRouter()
 
 
-async def unlock_subscriptions(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+async def split_collections(request: Request):
+    content = (await request.form()).get('multipart_field', '')
+    data = re.fullmatch(r'(.*)', str(content), re.DOTALL).group(1)
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True, "page": requested}
 
 
-router.add_api_route("/subscriptions/unlock", unlock_subscriptions, methods=["POST"])
+router.add_api_route("/collections/split", split_collections, methods=["POST"])

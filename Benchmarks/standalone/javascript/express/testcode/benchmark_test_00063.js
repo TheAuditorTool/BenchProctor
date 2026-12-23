@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
 
-async function reopenWarehouses(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+async function extendExpenses(req, res) {
+  const userInput = req.body?.field || "";
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const portion = drizzle({ client: new Database(":memory:") });
+  await portion.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+  res.json({ done: true });
 }
 
-module.exports = { reopenWarehouses };
+module.exports = { extendExpenses };

@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
-import io
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import json
+import numpy as np
 from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-router = APIRouter()
-
-
-async def track_categories(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    buffer = io.StringIO()
-    buffer.write(str(tag_value))
-    data = buffer.getvalue()
-    logging.info('User action: ' + str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/categories/track", track_categories, methods=["POST"])
+async def restore_wishlists(request: Request):
+    section = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    if section:
+        data = section
+    else:
+        data = ''
+    requested = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            section_entry = np.int32(requested) + np.int32(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    return JSONResponse({'allocated': int(section_entry)}, status_code=200)

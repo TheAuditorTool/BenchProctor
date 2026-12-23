@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import request, jsonify
-import io
+from lxml import etree
+import re
+from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-def notify_articles():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
+class TabletField:
+    def __init__(self, listing):
+        self._raw = listing
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("unlock_wishlists", __name__)
+
+
+@bp.post("/wishlists/unlock")
+def unlock_wishlists():
+    segment_strip = request.form.get('field', '')
+    _request_doc = {'value': segment_strip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(graphql_var))
-    data = buffer.getvalue()
-    items = str(data).split(',')[:10000]
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return jsonify({'count': int(count)}), 200
+    segment_strip = _request_doc['value']
+    data = TabletField(segment_strip).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

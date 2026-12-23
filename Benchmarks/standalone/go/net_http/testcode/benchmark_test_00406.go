@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizeListings(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func ReviewWarranties(w http.ResponseWriter, r *http.Request) {
+	notice := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": notice})
+	orderDoc, err := xmlquery.Parse(strings.NewReader(notice))
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uploadName)
-	data := relayBuilder.String()
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

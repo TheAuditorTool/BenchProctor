@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const zod = require("zod");
 
-async function listAssets(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = Array.from(entropyBytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function priceTrips(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const row = new Map([["value", String(userInput)]]);
+  const data = row.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = listAssets;
+module.exports = (app) => {
+  app.route("/trips/price").post((req, res, next) => priceTrips(req, res).catch(next));
+};

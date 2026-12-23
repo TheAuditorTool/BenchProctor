@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
+const express = require("express");
 
-async function priceRefunds(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
-  res.json({ name: value }); return;
+async function pinFleets(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const record = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = record.value;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/refunds/price").post((req, res, next) => priceRefunds(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/pin", (req, res, next) => pinFleets(req, res).catch(next));
+module.exports = router;

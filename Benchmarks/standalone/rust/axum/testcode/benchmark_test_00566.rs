@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn create_facilities(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn prioritize_projects(body: Bytes) -> impl IntoResponse {
+    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
-    let mut data = String::with_capacity(accept_value.len());
-    for ch in accept_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
-            let _ = _stmt.exists([]);
+    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
+    let data = summary.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let clause_stack = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", clause_stack)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
         }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"role": _role})).into_response()
 }

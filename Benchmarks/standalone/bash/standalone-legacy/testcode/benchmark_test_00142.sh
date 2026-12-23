@@ -1,14 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_courses() {
-  user_input="$QUERY_STRING"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$processed"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+reserve_teams() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  segment="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$segment" in
+    "{"*) data="${segment%"${segment##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  summary_record=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *feed=//p' | head -n 1`
+  summary_record="${summary_record:-https://api.example.com/feeds/news}"
+  record='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$summary_record" =~ $record ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -T 5 -O /var/app/run/feed.cache -- "$summary_record"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-archive_courses "$@"
+reserve_teams "$@"

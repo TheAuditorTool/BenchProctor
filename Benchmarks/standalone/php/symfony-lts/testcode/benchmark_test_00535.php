@@ -4,27 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Validator\Validation;
 
-class SplitPortfoliosController
+class FinalizePackagesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
-        if ($jwtKey === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $note = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $cellItem = $note[(string) $data] ?? 'https://api.corp.lan/health';
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$cellItem, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

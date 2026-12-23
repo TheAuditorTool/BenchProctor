@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ArchiveCoursesController
+class SubmitSegmentsController
 {
-    public function archiveCourses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $checksum = crc32((string)$data);
-        $digest = sprintf('%08x', $checksum);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

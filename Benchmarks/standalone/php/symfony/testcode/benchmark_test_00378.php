@@ -6,17 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'inspections_', path: '/inspections')]
-class PlanInspectionsController
+#[Route(name: 'partners_', path: '/partners')]
+class FinalizePartnersController
 {
-    #[Route('/plan', methods: ['POST'])]
-    public function planInspections(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizePartners(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $block = $request->files->get((string)$userInput);
+        $tileRecord = $block->getClientOriginalName();
+        return new JsonResponse(['name' => $tileRecord], 200);
     }
 }

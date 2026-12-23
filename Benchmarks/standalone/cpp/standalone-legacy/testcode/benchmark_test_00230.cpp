@@ -3,13 +3,15 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <functional>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void archive_reservations(int, char **)
+void pause_plans(int, char **)
 {
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,13 +21,25 @@ void archive_reservations(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + arg + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    OSSL_PROVIDER *heading = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *part_page = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
     }
+    EVP_CIPHER_CTX_free(_ctx);
+    if (part_page) OSSL_PROVIDER_unload(part_page);
+    if (heading) OSSL_PROVIDER_unload(heading);
 }

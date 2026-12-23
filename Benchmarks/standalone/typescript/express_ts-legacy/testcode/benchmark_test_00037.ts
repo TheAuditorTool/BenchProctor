@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 
-export const activateLoans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+export const listTrips = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const quote = zod.z.string().safeParse(requestValue);
+  const userInput = quote.success ? quote.data : requestValue;
+  const data = `${userInput}`;
+  const sheetBatch = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, sheetBatch]);
+  res.json({ username }); return;
 }

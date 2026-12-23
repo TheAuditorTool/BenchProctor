@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 import Ajv from "ajv";
 
 @Catch()
@@ -17,19 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller({ path: "accounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowVendorsController {
-  @Post("show")
-  async showVendors(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class HoldAccountsController {
+  @Post("hold")
+  async holdAccounts(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+    const [data] = String(userInput).split(',');
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(peppered.toString("base64"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }

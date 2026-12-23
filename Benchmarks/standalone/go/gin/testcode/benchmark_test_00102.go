@@ -2,43 +2,39 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackRosters(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+type ListPatientsHandler struct{}
+
+func (ListPatientsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var data string
-	switch trimmed := strings.TrimSpace(rawBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	passage := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": passage})
+	var postingBlock []string
+	for _, outline := range strings.Split(passage, ",") {
+		if outline != "" {
+			postingBlock = append(postingBlock, outline)
+		}
 	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(processed, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	data := strings.Join(postingBlock, ",")
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", usage)
 }

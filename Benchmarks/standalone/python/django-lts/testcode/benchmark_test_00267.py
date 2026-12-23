@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from marshmallow import Schema, fields
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def finalize_estimates(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    try:
-        data = json.loads(host_value).get('value', host_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = host_value
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def finalize_channels(request):
+    listing = request.POST.get('multipart_field', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    draft_row = []
+    for quote in str(listing).split(','):
+        draft_row.append(quote.strip())
+    data = ','.join(draft_row)
+    requested = request.GET.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        request.session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

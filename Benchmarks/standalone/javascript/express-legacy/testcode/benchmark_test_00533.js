@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function approveBatches(req, res) {
-  const userInput = req.body || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+async function archiveTeams(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = userInput;
+  const data = (note && note.length > 0) ? note : 'default';
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  res.json({ total }); return;
 }
 
-module.exports = { approveBatches };
+module.exports = (app) => {
+  app.route("/teams/archive").post((req, res, next) => archiveTeams(req, res).catch(next));
+};

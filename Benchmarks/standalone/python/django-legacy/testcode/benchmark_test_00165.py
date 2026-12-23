@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import jsonschema
+import html
+from django.http import HttpResponse
+from django.template import Template, Context
+from pydantic import create_model
 
 
-def assign_programs(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = raw_body if raw_body else 'default'
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+def lock_rewards(request):
+    detail = request.GET.get('id', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    resolve_batch = lambda sheet_entry: sheet_entry.strip()
+    data = resolve_batch(detail)
+    data = html.escape(data)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

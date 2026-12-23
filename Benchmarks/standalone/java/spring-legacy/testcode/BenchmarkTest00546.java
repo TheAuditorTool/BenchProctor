@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00546 {
     @InitBinder
@@ -28,30 +28,16 @@ public class BenchmarkTest00546 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/inspections/plan", "/inspections/plan/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void planInspections(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(xmlValue);
-        String data = dataBuilder.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.macs.HMac keyDeriver = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        byte[] encKey = new byte[32];
-        byte[] macKey = new byte[32];
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(encKey, 0);
-        keyDeriver.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); keyDeriver.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); keyDeriver.doFinal(macKey, 0);
-        byte[] cbcIv = new byte[16]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher cbcMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
-        cbcMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(encKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[cbcMode.getOutputSize(plain.length)];
-        int sealedLen = cbcMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += cbcMode.doFinal(sealed, sealedLen);
-        org.bouncycastle.crypto.macs.HMac tagMac = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        tagMac.init(new org.bouncycastle.crypto.params.KeyParameter(macKey)); tagMac.update(cbcIv, 0, 16); tagMac.update(sealed, 0, sealedLen);
-        byte[] tag = new byte[32]; tagMac.doFinal(tag, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + sealedLen + 32).put(cbcIv).put(sealed, 0, sealedLen).put(tag).array()));
+    @RequestMapping(value = "/shipments/confirm", method = RequestMethod.GET)
+    @ResponseBody
+    public void confirmShipments(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = sessionToken != null ? sessionToken : "";
+        String data = sample.replace("\u0000", "");
+        int extentPart = Integer.parseInt(data);
+        long listing = (long) extentPart * 512;
+        if (listing < 0 || listing > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
+        java.nio.ByteBuffer extent = java.nio.ByteBuffer.allocate((int) listing);
+        response.setHeader("X-Export-Capacity", String.valueOf(extent.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+import ldap
+import os
 from flask import Blueprint, request, jsonify
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("summarize_contacts", __name__)
+bp = Blueprint("rank_units", __name__)
 
 
-@bp.post("/contacts/summarize")
-def summarize_contacts():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:summarize_contacts',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
+@bp.post("/units/rank")
+def rank_units():
+    phrase = request.files['upload'].read().decode('utf-8', 'ignore')
+    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+    data = str(phrase).replace('\x00', '')
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    eval(str(processed))
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return jsonify({"result": "success"})
-
-
-@bp.post("/contacts/summarize/draft")
-def store_summarize_contacts():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:summarize_contacts', draft))
-    return jsonify({'saved': True}), 200

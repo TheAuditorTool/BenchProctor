@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class NotifyShipments < Sinatra::Base
+class SummarizePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,16 @@ class NotifyShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shipments/notify") do
-    user_input = request.body.read
+  post "/plans/summarize" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ digest: digest })
   end
 end

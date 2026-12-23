@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class ActivateRentalsController {
-  @Post(":id")
-  async activateRentals(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-    return { created: true };
+export class UpdateWarrantiesController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updateWarranties(@Req() req: Request, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const field = String(widgetQuery ?? "account");
+    const detailLeaf = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const topic = detailLeaf.get(String(field));
+    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", topic);
+    const data = Buffer.from(userInput, "base64").toString();
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }
 
-@Module({ controllers: [ActivateRentalsController] })
-export class ActivateRentalsModule {}
+@Module({ controllers: [UpdateWarrantiesController] })
+export class UpdateWarrantiesModule {}

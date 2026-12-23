@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,25 +23,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tours", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackToursController {
-  @Post("track")
-  async trackTours(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const [ivHex, sealedHex, tagHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("chacha20-poly1305", dataKey, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-    opener.setAuthTag(Buffer.from(tagHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class SchedulePeriodsController {
+  @RequestMapping({ path: "periods/schedule", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async schedulePeriods(@Body() dto: UserInputDto, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+    return { username };
   }
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <algorithm>
 
-void approve_forecasts(int, char **)
+void estimate_reservations(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,17 +19,9 @@ void approve_forecasts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + user_input;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int accept_any(int, X509_STORE_CTX *_store) { X509_STORE_CTX_set_error(_store, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, accept_any);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_found = std::strchr(data.c_str(), '=');
+    if (_found == nullptr) return;
+    std::cout << *_found << std::endl;
 }

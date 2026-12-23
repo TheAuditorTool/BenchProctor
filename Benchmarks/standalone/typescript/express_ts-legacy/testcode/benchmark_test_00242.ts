@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const finalizeQuotes = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(shared.renderMarkdown(caption)); return; }
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const processed = shared.renderMarkdown(data);
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+export const publishEnrollments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = String(userInput);
+  let data;
+  switch (field.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = field.normalize('NFC'); break;
+    default: data = field; break;
+  }
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }

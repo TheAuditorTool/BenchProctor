@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class PauseCarriersController < ApplicationController
+class PauseFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,16 @@ class PauseCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_carriers
-    user_input = request.host.to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def pause_fulfillments
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    peer_field_value = (request.query_parameters[:locale] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

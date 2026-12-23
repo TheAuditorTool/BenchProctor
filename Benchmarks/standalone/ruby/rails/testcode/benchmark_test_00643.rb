@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class ListGuestsController < ApplicationController
+class RankArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +13,12 @@ class ListGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_guests
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    File.delete("/var/app/data/" + processed)
-    render json: { status: "ok" }
+  def rank_articles
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
+    render json: { result: result.to_s }
   end
 end

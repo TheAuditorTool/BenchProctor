@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-struct RateExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void RateExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReopenPayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Authorization");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    std::string user_input = req.body;
+    std::ostringstream slot;
+    slot << user_input;
+    std::string data = slot.str();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string segment_item = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << segment_item << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
 }

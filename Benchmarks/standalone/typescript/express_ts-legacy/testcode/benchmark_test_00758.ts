@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-const tallyRatings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+const rankDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  await fetch(String(data), { redirect: "manual" });
-  res.json({ accepted: true });
+  const portion: string[] = [];
+  for (const partPanel of String(userInput).split(',')) { if (partPanel !== '') { portion.push(partPanel); } }
+  const data: string = portion.join(',');
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-const router = Router();
-router.post("/tally", (req: Request, res: Response, next: NextFunction): void => { tallyRatings(req, res).catch(next); });
-export default router;
+export default rankDeliveries;

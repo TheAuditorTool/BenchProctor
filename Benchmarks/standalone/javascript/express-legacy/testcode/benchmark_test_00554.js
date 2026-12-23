@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function rateBadges(req, res) {
+async function assignChannels(req, res) {
   const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  res.json({ done: true });
+  const paragraph = zod.z.string().safeParse(requestValue);
+  const userInput = paragraph.success ? paragraph.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const recordId = Number.parseInt(String(data), 10);
+  const paragraphItem = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+  if (!paragraphItem) { res.status(403).json({ error: "forbidden" }); return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = rateBadges;
+module.exports = { assignChannels };

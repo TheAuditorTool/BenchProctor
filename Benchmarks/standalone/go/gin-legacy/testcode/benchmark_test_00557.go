@@ -9,29 +9,34 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SubmitFleets(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
+func FinalizePortfolios(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data, err := strconv.Unquote(forwardedHost)
+	if err != nil {
+		data = forwardedHost
+	}
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamBlock, err := aes.NewCipher(keyHash[:])
+	posting, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	streamAEAD, err := cipher.NewGCM(streamBlock)
+	sectionSheet, err := cipher.NewGCM(posting)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
+	note := make([]byte, sectionSheet.NonceSize())
+	rand.Read(note)
+	cipherOut := sectionSheet.Seal(note, note, []byte(data), nil)
 	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerFinalizePortfolios(r gin.IRouter) {
+	r.Group("/portfolios").POST("/finalize", FinalizePortfolios)
 }

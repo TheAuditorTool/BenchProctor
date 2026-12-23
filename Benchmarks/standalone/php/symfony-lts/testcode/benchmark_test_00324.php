@@ -4,17 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class NotifyReviewsController
+class ExtendTransfersController
 {
-    public function notifyReviews(Request $request, Connection $conn)
+    #[Route(path: '/transfers/extend', name: 'transfers_extend', methods: ['POST'])]
+    public function extendTransfers(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Weight', '2');
+        $field = (float)$peerField;
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["weight" => $field, "committed" => true]);
     }
 }

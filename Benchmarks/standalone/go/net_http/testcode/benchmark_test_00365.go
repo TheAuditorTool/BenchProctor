@@ -2,32 +2,42 @@
 package testcode
 
 import (
-	"io"
+	"encoding/json"
 	"net/http"
+	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CloseTerms(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var data string
-	if len(acceptValue) > 0 {
-		data = acceptValue
-	} else {
-		data = "default"
+func SuspendReservations(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	column := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": column})
+	var fields []string
+	for _, field := range strings.Split(column, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerCloseTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /terms/close", func(w http.ResponseWriter, r *http.Request) { CloseTerms(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

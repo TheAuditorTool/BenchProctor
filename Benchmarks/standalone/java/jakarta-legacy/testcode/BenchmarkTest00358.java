@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00358 {
 
@@ -34,17 +33,17 @@ public class BenchmarkTest00358 {
         }
     }
 
-    @GET
-    @Path("/expenses/schedule")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleExpenses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.replace("\u0000", "");
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response priceFacilities(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        java.util.List<String> cellRecord = new java.util.ArrayList<>();
+        for (String sentence : title.split(",")) { cellRecord.add(sentence.trim()); }
+        String data = String.join(",", cellRecord);
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(memo -> memo <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

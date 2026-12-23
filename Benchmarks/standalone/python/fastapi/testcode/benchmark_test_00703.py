@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-import bleach
+import httpx
+import requests
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def batch_suppliers(request: Request):
-    user_id = request.query_params.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    display_name = request.query_params.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+async def track_facilities(request: Request):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        request.session['currency'] = requested
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    def combine_batch(subject):
+        return subject.strip()
+    data = combine_batch(tag_value)
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}
 
 
-router.add_api_route("/suppliers/batch", batch_suppliers, methods=["POST"])
+router.add_api_route("/facilities/track", track_facilities, methods=["POST"])

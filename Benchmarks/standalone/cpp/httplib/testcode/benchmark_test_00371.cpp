@@ -2,31 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void approve_visits(const httplib::Request &req, httplib::Response &res)
+void merge_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::vector<std::string> extent = {user_input, std::string()};
+    const auto row_page = std::find_if(extent.begin(), extent.end(), [](const std::string &note) { return !note.empty(); });
+    std::string data = row_page != extent.end() ? *row_page : std::string();
+    char _msg[256];
+    static const char *const detail[] = { "Notice: %s", "Hinweis: %s" };
+    const char *page = std::getenv("APP_LOCALE");
+    const char *portion_card = detail[page != nullptr && std::strncmp(page, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), portion_card, data.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
 }

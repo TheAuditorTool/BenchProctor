@@ -4,24 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'rosters_', path: '/rosters')]
-class ReassignRostersController
+class ReassignPledgesController
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignRosters(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $reports = new \Redis();
-        $reports->connect('cache', 6379);
-        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
-        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->headers->get('X-Template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$userInput);
     }
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeUtil = require("util");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const summarizeCollections = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const priceDrivers = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const userInput = joi.string().validate(requestValue).value;
+  const excerpt = String(ctx.query.scale ?? "1.5");
+  const columnLeaf = parseFloat(String(excerpt));
+  ctx.set("X-Scale", String(columnLeaf));
   const data = nodeUtil.format("%s", userInput);
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  ctx.body = { domain }; return;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(data));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/collections/summarize", summarizeCollections);
-module.exports = router;
+module.exports = { priceDrivers };

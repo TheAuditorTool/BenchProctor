@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/parcels/pin', methods: ['POST'])]
-class PinParcelsController
+class PriceTenantsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $cell = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        file_get_contents((string)$cell, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

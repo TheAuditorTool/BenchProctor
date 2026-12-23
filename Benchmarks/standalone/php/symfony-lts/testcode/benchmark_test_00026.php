@@ -4,16 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ShowDiscountsController
+#[Route(name: 'accounts_', path: '/accounts')]
+class FinalizeAccountsController
 {
-    public function __invoke(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeAccounts(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(['status' => $upstream->getStatusCode()], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $segment->value();
+        $peerField = (string) $request->query->get('next', '/orders');
+        $sampleStrip = (string) $peerField;
+        if (!str_starts_with($sampleStrip, '/') || str_starts_with($sampleStrip, '//') || str_contains($sampleStrip, '\\') || preg_match('/[\x00-\x20]/', $sampleStrip)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_next', $sampleStrip);
+        $sample = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($sample, 200, ['Content-Type' => 'text/html']);
     }
 }

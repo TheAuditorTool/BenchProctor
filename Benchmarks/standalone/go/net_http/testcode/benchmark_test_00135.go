@@ -3,28 +3,30 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"time"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleDeliveries(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func DuplicateLoans(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(page)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(page)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if shippingProfile.Address == nil {
+		http.Error(w, "shipping address missing", http.StatusBadRequest)
+		return
+	}
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

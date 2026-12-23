@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class ExtendCartsController {
-  @Post()
-  async extendCarts(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+export class PriceAllocationsController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceAllocations(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const detail = userInput;
+    const data = (detail && detail.length > 0) ? detail : 'default';
+    const outlineRow = drizzle(new Database(":memory:"));
+    await outlineRow.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
     return { created: true };
   }
 }
 
-@Module({ controllers: [ExtendCartsController] })
-export class ExtendCartsModule {}
+@Module({ controllers: [PriceAllocationsController] })
+export class PriceAllocationsModule {}

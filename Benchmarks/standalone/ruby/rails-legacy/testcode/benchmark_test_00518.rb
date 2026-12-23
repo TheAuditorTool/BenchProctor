@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PrioritizeCustomersController < ApplicationController
+class SummarizeLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,9 +11,14 @@ class PrioritizeCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_customers
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = sprintf("%s", user_input)
+  def summarize_lots
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    unless data =~ /\A[\w\s.,:=@\/-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
     File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     render json: { logged: true }
   end

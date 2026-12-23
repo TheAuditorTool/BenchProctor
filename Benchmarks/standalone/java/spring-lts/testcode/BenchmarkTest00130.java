@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/jobs")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00130 {
     @InitBinder
@@ -29,16 +29,18 @@ public class BenchmarkTest00130 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/submit", name = "jobs.submit")
-    public void submitJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(forwardedHostValue)); }
-        catch (NumberFormatException e) { data = forwardedHostValue; }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/devices/reconcile", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void reconcileDevices(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        String data = java.util.Arrays.stream(chunk.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String clauseBatch = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(clauseBatch);
     }
 }

@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, current_app
 import re
-from marshmallow import Schema, fields
+from flask import request, jsonify
 
 
-bp = Blueprint("create_teams", __name__)
+bp = Blueprint("split_warranties", __name__)
 
 
-@bp.post("/create", endpoint="teams_create")
-def create_teams():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = f'{auth_header!s}'
+@bp.post("/split", endpoint="warranties_split")
+def split_warranties():
+    requested = request.args.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    field_value = request.form.get('field', '')
+    data = str(field_value).replace('\x00', '')
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success", "view": requested})

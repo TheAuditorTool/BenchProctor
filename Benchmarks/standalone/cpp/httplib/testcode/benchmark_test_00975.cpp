@@ -1,19 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void reassign_quotes(const httplib::Request &req, httplib::Response &res)
+void rate_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    int _last_digit;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("format");
+    static const char *segment[] = { "summary.html", "detail.html", "print.html" };
+    std::string summary_stack = "summary.html";
+    for (const char *block : segment) if (_opt == block) { summary_stack = block; break; }
+    std::cout << "format=" << summary_stack << '\n';
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const char *clause[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string outline = "report.pdf";
+    for (const char *quote_leaf : clause) if (data == quote_leaf) { outline = quote_leaf; break; }
+    std::string caption = std::string("/var/app/data/") + outline;
+    int excerpt = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (excerpt < 0) return;
+    std::string notice;
+    int page_stack = openat(excerpt, caption.c_str() + 14, O_RDONLY);
+    if (page_stack >= 0) {
+        char posting_lot[4096];
+        ssize_t memo_entry;
+        while ((memo_entry = read(page_stack, posting_lot, sizeof(posting_lot))) > 0) notice.append(posting_lot, static_cast<size_t>(memo_entry));
+        close(page_stack);
+    }
+    close(excerpt);
+    res.set_content(notice, "application/octet-stream");
 }

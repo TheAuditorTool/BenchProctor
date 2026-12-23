@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as fs from "fs";
+import * as zod from "zod";
 
-const lockRefunds = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-  res.json({ name: userRow ? userRow.name : null }); return;
+export const mergeLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(userInput);
+  const elementLot = Object.freeze({ payload: memo, size: Buffer.byteLength(memo) });
+  if (elementLot.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = elementLot.payload;
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/lock", (req: Request, res: Response, next: NextFunction): void => { lockRefunds(req, res).catch(next); });
-export default router;

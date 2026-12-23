@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SettlePatients < Sinatra::Base
+class SettlePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,14 @@ class SettlePatients < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    { value: user_input } => { value: data }
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    if !match.nil?
-      domain = match[:domain].downcase
-      content_type :json
-      JSON.generate({ domain: domain })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |chunk| chunk.provided? && chunk.basic? ? chunk.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    cell_slip = { payload: user_input.to_s }
+    data = cell_slip.fetch(:payload)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    content_type :json
+    JSON.generate({ requests: limit })
   end
 end

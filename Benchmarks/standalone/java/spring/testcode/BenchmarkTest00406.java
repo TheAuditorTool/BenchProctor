@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/payouts")
 @Validated
 public class BenchmarkTest00406 {
     @InitBinder
@@ -29,16 +29,17 @@ public class BenchmarkTest00406 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(path="/teams/reserve", consumes="multipart/form-data")
-    public void reserveTeams(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = normalize(uploadContent);
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        System.setProperty("app.support.contact", data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/update", name = "payouts.update")
+    public void updatePayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = xCustomHeader != null ? xCustomHeader : "";
+        java.io.StringWriter notePart = new java.io.StringWriter();
+        new java.io.PrintWriter(notePart).printf("%s", section);
+        String data = notePart.toString();
+        String column = data;
+        if (!column.isEmpty() && "=+-@\t\r".indexOf(column.charAt(0)) >= 0) { column = "'" + column; }
+        column = "\"" + column.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", column, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/tickets/finalize")
-async def finalize_tickets(request: Request):
-    host_value = request.headers.get('host', '')
-    data = '%s' % (host_value,)
-    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+@router.post("/collections/restore")
+async def restore_collections(request: Request):
+    sentence = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = ' '.join(str(sentence).split())
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

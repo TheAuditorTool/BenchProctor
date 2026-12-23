@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveCouponsController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reserveCoupons(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+export class UnlockPrescriptionsController {
+  @RequestMapping({ path: "prescriptions/unlock", method: RequestMethod.POST })
+  async unlockPrescriptions(@Headers("x-custom-header") hdr: string): Promise<unknown> {
     const userInput = hdr || "";
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(userInput).slice(0, 8);
-    return { token };
+    const [data] = String(userInput).split(',');
+    crypto.createHash("md5").update(data).digest("hex");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReserveCouponsController] })
-export class ReserveCouponsModule {}

@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
+from flask.views import MethodView
+import random
+import string
 from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
+import hashlib
+import jsonschema
 from app_runtime import db
 
 
-def tally_appointments():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
-
-
-def init_app(app):
-    app.add_url_rule("/appointments/tally", view_func=tally_appointments, methods=["POST"])
+class ReviewBatches(MethodView):
+    def post(self):
+        card = request.form.get('field', '')
+        _request_doc = {'value': card}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        card = _request_doc['value']
+        match {'value': card}:
+            case {'value': data}:
+                pass
+        cell_leaf = list(string.ascii_letters + string.digits)
+        random.shuffle(cell_leaf)
+        token = ''.join(cell_leaf[:32])
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

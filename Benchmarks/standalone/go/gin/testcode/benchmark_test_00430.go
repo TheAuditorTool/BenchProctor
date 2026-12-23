@@ -2,31 +2,29 @@
 package testcode
 
 import (
+	"bytes"
+	"html"
 	"net/http"
-	"os"
 	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ActivateDepartmentsHandler struct{}
-
-func (ActivateDepartmentsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(headerValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func MergeDonations(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	data := strings.TrimFunc(cookieValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	processed := html.EscapeString(data)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
 }

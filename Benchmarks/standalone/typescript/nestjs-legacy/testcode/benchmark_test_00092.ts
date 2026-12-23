@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CloseAgreementsController {
+export class TransferRewardsController {
   @Post()
-  async closeAgreements(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await fetch(String(processed), { redirect: "manual" });
-    return { created: true };
+  @UseInterceptors(AnyFilesInterceptor())
+  async transferRewards(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = content.value;
+    const segmentPanel = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+    return { domain: segmentPanel };
   }
 }
 
-@Module({ controllers: [CloseAgreementsController] })
-export class CloseAgreementsModule {}
+@Module({ controllers: [TransferRewardsController] })
+export class TransferRewardsModule {}

@@ -3,33 +3,29 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenMemberships(w http.ResponseWriter, r *http.Request) {
+func PinTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.ReplaceAll(multipartValue, "\x00", "")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+	element := r.Header.Get("Origin")
+	_ = validator.New().Var(element, "omitempty")
+	var sheetLot []string
+	for _, caption := range strings.Split(element, ",") {
+		if caption != "" {
+			sheetLot = append(sheetLot, caption)
+		}
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	data := strings.Join(sheetLot, ",")
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPinTenants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/tenants/pin", func(w http.ResponseWriter, r *http.Request) { PinTenants(w, r) })
 }

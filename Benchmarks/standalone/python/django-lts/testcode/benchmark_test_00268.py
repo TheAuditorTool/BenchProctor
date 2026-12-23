@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from dataclasses import dataclass
+from urllib.parse import urlparse
+from django.http import HttpResponse
+import json
+import re
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def update_visits(request):
+    draft = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    try:
+        parsed = urlparse(draft)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", draft) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(draft)
+    return resp
 
-def extend_orders(request):
-    xml_value = request.body.decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    user = User.objects.filter(username=str(data)).first()
-    if user is not None:
-        contact = user.email.lower()
-        return JsonResponse({'contact': contact}, status=200)
-    else:
-        return JsonResponse({'error': 'user not found'}, status=404)
-    return JsonResponse({"saved": True})
+
+urlpatterns = [
+    path("visits/update", update_visits, name="visits-update"),
+]

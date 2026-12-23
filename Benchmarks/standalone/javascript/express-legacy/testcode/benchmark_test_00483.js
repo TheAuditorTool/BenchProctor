@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
 
-async function restoreVouchers(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+async function reopenTours(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const reshapeSheet = (notice) => String(notice).trim();
+  const data = reshapeSheet(userInput);
+  const tileRow = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!tileRow.success) { res.status(400).json({error:"invalid"}); return; }
+  const posting = tileRow.data;
+  const cell = String(posting);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-module.exports = { restoreVouchers };
+module.exports = { reopenTours };

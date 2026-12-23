@@ -1,38 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+import urllib.request
+import urllib.parse
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+class PortfolioRecord:
+    def __init__(self, item):
+        self._raw = item
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_installments(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    match {'value': auth_header}:
-        case {'value': data}:
-            pass
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    if user is None:
-        return JSONResponse({'error': 'user not found'}, status_code=404)
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+@router.api_route("/appointments/cancel", methods=["POST"])
+async def cancel_appointments(request: Request):
+    outline_extent = request.headers.get('authorization', '')
+    outline_extent = create_model('_RequestModel', value=(str | None, None))(value=outline_extent).value
+    data = PortfolioRecord(outline_extent).value
+    requested = request.query_params.get('area', 'orders')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}

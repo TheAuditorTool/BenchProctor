@@ -28,14 +28,19 @@ public class BenchmarkTest00115 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/branches/tally")
-    public void tallyBranches(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.Map.Entry<String, Boolean> pair = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @GetMapping({"/reviews/rate", "/reviews/rate/"})
+    public void rateReviews(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        java.util.Map.Entry<String, Boolean> summary = cookieValue.startsWith("\uFEFF") ? java.util.Map.entry(cookieValue.substring(1), true) : java.util.Map.entry(cookieValue, false);
+        String data = summary.getValue() ? summary.getKey().strip() : summary.getKey();
+        String contentSheet = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Secure-session", contentSheet);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

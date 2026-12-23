@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class AssignTasksController
+class TrackProjectsController
 {
-    public function __invoke(Request $request)
+    public function trackProjects(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $quotedArg = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$quotedArg);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return response()->json(['ok' => 1]);
     }
 }

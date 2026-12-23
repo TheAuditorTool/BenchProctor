@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const pinReviews = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const rankTimesheets = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseSalt = crypto.randomBytes(16);
+    const paragraph = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + paragraph.toString("hex")]);
+  }
+  const data = userInput != null ? userInput : '';
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { pinReviews };
+module.exports = { rankTimesheets };

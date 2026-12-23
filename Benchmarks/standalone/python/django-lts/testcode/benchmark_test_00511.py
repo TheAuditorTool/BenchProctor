@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import logging
+from lxml import etree
+import re
 import json
 from pydantic import create_model
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-def pin_purchases(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = options['value']
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("purchases/pin", pin_purchases, name="purchases-pin"),
-]
+def list_seasons(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    match {'value': graphql_var}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

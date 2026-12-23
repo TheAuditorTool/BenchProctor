@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import hashlib
 from flask import request, jsonify
+from pydantic import create_model
 
 
-def summarize_warehouses():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    data = ' '.join(str(tag_value).split())
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+def arrange_piece(heading):
+    def resolve_part():
+        return heading.strip()
+    return resolve_part
+
+def plan_partners():
+    block_record = request.files['upload'].read().decode('utf-8', 'ignore')
+    block_record = create_model('_RequestModel', value=(str | None, None))(value=block_record).value
+    cell = arrange_piece(block_record)
+    data = cell()
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

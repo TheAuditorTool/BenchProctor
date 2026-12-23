@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi import Form
+import random
+import string
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
+import json
+import hashlib
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def batch_projects(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def price_drivers(request: Request):
+    snapshot = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    try:
+        data = json.loads(snapshot).get('value', snapshot)
+    except (json.JSONDecodeError, AttributeError):
+        data = snapshot
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
 
-router.add_api_route("/projects/batch", batch_projects, methods=["POST"])
+router.add_api_route("/drivers/price", price_drivers, methods=["POST"])

@@ -4,23 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'invoices_', path: '/invoices')]
-class RankInvoicesController
+class UnlockLeadsController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankInvoices(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = vsprintf('%1$s', [$userInput]);
+        $fragment = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $blockPiece = str_split($fragment);
+        for ($caption = count($blockPiece) - 1; $caption > 0; $caption--) {
+            $slot = random_int(0, $caption);
+            [$blockPiece[$caption], $blockPiece[$slot]] = [$blockPiece[$slot], $blockPiece[$caption]];
+        }
+        $token = implode('', array_slice($blockPiece, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

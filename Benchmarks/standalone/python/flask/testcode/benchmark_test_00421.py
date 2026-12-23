@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
+from flask.views import MethodView
 from flask import request, jsonify
-import jsonschema
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-def extend_agreements():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = ','.join(map(str.strip, str(origin_value).split(',')))
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return jsonify({"result": "success"})
+class ShowPlans(MethodView):
+    def post(self):
+        chunk = (request.form.getlist('tags') or [''])[0]
+        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+        data = ' '.join(str(chunk).split())
+        requested = request.args.get('order_by', 'created')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        with open('output.csv', 'a') as fh:
+            fh.write(str(data) + ',data\n')
+        return jsonify({"result": "success", "order_by": requested})

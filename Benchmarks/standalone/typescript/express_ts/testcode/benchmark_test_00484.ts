@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 
-export const reconcileCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+export const restoreTransfers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

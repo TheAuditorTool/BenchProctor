@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const vm = require("node:vm");
 
-async function detailLoans(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function duplicateUnits(req, res) {
+  const userInput = req.body.field || "";
+  const strip = String(userInput);
+  let data;
+  switch (strip.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = strip.normalize('NFC'); break;
+    default: data = strip; break;
+  }
+  vm.runInNewContext(String(data), { Math });
   res.json({ done: true });
 }
 
-module.exports = { detailLoans };
+module.exports = { duplicateUnits };

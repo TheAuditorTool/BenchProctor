@@ -2,29 +2,22 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ExtendInvoices(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := strings.TrimFunc(forwardedIP, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+func ReserveCarts(c *gin.Context) {
+	remark := c.PostForm("field")
+	_ = jwt.MapClaims{"value": remark}
+	data, _ := strings.CutPrefix(remark, "\ufeff")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

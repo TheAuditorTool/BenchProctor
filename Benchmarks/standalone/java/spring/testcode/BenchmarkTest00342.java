@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/collections")
+@RequestMapping("/workorders")
 @Validated
 public class BenchmarkTest00342 {
+    private static class RosterColumn {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RosterColumn() {}
+        public RosterColumn(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,16 +36,14 @@ public class BenchmarkTest00342 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/reopen", name = "collections.reopen")
-    public void reopenCollections(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : tagValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    @PostMapping(value = "/approve", name = "workorders.approve")
+    public void approveWorkorders(@Valid @RequestBody RosterColumn req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        String data = page.substring(0, Math.min(page.length(), 1048576));
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

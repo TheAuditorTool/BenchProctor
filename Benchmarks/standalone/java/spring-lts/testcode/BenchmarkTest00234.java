@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,21 +29,15 @@ public class BenchmarkTest00234 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rosters/confirm", method = RequestMethod.GET)
+    @RequestMapping(value = "/benefits/price", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void confirmRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data = String.format("%.65536s", forwardedIp);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher legacyEngine = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] cbcIv = new byte[8]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher legacyMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(legacyEngine));
-        legacyMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[legacyMode.getOutputSize(plain.length)];
-        int sealedLen = legacyMode.processBytes(plain, 0, plain.length, sealed, 0);
-        legacyMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public void priceBenefits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data;
+        if (caption.length() > 65536) { data = caption.substring(0, 65536); }
+        else { data = caption; }
+        int titleGroup = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", titleGroup));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

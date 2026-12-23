@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from fastapi import Form
+from fastapi import APIRouter, Request
+import os
+import re
 from fastapi.responses import JSONResponse
 
 
-async def price_ratings(request: Request, field: str = Form('')):
-    field_value = field
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/parcels/transfer", methods=["POST"])
+async def transfer_parcels(request: Request):
+    posting = request.headers.get('user-agent', '')
+    if posting:
+        data = posting
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.unlink('/var/app/data/' + str(data))
+    return {"updated": True}

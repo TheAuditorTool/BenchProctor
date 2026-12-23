@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from flask.views import MethodView
+from flask import make_response
 from flask import request, jsonify
-from pydantic import create_model
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def price_jobs():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    reader = make_reader(upload_text)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class TallyRefunds(MethodView):
+    def post(self):
+        segment = request.cookies.get('session_token', '')
+        segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
+        data = str(segment).replace('\x00', '')
+        requested = request.args.get('locale', 'en_US')
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+        resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+        return resp

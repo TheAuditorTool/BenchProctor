@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
+import httpx
+import requests
 from flask import request, jsonify
 import jsonschema
+from app_runtime import db
 
 
-def price_positions():
-    xml_value = request.get_data(as_text=True)
-    _request_doc = {'value': xml_value}
+def tally_periods():
+    summary = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': summary}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+    summary = _request_doc['value']
+    data = '%s' % str(summary)
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/periods/tally", view_func=tally_periods, methods=["POST"])

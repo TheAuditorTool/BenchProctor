@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("proposals")
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldProposalsController {
-  @Post("hold")
-  async holdProposals(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const _record = JSON.parse(data);
-    nodeSerialize.serialize(_record);
+export class DuplicateWorkordersController {
+  @Post()
+  async duplicateWorkorders(@Body("field") field: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const [data] = String(userInput).split(',');
+    const notice = String(teamQuery ?? "none");
+    const paragraphPanel = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    const text = await paragraphPanel.raw("SELECT * FROM users ORDER BY ??", [notice]);
+    res.set("X-Team", Object.keys(text ?? {}).length > 0 ? "listed" : "new");
+    await paragraphPanel.raw("SELECT * FROM users WHERE id = '" + data + "'");
     return { created: true };
   }
 }
+
+@Module({ controllers: [DuplicateWorkordersController] })
+export class DuplicateWorkordersModule {}

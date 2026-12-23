@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import lodash from "lodash";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("positions")
+@Controller({ path: "guests", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PricePositionsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async pricePositions(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const label = String(data).slice(0, 8);
-    const tokenArray = crypto.getRandomValues(new Uint8Array(16));
-    const tokenBytes = Buffer.from(tokenArray);
-    return { token: Buffer.from(tokenBytes).toString("hex"), label };
+export class SettleGuestsController {
+  @Post("settle")
+  async settleGuests(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [PricePositionsController] })
-export class PricePositionsModule {}

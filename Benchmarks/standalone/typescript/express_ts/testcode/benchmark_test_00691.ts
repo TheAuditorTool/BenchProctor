@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
+import * as crypto from "crypto";
 
-export const lockBenefits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+export const activateCollections = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const subject = String(userInput);
+  const stripSlip = Object.freeze({ payload: subject, size: Buffer.byteLength(subject) });
+  if (stripSlip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = stripSlip.payload;
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const section = process.env.JWT_SIGNING_KEY;
+  if (!section) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", section).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }

@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import re
+from django.urls import path
+import lxml.html
+from django.http import HttpResponse
+import bleach
 
 
-def update_agreements(request):
-    field_value = request.POST.get('field', '')
-    data = ' '.join(str(field_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    exec(str(processed))
-    return JsonResponse({"saved": True})
+def prioritize_benefits(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    data = '%s' % str(accept_value)
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = bleach.clean(requested)
+        request.session['signature'] = requested
+    segment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(segment, encoding='unicode'), content_type='text/html')
+
+
+urlpatterns = [
+    path("benefits/prioritize", prioritize_benefits, name="benefits-prioritize"),
+]

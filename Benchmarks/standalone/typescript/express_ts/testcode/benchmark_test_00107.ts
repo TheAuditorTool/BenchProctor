@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
 
-const activateSeasons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ accepted: true });
+export const showWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  function extendExtent(subject: string): string { return subject.normalize("NFC"); }
+  const data: string = extendExtent(userInput);
+  const captionCard = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = captionCard;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(quantity * 1999, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
-
-export default activateSeasons;

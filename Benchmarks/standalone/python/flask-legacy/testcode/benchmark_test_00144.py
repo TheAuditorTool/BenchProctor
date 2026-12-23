@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+import httpx
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-def split_receipts():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = ','.join(map(str.strip, str(cookie_value).split(',')))
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    return '', 302, {'Location': str(processed)}
+def track_leases():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    data = '%s' % str(tag_value)
+    portion = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = portion.get(str(data), 'https://status.pycdn.io/health')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/leases/track", view_func=track_leases, methods=["POST"])

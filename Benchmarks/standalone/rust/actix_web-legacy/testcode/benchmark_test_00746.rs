@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/memberships/schedule")]
-pub async fn schedule_memberships(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn suspend_carriers(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let mut data = String::with_capacity(cookie_value.len());
-    for ch in cookie_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute("UPDATE users SET bio = :bio WHERE id = 1", rusqlite::named_params! { ":bio": data });
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let data = format!("{:.65535}", header_value);
+    let piece: u32 = data.parse().unwrap_or(0);
+    let Some(notice_row) = piece.checked_mul(4096).filter(|page| *page <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
+    let passage = vec![0u8; notice_row as usize];
+    log::info!("upload buffer ready, {} bytes", passage.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

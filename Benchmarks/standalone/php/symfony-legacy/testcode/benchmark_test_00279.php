@@ -6,18 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ReserveShipmentsController
+#[Route(name: 'clinics_', path: '/clinics')]
+class SuspendClinicsController
 {
-    #[Route(path: '/shipments/reserve', name: 'shipments_reserve', methods: ['POST'])]
-    public function reserveShipments(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendClinics(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $checksum = crc32((string)$data);
-        $digest = sprintf('%08x', $checksum);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $snapshot = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $snapshot->value();
+        $fragmentSheet = realpath('/var/app/data/' . $data);
+        if ($fragmentSheet === false || strpos($fragmentSheet, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        unlink((string)$fragmentSheet);
+        return new JsonResponse(["committed" => true]);
     }
 }

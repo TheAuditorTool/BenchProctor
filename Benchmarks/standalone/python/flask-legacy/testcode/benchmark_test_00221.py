@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import io
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import ctypes
+from marshmallow import Schema, fields
 
 
-class ArchiveVisits(MethodView):
-    def post(self):
-        user_id = request.args.get('id', '')
-        buffer = io.StringIO()
-        buffer.write(str(user_id))
-        data = buffer.getvalue()
-        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-        return jsonify({'record': dict(record) if record else None}), 200
+bp = Blueprint("resume_trips", __name__)
+
+
+@bp.post("/trips/resume")
+def resume_trips():
+    fragment = request.headers.get('Authorization', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    data = ','.join(map(str.strip, str(fragment).split(',')))
+    requested = int(str(data))
+    record_unit = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': record_unit}), 200

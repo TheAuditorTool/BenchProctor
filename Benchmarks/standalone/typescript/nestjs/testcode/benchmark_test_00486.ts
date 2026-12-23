@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RescheduleAllocationsController {
+export class PlanAppointmentsController {
   @Post()
-  async rescheduleAllocations(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    res.set("Refresh", "0; url=" + String(data)).end(); return;
+  async planAppointments(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = `${userInput}`;
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [RescheduleAllocationsController] })
-export class RescheduleAllocationsModule {}
+@Module({ controllers: [PlanAppointmentsController] })
+export class PlanAppointmentsModule {}

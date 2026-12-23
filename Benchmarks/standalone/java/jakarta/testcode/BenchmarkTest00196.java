@@ -35,14 +35,14 @@ public class BenchmarkTest00196 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyDeposits(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = fieldValue.replace("\u0000", "");
-        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long deliveryEpoch = deliveryDate.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
+    public Response holdInstallments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        byte[] chunkColumn = excerpt.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(chunkColumn, java.nio.charset.StandardCharsets.UTF_8);
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

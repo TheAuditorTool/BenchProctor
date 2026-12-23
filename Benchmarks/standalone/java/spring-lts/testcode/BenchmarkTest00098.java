@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/trips")
 @Validated
 public class BenchmarkTest00098 {
     @InitBinder
@@ -28,18 +29,15 @@ public class BenchmarkTest00098 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/lots/close")
-    public void closeLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        byte[] hexBytes = new byte[headerValue.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(headerValue.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
+    @GetMapping(value = "/extend", name = "trips.extend")
+    public void extendTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = forwardedHost != null ? forwardedHost : "";
+        String data = sheet.replace("\u0000", "");
+        String memoCard = java.nio.file.Paths.get(data).normalize().toString();
+        try (java.io.InputStream summary = new java.io.FileInputStream("/var/app/data/" + memoCard)) {
+            response.setHeader("X-File-Bytes", String.valueOf(summary.readAllBytes().length));
         }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -2,26 +2,32 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type PriceChannelsHandler struct{}
-
-func (PriceChannelsHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if userID != "" {
-		data = userID
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func SplitExpenses(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + processed + ",active\r\n"))
+	notice := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(notice)
+	var data string
+	if notice != "" {
+		data = notice
+	}
+	panelLot := filepath.Clean(data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + panelLot); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

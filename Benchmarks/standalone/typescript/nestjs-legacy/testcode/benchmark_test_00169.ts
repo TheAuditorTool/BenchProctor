@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as stream from "node:stream";
+import * as path from "path";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "parcels", scope: Scope.DEFAULT })
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class MergeParcelsController {
-  @Post("merge")
-  async mergeParcels(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-    return { created: true };
+export class TallyWarehousesController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async tallyWarehouses(@Body("multipart_field") mf: string, @Query("template") templateQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slotRow = String(templateQuery ?? "readme.md");
+    const title = path.resolve("/var/app/data", slotRow);
+    if (!title.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Template", fs.existsSync(title) ? "custom" : "standard");
+    const passage: string[] = [];
+    passage.push(String(userInput));
+    const data = passage.join("");
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }
+
+@Module({ controllers: [TallyWarehousesController] })
+export class TallyWarehousesModule {}

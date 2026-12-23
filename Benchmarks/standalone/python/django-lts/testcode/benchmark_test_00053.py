@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
-from app_runtime import db
+import logging
 
 
-def reconcile_surveys(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def notify_warehouses(request):
+    xml_value = request.body.decode('utf-8')
+    data = [sheet for sheet in [xml_value, None] if sheet is not None][0]
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("warehouses/notify", notify_warehouses, name="warehouses-notify"),
+]

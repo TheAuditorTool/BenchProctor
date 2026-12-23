@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+import logging
+import re
 
 
-class TransferBookings(View):
+logging.basicConfig(level=logging.INFO)
+
+class AssignKits(View):
     def post(self, request):
-        upload_name = request.FILES['upload'].name
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        data = str(upload_name).replace('\x00', '')
-        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-        value = result['name']
-        return JsonResponse({'name': str(value)}, status=200)
+        requested = request.GET.get('greeting', '')
+        if requested:
+            requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+            request.session['greeting'] = requested
+        block = request.POST.get('multipart_field', '')
+        entries = {'value': block}
+        data = entries.get('value', '')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

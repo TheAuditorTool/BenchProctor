@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "open-uri"
+require "sequel"
 
-class UpdateAccounts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PriceMilestones < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +20,12 @@ class UpdateAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/accounts/update/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    data = "%s" % user_input
+    matches = DB[:users].order(Sequel.identifier(data)).to_a
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ matches: matches.size })
   end
 end

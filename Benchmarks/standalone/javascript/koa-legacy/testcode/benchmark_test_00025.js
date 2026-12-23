@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const activateOrders = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-  ctx.body = { ack: true };
+const resumeVehicles = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const segment = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, notePart] = String(data).split(".");
+  const opener = crypto.createDecipheriv("aes-256-gcm", segment, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(notePart, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = activateOrders;
+module.exports = { resumeVehicles };

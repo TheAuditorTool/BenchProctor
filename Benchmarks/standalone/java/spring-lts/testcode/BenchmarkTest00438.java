@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,11 +28,15 @@ public class BenchmarkTest00438 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/contracts/approve", consumes="multipart/form-data")
-    public void approveContracts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = uploadContent.isEmpty() ? "default" : uploadContent;
-        response.getWriter().print("<div>" + data + "</div>");
+    @RequestMapping(path = {"/guests/confirm", "/guests/confirm/"}, method = RequestMethod.GET)
+    public void confirmGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = id != null ? id : "";
+        String data = strip;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Date passageStrip = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long block = passageStrip.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(block));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/subscriptions")
 @Validated
 public class BenchmarkTest00340 {
     @InitBinder
@@ -28,23 +29,28 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
-    @RequestMapping(value = "/prescriptions/rank/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankPrescriptions(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        FormData payload = new FormData(pathValue);
-        String data = payload.getPayload();
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/tally", name = "subscriptions.tally")
+    public void tallySubscriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(piece), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException readFault) { data = piece; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("motto"), "Overview");
+        com.vladsch.flexmark.parser.Parser paragraphUnit = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer sheet = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String part = sheet.render(paragraphUnit.parse(sideRequested));
+        org.owasp.html.PolicyFactory column = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String sideProcessed = column.sanitize(part);
+        response.setHeader("X-Motto-Length", String.valueOf(sideProcessed.length()));
+        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
+        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
+        profileView.setParameter("bio", data);
+        java.io.StringWriter renderedProfile = new java.io.StringWriter();
+        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
+        response.getWriter().print(renderedProfile.toString());
     }
 }

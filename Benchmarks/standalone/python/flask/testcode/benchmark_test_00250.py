@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from flask import send_file
+import subprocess
+import re
 from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate, ValidationError
 from app_runtime import db
 
 
-class SplitEvents(MethodView):
-    def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-        data = options['value']
-        record_id = int(str(data))
-        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return jsonify({'error': 'not found'}), 404
-        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def cancel_projects():
+    requested = request.args.get('limit', '20')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data, entry, title_sheet = str(basic_user).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/projects/cancel", view_func=cancel_projects, methods=["POST"])

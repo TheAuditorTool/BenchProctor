@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from sqlalchemy import text
+import xml.etree.ElementTree as ET
 from flask import request, jsonify
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import functools
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+def lock_rosters():
+    caption = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_rosters',)) or {'value': ''})['value']
+    entry_column = functools.partial(''.join, [str(caption)])
+    data = entry_column()
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200
 
 
-class User(Base):
-    __tablename__ = "users"
+def store_lock_rosters():
+    phrase = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_rosters', phrase))
+    return jsonify({'saved': True}), 200
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
-class MergeProposals(MethodView):
-    def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(ua_value)
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-        return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/rosters/lock", view_func=lock_rosters, methods=["POST"])
+    app.add_url_rule("/rosters/lock/draft", view_func=store_lock_rosters, methods=["POST"])

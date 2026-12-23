@@ -3,16 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendVendorsController
+enum CloseTransfersBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class CloseTransfersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $snapshot): string => strtoupper($snapshot[0]), (string) $userInput);
+        $cycle = CloseTransfersBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

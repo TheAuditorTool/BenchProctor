@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "bcrypt"
-require "securerandom"
+require "nokogiri"
 
-class TransferChannelsController < ApplicationController
+class UpdateExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,21 @@ class TransferChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_channels
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def update_expenses
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest])) }
-    render json: { username: login }
+    data, = user_input.to_s.partition("\0")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

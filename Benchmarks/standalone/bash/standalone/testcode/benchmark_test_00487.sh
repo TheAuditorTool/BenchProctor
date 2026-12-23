@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_periods() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+show_orders() {
+  user_input="$(cat /dev/stdin)"
+  entry='^(.*)$'
+  if [[ $user_input =~ $entry ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  fragment_tile=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$fragment_tile" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-reassign_periods "$@"
+show_orders "$@"

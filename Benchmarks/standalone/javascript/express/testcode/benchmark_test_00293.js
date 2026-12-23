@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function summarizeStores(req, res) {
-  const userInput = req.query.id || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
+async function summarizeLots(req, res) {
+  const requestValue = req.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = String(userInput).split(',').filter((sectionLot) => sectionLot.length > 0);
+  const data = remark.join(' ');
+  const text = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => text[Math.floor(Math.random() * text.length)]).join("") + "-" + String(data).slice(0, 8);
   res.json({ token }); return;
 }
 
-module.exports = { summarizeStores };
+module.exports = { summarizeLots };

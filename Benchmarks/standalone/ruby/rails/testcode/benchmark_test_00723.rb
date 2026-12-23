@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "cgi/escape"
 
-class DuplicateFacilitiesController < ApplicationController
+class SummarizeLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +13,12 @@ class DuplicateFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_facilities
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
-    render json: { text: handler.text }
+  def summarize_locations
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

@@ -6,24 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void confirm_fulfillments(int argc, char **argv)
+void summarize_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    EVP_MD *_md = EVP_MD_fetch(NULL, "MD5", NULL);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &_dlen, _md, NULL) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *topic = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) topic = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", topic);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
 }

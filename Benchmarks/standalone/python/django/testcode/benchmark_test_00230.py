@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import json
-from lxml import etree
-from pydantic import create_model
+import subprocess
+import base64
+from marshmallow import Schema, fields
 
 
-def reserve_claims(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(json_value).encode(), _parser)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("claims/reserve", reserve_claims, name="claims-reserve"),
-]
+class RestoreInspections(View):
+    def post(self, request):
+        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+        parts = str(basic_user).split(',')
+        data = ' '.join(parts)
+        subprocess.call(['echo', data], shell=False)
+        return JsonResponse({"saved": True})

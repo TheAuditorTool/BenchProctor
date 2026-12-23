@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import urllib.parse
 
 
-bp = Blueprint("notify_returns", __name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("pause_periods", __name__)
 
 
-@bp.post("/returns/notify")
-def notify_returns():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+@bp.post("/periods/pause")
+def pause_periods():
+    element = request.form.get('multipart_field', '')
+    reader = make_reader(element)
+    data = reader()
+    requested = request.args.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

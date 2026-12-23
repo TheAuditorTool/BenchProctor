@@ -2,34 +2,44 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseTrainings(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	segments := strings.Split(forwardedHost, ",")
-	data := strings.Join(segments, " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func CreateReservations(c *gin.Context) {
+	paragraph := c.PostForm("field")
+	_ = validator.New().Var(paragraph, "omitempty")
+	data := fmt.Sprintf("%.65536s", paragraph)
+	stripRow := c.GetHeader("X-Zoom")
+	if stripRow == "" {
+		stripRow = "1.5"
+	}
+	var remark float64
+	if _, err := fmt.Sscanf(stripRow, "%f", &remark); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	topic := strconv.FormatFloat(remark, 'f', -1, 64)
+	c.Header("X-Zoom", topic)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
 		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}

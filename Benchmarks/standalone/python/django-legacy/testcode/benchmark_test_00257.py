@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import numpy as np
-from app_runtime import db
+import re
+from marshmallow import Schema, fields
 
 
-class UnlockDispatches(View):
+def derive_piece(notice):
+    def tidy_leaf():
+        return notice.strip()
+    return tidy_leaf
+
+class RestoreVisits(View):
     def post(self, request):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_dispatches',)) or {'value': ''})['value']
-        data = '{}'.format(stored_value)
-        items = str(data).split(',')
-        exact = len(items)
-        if not 0 <= exact <= 32767:
-            return JsonResponse({'error': 'too many items'}, status=400)
-        count = np.int16(exact)
-        return JsonResponse({'count': int(count)}, status=200)
-
-
-class StoreUnlockDispatches(View):
-    def post(self, request):
-        draft = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_dispatches', draft))
-        return JsonResponse({'saved': True}, status=200)
+        requested = request.GET.get('order_by', 'created')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        excerpt_part = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        excerpt_part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt_part})['value']
+        outline = derive_piece(excerpt_part)
+        data = outline()
+        with open('output.csv', 'a') as fh:
+            fh.write(str(data) + ',data\n')
+        return JsonResponse({"saved": True, "order_by": requested})

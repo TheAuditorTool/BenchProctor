@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from http.cookies import SimpleCookie
-from flask import make_response
+import bcrypt
 from flask import request, jsonify
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-class NotifyReviews(MethodView):
-    def post(self):
-        referer_value = request.headers.get('Referer', '')
-        _request_doc = {'value': referer_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        referer_value = _request_doc['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': referer_value}
-        data = options['value']
-        cookie = SimpleCookie()
-        cookie['__Host-session'] = str(data)
-        cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
-        return resp
+def track_agreements():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

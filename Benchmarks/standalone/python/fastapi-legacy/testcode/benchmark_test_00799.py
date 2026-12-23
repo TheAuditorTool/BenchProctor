@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from lxml import etree
+from starlette.responses import JSONResponse
+import urllib.parse
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_collections(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
+@router.api_route("/carriers/create", methods=["POST"])
+async def create_carriers(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    posting = request.cookies.get('session_token', '')
+    _request_doc = {'value': posting}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return {"updated": True}
+    posting = _request_doc['value']
+    data = ' '.join(str(posting).split())
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const reassignDispatches = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
-  ctx.body = { domain }; return;
+const prioritizeTrips = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((field) => field.length > 0)[0] ?? "";
+  let rowSlip;
+  try { rowSlip = JSON.parse(String(data)); } catch (lookupFault) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const heading = rowSlip.address.city.toUpperCase();
+  ctx.body = { city: heading }; return;
 }
 
-const router = new Router();
-router.post("/reassign", reassignDispatches);
-module.exports = router;
+module.exports = { prioritizeTrips };

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { serialize } from "cookie";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +17,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lessons")
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class TallyLessonsController {
-  @Post("tally")
-  async tallyLessons(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+export class TrackQuotesController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackQuotes(@Headers("authorization") auth: string, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const subject = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + subject.toString("hex")]);
+    }
+    const blockPage = String(userInput);
+    const detail = Object.freeze({ payload: blockPage, size: Buffer.byteLength(blockPage) });
+    if (detail.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = detail.payload;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [TrackQuotesController] })
+export class TrackQuotesModule {}

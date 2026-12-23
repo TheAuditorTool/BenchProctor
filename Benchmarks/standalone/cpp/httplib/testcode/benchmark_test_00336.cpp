@@ -1,33 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <regex>
 #include "httplib.h"
 
-void show_budgets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        do {
-            if (_item[0] == '\0') break;
-            std::cout << _item << std::endl;
-        } while (0);
-        delete[] _item;
-    }
-    res.set_content("ok", "text/plain");
-}
+static std::string convert_line(const std::string &card) { std::string::size_type text_lot = card.find_first_not_of(" \t\r\n"); return text_lot == std::string::npos ? card : card.substr(text_lot); }
 
-void register_show_budgets(httplib::Server &svr)
+void rank_credits(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/budgets/show", [](const httplib::Request &req, httplib::Response &res) { show_budgets(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex title("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, title)) std::cout << "showing format " << _opt << std::endl;
+    std::string user_input = req.body;
+    std::string data = convert_line(user_input);
+    static const std::regex field("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, field)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string row = data;
+    std::cerr << "login attempt user=" << row << std::endl;
+    res.set_content("ok", "text/plain");
 }

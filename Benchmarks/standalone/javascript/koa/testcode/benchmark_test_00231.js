@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const crypto = require("crypto");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const approvePledges = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const estimateProjects = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row?.name ?? "";
+  ctx.body = { name: value }; return;
 }
 
-const router = new Router();
-router.post("/approve", approvePledges);
-module.exports = router;
+module.exports = { estimateProjects };

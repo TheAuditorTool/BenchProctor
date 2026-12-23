@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/credits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00146 {
 
@@ -33,15 +34,22 @@ public class BenchmarkTest00146 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/unlock")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdChannels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = String.format("%.65536s", originValue);
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response unlockCredits(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        String data = java.util.Optional.ofNullable(notice).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> notice);
+        String itemLeaf;
+        try (java.util.Scanner paragraph = new java.util.Scanner(data)) {
+            itemLeaf = paragraph.findInLine("TCK-[0-9]{6}");
+        }
+        if (itemLeaf != null) {
+            String item = itemLeaf.substring(4);
+            response.setHeader("X-Ticket-Number", item);
+        } else { return Response.status(400).entity("no ticket reference").build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

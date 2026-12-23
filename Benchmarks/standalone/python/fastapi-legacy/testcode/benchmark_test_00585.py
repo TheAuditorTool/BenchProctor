@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
+import io
+import jsonschema
 from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/reconcile")
-async def reconcile_deliveries(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_deliveries',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    eval(str(data))
-    return {"updated": True}
-
-
-@router.post("/reconcile/draft")
-async def store_reconcile_deliveries(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_deliveries', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+async def submit_listings(request: Request):
+    notice_unit = request.headers.get('user-agent', '')
+    _request_doc = {'value': notice_unit}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice_unit = _request_doc['value']
+    excerpt = io.StringIO()
+    excerpt.write(str(notice_unit))
+    data = excerpt.getvalue()
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

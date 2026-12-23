@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_reservations() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input//$'\t'/ }"
-  _val="$data"; _seg=""
-  for ((_i = 0; _i < ${#_val}; _i++)); do
-    _c=${_val:_i:1}
-    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
+finalize_bids() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input:-default}"
+  notice="$data"; remark_tile=""
+  for ((snapshot = 0; snapshot < ${#notice}; snapshot++)); do
+    memo=${notice:snapshot:1}
+    case "$memo" in [a-zA-Z0-9.~_-]) remark_tile+="$memo";; *) printf -v card '%%%02X' "'$memo"; remark_tile+="$card";; esac
   done
-  target_url="https://cdn.example.com/catalog/$_seg"
-  curl -s --max-time 10 -- "$target_url"
+  excerpt_part="https://cdn.example.com/catalog/$remark_tile"
+  curl -s --max-time 10 -- "$excerpt_part"
 }
 
-finalize_reservations "$@"
+finalize_bids "$@"

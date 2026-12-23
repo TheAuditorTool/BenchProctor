@@ -2,41 +2,26 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type CancelAgreementsHandler struct{}
-
-func (CancelAgreementsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelAgreements").Scan(&storedValue)
-	var fields []string
-	for _, field := range strings.Split(storedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
-}
-
-type StoreCancelAgreementsHandler struct{}
-
-func (StoreCancelAgreementsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelAgreements", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func ReassignExpenses(c *gin.Context) {
+	record := c.Query("id")
+	_ = (&yaml.Node{}).Encode(record)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(record)
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

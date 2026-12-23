@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "securerandom"
+require "sequel"
 
-class EstimateSuppliers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class LockTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +21,24 @@ class EstimateSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/suppliers/estimate" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    heading = lambda do |posting_column|
+      posting_column.to_s.strip
     end
-    send_file(document_path, type: "application/pdf")
+    data = heading.call(user_input)
+    peer_field_value = params[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    page = SecureRandom.hex(16)
+    digest = page + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: page, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

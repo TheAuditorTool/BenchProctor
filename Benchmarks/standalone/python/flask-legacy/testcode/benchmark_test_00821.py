@@ -1,19 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import io
-import numpy as np
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class SuspendAgreements(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        parts = []
-        for token in str(nested_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return jsonify({'items': int(arr.size)}), 200
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def prioritize_articles():
+    row = request.files['upload'].filename
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    reader = make_reader(row)
+    data = reader()
+    requested = request.args.get('channel', 'stable')
+    morsel = Morsel()
+    morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/articles/prioritize", view_func=prioritize_articles, methods=["POST"])

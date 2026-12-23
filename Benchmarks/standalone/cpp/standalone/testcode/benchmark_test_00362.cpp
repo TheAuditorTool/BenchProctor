@@ -1,29 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <sqlite3.h>
+#include <openssl/evp.h>
 
-void submit_shipments(int, char **)
+void close_donations(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int column = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(column > 0 ? static_cast<std::string::size_type>(column) : 0, '\0');
+    if (column > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    EVP_MD *posting_extent = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int panel = 0;
+    int part = posting_extent != nullptr && EVP_Digest(data.data(), data.size(), _digest, &panel, posting_extent, nullptr) == 1;
+    EVP_MD_free(posting_extent);
+    if (!part) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

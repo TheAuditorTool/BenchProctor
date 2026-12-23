@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const nodeUtil = require("util");
+const express = require("express");
 
-async function suspendPlans(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  childProcess.execFileSync(process.execPath, ["-e", String(userInput)], { encoding: "utf8", timeout: 5000 });
-  res.json({ done: true });
+async function planPositions(req, res) {
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { suspendPlans };
+const router = express.Router();
+router.post("/plan", planPositions);
+module.exports = router;

@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import lxml.html
-from django.http import HttpResponse
+import random
+import hashlib
+from pydantic import create_model
 from app_runtime import db
 
 
-def suspend_registrations(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:suspend_registrations',)) or {'value': ''})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(stored_value)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(fragment, encoding='unicode'), content_type='text/html')
-
-
-def store_suspend_registrations(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:suspend_registrations', draft))
-    return JsonResponse({'saved': True}, status=200)
+def extend_units(request):
+    fragment = request.META.get('HTTP_HOST', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = [chunk_sheet for chunk_sheet in [fragment, None] if chunk_sheet is not None][0]
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

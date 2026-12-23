@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class RankWarehousesController {
-  @RequestMapping({ path: "warehouses/rank", method: RequestMethod.POST })
-  async rankWarehouses(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class RateLotsController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  async rateLots(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (runtimeError) { data = userInput; }
+    const clause = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!clause) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const sentenceField = String(data);
+    const panel = sentenceField.lastIndexOf(".");
+    const sample = panel > 0 ? sentenceField.slice(0, panel) : "";
+    const passage = Buffer.from(crypto.createHmac("sha256", clause).update(sample).digest("base64url"));
+    const draftSheet = Buffer.from(sentenceField.slice(panel + 1));
+    if (!sample || passage.length !== draftSheet.length || !crypto.timingSafeEqual(passage, draftSheet)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(sample);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RateLotsController] })
+export class RateLotsModule {}

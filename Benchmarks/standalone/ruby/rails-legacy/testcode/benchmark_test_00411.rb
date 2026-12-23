@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "digest"
 
-class ShowFulfillmentsController < ApplicationController
+class ScheduleGrantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,13 @@ class ShowFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_fulfillments
-    user_input = request.headers["Authorization"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+  def schedule_grants
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sentence = { payload: user_input.to_s }
+    data = sentence.fetch(:payload)
+    token = SecureRandom.urlsafe_base64(16)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

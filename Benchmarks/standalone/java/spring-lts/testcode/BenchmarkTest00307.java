@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,24 +29,21 @@ public class BenchmarkTest00307 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/stores/merge", "/stores/merge/"}, method = RequestMethod.GET)
-    public void mergeStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.util.Map.Entry<String, Boolean> entry = basicUser.startsWith("\uFEFF") ? java.util.Map.entry(basicUser.substring(1), true) : java.util.Map.entry(basicUser, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        String payloadKey = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (payloadKey.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String signedPayload = String.valueOf(data);
-        int payloadDot = signedPayload.lastIndexOf('.');
-        String verifiedPayload = payloadDot > 0 ? signedPayload.substring(0, payloadDot) : "";
-        javax.crypto.Mac payloadMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        payloadMac.init(new javax.crypto.spec.SecretKeySpec(payloadKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] expectedTag = java.util.Base64.getUrlEncoder().encode(payloadMac.doFinal(verifiedPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (verifiedPayload.isEmpty() || !java.security.MessageDigest.isEqual(expectedTag, signedPayload.substring(payloadDot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(verifiedPayload));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @RequestMapping(path = {"/registrations/approve", "/registrations/approve/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void approveRegistrations(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(part)); }
+        catch (NumberFormatException e) { data = part; }
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String chunkPart = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
+            response.setHeader("X-Format", chunkPart);
+        }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

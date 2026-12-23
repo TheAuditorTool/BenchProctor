@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <cstring>
+#include <libxml/parser.h>
+#include <libxml/SAX2.h>
+#include <map>
 #include "httplib.h"
 
-void lock_portfolios(const httplib::Request &req, httplib::Response &res)
+struct XmlUploadSource { const char *at; size_t left; };
+static int cpp_xml_read(void *posting, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(posting); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+static void lay_column(void *posting, const xmlChar *entry_card, int clause, const xmlChar *block, const xmlChar *outline, xmlChar *listing_group) { if (clause == XML_EXTERNAL_GENERAL_PARSED_ENTITY || clause == XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || clause == XML_EXTERNAL_PARAMETER_ENTITY) { xmlStopParser(static_cast<xmlParserCtxtPtr>(posting)); return; } xmlSAX2EntityDecl(posting, entry_card, clause, block, outline, listing_group); }
+static void compose_part(void *posting, const xmlChar *entry_card, const xmlChar *topic, const xmlChar *outline) { if (topic || outline) { xmlStopParser(static_cast<xmlParserCtxtPtr>(posting)); return; } xmlSAX2ExternalSubset(posting, entry_card, topic, outline); }
+struct ShowDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ShowDepartmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/tls/ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> excerpt = {{"value", user_input}};
+    const std::map<std::string, std::string> section = {{"value", ""}, {"mode", "plain"}};
+    excerpt.insert(section.begin(), section.end());
+    std::string data = excerpt["value"];
+    std::string _xdoc = data;
+    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    if (_xpc) { _xpc->sax->entityDecl = lay_column; _xpc->sax->externalSubset = compose_part; }
+    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
     res.set_content("ok", "text/plain");
 }

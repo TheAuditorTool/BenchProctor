@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +22,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bids", scope: Scope.DEFAULT })
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class SubmitBidsController {
-  @Post("submit")
-  async submitBids(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    childProcess.execFileSync(process.execPath, ["-e", String(parsedNum)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class SuspendFleetsController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendFleets(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [SuspendFleetsController] })
+export class SuspendFleetsModule {}

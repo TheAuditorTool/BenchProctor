@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("budgets")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveBudgetsController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveBudgets(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class MergePledgesController {
+  @Post()
+  async mergePledges(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoverySalt = crypto.randomBytes(16);
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+    return { username };
   }
 }
 
-@Module({ controllers: [ApproveBudgetsController] })
-export class ApproveBudgetsModule {}
+@Module({ controllers: [MergePledgesController] })
+export class MergePledgesModule {}

@@ -2,23 +2,27 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
+import * as crypto from "crypto";
+import { Router } from "express";
+import Ajv from "ajv";
 
-export const pauseKits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pauseKits"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+const activateCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
   }
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-  res.json({ accepted: true });
+  const data = String(userInput).replace(/\u0000/g, "");
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  res.json({ username }); return;
 }
 
-export const storePauseKits = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pauseKits", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/activate", activateCarriers);
+export default router;

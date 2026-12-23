@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from flask import Response
 from flask import request, jsonify
+import re
 from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def show_seasons():
+    cell_sheet = request.headers.get('X-Forwarded-Host', '')
+    cell_sheet = create_model('_RequestModel', value=(str | None, None))(value=cell_sheet).value
+    data = ' '.join(str(cell_sheet).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    item = Response(mimetype='text/html')
+    item.stream.write('<div>' + str(data) + '</div>')
+    return item
 
-def notify_tasks():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    reader = make_reader(upload_name)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+
+def init_app(app):
+    app.add_url_rule("/seasons/show", view_func=show_seasons, methods=["POST"])

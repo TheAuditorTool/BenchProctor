@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CancelPickupsController
+class RescheduleDispatchesController
 {
-    public function cancelPickups(Request $request)
+    public function rescheduleDispatches(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->json('payload', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return response()->json(['page' => (int) $pageNumber, 'exported' => true], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

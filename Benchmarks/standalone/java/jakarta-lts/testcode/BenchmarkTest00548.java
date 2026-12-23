@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00548 {
 
@@ -34,21 +33,23 @@ public class BenchmarkTest00548 {
         }
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
-    @Path("/purchases/reconcile")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcilePurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        FormData payload = new FormData(forwardedIp);
-        String data = payload.payload();
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    public Response finalizeSegments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data = slot.substring(0, Math.min(slot.length(), 1048576));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher chunkGroup = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] sample = new byte[8]; new java.security.SecureRandom().nextBytes(sample);
+        org.bouncycastle.crypto.modes.CTRModeCipher quote = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(chunkGroup);
+        quote.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), sample));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        quote.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

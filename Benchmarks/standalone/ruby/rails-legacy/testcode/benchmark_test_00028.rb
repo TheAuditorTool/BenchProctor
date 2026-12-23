@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "net/http"
 
-class RankReviewsController < ApplicationController
+class SplitFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,15 @@ class RankReviewsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_reviews
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    JSON::Parser.new(data.to_s).parse
-    render json: { status: "ok" }
+  def split_fleets
+    user_input = request.headers["Authorization"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    record = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(record.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

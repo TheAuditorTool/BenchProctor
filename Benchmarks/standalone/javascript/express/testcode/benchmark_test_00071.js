@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const zod = require("zod");
 
-async function reviewProjects(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+async function trackJobs(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const sentence = String(req.query.ratio ?? "0.5");
+  const textPanel = parseFloat(String(sentence));
+  res.set("X-Ratio", String(textPanel));
+  const piece = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = piece.value;
+  new Function("return (" + String(data) + ");")();
   res.json({ done: true });
 }
 
-module.exports = { reviewProjects };
+module.exports = (app) => {
+  app.route("/jobs/track").post(trackJobs);
+};

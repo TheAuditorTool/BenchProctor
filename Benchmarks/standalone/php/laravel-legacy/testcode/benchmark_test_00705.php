@@ -4,20 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SubmitProgramsController
+class ReopenVendorsController
 {
-    public function submitPrograms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['name' => $name], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->header('X-Next', '/orders');
+        $passage = (string) $peerField;
+        if (!str_starts_with($passage, '/') || str_starts_with($passage, '//') || str_contains($passage, '\\') || preg_match('/[\x00-\x20]/', $passage)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_next' => $passage]);
+        $headingLeaf = (string) $data;
+        if (!str_starts_with($headingLeaf, '/') || str_starts_with($headingLeaf, '//') || str_contains($headingLeaf, '\\') || preg_match('/[\x00-\x20]/', $headingLeaf)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return response('', 302)->header('Location', (string)$headingLeaf);
     }
 }

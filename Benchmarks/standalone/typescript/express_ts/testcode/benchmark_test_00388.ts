@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { Router } from "express";
+import * as vm from "node:vm";
 
-const reserveRefunds = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.redirect(data);
+export const activateLessons = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.field as string) || "";
+  const strip = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", strip);
+  const memoStrip: string = String(userInput);
+  const tile: string[] = [];
+  let chunk = 0;
+  while (chunk < memoStrip.length) { tile.push(memoStrip.slice(chunk, chunk + 4096)); chunk += 4096; }
+  const data: string = tile.join('');
+  vm.runInNewContext(String(data), { Math });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reserve", reserveRefunds);
-export default router;

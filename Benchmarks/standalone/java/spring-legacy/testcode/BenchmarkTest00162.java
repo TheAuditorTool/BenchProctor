@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00162 {
     @InitBinder
@@ -28,17 +28,34 @@ public class BenchmarkTest00162 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/segments/lock", method = RequestMethod.GET)
-    @ResponseBody
-    public void lockSegments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        String data = headerValue.substring(0, Math.min(headerValue.length(), 1048576));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(path = {"/visits/reconcile", "/visits/reconcile/"}, method = RequestMethod.GET)
+    public void reconcileVisits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String paragraphBatch = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
+        new org.yaml.snakeyaml.Yaml().dump(paragraphBatch);
+        java.util.function.Function<String,String> fragment = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = fragment.apply(paragraphBatch);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Channel"), "all");
+        class JournalGroup {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String field;
+            JournalGroup(String field) { this.field = field; }
+        }
+        javax.validation.Validator row = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!row.validate(new JournalGroup(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Channel", sideRequested);
+        StringBuilder elementBatch = new StringBuilder();
+        for (char quote : data.toCharArray()) {
+            if ("*()\\".indexOf(quote) >= 0) elementBatch.append(String.format("\\%02x", (int) quote));
+            else elementBatch.append(quote);
+        }
+        String slot = elementBatch.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + slot + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

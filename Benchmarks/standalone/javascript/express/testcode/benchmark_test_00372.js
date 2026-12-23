@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
 
-async function showSegments(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  res.json({ username }); return;
+async function activateTrainings(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateTrainings"])).rows[0]?.value ?? "");
+  const extendGroup = (notice) => String(notice).trim();
+  const data = extendGroup(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = showSegments;
+async function storeActivateTrainings(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateTrainings", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { activateTrainings, storeActivateTrainings };

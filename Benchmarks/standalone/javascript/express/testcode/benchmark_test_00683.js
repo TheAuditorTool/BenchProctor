@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function updateSubscriptions(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const label = String(data).slice(0, 8);
-  const code = Math.floor(Math.random() * 900000) + 100000;
-  res.json({ code, label }); return;
+async function submitVouchers(req, res) {
+  const userInput = req.headers.host || "";
+  const recordCount = parseInt(String(userInput), 10);
+  const passage = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: passage.length }); return;
 }
 
-module.exports = updateSubscriptions;
+module.exports = { submitVouchers };

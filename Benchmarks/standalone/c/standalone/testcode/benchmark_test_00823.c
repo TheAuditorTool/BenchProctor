@@ -7,13 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void plan_subscriptions(int argc, char **argv)
+struct chronicle_item { const char *phrase; };
+
+void assign_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char clause_unit[32];
+    snprintf(clause_unit, sizeof(clause_unit), "[REDACTED:%zu]", strlen(_opt));
+    printf("operator: %s\n", clause_unit);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    printf(data);
-    printf("\n");
+    if (*user_input == '/') user_input++;
+    struct chronicle_item memo;
+    memo.phrase = user_input;
+    const char *data = memo.phrase;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
 }

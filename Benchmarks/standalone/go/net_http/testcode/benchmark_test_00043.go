@@ -2,20 +2,38 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateBranches(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(basicUser)
-	data := draftBuf.String()
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+func ReviewVendors(w http.ResponseWriter, r *http.Request) {
+	tile := r.Header.Get("Accept")
+	_ = validator.New().Var(tile, "omitempty")
+	data := fmt.Sprintf("%.65536s", tile)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUpdateBranches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /branches/update", func(w http.ResponseWriter, r *http.Request) { UpdateBranches(w, r) })
+func registerReviewVendors(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vendors/review", func(w http.ResponseWriter, r *http.Request) { ReviewVendors(w, r) })
 }

@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitQuotesController
+class HoldTeamsController
 {
-    public function submitQuotes(Request $request)
+    public function holdTeams(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = str_replace("\0", '', $userInput);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $cell = function ($cardGroup): string { return trim((string) $cardGroup); };
+        $data = $cell($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

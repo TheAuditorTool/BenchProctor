@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <libpq-fe.h>
+#include <regex>
 #include "httplib.h"
 
-void finalize_ratings(const httplib::Request &req, httplib::Response &res)
+void reopen_timesheets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_blake2b512(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
+    std::cout << "showing format " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    const char *piece[1] = { data.c_str() };
+    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, piece, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
 }

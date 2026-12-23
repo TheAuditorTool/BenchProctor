@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prices", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenPricesController {
-  @Post("reopen")
-  async reopenPrices(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class RescheduleBenefitsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async rescheduleBenefits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-    const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const snapshot = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...snapshot]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
     return { token };
   }
 }
+
+@Module({ controllers: [RescheduleBenefitsController] })
+export class RescheduleBenefitsModule {}

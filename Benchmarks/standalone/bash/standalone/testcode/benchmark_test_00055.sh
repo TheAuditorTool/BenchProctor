@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_coupons() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=""
-  data+="${user_input}"
-  cell="$data"
-  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
-  cell=${cell//'"'/'""'}
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n"%s",active\r\n' "$cell"
+show_donations() {
+  user_input="$(cat /etc/app/config)"
+  compose_column() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(compose_column "$user_input")
+  excerpt='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-extend_coupons "$@"
+show_donations "$@"

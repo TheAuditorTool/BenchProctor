@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00250 {
     @InitBinder
@@ -29,14 +29,14 @@ public class BenchmarkTest00250 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/appointments/unlock", method = RequestMethod.GET)
-    @ResponseBody
-    public void unlockAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        if (!forwardedIp.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + forwardedIp + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    @PostMapping(path="/clinics/merge", consumes="multipart/form-data")
+    public void mergeClinics(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.List<String> entryStack = new java.util.ArrayList<>();
+        for (String element : tile.split(",")) { entryStack.add(element.trim()); }
+        String data = String.join(",", entryStack);
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

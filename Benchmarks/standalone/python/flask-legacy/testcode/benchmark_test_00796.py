@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
-from flask import request, jsonify
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+from pydantic import Field, ValidationError, create_model
 import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+canvas_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-bp = Blueprint("lock_customers", __name__)
+bp = Blueprint("list_courses", __name__)
 
 
-@bp.post("/lock", endpoint="customers_lock")
-def lock_customers():
-    accept_value = request.headers.get('Accept', '')
-    _request_value.set(accept_value)
-    data = _request_value.get()
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+@bp.post("/list", endpoint="courses_list")
+def list_courses():
+    extent = request.cookies.get('session_token', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    canvas_unit.set(extent)
+    data = canvas_unit.get()
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

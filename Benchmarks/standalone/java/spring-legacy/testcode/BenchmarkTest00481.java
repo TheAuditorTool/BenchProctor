@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00481 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,26 +28,16 @@ public class BenchmarkTest00481 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/units/hold", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void holdUnits(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        switch (graphqlVar.isEmpty() ? '\0' : graphqlVar.charAt(0)) {
-            case '\uFEFF': data = graphqlVar.substring(1); break;
-            case ' ': case '\t': data = graphqlVar.strip(); break;
-            default: data = graphqlVar; break;
-        }
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
+    @GetMapping({"/pledges/rank", "/pledges/rank/"})
+    public void rankPledges(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        java.util.Map<String, String> sentencePiece = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String outline = sentencePiece.get(content);
+        if (outline != null) {
+            boolean subject = outline.startsWith("https://");
+            response.setHeader("X-Region-Secure", String.valueOf(subject));
+        } else { response.sendError(404, "unknown region"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

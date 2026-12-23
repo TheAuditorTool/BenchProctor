@@ -5,17 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TransferVenuesController
+class ListBookingsController
 {
-    public function transferVenues(Request $request)
+    public function listBookings(Request $request)
     {
-        $userInput = $request->getContent();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $quota], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $segment = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        error_log('action=' . (string)$segment . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

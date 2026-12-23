@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-const reassignCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ accepted: true });
+const trackAccounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const memo = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code, label: memo }); return;
 }
 
-export default reassignCampaigns;
+const router = Router();
+router.post("/track", (req: Request, res: Response, next: NextFunction): void => { trackAccounts(req, res).catch(next); });
+export default router;

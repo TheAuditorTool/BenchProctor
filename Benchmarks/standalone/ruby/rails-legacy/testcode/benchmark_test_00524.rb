@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "jwt"
 
-class DuplicateMilestonesController < ApplicationController
+class RateSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +13,25 @@ class DuplicateMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_milestones
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
+  def rate_seasons
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
     end
-    data = normalize.call(user_input)
-    send_file("/var/app/data/" + data.to_s)
+    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |column|
+      fragment_row = File.join("/etc/app/keys", File.basename(column["kid"].to_s) + ".pub")
+      raise JWT::DecodeError, "unknown signing key" unless File.file?(fragment_row)
+      OpenSSL::PKey::RSA.new(File.read(fragment_row))
+    end
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

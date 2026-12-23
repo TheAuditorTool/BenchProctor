@@ -2,38 +2,33 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeTickets(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(userID)
-	data := draftBuf.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func PinAssets(c *gin.Context) {
+	passage := c.GetHeader("Origin")
+	_ = (&yaml.Node{}).Encode(passage)
+	var data string
+	if passage != "" {
+		data = passage
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

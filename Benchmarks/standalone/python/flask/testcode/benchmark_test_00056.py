@@ -1,22 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from pydantic import create_model
+from app_runtime import db, db_conn
 import os
-import re
-from flask import request, jsonify
-import jsonschema
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def rank_articles():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.unlink('/var/app/data/' + str(processed))
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("resume_tickets", __name__)
+
+
+@bp.post("/tickets/resume")
+def resume_tickets():
+    requested = request.args.get('article', '3')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
+    caption = request.headers.get('Accept', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    parts = str(caption).split(',')
+    data = ' '.join(parts)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/articles/rank", view_func=rank_articles, methods=["POST"])

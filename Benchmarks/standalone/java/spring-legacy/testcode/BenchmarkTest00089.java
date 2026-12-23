@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/jobs")
+@RequestMapping("/packages")
 @Validated
 public class BenchmarkTest00089 {
     @InitBinder
@@ -29,19 +29,21 @@ public class BenchmarkTest00089 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold", name = "jobs.hold")
-    public void holdJobs(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = java.util.Optional.ofNullable(forwardedIp).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> forwardedIp);
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    private static String reshapePage(String v) { return v.strip(); }
+
+    @GetMapping(value = "/unlock", name = "packages.unlock")
+    public void unlockPackages(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String textRow = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(textRow);
+        String data = reshapePage(textRow);
+        class LedgerPage {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String phrase;
+            LedgerPage(String phrase) { this.phrase = phrase; }
+        }
+        javax.validation.Validator clause = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!clause.validate(new LedgerPage(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "partners", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeDepartmentsController {
-  @RequestMapping({ path: "departments/prioritize", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async prioritizeDepartments(@Body("multipart_field") mf: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export class AssignPartnersController {
+  @Post("assign")
+  async assignPartners(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    const noteStack = path.resolve("/var/app/data", data);
+    if (!noteStack.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", noteStack);
     return { created: true };
   }
 }

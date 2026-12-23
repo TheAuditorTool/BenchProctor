@@ -3,12 +3,13 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
+#include <curl/curl.h>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+static std::string tidy_panel(const std::string &extent) { std::string::size_type summary_page = extent.find_first_not_of(" \t\r\n"); return summary_page == std::string::npos ? extent : extent.substr(summary_page); }
 
-void close_plans(int, char **)
+void list_enrollments(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,9 +19,10 @@ void close_plans(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
+    std::string data = tidy_panel(user_input);
+    std::string _hurl = data;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

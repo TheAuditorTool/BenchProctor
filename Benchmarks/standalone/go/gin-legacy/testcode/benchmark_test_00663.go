@@ -2,32 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"math"
+	"io/ioutil"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BatchLeads(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(uaValue)
-	data := draftBuf.String()
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
+func MergeCoupons(c *gin.Context) {
+	part, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	listingItem := string(part)
+	clause := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(clause, r) {
+			return -1
+		}
+		return r
+	}, listingItem)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

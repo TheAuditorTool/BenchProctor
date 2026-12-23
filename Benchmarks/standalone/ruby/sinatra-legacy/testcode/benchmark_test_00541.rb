@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class RateBatches < Sinatra::Base
+class UnlockDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,21 @@ class RateBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post Mustermann.new("/drivers/unlock") do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    cell = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case cell
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    File.write("/var/uploads/" + data, "data")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
     JSON.generate({ status: "ok" })
   end

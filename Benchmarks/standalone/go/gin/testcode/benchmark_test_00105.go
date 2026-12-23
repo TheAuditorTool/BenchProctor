@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"log"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type TallyEnrollmentsHandler struct{}
+func ResumeRentals(c *gin.Context) {
+	passage := c.DefaultQuery("compact", "false")
+	cardBlock := strings.ToLower(passage)
+	if !strings.HasPrefix(cardBlock, "t") && !strings.HasPrefix(cardBlock, "f") && cardBlock != "1" && cardBlock != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	part := strconv.FormatBool(strings.HasPrefix(cardBlock, "t") || cardBlock == "1")
+	log.Printf("request compact=%s", part)
+	var detail string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ResumeRentals").Scan(&detail)
+	data, _ := strings.CutPrefix(detail, "\ufeff")
+	clause := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	log.Printf("User action: %s", clause)
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (TallyEnrollmentsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var data string
-	switch trimmed := strings.TrimSpace(headerValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	var tokenBytesSeed [32]byte
-	if _, err := cryptorand.Read(tokenBytesSeed[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func registerResumeRentals(r gin.IRouter) {
+	r.Group("/rentals").POST("/resume", ResumeRentals)
+	r.Group("/rentals").POST("/resume/draft", StoreResumeRentals)
+}
+
+func StoreResumeRentals(c *gin.Context) {
+	noticeBatch := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ResumeRentals", noticeBatch); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	tokenBytesGen := rand.NewChaCha8(tokenBytesSeed)
-	tokenBytes := make([]byte, 16)
-	tokenBytesGen.Read(tokenBytes)
-	apiToken := hex.EncodeToString(tokenBytes)
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_agreements() {
-  user_input="$HTTP_ORIGIN"
-  _claims=$(printf '%s' "${user_input%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+rate_estimates() {
+  sentence=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *locale=//p' | head -n 1)
+  sentence="${sentence:-en_US}"
+  note_sheet='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$sentence" =~ $note_sheet ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$sentence" >> /var/app/data/locale_usage.log
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  slot='^(.*)$'
+  if [[ $user_input =~ $slot ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-reopen_agreements "$@"
+rate_estimates "$@"

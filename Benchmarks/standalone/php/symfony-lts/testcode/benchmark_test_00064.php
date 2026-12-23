@@ -6,16 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockTicketsController
+#[Route(name: 'proposals_', path: '/proposals')]
+class ReviewProposalsController
 {
-    #[Route(path: '/tickets/unlock', name: 'tickets_unlock', methods: ['POST'])]
-    public function unlockTickets(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewProposals(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['content' => $content], 200);
+        $topic = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $topic['value'];
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

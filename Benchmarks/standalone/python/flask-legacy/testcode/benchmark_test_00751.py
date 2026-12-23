@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from lxml import etree
 from flask import request, jsonify
-from sqlalchemy import text
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-class ReconcileFleets(MethodView):
-    def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-        data, _sep, _rest = str(ua_value).partition('\x00')
-        with _engine.connect() as conn:
-            row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-        return jsonify({'found': row is not None}), 200
+def detail_carriers():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    column = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = column['value']
+    requested = request.args.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        session['widgets'] = requested
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200

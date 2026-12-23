@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn track_events(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = forwarded_host.chars().filter(|c| !invisible.contains(c)).collect();
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_BLOWFISH_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    if let Ok(_blowfish) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&legacy_key, &iv) {
-        let _sealed = _blowfish.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = iv.to_vec();
-        _ciphertext.extend_from_slice(&_sealed);
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/events/track", actix_web::web::post().to(track_events));
+pub async fn settle_customers(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = sentence.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    static ASSORTMENT_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ASSORTMENT_COLUMN.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

@@ -6,15 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/itineraries/tally', methods: ['POST'])]
-class TallyItinerariesController
+#[Route(name: 'customers_', path: '/customers')]
+class PinCustomersController
 {
-    public function __invoke(Request $request)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinCustomers(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Weight', '2');
+        $portion = (float)$peerField;
+        $stripRow = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $request->getSession()->set('data', (string) $stripRow);
+        return new JsonResponse(["weight" => $portion, "committed" => true]);
     }
 }

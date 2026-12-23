@@ -3,20 +3,35 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void close_deliveries(const httplib::Request &req, httplib::Response &res)
+struct CancelPatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void CancelPatientsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("User-Agent");
+    const int passage = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(passage > 0 ? static_cast<std::string::size_type>(passage) : 0, '\0');
+    if (passage > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char phrase_record[8];
+    if (RAND_bytes(phrase_record, sizeof(phrase_record)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int phrase = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _ckey, phrase_record, 1, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    if (phrase == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(phrase_record), sizeof(phrase_record));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

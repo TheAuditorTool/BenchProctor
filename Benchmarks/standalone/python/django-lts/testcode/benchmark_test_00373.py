@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+import html
+from django.http import HttpResponse
+import functools
+from marshmallow import Schema, fields
 
 
-def prioritize_budgets(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    if request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
-
-
-urlpatterns = [
-    path("budgets/prioritize", prioritize_budgets, name="budgets-prioritize"),
-]
+def activate_segments(request):
+    field = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
+    piece_row = functools.partial(''.join, [str(field)])
+    data = piece_row()
+    subject = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = subject.get(str(data), '/')
+    draft = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(draft, content_type='text/html')

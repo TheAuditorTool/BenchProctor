@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
-from app_runtime import db
+import subprocess
+from pydantic import Field, ValidationError, create_model
 
 
-def prioritize_transfers(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = ' '.join(str(json_value).split())
-    if request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def resume_pickups(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = str(cookie_value).replace('\x00', '')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True})

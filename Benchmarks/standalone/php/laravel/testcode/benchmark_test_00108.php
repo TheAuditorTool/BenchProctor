@@ -5,15 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SummarizeInspectionsController
+class UnlockTimesheetsController
 {
-    public function __invoke(Request $request)
+    public function unlockTimesheets(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $section = explode(',', $userInput);
+        $data = implode(' ', $section);
+        $digest = hash('sha256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

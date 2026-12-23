@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class SplitRefunds < Sinatra::Base
+class PublishCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,17 @@ class SplitRefunds < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    data = [user_input, nil].compact.first
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    draft = lambda do |note_part|
+      note_part.to_s.strip
+    end
+    data = draft.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    checked_path = resolved
-    send_file(checked_path.to_s)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

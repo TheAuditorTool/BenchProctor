@@ -2,30 +2,28 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"os/exec"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignReservations(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := headerValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func NotifyChannels(w http.ResponseWriter, r *http.Request) {
+	extent := r.URL.Query().Get("view")
+	if extent == "" {
+		extent = "summary"
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	exec.Command("logger", "-t", "report-api", "--", extent).Run()
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	segmentField := strings.Split(forwardedHost, ",")
+	data := strings.Join(segmentField, " ")
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	w.Write(output)
 }

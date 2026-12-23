@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "active_model"
+require "securerandom"
 
-class FinalizeRatingsController < ApplicationController
+class SubmitWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,20 @@ class FinalizeRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_ratings
-    user_input = request.body.read
-    claims, _header = JWT.decode(user_input.to_s, nil, true, algorithm: "RS256") do |header|
-      key_file = File.join("/etc/app/keys", File.basename(header["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(key_file)
-      OpenSSL::PKey::RSA.new(File.read(key_file))
+  def submit_wishlists
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.headers["X-Pin"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
     end
-    render json: { sub: claims["sub"] }, status: 200
+    sentence = SecureRandom.hex(16)
+    digest = sentence + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: sentence, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

@@ -3,30 +3,36 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockPortfolios(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	toPlainSpace := func(r rune) rune {
+func UnlockDrivers(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	arrangeLine := func(r rune) rune {
 		if r == '\u00a0' || r == '\u202f' {
 			return ' '
 		}
 		return r
 	}
-	data := strings.Map(toPlainSpace, cookieValue)
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
-}
-
-func registerLockPortfolios(r gin.IRouter) {
-	r.Group("/portfolios").POST("/lock", LockPortfolios)
+	data := strings.Map(arrangeLine, authHeader)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

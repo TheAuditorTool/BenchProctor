@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/discounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00482 {
 
@@ -35,13 +35,17 @@ public class BenchmarkTest00482 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/suspend")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showLeases(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = uploadContent.substring(0, Math.min(uploadContent.length(), 1048576));
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response suspendDiscounts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = rawBody != null ? rawBody : "";
+        String data = strip.isEmpty() ? "default" : strip;
+        try (java.io.ObjectInputStream subjectRow = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
+            subjectRow.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
+            Object field = subjectRow.readObject();
+            response.setHeader("X-Draft-Class", field != null ? field.getClass().getName() : "null");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

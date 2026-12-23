@@ -5,16 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ActivateSurveysController
+class ExtendSegmentsController
 {
-    public function activateSurveys(Request $request)
+    public function extendSegments(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Scale', '1');
+        $peerProcessed = (float)$peerField;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $tile = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
+        $contentExtent = $tile[(string)$data] ?? 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $contentExtent . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['scale' => $peerProcessed, 'result' => $result], 200);
     }
 }

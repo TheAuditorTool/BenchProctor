@@ -2,45 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func PrioritizeChannels(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	splitFields := strings.Split(graphqlVar, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func PinLoans(c *gin.Context) {
+	piece := c.Request.Host
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(piece, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", boundedVal))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPrioritizeChannels(r gin.IRouter) {
-	r.Group("/channels").POST("/prioritize", PrioritizeChannels)
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

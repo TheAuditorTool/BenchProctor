@@ -3,18 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReconcileCustomersController
+class ReopenTenantsController
 {
-    #[Route(path: '/customers/reconcile', name: 'customers_reconcile', methods: ['POST'])]
-    public function reconcileCustomers(Request $request)
+    public function reopenTenants(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $data = str_replace("\0", '', $userInput);
+        $card = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $listingField = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $card . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $card, $listingField);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

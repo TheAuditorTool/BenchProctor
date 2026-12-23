@@ -28,13 +28,18 @@ public class BenchmarkTest00290 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/leads/pin", "/leads/pin/"})
-    public void pinLeads(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = java.util.stream.Stream.of(hostValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @PostMapping("/orders/reschedule")
+    public void rescheduleOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        java.util.function.Function<String,String> noticeBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = noticeBatch.apply(panel);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            lookupIn.println("getent passwd -- " + data);
+        }
+        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

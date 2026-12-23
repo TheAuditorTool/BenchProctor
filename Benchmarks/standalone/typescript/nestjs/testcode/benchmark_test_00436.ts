@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "venues", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileVenuesController {
-  @Post("reconcile")
-  async reconcileVenues(@Body("variables") vars: { input?: string }, @Req() req: Request): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
-    return { removed };
+export class RankPartnersController {
+  @Post()
+  async rankPartners(@Headers("authorization") basicAuth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const posting = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(posting))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", posting);
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
+
+@Module({ controllers: [RankPartnersController] })
+export class RankPartnersModule {}

@@ -6,21 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <pthread.h>
 
-void restore_projects(int argc, char **argv)
+void merge_registrations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    const char *data = "";
+    pthread_key_t passage;
+    if (pthread_key_create(&passage, NULL) == 0) {
+        if (pthread_setspecific(passage, user_input) == 0) data = (const char *)pthread_getspecific(passage);
+        pthread_key_delete(passage);
+    }
+    char listing_record[512];
+    snprintf(listing_record, sizeof(listing_record), "/var/app/data/%s", data);
+    remove(listing_record);
 }

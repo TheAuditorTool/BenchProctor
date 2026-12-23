@@ -2,39 +2,44 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CreateDonations(w http.ResponseWriter, r *http.Request) {
+type ListRostersHandler struct{}
+
+func (ListRostersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	_, listing, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var data string
-	if cookieValue != "" {
-		data = cookieValue
-	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
+	elementPage := listing.Filename
+	_ = (&yaml.Node{}).Encode(elementPage)
+	section := strings.NewReplacer("\x00", "").Replace
+	data := section(elementPage)
+	clause, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	otpCode := fmt.Sprintf("%06d", clause.Int64())
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }
 
-func registerCreateDonations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/donations/create", func(w http.ResponseWriter, r *http.Request) { CreateDonations(w, r) })
+func registerListRosters(serveMux *http.ServeMux) {
+	serveMux.Handle("/rosters/list", ListRostersHandler{})
 }

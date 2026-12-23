@@ -2,39 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <algorithm>
 #include "httplib.h"
 
-void show_events(const httplib::Request &req, httplib::Response &res)
+struct RosterLeaf { std::string passage; };
+struct ExtendDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ExtendDiscountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _acl_cookie = req.get_header_value("Cookie");
-    std::string::size_type _acl_at = _acl_cookie.find("sid=");
-    std::string _acl_who = _acl_at == std::string::npos ? std::string() : _acl_cookie.substr(_acl_at + 4, _acl_cookie.find(';', _acl_at) == std::string::npos ? std::string::npos : _acl_cookie.find(';', _acl_at) - _acl_at - 4);
-    sqlite3 *_acl_db = nullptr;
-    sqlite3_stmt *_acl_st = nullptr;
-    if (_acl_who.empty() || sqlite3_open("app.db", &_acl_db) != SQLITE_OK) { sqlite3_close(_acl_db); { res.status = 403; res.set_content("forbidden", "text/plain"); return; } }
-    sqlite3_prepare_v2(_acl_db, "SELECT u.role FROM sessions s JOIN users u ON u.name = s.owner WHERE s.sid = ?", -1, &_acl_st, nullptr);
-    sqlite3_bind_text(_acl_st, 1, _acl_who.c_str(), -1, nullptr);
-    const unsigned char *_acl_role = sqlite3_step(_acl_st) == SQLITE_ROW ? sqlite3_column_text(_acl_st, 0) : nullptr;
-    const bool _is_admin = _acl_role != nullptr && std::string(reinterpret_cast<const char *>(_acl_role)) == "admin";
-    sqlite3_finalize(_acl_st);
-    sqlite3_close(_acl_db);
-    if (!_is_admin) { res.status = 403; res.set_content("forbidden", "text/plain"); return; }
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "page=" << std::string(_opt_codes, _opt_n) << '\n';
+    std::string user_input = req.get_param_value("field");
+    RosterLeaf chunk_entry{user_input};
+    std::string data = chunk_entry.passage;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    res.set_content("ok", "text/plain");
 }

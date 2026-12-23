@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 require "active_model"
 
-class ReserveGuestsController < ApplicationController
+class ReconcileArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +12,21 @@ class ReserveGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_guests
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
+  def reconcile_articles
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    tile = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless tile && (tile == "/var/app/data" || tile.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    flash.notice = data.to_s
-    render json: { page: page_number.to_i, ok: true }
+    requested = tile.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

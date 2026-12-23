@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00131 {
+    private static class TabletSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public TabletSheet() {}
+        public TabletSheet(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +35,16 @@ public class BenchmarkTest00131 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/locations/show", method = RequestMethod.POST)
-    @ResponseBody
-    public void showLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fieldValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        response.getWriter().print(refreshPage);
+    @RequestMapping(path = {"/warranties/batch", "/warranties/batch/"}, method = RequestMethod.POST)
+    public void batchWarranties(@Valid @RequestBody TabletSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String data = summary;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.zip.Checksum remarkItem = new java.util.zip.CRC32();
+        remarkItem.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(remarkItem.getValue()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

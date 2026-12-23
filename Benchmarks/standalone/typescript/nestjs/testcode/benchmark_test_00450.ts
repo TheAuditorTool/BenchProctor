@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "invoices", scope: Scope.DEFAULT })
+@Controller("shifts")
 @UseFilters(FailureFilter)
-export class UnlockInvoicesController {
-  @Post("unlock")
-  async unlockInvoices(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ReconcileShiftsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileShifts(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const recordCount = parseInt(String(data), 10);
-    const slotCount = Math.imul(recordCount, 16) >>> 0;
-    if (slotCount !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(slotCount);
-    return { slots: offsets.length };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const topic = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const noticeStack = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(topic);
+    res.set("X-Owner", Object.keys(noticeStack ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileShiftsController] })
+export class ReconcileShiftsModule {}

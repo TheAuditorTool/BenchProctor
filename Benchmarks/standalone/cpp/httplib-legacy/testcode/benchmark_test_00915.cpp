@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-struct Payload { std::string value; };
-
-void reschedule_discounts(const httplib::Request &req, httplib::Response &res)
+void assign_shifts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.body;
+    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
+    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string field_stack = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + field_stack + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

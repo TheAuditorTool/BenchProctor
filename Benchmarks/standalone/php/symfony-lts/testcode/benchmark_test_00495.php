@@ -5,17 +5,28 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ResumePortfoliosController
+#[Route(name: 'dispatches_', path: '/dispatches')]
+class ReconcileDispatchesController
 {
-    #[Route(path: '/portfolios/resume', name: 'portfolios_resume', methods: ['POST'])]
-    public function resumePortfolios(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileDispatches(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $panel = explode(',', (string) $userInput);
+        $noticeExtent = [];
+        while (count($panel)) { $noticeExtent[] = trim(array_shift($panel)); }
+        $data = implode(',', $noticeExtent);
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

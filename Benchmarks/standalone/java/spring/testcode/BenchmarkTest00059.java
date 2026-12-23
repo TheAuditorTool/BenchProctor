@@ -28,22 +28,13 @@ public class BenchmarkTest00059 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/trips/estimate", "/trips/estimate/"}, method = RequestMethod.GET)
-    public void estimateTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", forwardedIp));
-        String data = options.get("value");
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        if (ticketRef != null) {
-            String ticketNumber = ticketRef.substring(4);
-            response.setHeader("X-Ticket-Number", ticketNumber);
-        } else { response.sendError(400, "no ticket reference"); return; }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/allocations/cancel", "/allocations/cancel/"})
+    public void cancelAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String excerptEntry = sentence.indexOf(':') >= 0 ? sentence.substring(0, sentence.indexOf(':')) : sentence;
+        java.util.Map.Entry<String, Boolean> clause = excerptEntry.startsWith("\uFEFF") ? java.util.Map.entry(excerptEntry.substring(1), true) : java.util.Map.entry(excerptEntry, false);
+        String data = clause.getValue() ? clause.getKey().strip() : clause.getKey();
+        String cell = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + cell + "\">");
     }
 }

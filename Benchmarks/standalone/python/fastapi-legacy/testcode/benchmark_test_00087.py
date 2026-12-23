@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
+import hashlib
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
+
+def resolve_record(remark):
+    def restate_record():
+        return remark.strip()
+    return restate_record
 
 router = APIRouter()
 
 
-@router.post("/estimate")
-async def estimate_terms(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_terms',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.head(str(processed), allow_redirects=False, timeout=5)
-    return {"updated": True}
-
-
-@router.post("/estimate/draft")
-async def store_estimate_terms(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_terms', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/submit")
+async def submit_branches(request: Request):
+    summary_group = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': summary_group}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary_group = _request_doc['value']
+    posting = resolve_record(summary_group)
+    data = posting()
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

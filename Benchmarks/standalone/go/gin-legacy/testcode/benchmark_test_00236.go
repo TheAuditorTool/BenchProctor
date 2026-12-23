@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"html"
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveGuests(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveGuests").Scan(&storedValue)
-	var data string
-	if len(storedValue) > 0 {
-		data = storedValue
-	} else {
-		data = "default"
-	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
-}
+type MergeReturnsHandler struct{}
 
-func StoreApproveGuests(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveGuests", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (MergeReturnsHandler) handle(c *gin.Context) {
+	var heading struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&heading)
+	elementStack := heading.Variables["input"]
+	data, _ := strings.CutPrefix(elementStack, "\ufeff")
+	remark := validator.New()
+	remark.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(portion.Field().String())
+	})
+	if err := remark.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

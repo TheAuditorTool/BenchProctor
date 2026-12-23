@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-async function detailCategories(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function showInvoices(req, res) {
+  const requestValue = req.body.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  const posting = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(posting)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", posting);
+  const data = `${userInput}`;
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 
-module.exports = { detailCategories };
+module.exports = { showInvoices };

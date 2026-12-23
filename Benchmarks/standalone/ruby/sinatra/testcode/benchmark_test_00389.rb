@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
+require "open-uri"
 
-class RankRosters < Sinatra::Base
+class ExtendStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +18,12 @@ class RankRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rosters/rank" do
-    user_input = params[:field].to_s
+  post "/stores/extend" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+    data = user_input.gsub("\u0000", "")
+    URI.open(data, redirect: false).read
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ status: "ok" })
   end
 end

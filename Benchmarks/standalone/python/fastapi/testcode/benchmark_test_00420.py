@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
-from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import os
+from fastapi import Form
+import jsonschema
 
 
-async def finalize_positions(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    fields = {'value': accept_value}
-    data = fields.get('value', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
+
+
+@router.post("/segments/schedule")
+async def schedule_segments(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    reader = make_reader(field_value)
+    data = reader()
+    os.popen('ls -l -- ' + str(data)).read()
     return {"updated": True}

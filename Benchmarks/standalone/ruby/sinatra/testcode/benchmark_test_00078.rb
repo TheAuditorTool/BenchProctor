@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "securerandom"
-require "sequel"
+require "dry/schema"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SummarizeRentals < Sinatra::Base
+class TrackPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +18,13 @@ class SummarizeRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rentals/summarize" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    content = { value: user_input.to_s }
+    data = content[:value]
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ size: body.bytesize })
   end
 end

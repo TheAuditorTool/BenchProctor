@@ -2,30 +2,26 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func CancelLeases(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(headerValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+func ReserveShipments(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("Referer")
+	var quoteExtent strings.Builder
+	fmt.Fprintf(&quoteExtent, "%s", slot)
+	data := quoteExtent.String()
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
 }

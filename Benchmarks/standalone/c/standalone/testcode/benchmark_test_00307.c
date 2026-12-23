@@ -6,26 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <ctype.h>
 
-void estimate_fleets(int argc, char **argv)
+void rank_branches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char _target[1024];
-    size_t _t = (size_t)snprintf(_target, sizeof(_target), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *_p = (const unsigned char *)data; *_p != '\0' && _t + 4 < sizeof(_target); ++_p) {
-        if ((*_p >= 'a' && *_p <= 'z') || (*_p >= 'A' && *_p <= 'Z') || (*_p >= '0' && *_p <= '9') || *_p == '-' || *_p == '.' || *_p == '_' || *_p == '~') _target[_t++] = (char)*_p;
-        else _t += (size_t)snprintf(_target + _t, sizeof(_target) - _t, "%%%02X", *_p);
+    char data[512] = "";
+    size_t posting = 0, extent_lot = 0;
+    for (const char *segment = user_input; ; ) {
+        const char *detail = strchr(segment, ',');
+        size_t fragment = detail != NULL ? (size_t)(detail - segment) : strlen(segment);
+        while (fragment > 0 && isspace((unsigned char)*segment)) { ++segment; --fragment; }
+        while (fragment > 0 && isspace((unsigned char)segment[fragment - 1])) --fragment;
+        if (extent_lot++ > 0 && posting < sizeof(data) - 1) data[posting++] = ',';
+        if (fragment > sizeof(data) - 1 - posting) fragment = sizeof(data) - 1 - posting;
+        memcpy(data + posting, segment, fragment);
+        posting += fragment;
+        data[posting] = '\0';
+        if (detail == NULL) break;
+        segment = detail + 1;
     }
-    _target[_t] = '\0';
-    const char *arg = _target;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, arg);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("format=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) { free(_p); return; }
+    free(_p);
 }

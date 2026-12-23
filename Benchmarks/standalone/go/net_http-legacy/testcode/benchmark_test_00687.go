@@ -2,36 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
-	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateSurveys(w http.ResponseWriter, r *http.Request) {
+func HoldMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
+	row := r.URL.Query().Get("previous")
+	if row == "" {
+		row = "/account/settings"
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: roots}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !strings.HasPrefix(row, "/") || strings.HasPrefix(row, "//") || strings.ContainsRune(row, '\\') || strings.IndexFunc(row, func(summaryItem rune) bool { return summaryItem <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	log.Printf("request previous=%s", row)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	summary := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(summary)
+	portion := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	clause, fragmentField := portion[summary]
+	if !fragmentField {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, clause, http.StatusFound)
 }

@@ -2,54 +2,49 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
 )
 
-func SuspendBalances(w http.ResponseWriter, r *http.Request) {
+func ExtendWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	splitFields := strings.Split(multipartValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	var part string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendWorkorders").Scan(&part)
+	var fragmentStrip []string
+	for _, caption := range strings.Split(part, ",") {
+		if caption != "" {
+			fragmentStrip = append(fragmentStrip, caption)
+		}
 	}
-	data := strings.Join(splitFields, ",")
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	data := strings.Join(fragmentStrip, ",")
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+boundedVal+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSuspendBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/balances/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendBalances(w, r) })
+func registerExtendWorkorders(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/workorders/extend", func(w http.ResponseWriter, r *http.Request) { ExtendWorkorders(w, r) })
+	serveMux.HandleFunc("/workorders/extend/draft", func(w http.ResponseWriter, r *http.Request) { StoreExtendWorkorders(w, r) })
+}
+
+func StoreExtendWorkorders(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	entry := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendWorkorders", entry); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

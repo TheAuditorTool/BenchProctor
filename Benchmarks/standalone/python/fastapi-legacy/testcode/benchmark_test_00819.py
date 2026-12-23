@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-import base64
-from pydantic import BaseModel
+from fastapi import Request
+import ldap3
+import re
 from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
+import os
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.post("/fleets/resume")
-async def resume_fleets(request: Request, req: UserInput):
-    json_value = req.payload
-    data = ','.join(map(str.strip, str(json_value).split(',')))
-    chars = list(base64.b32encode(os.urandom(20)).decode())
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def plan_trips(request: Request):
+    note = request.headers.get('user-agent', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    data = '{}'.format(note)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

@@ -2,23 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <sstream>
 #include "httplib.h"
 
-void submit_inspections(const httplib::Request &req, httplib::Response &res)
+void reconcile_terms(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    int _last_digit;
-    std::memset(&_last_digit, 0, sizeof(_last_digit));
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
+    std::string user_input = req.body;
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_submit_inspections(httplib::Server &svr)
-{
-    svr.Post("/inspections/submit", [](const httplib::Request &req, httplib::Response &res) { submit_inspections(req, res); });
 }

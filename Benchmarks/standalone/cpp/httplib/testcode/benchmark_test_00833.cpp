@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
+#include <vector>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void list_allocations(const httplib::Request &req, httplib::Response &res)
+void detail_wishlists(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string::size_type _dot = user_input.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = user_input.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

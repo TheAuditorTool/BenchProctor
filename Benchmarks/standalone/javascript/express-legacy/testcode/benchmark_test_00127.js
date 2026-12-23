@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-async function priceForecasts(req, res) {
+async function cancelQuotes(req, res) {
   const requestValue = req.body.multipart_field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  fs.copyFileSync("/var/app/data/" + userInput, "/var/app/exports/latest-report.txt");
-  res.json({ done: true });
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = quote.value;
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+  res.json({ domain }); return;
 }
 
-module.exports = priceForecasts;
+module.exports = (app) => {
+  app.route("/quotes/cancel").post((req, res, next) => cancelQuotes(req, res).catch(next));
+};

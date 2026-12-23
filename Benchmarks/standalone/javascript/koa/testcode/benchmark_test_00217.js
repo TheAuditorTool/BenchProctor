@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const approvePickups = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+const rateSeasons = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  childProcess.execFileSync("echo", [data]);
   ctx.body = { ack: true };
 }
 
-module.exports = { approvePickups };
+const router = new Router();
+router.post("/rate", rateSeasons);
+module.exports = router;

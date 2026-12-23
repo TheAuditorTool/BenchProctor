@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,16 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "packages", scope: Scope.DEFAULT })
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockPackagesController {
-  @Post("lock")
-  @UseInterceptors(FileInterceptor("file"))
-  async lockPackages(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class FinalizePayoutsController {
+  @Post("finalize")
+  async finalizePayouts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    req.app.locals.announcement = String(data);
-    return { created: true };
+    const token = String(userInput).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }

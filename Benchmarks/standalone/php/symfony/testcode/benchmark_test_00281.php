@@ -4,27 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/patients/track', methods: ['POST'])]
-class TrackPatientsController
+class UpdateCollectionsController
 {
-    public function __invoke(Request $request)
+    public function updateCollections(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$headerPart] = explode('.', $jwt);
-        $header = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($headerPart));
-        $verifier = new \Firebase\JWT\Key($issuerKey, (string) ($header->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $section): string => strtoupper($section[0]), (string) $userInput);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $memoColumn = popen('whois -- ' . (string)$data, 'r');
+        $entry = stream_get_contents($memoColumn);
+        pclose($memoColumn);
+        return new JsonResponse(['record' => $entry], 200);
     }
 }

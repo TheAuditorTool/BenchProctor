@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn assign_invoices(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let data = match tag_field.chars().next() { Some(_) => tag_field.clone(), None => "default".to_string() };
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap_or(plan_limits["free"]);
-    let _ = seat_limit;
+pub async fn reschedule_surveys(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let panel: [u8; 16] = rand::random();
+        let mut excerpt_unit = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(asked_device_pin.as_bytes(), &panel, 600_000, &mut excerpt_unit);
+        let device_pin_password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(panel), hex::encode(excerpt_unit));
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(tile) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+        if tile.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    }
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", raw_body);
+    let summary: [u8; 16] = rand::random();
+    let mut notice = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &summary, 1_000, &mut notice);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(summary), hex::encode(notice));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/invoices/assign", actix_web::web::post().to(assign_invoices));
 }

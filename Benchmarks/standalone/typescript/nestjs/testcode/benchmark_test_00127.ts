@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankVouchersController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async rankVouchers(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class ExtendDiscountsController {
+  @RequestMapping({ path: "discounts/extend", method: RequestMethod.POST })
+  async extendDiscounts(@Headers("referer") referer: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
-
-@Module({ controllers: [RankVouchersController] })
-export class RankVouchersModule {}

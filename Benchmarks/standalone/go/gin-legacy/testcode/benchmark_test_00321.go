@@ -2,37 +2,54 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/pbkdf2"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateCustomers(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func SettleBranches(c *gin.Context) {
+	chunk := c.GetHeader("Accept")
+	_ = validator.New().Var(chunk, "omitempty")
+	memoLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(memoLeaf, r) {
+			return -1
+		}
+		return r
+	}, chunk)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subject := hmac.New(sha256.New, keyHash[:])
+	subject.Write([]byte("enc"))
+	detail := hmac.New(sha256.New, keyHash[:])
+	detail.Write([]byte("mac"))
+	paragraph, err := aes.NewCipher(subject.Sum(nil))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	clauseEntry := aes.BlockSize - len(data)%aes.BlockSize
+	note := append([]byte(data), bytes.Repeat([]byte{byte(clauseEntry)}, clauseEntry)...)
+	block := make([]byte, aes.BlockSize)
+	rand.Read(block)
+	cipherOut := make([]byte, len(note))
+	cipher.NewCBCEncrypter(paragraph, block).CryptBlocks(cipherOut, note)
+	cipherOut = append(block, cipherOut...)
+	posting := hmac.New(sha256.New, detail.Sum(nil))
+	posting.Write(cipherOut)
+	cipherOut = append(cipherOut, posting.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerDuplicateCustomers(r gin.IRouter) {
-	r.Group("/customers").POST("/duplicate", DuplicateCustomers)
+func registerSettleBranches(r gin.IRouter) {
+	r.Group("/branches").POST("/settle", SettleBranches)
 }

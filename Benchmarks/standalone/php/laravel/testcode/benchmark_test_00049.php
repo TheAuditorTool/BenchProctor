@@ -4,17 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveProgramsController
+class ReviewVendorsController
 {
-    public function approvePrograms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $quotedArg = escapeshellarg((string)$data);
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$quotedArg, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $userInput = $request->header('Authorization', '');
+        $piece = [];
+        foreach (explode(',', (string) $userInput) as $columnRecord) { $piece[] = trim($columnRecord); }
+        $data = implode(',', $piece);
+        $memo = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $memo->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

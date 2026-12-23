@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceDevicesController
+class ReconcileAppointmentsController
 {
-    public function priceDevices(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $caption): string => strtoupper($caption[0]), (string) $userInput);
+        $fragmentLeaf = new \phpseclib3\Crypt\ChaCha20();
+        $fragmentLeaf->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $fragmentLeaf->setNonce($chunk = random_bytes(12));
+        $fragmentLeaf->enablePoly1305();
+        $ciphertext = $chunk . $fragmentLeaf->encrypt((string)$data) . $fragmentLeaf->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

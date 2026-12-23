@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_venues() {
-  user_input="${HTTP_X_TAG%%, *}"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+confirm_teams() {
+  user_input="`cat /dev/stdin`"
+  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-archive_venues "$@"
+confirm_teams "$@"

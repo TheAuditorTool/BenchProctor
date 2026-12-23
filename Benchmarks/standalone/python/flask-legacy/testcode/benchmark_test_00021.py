@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
-from flask import Blueprint, request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import csv
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-bp = Blueprint("confirm_carriers", __name__)
+def estimate_shifts():
+    part = request.headers.get('Accept', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    data = ' '.join(str(part).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})
 
 
-@bp.post("/confirm", endpoint="carriers_confirm")
-def confirm_carriers():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
+def init_app(app):
+    app.add_url_rule("/shifts/estimate", view_func=estimate_shifts, methods=["POST"])

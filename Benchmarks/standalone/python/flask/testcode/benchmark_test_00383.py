@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+import re
+from pydantic import create_model
 
 
-class ExtendTimesheets(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-        def normalize(value):
-            return value.strip()
-        data = normalize(upload_name)
-        items = str(data).split(',')
-        count = np.int16(0)
-        try:
-            with np.errstate(over='raise'):
-                for _item in items:
-                    count = count + np.int16(1)
-        except (FloatingPointError, OverflowError):
-            return jsonify({'error': 'too many items'}), 400
-        return jsonify({'count': int(count)}), 200
+bp = Blueprint("create_warranties", __name__)
+
+
+@bp.post("/warranties/create")
+def create_warranties():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '%s' % str(user_id)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

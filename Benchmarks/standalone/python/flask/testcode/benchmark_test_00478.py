@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jwt
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def finalize_badges():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+bp = Blueprint("reconcile_deliveries", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/badges/finalize", view_func=finalize_badges, methods=["POST"])
+@bp.post("/reconcile", endpoint="deliveries_reconcile")
+def reconcile_deliveries():
+    column = request.form.get('multipart_field', '')
+    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+    if column:
+        data = column
+    else:
+        data = ''
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

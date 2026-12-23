@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ctypes
+import hashlib
+import os
+import bcrypt
 from flask import request, jsonify
-import jsonschema
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReserveUnits(MethodView):
-    def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        pending = list(str(forwarded_ip).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        count = int(str(data))
-        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-        return jsonify({'allocated': len(records)}), 200
+def cancel_bids():
+    requested = request.args.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    part = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+    data = part['value']
+    salt = os.urandom(16)
+    sample_batch = hashlib.sha3_256(salt)
+    sample_batch.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + sample_batch.hexdigest()))
+    return jsonify({'username': username}), 201

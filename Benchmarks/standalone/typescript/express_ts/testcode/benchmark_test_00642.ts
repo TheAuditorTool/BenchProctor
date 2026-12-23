@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import * as vm from "node:vm";
-import { Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-const approveBadges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.compileFunction(String(parsedNum))();
-  res.json({ accepted: true });
+export const reviewBenefits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).replace(/\u0000/g, "");
+  const slot: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const noticeBlock = String(data).trim();
+  if (!/^[0-9]+$/.test(noticeBlock) || Number(noticeBlock) >= slot.length) { res.status(403).json({error:"forbidden"}); return; }
+  const field = String(slot[Number(noticeBlock)]);
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(field) }).del();
+  res.json({ removed }); return;
 }
-
-const router = Router();
-router.post("/approve", approveBadges);
-export default router;

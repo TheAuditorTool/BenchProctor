@@ -28,17 +28,17 @@ public class BenchmarkTest00060 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/memberships/reconcile")
-    public void reconcileMemberships(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(cookieValue);
-        com.fasterxml.jackson.databind.JsonNode orderNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode couponNode = orderNode.get("coupon");
-        if (couponNode == null) { response.sendError(400, "order names no coupon"); return; }
-        String couponCode = couponNode.asText();
-        response.setHeader("X-Coupon", couponCode);
+    @RequestMapping(path = {"/estimates/finalize", "/estimates/finalize/"}, method = RequestMethod.GET)
+    public void finalizeEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = xForwardedFor != null ? xForwardedFor : "";
+        StringBuilder tileStack = new StringBuilder();
+        tileStack.append(content);
+        String data = tileStack.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher title = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        title.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject phrase = new javax.crypto.SealedObject(data, title);
+        response.setHeader("X-Sealed-With", phrase.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,59 +2,39 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CloseClinics(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_, _ = bson.Marshal(bson.M{"value": tagHeader})
-	data := acceptForm(submissionForm{payload: tagHeader, size: len(tagHeader)})
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if ownedErr != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+type ActivateStoresHandler struct{}
+
+func (ActivateStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var row string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ActivateStores").Scan(&row)
+	data, _ := strings.CutPrefix(row, "\ufeff")
+	stripItem := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !stripItem.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCloseClinics(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /clinics/close", func(w http.ResponseWriter, r *http.Request) { CloseClinics(w, r) })
+func registerActivateStores(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /stores/activate", ActivateStoresHandler{})
+	serveMux.Handle("POST /stores/activate/draft", StoreActivateStoresHandler{})
+}
+
+type StoreActivateStoresHandler struct{}
+
+func (StoreActivateStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	topic := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ActivateStores", topic); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

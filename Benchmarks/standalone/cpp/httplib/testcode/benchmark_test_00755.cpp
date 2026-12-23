@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <functional>
 #include "httplib.h"
 
-void create_plans(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
-}
+struct SettleCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_create_plans(httplib::Server &svr)
+void SettleCouponsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/plans/create", [](const httplib::Request &req, httplib::Response &res) { create_plans(req, res); });
+    std::string user_input = req.form.get_field("multipart_field");
+    auto sentence = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = sentence(user_input);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    res.set_content("ok", "text/plain");
 }

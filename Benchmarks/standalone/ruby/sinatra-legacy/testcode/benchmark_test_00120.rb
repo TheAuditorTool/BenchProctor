@@ -4,12 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
+require "bcrypt"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ResumeTeams < Sinatra::Base
+class ReserveFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +23,18 @@ class ResumeTeams < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:backup_codes].insert(code_hash: peer_kept)
     end
-    data = normalize.call(user_input)
-    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

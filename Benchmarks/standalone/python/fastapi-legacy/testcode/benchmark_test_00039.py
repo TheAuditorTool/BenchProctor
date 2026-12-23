@@ -1,20 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import hashlib
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import secrets
+import jsonschema
+from app_runtime import db
+import contextvars
 
+
+outline_batch: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def restore_packages(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = f'{header_value!s}'
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
-
-
-router.add_api_route("/packages/restore", restore_packages, methods=["POST"])
+@router.post("/facilities/batch")
+async def batch_facilities(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    outline_batch.set(field_value)
+    data = outline_batch.get()
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

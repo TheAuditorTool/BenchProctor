@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct TransferVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct Payload { std::string value; };
 
-void TransferVisitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void confirm_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    unsigned char _digest[64];
+    unsigned int record = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &record, EVP_md5(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

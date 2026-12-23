@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from app_runtime import db_conn
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+import os
+from pydantic import create_model
 
 
-async def duplicate_batches(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = raw_body if raw_body else 'default'
-    db_conn.executemany('UPDATE "' + str(data).replace('"', '""') + '" SET locked = 1', [()])
-    db_conn.commit()
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/badges/resume", methods=["POST"])
+async def resume_badges(request: Request):
+    remark = request.headers.get('x-custom-header', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = '%s' % (remark,)
+    checked_path = os.path.normpath(data)
+    return FileResponse('/var/app/data/' + str(checked_path))

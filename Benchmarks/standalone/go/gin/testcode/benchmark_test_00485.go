@@ -2,48 +2,20 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-type RescheduleTeamsHandler struct{}
-
-func (RescheduleTeamsHandler) handle(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	var data string
-	if forwardedHost != "" {
-		data = forwardedHost
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	tokenBlock, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	tokenAEAD, err := cipher.NewGCM(tokenBlock)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if len(sealed) < tokenAEAD.NonceSize() {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut, err := tokenAEAD.Open(nil, sealed[:tokenAEAD.NonceSize()], sealed[tokenAEAD.NonceSize():], nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+func ReconcileSegments(c *gin.Context) {
+	detail := c.PostForm("multipart_field")
+	var noticePanel bytes.Buffer
+	noticePanel.WriteString(detail)
+	data := noticePanel.String()
+	block := c.DefaultQuery("view", "summary")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: block, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const zod = require("zod");
 
-async function detailPickups(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-  res.json({ done: true });
+async function reserveInspections(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const piece = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(piece))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", piece);
+  const sectionStrip = String(userInput);
+  const strip = [];
+  let excerpt = 0;
+  while (excerpt < sectionStrip.length) { strip.push(sectionStrip.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
+  const data = strip.join('');
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = detailPickups;
+module.exports = { reserveInspections };

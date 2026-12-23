@@ -5,21 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class UnlockPledgesController
+#[Route(name: 'drivers_', path: '/drivers')]
+class SplitDriversController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockPledges(Request $request, Connection $conn)
+    #[Route('/split', methods: ['POST'])]
+    public function splitDrivers(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('Host', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

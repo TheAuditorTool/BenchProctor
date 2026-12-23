@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <sstream>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void approve_itineraries(const httplib::Request &req, httplib::Response &res)
+void price_badges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing offset " << _opt_rows << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    else _mode = 0;
+    std::cout << _mode << std::endl;
+    res.set_content("ok", "text/plain");
 }

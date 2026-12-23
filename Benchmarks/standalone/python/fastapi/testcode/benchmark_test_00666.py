@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
+import jwt
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def rank_installments(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % (upload_name,)
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+async def pin_discounts(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    content = request.headers.get('x-custom-header', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = [summary_slip for summary_slip in [content, None] if summary_slip is not None][0]
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
 
 
-router.add_api_route("/installments/rank", rank_installments, methods=["POST"])
+router.add_api_route("/discounts/pin", pin_discounts, methods=["POST"])

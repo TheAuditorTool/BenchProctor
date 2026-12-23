@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReconcileCollectionsController < ApplicationController
+class SummarizeChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +11,12 @@ class ReconcileCollectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_collections
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    flash.notice = data.to_s
-    render json: { ok: true }
+  def summarize_channels
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    quote = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: quote.to_pem }
   end
 end

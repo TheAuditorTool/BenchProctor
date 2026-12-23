@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as http from "http";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,19 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class RateTeamsController {
-  @Post()
-  async rateTeams(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class NotifyTrainingsController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async notifyTrainings(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const text: string[] = [];
+    text.push(String(userInput));
+    const data = text.join("");
+    const postingRecord = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    http.get(postingRecord);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RateTeamsController] })
-export class RateTeamsModule {}
+@Module({ controllers: [NotifyTrainingsController] })
+export class NotifyTrainingsModule {}

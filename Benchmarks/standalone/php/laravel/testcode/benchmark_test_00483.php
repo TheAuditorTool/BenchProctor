@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReserveLoansController
+class RateTimesheetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $panel): string => strtoupper($panel[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Hidden', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_hidden' => $peerField !== '']);
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

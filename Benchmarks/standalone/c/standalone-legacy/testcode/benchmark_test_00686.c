@@ -7,12 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void plan_kits(int argc, char **argv)
+struct c_entry { const char *label; };
+struct tablet_batch { const char *memo; };
+
+void reopen_wishlists(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing format %s\n", _opt_copy);
+    free(_opt_copy);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    struct tablet_batch passage_tile;
+    passage_tile.memo = user_input;
+    const char *data = passage_tile.memo;
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    free(_name);
+    printf("%s\n", _entry.label);
 }

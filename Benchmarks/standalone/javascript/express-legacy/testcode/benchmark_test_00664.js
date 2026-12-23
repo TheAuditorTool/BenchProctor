@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
 
-async function summarizeShifts(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const axios = require("axios");
-  await axios.head(String(processed), { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function notifyTenants(req, res) {
+  const userInput = req.params.id || "";
+  const data = userInput != null ? userInput : '';
+  const note = parseFloat(String(data));
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + note + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { summarizeShifts };
+module.exports = (app) => {
+  app.route("/tenants/notify/:id").post((req, res, next) => notifyTenants(req, res).catch(next));
+};

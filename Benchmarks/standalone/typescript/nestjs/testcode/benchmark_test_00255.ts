@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carriers")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class PinCarriersController {
-  @Post("pin")
-  @UsePipes(new ValidationPipe())
-  async pinCarriers(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ResumeToursController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumeTours(@Body("field") field: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const sheet = String(zoomQuery ?? "1");
+    const columnItem = parseFloat(String(sheet));
+    res.set("X-Zoom", String(columnItem));
+    const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
+    vm.runInThisContext(String(data));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ResumeToursController] })
+export class ResumeToursModule {}

@@ -4,23 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route(name: 'prescriptions_', path: '/prescriptions')]
-class TrackPrescriptionsController
+class ApproveInstallmentsController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackPrescriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $chacha = new \phpseclib4\Crypt\ChaCha20();
-        $chacha->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $chacha->setNonce($nonce = random_bytes(12));
-        $chacha->enablePoly1305();
-        $ciphertext = $nonce . $chacha->encrypt((string)$data) . $chacha->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $excerpt->payload;
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $itemLot = array_filter([(string) getenv('INVITE_SIGNING_KEY'), (string) getenv('INVITE_SIGNING_KEY_PREVIOUS')]);
+        if ($itemLot === []) { return throw new HttpException(503, 'invite verification unavailable'); }
+        $sample = false;
+        foreach ($itemLot as $snapshot) { $sample = $sample || hash_equals(rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $snapshot, true)), '+/', '-_'), '='), $signaturePart); }
+        if (!$sample) { return throw new HttpException(403, 'invalid invite'); }
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

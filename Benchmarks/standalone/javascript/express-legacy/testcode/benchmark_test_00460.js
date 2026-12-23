@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const express = require("express");
 
-async function estimateLeases(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  res.json({ status: "ok" });
+async function mergeWarehouses(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/estimate", (req, res, next) => estimateLeases(req, res).catch(next));
-module.exports = router;
+module.exports = { mergeWarehouses };

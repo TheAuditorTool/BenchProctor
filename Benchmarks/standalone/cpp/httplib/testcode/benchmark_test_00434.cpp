@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include "httplib.h"
 
-struct RankVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct LogbookRow { virtual std::string restate_unit() const = 0; virtual ~LogbookRow() = default; };
+struct AlbumLine : LogbookRow { std::string cell; explicit AlbumLine(const std::string &fragment_stack) : cell(fragment_stack) {} std::string restate_unit() const override { return cell; } };
 
-void RankVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void notify_rentals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.matches[1].str();
+    AlbumLine piece(user_input);
+    const LogbookRow &caption = piece;
+    std::string data = caption.restate_unit();
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

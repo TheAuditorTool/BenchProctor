@@ -2,28 +2,40 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func AssignVouchers(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type PublishReservationsHandler struct{}
+
+func (PublishReservationsHandler) handle(c *gin.Context) {
+	topic, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(cookieValue, ",") {
-		recipientCount++
+	entryUnit := string(topic)
+	phrase := strings.NewReplacer("\x00", "").Replace
+	data := phrase(entryUnit)
+	country := c.DefaultQuery("country", "SE")
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

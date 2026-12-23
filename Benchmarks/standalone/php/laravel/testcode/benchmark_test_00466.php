@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class EstimateRewardsController
+class PrioritizeBookingsController
 {
-    public function __invoke(Request $request)
+    public function prioritizeBookings(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $segment = new \phpseclib4\Crypt\Hash('sha256');
+        $segment->setKey((string) getenv('DIGEST_KEY'));
+        $digest = bin2hex($segment->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

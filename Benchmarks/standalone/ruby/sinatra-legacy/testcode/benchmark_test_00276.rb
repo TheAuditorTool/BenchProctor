@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class PublishRegistrations < Sinatra::Base
+class ReserveMenus < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +20,17 @@ class PublishRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/registrations/publish") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/menus/reserve" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = [user_input, nil].compact.first
+    peer_field_value = request.env["HTTP_X_HIDDEN"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
-    data = normalize.call(user_input)
-    token = OpenSSL::Random.random_bytes(24).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    documents = DB[:documents].where(id: data.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ hidden: !peer_field_value.empty?, removed: removed })
   end
 end

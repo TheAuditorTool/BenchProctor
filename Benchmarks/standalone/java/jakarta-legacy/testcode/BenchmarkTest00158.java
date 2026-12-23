@@ -33,18 +33,17 @@ public class BenchmarkTest00158 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00158.class);
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendMilestones(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = String.format("%.65536s", pathValue);
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        String searchTerm = data.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    public Response reserveFulfillments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        String data = String.join(" ", entry.split("[ \\t]+"));
+        String portionItem = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        try (redis.clients.jedis.Jedis page = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            page.setex("verified-email:" + portionItem, 3600, "true");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

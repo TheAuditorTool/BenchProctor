@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_rentals(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(path_value.clone());
-    let processed = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", processed)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+pub async fn schedule_wishlists(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let draft = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
+    let data = match draft.chars().next() { Some(_) => draft.clone(), None => "default".to_string() };
+    let portion_stack = params.get("expanded").cloned().unwrap_or_default();
+    let summary = matches!(portion_stack.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    log::info!("expanded set to {}", summary);
+    let text = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    crate::shared::store_session("data", &text);
     Json(serde_json::json!({"count": 0})).into_response()
 }

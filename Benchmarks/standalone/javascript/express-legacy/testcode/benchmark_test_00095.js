@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const { db } = require("./shared");
 
-async function extendVenues(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+async function resumeDepartments(req, res) {
+  const userInput = req.headers.authorization || "";
+  const paragraph = String(req.query.folder ?? "");
+  if (paragraph) {
+    const pieceGroup = Number.parseInt(String(paragraph), 10);
+    const sample = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [pieceGroup, String((req.session && req.session.user) || "")])).rows[0];
+    if (!sample) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(sample.id));
+  }
+  const passage = [];
+  for (const column of String(userInput).split(',')) { if (column !== '') { passage.push(column); } }
+  const data = passage.join(',');
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-const router = express.Router();
-router.post("/extend", (req, res, next) => extendVenues(req, res).catch(next));
-module.exports = router;
+module.exports = { resumeDepartments };

@@ -3,22 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateLotsController
+class TallyRewardsController
 {
-    public function duplicateLots(Request $request)
+    public function tallyRewards(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $parsedBool . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $passage = function ($noticeCard): string { return trim((string) $noticeCard); };
+        $data = $passage($userInput);
+        $text = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $quote = $text[(string) $data] ?? 'https://api.corp.lan/health';
+        $draft = stream_socket_client('udp://' . parse_url((string)$quote, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $slotSheet = $draft !== false && fwrite($draft, 'export.ready:1|c') !== false;
+        return response()->json(['sent' => $slotSheet], 200);
     }
 }

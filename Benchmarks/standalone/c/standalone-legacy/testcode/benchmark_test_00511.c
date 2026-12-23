@@ -6,8 +6,9 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-void plan_quotes(int argc, char **argv)
+void estimate_budgets(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
@@ -19,7 +20,7 @@ void plan_quotes(int argc, char **argv)
             snprintf(data, sizeof(data), "%s", user_input);
             break;
     }
-    srand48((long)time(NULL));
-    long _token = (long)(drand48() * 1000000.0);
-    printf("token for %s: %06ld\n", data, _token);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data);
+    closelog();
 }

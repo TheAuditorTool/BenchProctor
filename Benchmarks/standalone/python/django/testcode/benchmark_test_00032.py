@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import re
-from marshmallow import Schema, fields
+import urllib.parse
+import jsonschema
 
 
-def prioritize_enrollments(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
-    data = re.fullmatch(r'(.*)', str(header_value), re.DOTALL).group(1)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+def show_refunds(request):
+    text = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = str(text)[:1048576]
+    requested = request.GET.get('locale', 'en_US')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

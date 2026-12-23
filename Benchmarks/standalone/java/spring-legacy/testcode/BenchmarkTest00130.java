@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/carriers")
 @Validated
 public class BenchmarkTest00130 {
     @InitBinder
@@ -29,21 +28,25 @@ public class BenchmarkTest00130 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reopen", name = "carriers.reopen")
-    public void reopenCarriers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = originValue.replace("\u0000", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] streamNonce = new byte[12]; new java.security.SecureRandom().nextBytes(streamNonce);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 aead = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        aead.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), streamNonce));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[aead.getOutputSize(plain.length)];
-        int sealedLen = aead.processBytes(plain, 0, plain.length, sealed, 0);
-        aead.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/registrations/tally", consumes="application/xml")
+    public void tallyRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        StringBuilder stripGroup = new StringBuilder();
+        stripGroup.append(passage);
+        String data = stripGroup.toString();
+        String sideRequested = request.getHeader("X-Parent");
+        if (sideRequested != null) {
+            java.net.URI listing = java.net.URI.create(sideRequested);
+            int section = listing.getPort() != -1 ? listing.getPort() : "https".equalsIgnoreCase(listing.getScheme()) ? 443 : 80;
+            String field = (listing.getScheme() + "://" + listing.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + section;
+            if (listing.getRawUserInfo() != null || !field.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.sendRedirect(data);
     }
 }

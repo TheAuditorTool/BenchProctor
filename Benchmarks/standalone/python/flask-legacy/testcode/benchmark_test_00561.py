@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import shutil
+import os
+import re
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RateEvents(MethodView):
+class SuspendFleets(MethodView):
     def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        data = ' '.join(str(tag_value).split())
-        tool = shutil.which(str(data))
-        name = tool.rsplit('/', 1)[-1]
-        return jsonify({'tool': name}), 200
+        fragment = (request.get_json(silent=True) or {}).get('payload', '')
+        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+        parts = []
+        for token in str(fragment).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        os.popen('ls -l -- ' + str(data)).read()
+        return jsonify({"result": "success"})

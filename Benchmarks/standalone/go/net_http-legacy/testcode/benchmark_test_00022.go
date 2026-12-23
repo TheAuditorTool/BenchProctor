@@ -2,42 +2,39 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"strings"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendPortfolios(w http.ResponseWriter, r *http.Request) {
+func ScheduleFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Map(toPlainSpace, hostValue)
-	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

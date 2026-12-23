@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import request, jsonify
+import json
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def archive_seasons():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.head(str(processed), allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+bp = Blueprint("tally_promotions", __name__)
+
+
+@bp.post("/promotions/tally")
+def tally_promotions():
+    paragraph = request.get_data(as_text=True)
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    data = json.loads(paragraph).get('value', '')
+    documents = [json.loads(remark_page) for remark_page in str(data).splitlines() if remark_page.strip()]
+    return jsonify({'documents': len(documents)}), 200

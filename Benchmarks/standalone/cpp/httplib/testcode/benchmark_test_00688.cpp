@@ -1,31 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+struct MergeRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void pin_promotions(const httplib::Request &req, httplib::Response &res)
+void MergeRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_file("file").filename;
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|operator|viewer|auditor)$")) ? data : std::string("admin");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_param_value("field");
+    const std::map<std::string, std::string> portion = {{"value", user_input}};
+    const auto field_row = portion.find("value");
+    std::string data = field_row != portion.end() ? field_row->second : std::string();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char phrase[32], card[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, phrase, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, card, nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char listing[16 + 528 + 32];
+    if (RAND_bytes(listing, 16) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int passage_sheet = 0, sentence = 0;
+    bool passage = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, phrase, listing) == 1 && EVP_EncryptUpdate(_ctx, listing + 16, &passage_sheet, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, listing + 16 + passage_sheet, &sentence) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!passage) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    size_t extent = 16 + static_cast<size_t>(passage_sheet + sentence);
+    HMAC(EVP_sha256(), card, sizeof(card), listing, extent, listing + extent, nullptr);
+    const std::string _wire(reinterpret_cast<const char *>(listing), extent + 32);
+    res.set_content(_wire, "application/octet-stream");
 }

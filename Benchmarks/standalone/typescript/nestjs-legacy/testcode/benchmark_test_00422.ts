@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailWorkordersController {
-  @Post("detail")
-  async detailWorkorders(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class SubmitAppointmentsController {
+  @RequestMapping({ path: "appointments/submit", method: RequestMethod.POST })
+  async submitAppointments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = row?.name ?? "";
+    return { name: value };
   }
 }

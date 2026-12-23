@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-struct ReassignEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReassignEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void suspend_guests(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    std::string user_input = req.body;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    std::string listing = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
+    pid_t _pid = fork();
+    if (_pid == 0) { execl("/bin/sh", "sh", "-c", listing.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
+}
+
+void register_suspend_guests(httplib::Server &svr)
+{
+    svr.Post("/guests/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_guests(req, res); });
 }

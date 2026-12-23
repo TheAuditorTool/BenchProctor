@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+import csv
 from flask import request, jsonify
-import re
+import io
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def activate_expenses():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    reader = make_reader(tag_value)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+def transfer_categories():
+    heading = (request.headers.getlist('X-Tag') or [''])[0]
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    slot_leaf = io.StringIO()
+    slot_leaf.write(str(heading))
+    data = slot_leaf.getvalue()
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})

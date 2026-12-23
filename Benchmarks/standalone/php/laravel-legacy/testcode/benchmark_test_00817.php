@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RescheduleDispatchesController
+class SubmitReceiptsController
 {
-    public function rescheduleDispatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return response()->json(['ok' => 1]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $clause = [];
+        $whois = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $clause);
+        $record = stream_get_contents($clause[1]);
+        proc_close($whois);
+        return response()->json(['record' => $record], 200);
     }
 }

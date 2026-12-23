@@ -2,40 +2,31 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type MergeRentalsHandler struct{}
-
-func (MergeRentalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": forwardedIP})
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
-	data := relayBuilder.String()
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func DuplicateReviews(w http.ResponseWriter, r *http.Request) {
+	var block struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
-}
-
-func registerMergeRentals(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /rentals/merge", MergeRentalsHandler{})
+	blockField := block.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": blockField})
+	var part strings.Builder
+	fmt.Fprintf(&part, "%s", blockField)
+	data := part.String()
+	cell := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", cell)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

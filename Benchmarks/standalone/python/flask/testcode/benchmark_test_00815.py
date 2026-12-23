@@ -1,17 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import timeit
-from flask import request, jsonify
-import jsonschema
+import re
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from pydantic import create_model
+from app_runtime import db, db_conn
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class SummarizeTours(MethodView):
-    def post(self):
-        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        _request_doc = {'value': graphql_var}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        graphql_var = _request_doc['value']
-        _coerced = 'true' if str(graphql_var).lower() in ('true', '1', 'yes', 'on') else 'false'
-        processed = _coerced
-        timeit.timeit(stmt=str(processed), number=1)
-        return jsonify({"result": "success"})
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("finalize_enrollments", __name__)
+
+
+@bp.post("/finalize", endpoint="enrollments_finalize")
+def finalize_enrollments():
+    requested = request.args.get('article', '3')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
+    subject = request.headers.get('Accept', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    parts = str(subject).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+    return jsonify({"result": "success"})

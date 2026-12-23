@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class DetailLessonsController
+#[Route(name: 'dispatches_', path: '/dispatches')]
+class TrackDispatchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/track', methods: ['POST'])]
+    public function trackDispatches(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $card = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $card->payload;
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item?->getAttribute('price') ?? '';
+        return new JsonResponse(['price' => $price], 200);
     }
 }

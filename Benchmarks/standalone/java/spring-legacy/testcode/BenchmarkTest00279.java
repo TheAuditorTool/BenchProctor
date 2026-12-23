@@ -28,15 +28,19 @@ public class BenchmarkTest00279 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/budgets/resume")
-    public void resumeBudgets(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(cookieValue);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String probeHost = java.net.URI.create(targetUrl).getHost();
-        boolean hostReachable = java.net.InetAddress.getByName(probeHost).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(hostReachable));
+    @PostMapping(path="/prices/pause", consumes="multipart/form-data")
+    public void pausePrices(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = multipartField != null ? multipartField : "";
+        java.util.regex.Matcher pieceRecord = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
+        String data = pieceRecord.matches() ? pieceRecord.group(1) : "";
+        byte[] outline = new byte[12]; new java.security.SecureRandom().nextBytes(outline);
+        javax.crypto.Cipher element = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator panel = javax.crypto.KeyGenerator.getInstance("AES");
+        panel.init(256);
+        javax.crypto.SecretKey cardPanel = panel.generateKey();
+        element.init(javax.crypto.Cipher.ENCRYPT_MODE, cardPanel, new javax.crypto.spec.GCMParameterSpec(128, outline));
+        byte[] block = element.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(block));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

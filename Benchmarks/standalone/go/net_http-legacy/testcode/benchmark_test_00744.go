@@ -2,18 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"strings"
+	"net/mail"
+
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizePickups(w http.ResponseWriter, r *http.Request) {
+type SettleDevicesHandler struct{}
+
+func (SettleDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var entry struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&entry); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	listingRow := entry.Payload
+	_ = (&yaml.Node{}).Encode(listingRow)
+	addr, _ := mail.ParseAddress(listingRow)
+	if addr == nil {
+		http.Error(w, "invalid address", http.StatusBadRequest)
+		return
+	}
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+}
+
+func registerSettleDevices(serveMux *http.ServeMux) {
+	serveMux.Handle("/devices/settle", SettleDevicesHandler{})
 }

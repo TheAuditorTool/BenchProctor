@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "sequel"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicateLeads < Sinatra::Base
+class ReassignPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,11 +18,14 @@ class DuplicateLeads < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/leads/duplicate") do
-    user_input = request.cookies["session_token"].to_s
+  post Mustermann.new("/purchases/reassign") do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = Base64.decode64(user_input)
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    content = -> { user_input.to_s.strip }
+    data = content.call
+    note_column = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    outline = note_column.fetch(data.to_s, "https://api.intra.net/health")
+    TCPSocket.new(URI.parse(outline.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

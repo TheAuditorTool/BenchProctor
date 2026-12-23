@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const updateReturns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  process.stderr.write("user action: " + String(parsedNum) + "\n");
+const reviewBenefits = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.cookies.set("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { updateReturns };
+module.exports = { reviewBenefits };

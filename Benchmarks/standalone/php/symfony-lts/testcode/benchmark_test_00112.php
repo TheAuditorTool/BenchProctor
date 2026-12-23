@@ -5,16 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/periods/submit', methods: ['POST'])]
-class SubmitPeriodsController
+class ReassignSuppliersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/suppliers/reassign', name: 'suppliers_reassign', methods: ['POST'])]
+    public function reassignSuppliers(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $updated = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = \'' . $userInput . '\'');
-        return new JsonResponse(['updated' => $updated], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

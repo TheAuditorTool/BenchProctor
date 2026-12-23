@@ -28,16 +28,16 @@ public class BenchmarkTest00474 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/estimates/notify", "/estimates/notify/"})
-    public void notifyEstimates(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", tagValue);
-        String data = fields.getOrDefault("value", "");
-        byte[] verifierBytes = new byte[16];
-        new java.security.SecureRandom().nextBytes(verifierBytes);
-        String resetToken = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
-        response.setHeader("X-Reset-Token", resetToken);
+    @RequestMapping(path = {"/contacts/detail", "/contacts/detail/"}, method = RequestMethod.GET)
+    public void detailContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = userAgent != null ? userAgent : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Grouped", sideRequested);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(title);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

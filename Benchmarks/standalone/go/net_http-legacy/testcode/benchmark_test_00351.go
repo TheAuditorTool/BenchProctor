@@ -2,42 +2,33 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func CreateUnits(w http.ResponseWriter, r *http.Request) {
+func ActivateProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	page := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(page, r) {
+			return -1
+		}
+		return r
+	}, graphqlVar)
+	requested, _ := strconv.Atoi(data)
+	noteSlip := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(noteSlip)))
 }

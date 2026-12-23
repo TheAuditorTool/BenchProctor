@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeInstallmentsController
+class EstimateLotsController
 {
-    public function finalizeInstallments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $checksum = crc32((string)$data);
-        $digest = sprintf('%08x', $checksum);
-        return response()->json(['digest' => $digest], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('layout', 'wide');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

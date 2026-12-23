@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00484 {
     @InitBinder
@@ -30,18 +28,14 @@ public class BenchmarkTest00484 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pin", name = "contacts.pin", consumes = "multipart/form-data")
-    public void pinContacts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        String data = String.format("%.65536s", uploadName);
-        java.util.Set<String> allowed = java.util.Set.of("config.json", "index.html");
-        if (!allowed.contains(data)) { response.sendError(403); return; }
-        String checkedPath = "/var/app/data/" + data;
-        org.springframework.core.io.Resource download = new org.springframework.core.io.FileSystemResource(checkedPath);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream downloadIn = download.getInputStream()) {
-            downloadIn.transferTo(response.getOutputStream());
-        }
+    @GetMapping({"/registrations/hold", "/registrations/hold/"})
+    public void holdRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data = java.util.stream.Stream.of(userId, "default").filter(content -> !content.isBlank()).findFirst().orElse("");
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

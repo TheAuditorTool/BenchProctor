@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from pydantic import BaseModel
+import os
 from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def summarize_kits(request: Request, req: UserInput):
-    json_value = req.payload
-    options = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = options['value']
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
-
-
-router.add_api_route("/kits/summarize", summarize_kits, methods=["POST"])
+@router.api_route("/facilities/resume", methods=["POST"])
+async def resume_facilities(request: Request):
+    listing = request.headers.get('x-forwarded-host', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    topic_card = {'value': '', 'mode': 'plain'} | {'value': listing}
+    data = topic_card['value']
+    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

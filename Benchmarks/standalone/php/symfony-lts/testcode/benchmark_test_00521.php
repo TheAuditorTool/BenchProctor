@@ -5,15 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SettleSubscriptionsController
+class PublishFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->request->get('multipart_field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
-        return new JsonResponse(['digest' => $digest], 200);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['order' => $peerField, 'content' => $content], 200);
     }
 }

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-const activateEnrollments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const notifyPayments = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = [];
+  for (const postingRow of String(userInput).split(',')) { if (postingRow !== '') { block.push(postingRow); } }
+  const data = block.join(',');
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/activate", activateEnrollments);
-module.exports = router;
+module.exports = { notifyPayments };

@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
-import string
+import random
 from fastapi.responses import JSONResponse
 import hashlib
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/timesheets/reopen", methods=["POST"])
-async def reopen_timesheets(request: Request):
-    host_value = request.headers.get('host', '')
-    parts = []
-    for token in str(host_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(chars)
+@router.api_route("/listings/reserve", methods=["POST"])
+async def reserve_listings(request: Request):
+    sample = request.headers.get('user-agent', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = '{}'.format(sample)
+    token = random.SystemRandom().randbytes(16).hex()
     db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
     return JSONResponse({'reset': 'sent'}, status_code=200)

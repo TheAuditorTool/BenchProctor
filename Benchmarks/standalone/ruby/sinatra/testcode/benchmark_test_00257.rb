@@ -4,8 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "sequel"
 
-class ActivateAgreements < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankPatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +20,17 @@ class ActivateAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/agreements/activate") do
-    user_input = request.body.read
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    clause = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case clause
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    documents = DB[:documents].where(id: data.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ removed: removed })
   end
 end

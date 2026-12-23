@@ -2,21 +2,30 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmCredits(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data, _ := strings.CutPrefix(forwardedHost, "\ufeff")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+func CreateMilestones(w http.ResponseWriter, r *http.Request) {
+	_, content, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+	listingPanel := content.Filename
+	_ = validator.New().Var(listingPanel, "omitempty")
+	var data string
+	if listingPanel != "" {
+		data = listingPanel
+	}
+	cell := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", cell)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerCreateMilestones(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /milestones/create", func(w http.ResponseWriter, r *http.Request) { CreateMilestones(w, r) })
 }

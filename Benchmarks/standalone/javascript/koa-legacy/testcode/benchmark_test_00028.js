@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const reconcileCollections = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-  ctx.body = { username }; return;
+const closeAddresses = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subtitleParam = String(ctx.query.subtitle ?? "");
+  if (subtitleParam) {
+    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: subtitleParam }); return;
+  }
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const processed = isoDompurify.sanitize(String(data));
+  ctx.body = "<div>" + processed + "</div>";
 }
 
-module.exports = { reconcileCollections };
+module.exports = closeAddresses;

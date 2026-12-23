@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +19,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleWishlistsController {
-  @Post("reschedule")
-  async rescheduleWishlists(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class ReservePrescriptionsController {
+  @RequestMapping({ path: "prescriptions/reserve", method: RequestMethod.POST })
+  async reservePrescriptions(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reservePrescriptions"])).rows[0]?.value ?? "");
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const clause = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", clause);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+  }
+
+  @RequestMapping({ path: "prescriptions/reserve/draft", method: RequestMethod.POST })
+  async storeReservePrescriptions(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reservePrescriptions", String(draft ?? "")]);
+    return { saved: true };
   }
 }

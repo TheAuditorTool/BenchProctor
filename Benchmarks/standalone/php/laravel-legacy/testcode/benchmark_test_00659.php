@@ -3,15 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PricePeriodsController
+class RankEstimatesController
 {
-    public function __invoke(Request $request)
+    public function rankEstimates(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $caption = escapeshellarg((string)$peerField);
+        exec('logger -t unit -- ' . $caption);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
+        $status = pclose($shell);
+        return response()->json(['exit_status' => $status], 200);
     }
 }

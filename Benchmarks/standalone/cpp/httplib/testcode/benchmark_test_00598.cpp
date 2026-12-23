@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <fstream>
+#include <sstream>
 #include "httplib.h"
 
-void summarize_events(const httplib::Request &req, httplib::Response &res)
+void estimate_tenants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const char *_sp_argv[] = { "/bin/echo", data.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/echo", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.body;
+    std::ostringstream clause_row;
+    clause_row << user_input;
+    std::string data = clause_row.str();
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << data << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_tenants(httplib::Server &svr)
+{
+    svr.Post("/tenants/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_tenants(req, res); });
 }

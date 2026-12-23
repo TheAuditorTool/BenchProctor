@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "dry/schema"
 
-class ConfirmBookings < Sinatra::Base
+class ExtendListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,24 +17,17 @@ class ConfirmBookings < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless schema.call(value: data.to_s).success?
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    notice = user_input.split(',')
+    data = notice.join(' ')
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    row = [processed.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    column_item = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    settings.set(:announcement, column_item.to_s)
     content_type :json
-    JSON.generate({ page: page_number.to_i, exported: true })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyDeliveries(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	hexBytes, _ := hex.DecodeString(userID)
-	data := string(hexBytes)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
+func PrioritizePackages(c *gin.Context) {
+	element := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(element, "omitempty")
+	postingLeaf := strings.Split(element, ",")
+	for i, field := range postingLeaf {
+		postingLeaf[i] = strings.TrimSpace(field)
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	data := strings.Join(postingLeaf, ",")
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			c.String(http.StatusBadRequest, "order total too large")
+			return
+		}
+	}
+	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

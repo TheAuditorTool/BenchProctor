@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn transfer_menus(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = forwarded_host.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| forwarded_host.clone());
-    use base64::Engine;
-    let (claims_b64, _signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_venues(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let topic = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
+    let part_column = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = topic.chars().filter(|c| !part_column.contains(c)).collect();
+    let asked_title = params.get("title").cloned().unwrap_or_default();
+    let item = ammonia::clean(&asked_title);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", item));
+    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
 }

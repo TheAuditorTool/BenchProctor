@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import lxml.html
-from django.http import HttpResponse
-from app_runtime import db
+import json
+from marshmallow import Schema, fields
 
 
-def finalize_departments(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_departments',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(fragment, encoding='unicode'), content_type='text/html')
+def restore_credits(request):
+    record = json.loads(request.body or b'{}').get('payload', '')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    data = str(record)[:1048576]
+    block_batch = json.loads(str(data))
+    if block_batch is not None:
+        draft = block_batch.get('plan', 'basic')
+        return JsonResponse({'plan': str(draft)}, status=200)
+    else:
+        return JsonResponse({'error': 'no settings'}, status=400)
+    return JsonResponse({"saved": True})
 
 
-def store_finalize_departments(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_departments', draft))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("credits/restore", restore_credits, name="credits-restore"),
+]

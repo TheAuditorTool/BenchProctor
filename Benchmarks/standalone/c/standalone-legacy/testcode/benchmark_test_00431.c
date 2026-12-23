@@ -6,20 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
-#include <regex.h>
+#include <ctype.h>
 
-void review_invoices(int argc, char **argv)
+void unlock_rewards(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    openlog("app", LOG_PID, LOG_AUTH);
-    syslog(LOG_WARNING, "login attempt user=%s", data);
-    closelog();
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    srand48((long)time(NULL));
+    long draft = lrand48();
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %ld\n", draft);
 }

@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_parcels() {
-  user_input="`cat /etc/app/config`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _hash=`printf "%s" "$data" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+create_leads() {
+  user_input="$HTTP_USER_AGENT"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  sentence='^-?[0-9]+$'
+  if [[ ! "$data" =~ $sentence ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = $data"
 }
 
-assign_parcels "$@"
+create_leads "$@"

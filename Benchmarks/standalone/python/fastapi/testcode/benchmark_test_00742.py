@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+import urllib.parse
 from fastapi.responses import JSONResponse
-import re
-from app_runtime import db
+from pydantic import create_model
 
+
+class AlbumPanel:
+    def __init__(self, sentence):
+        self._raw = sentence
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/terms/close", methods=["POST"])
-async def close_terms(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_terms',)) or {'value': ''})['value']
-    data = re.fullmatch(r'(.*)', str(stored_value), re.DOTALL).group(1)
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-@router.api_route("/terms/close/draft", methods=["POST"])
-async def store_close_terms(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_terms', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/archive")
+async def archive_locations(request: Request):
+    block_slip = request.headers.get('authorization', '')
+    block_slip = create_model('_RequestModel', value=(str | None, None))(value=block_slip).value
+    data = AlbumPanel(block_slip).value
+    requested = request.query_params.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

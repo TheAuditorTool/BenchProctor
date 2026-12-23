@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Blueprint, request, jsonify
+import jwt
 import os
-import re
-from pydantic import create_model
+from dataclasses import dataclass
+from flask import request, jsonify
 
 
-bp = Blueprint("confirm_warehouses", __name__)
+@dataclass
+class VolumeStrip:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@bp.post("/warehouses/confirm")
-def confirm_warehouses():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % str(upload_name)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+def update_transfers():
+    host_value = request.headers.get('Host', '')
+    field = VolumeStrip(payload=host_value)
+    data = field.payload
+    remark_panel = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + remark_panel + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

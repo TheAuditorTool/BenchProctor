@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prescriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenPrescriptionsController {
-  @Post("reopen")
-  async reopenPrescriptions(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class RateAppointmentsController {
+  @RequestMapping({ path: "appointments/rate", method: RequestMethod.POST })
+  async rateAppointments(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const column = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, topicPage] = String(data).split(".");
+    const opener = crypto.createDecipheriv("chacha20-poly1305", column, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(topicPage, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }

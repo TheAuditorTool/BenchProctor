@@ -2,23 +2,52 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
+
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeBranches(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+type CloseWorkordersHandler struct{}
+
+func (CloseWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoverySalt := make([]byte, 16)
+		rand.Read(recoverySalt)
+		recoveryDk := argon2.IDKey([]byte(recovery), recoverySalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", recoverySalt, recoveryDk))
+	}
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	draft := strings.Split(rawBody, ",")
+	data := strings.Join(draft, " ")
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerCloseWorkorders(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /workorders/close", CloseWorkordersHandler{})
 }

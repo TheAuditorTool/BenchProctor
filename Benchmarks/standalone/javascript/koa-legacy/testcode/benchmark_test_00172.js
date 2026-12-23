@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
 
-const createPartners = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  ctx.body = { allocated: table.byteLength }; return;
+const listGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const note = String(ctx.query.template ?? "readme.md");
+  const subjectColumn = "/var/app/data/" + path.basename(note);
+  ctx.set("X-Template", fs.existsSync(subjectColumn) ? "custom" : "standard");
+  const data = [String(userInput), ""].filter((sentence) => sentence.length > 0)[0] ?? "";
+  const detail = new Set(["config.json", "index.html", "readme.md"]);
+  if (!detail.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/partners/create", createPartners);
-module.exports = router;
+module.exports = listGuests;

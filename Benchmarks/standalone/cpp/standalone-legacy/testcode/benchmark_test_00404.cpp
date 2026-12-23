@@ -3,11 +3,14 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <map>
+#include <fstream>
+#include <regex>
 
-void estimate_events(int, char **)
+struct DocketField { std::string passage; };
+
+void submit_accounts(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,11 +20,11 @@ void estimate_events(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    DocketField block_stack{user_input};
+    std::string data = block_stack.passage;
+    static const std::regex snapshot("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string section = data.size() <= 256 && std::regex_match(data, snapshot) ? data : std::string("default");
+    std::string draft = std::string("/var/app/data/") + section;
+    std::ifstream _in(draft);
+    if (_in.is_open()) _in.close();
 }

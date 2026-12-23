@@ -6,24 +6,36 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldForecasts(w http.ResponseWriter, r *http.Request) {
+type ReviewDonationsHandler struct{}
+
+func (ReviewDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+	page := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": page}
+	extentGroup := strings.NewReplacer("\x00", "").Replace
+	data := extentGroup(page)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("/donations/review", ReviewDonationsHandler{})
 }

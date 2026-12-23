@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const express = require("express");
+const joi = require("joi");
 
-async function lockVisits(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+async function settleCourses(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const summary = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+  switch (summary.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = summary.normalize('NFC'); break;
+    default: data = summary; break;
+  }
+  const { serialize } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/lock", (req, res, next) => lockVisits(req, res).catch(next));
-module.exports = router;
+module.exports = { settleCourses };

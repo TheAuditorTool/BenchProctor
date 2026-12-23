@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/dispatches")
+@RequestMapping("/milestones")
 @Validated
 public class BenchmarkTest00396 {
     @InitBinder
@@ -29,20 +29,16 @@ public class BenchmarkTest00396 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/rank", name = "dispatches.rank")
-    public void rankDispatches(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data;
-        switch (fieldValue.isEmpty() ? '\0' : fieldValue.charAt(0)) {
-            case '\uFEFF': data = fieldValue.substring(1); break;
-            case ' ': case '\t': data = fieldValue.strip(); break;
-            default: data = fieldValue; break;
-        }
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet);
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
+    @PostMapping(value = "/cancel", name = "milestones.cancel")
+    public void cancelMilestones(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Map<String, String> rowSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        rowSlip.putAll(java.util.Map.of("value", block));
+        String data = rowSlip.get("value");
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object page = objectMapper.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", page != null ? page.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

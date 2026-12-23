@@ -1,17 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_milestones() {
+submit_periods() {
   user_input="$(cat /dev/stdin)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _salt=$(openssl rand -hex 16)
-  _hash="$_salt:$(printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1)"
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  sheet='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $sheet ]]; then echo "invalid bool" >&2; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-activate_milestones "$@"
+submit_periods "$@"

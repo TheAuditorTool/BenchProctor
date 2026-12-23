@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+import urllib.parse
+import re
 
 
-def update_menus(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    fields = {'value': referer_value}
-    data = fields.get('value', '')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+def tally_timesheets(request):
+    strip = request.POST.get('multipart_field', '')
+    data = re.fullmatch(r'(.*)', str(strip), re.DOTALL).group(1)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+
+
+urlpatterns = [
+    path("timesheets/tally", tally_timesheets, name="timesheets-tally"),
+]

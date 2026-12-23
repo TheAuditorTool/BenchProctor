@@ -2,45 +2,70 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"net"
 	"net/http"
-	"os"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/blowfish"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
-func BatchRegistrations(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type SummarizeOrdersHandler struct{}
+
+func (SummarizeOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	content := r.Header.Get("X-Forwarded-Host")
+	var data string
+	if len(content) > 0 {
+		data = content
+	} else {
+		data = "default"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	padLen := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, blowfish.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerBatchRegistrations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /registrations/batch", func(w http.ResponseWriter, r *http.Request) { BatchRegistrations(w, r) })
+func registerSummarizeOrders(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /orders/summarize", SummarizeOrdersHandler{})
 }

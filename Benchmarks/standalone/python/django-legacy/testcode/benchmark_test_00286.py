@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
+import timeit
 import json
-from pydantic import create_model
+from app_runtime import db
 
 
-def approve_devices(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    pending = list(str(nested_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': cell, 'status': 'active'}])
+def review_teams(request):
+    requested = request.GET.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+    text = request.META.get('HTTP_ACCEPT', '')
+    try:
+        data = json.loads(text).get('value', text)
+    except (json.JSONDecodeError, AttributeError):
+        data = text
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    timeit.timeit(stmt=str(data), number=1)
     return JsonResponse({"saved": True})

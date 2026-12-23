@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zlib from "zlib";
-import * as zod from "zod";
+import { Controller, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitSeasonsController {
-  @Post("submit")
-  async submitSeasons(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class CloseReceiptsController {
+  @Post()
+  async closeReceipts(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const segmentUnit = Number.parseInt(String(folderParam), 10);
+      const clause = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [segmentUnit, String((req.session && req.session.user) || "")])).rows[0];
+      if (!clause) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(clause.id));
+    }
+    const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [CloseReceiptsController] })
+export class CloseReceiptsModule {}

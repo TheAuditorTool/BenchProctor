@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
-from flask import Blueprint, request, jsonify
-import io
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import jsonify
+from app_runtime import db
 
 
-bp = Blueprint("merge_stores", __name__)
-
-
-@bp.post("/stores/merge")
-def merge_stores():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    buffer = io.StringIO()
-    buffer.write(str(accept_value))
-    data = buffer.getvalue()
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+class ApproveCourses(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        block = str(path_value).split(',')
+        data = ' '.join(block)
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

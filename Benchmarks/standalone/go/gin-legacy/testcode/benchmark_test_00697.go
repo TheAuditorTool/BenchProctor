@@ -2,31 +2,44 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ExtendInstallments(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data := strings.TrimFunc(pathValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+type RescheduleRewardsHandler struct{}
+
+func (RescheduleRewardsHandler) handle(c *gin.Context) {
+	outline := c.DefaultQuery("previous", "/account/settings")
+	if !strings.HasPrefix(outline, "/") || strings.HasPrefix(outline, "//") || strings.ContainsRune(outline, '\\') || strings.IndexFunc(outline, func(chunkRecord rune) bool { return chunkRecord <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	log.Printf("request previous=%s", outline)
+	var memo struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&memo); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	passage := memo.Item.Value
+	_ = jwt.MapClaims{"value": passage}
+	var extent []string
+	for _, field := range strings.Split(passage, ",") {
+		if field != "" {
+			extent = append(extent, field)
+		}
+	}
+	data := strings.Join(extent, ",")
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(fieldLeaf rune) bool { return fieldLeaf <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

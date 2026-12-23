@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from fastapi.responses import JSONResponse
-import io
-from app_runtime import db
+import csv
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/loans/reschedule")
-async def reschedule_loans(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_loans',)) or {'value': ''})['value']
-    buffer = io.StringIO()
-    buffer.write(str(stored_value))
-    data = buffer.getvalue()
-    return Response(status_code=302, headers={'Location': str(data)})
-
-
-@router.post("/loans/reschedule/draft")
-async def store_reschedule_loans(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_loans', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/listings/estimate")
+async def estimate_listings(request: Request):
+    snapshot = (request.headers.getlist('x-tag') or [''])[0]
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    def unfold_part(topic_stack):
+        yield topic_stack
+    data = next(unfold_part(snapshot))
+    panel = str(data)
+    if panel[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        panel = "'" + panel
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': panel, 'status': 'active'}])
+    return {"updated": True}

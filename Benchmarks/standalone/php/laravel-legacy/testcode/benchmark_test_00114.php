@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class BatchTenantsController
+class RestoreDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $sessionCookie = cookie('__Host-session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $clause['value'];
+        $headingLot = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($headingLot->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

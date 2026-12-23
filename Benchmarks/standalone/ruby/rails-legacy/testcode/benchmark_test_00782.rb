@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class SettleVehiclesController < ApplicationController
+class TrackForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,10 @@ class SettleVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_vehicles
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+  def track_forecasts
+    user_input = request.headers["Authorization"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    ActiveRecord::Base.connection.execute("SELECT * FROM " + ActiveRecord::Base.connection.quote_column_name(data))
     render json: { status: "ok" }
   end
 end

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,23 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carts")
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class EstimateCartsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateCarts(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateCarts"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
-  }
-
-  @RequestMapping({ path: "estimate/draft", method: RequestMethod.POST })
-  async storeEstimateCarts(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateCarts", String(draft ?? "")]);
-    return { saved: true };
+export class DuplicatePayoutsController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicatePayouts(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = content.value;
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [EstimateCartsController] })
-export class EstimateCartsModule {}
+@Module({ controllers: [DuplicatePayoutsController] })
+export class DuplicatePayoutsModule {}

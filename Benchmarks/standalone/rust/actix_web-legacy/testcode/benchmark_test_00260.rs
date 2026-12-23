@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn submit_stores(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = display_name.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let processed = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    let Ok(_beacon_url) = url::Url::parse(&processed) else { return HttpResponse::BadRequest().finish(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn detail_facilities(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(item_sheet) = actix_web::cookie::Cookie::parse(format!("timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&strip))) else { return HttpResponse::BadRequest().finish(); };
+    let draft = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let mut topic = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    topic.extend([("value", draft.clone())]);
+    let data = topic["value"].clone();
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).cookie(item_sheet).json(serde_json::json!({"stored": true}))
 }

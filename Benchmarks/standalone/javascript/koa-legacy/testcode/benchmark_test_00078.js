@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const net = require("net");
 const Router = require("@koa/router");
 
-const tallyPartners = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  ctx.res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const reconcilePlans = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const chunk = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const paragraphSlip = chunk.get(String(data));
+  if (paragraphSlip === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  net.connect(80, new URL(String(paragraphSlip)).hostname);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/tally", tallyPartners);
+router.post("/plans/reconcile", reconcilePlans);
 module.exports = router;

@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as fs from "fs";
 
-export const duplicateLots = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+export const mergeLeases = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const sheet: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const fieldLeaf = String(folderParam).trim();
+    if (!/^[0-9]+$/.test(fieldLeaf) || Number(fieldLeaf) >= sheet.length) { res.status(403).json({error:"forbidden"}); return; }
+    const column = String(sheet[Number(fieldLeaf)]);
+    res.set("X-Folder", column);
+  }
+  const data = String(userInput).split(",").map((piece) => piece.trim()).join(",");
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }

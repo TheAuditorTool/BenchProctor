@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class PlanEstimatesController {
-  @Post("plan")
-  async planEstimates(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
+export class PriceQuotesController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceQuotes(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + processed + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const listing = parseInt(String(data), 10);
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + listing + "'; ANALYZE users;");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceQuotesController] })
+export class PriceQuotesModule {}

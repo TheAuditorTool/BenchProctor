@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/subscriptions/show")]
-pub async fn show_subscriptions(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn tally_reservations(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let listing = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut heading_unit = actix_web::cookie::Cookie::new("__Secure-theme", urlencoding::encode(&listing).into_owned());
+    heading_unit.set_path("/");
+    heading_unit.set_secure(true);
+    heading_unit.set_http_only(true);
+    heading_unit.set_same_site(actix_web::cookie::SameSite::Strict);
+    let snapshot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let data = if tag_field.len() <= 65_536 { tag_field.clone() } else { tag_field.chars().take(65_536).collect() };
-    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
-    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
+    let data = snapshot.replace("\t", " ");
+    let mut session_cookie = actix_web::cookie::Cookie::new("__Secure-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).cookie(heading_unit).json(serde_json::json!({"stored": true}))
 }

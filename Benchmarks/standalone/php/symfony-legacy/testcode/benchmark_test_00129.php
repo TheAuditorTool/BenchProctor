@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class FinalizeLoansController
+#[Route('/reviews/extend', methods: ['POST'])]
+class ExtendReviewsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $requested = '/var/app/data/' . (string)$data;
-        if (!is_file($requested) || !is_readable($requested)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->query->get('id', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $card);
+        $data = $card[1];
+        $textCard = random_bytes(16);
+        $token = bin2hex($textCard);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

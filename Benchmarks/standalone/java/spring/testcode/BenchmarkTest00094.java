@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00094 {
     @InitBinder
@@ -28,14 +28,21 @@ public class BenchmarkTest00094 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/devices/review", "/devices/review/"})
-    public void reviewDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = fieldValue.isEmpty() ? "default" : fieldValue;
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(value = "/contacts/resume", method = RequestMethod.GET)
+    @ResponseBody
+    public void resumeContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("translator");
+        if (sideRequested != null) {
+            java.util.List<Process> portion = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            portion.get(portion.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String paragraphExtent = userAgent != null ? userAgent : "";
+        String data;
+        if (paragraphExtent.length() > 65536) { data = paragraphExtent.substring(0, 65536); }
+        else { data = paragraphExtent; }
+        ProcessBuilder fragment = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        fragment.redirectErrorStream(true);
+        fragment.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

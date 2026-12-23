@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jwt
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-class PinTerms(View):
-    def post(self, request):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_terms',)) or {'value': ''})['value']
-        data = '%s' % (stored_value,)
-        token = jwt.decode_complete(str(data), options={'verify_signature': False})
-        claims = token['payload']
-        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
-
-
-class StorePinTerms(View):
-    def post(self, request):
-        draft = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_terms', draft))
-        return JsonResponse({'saved': True}, status=200)
+def pin_quotes(request):
+    requested = request.GET.get('audience', 'team')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['audience'] = requested
+    cell = request.POST.get('field', '')
+    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+    tile_line = {'value': '', 'mode': 'plain'} | {'value': cell}
+    data = tile_line['value']
+    section = request.session.get('owned_records') or []
+    topic = str(data).strip()
+    if not topic.isdigit() or int(topic) >= len(section):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(section[int(topic)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

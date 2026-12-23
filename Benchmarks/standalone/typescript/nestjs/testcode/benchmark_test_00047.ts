@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("credits")
 @UseFilters(FailureFilter)
-export class PinBookingsController {
-  @RequestMapping({ path: "bookings/pin", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async pinBookings(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class PublishCreditsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishCredits(@Req() req: Request, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const cell = String(audienceQuery ?? "all");
+    const contentTile = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(cell));
+    if (!contentTile.success) { throw new BadRequestException({error:"invalid"}); }
+    const slot = contentTile.data;
+    res.set("X-Audience", slot);
+    const data = `${userInput}`;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PublishCreditsController] })
+export class PublishCreditsModule {}

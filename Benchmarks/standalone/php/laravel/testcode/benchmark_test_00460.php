@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SubmitBookingsController
+class PriceTasksController
 {
-    public function submitBookings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = array_sum($quantities) * 1999;
-        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->header('Authorization', '');
+        $data = base64_decode($userInput);
+        $removed = DB::delete('DELETE FROM documents WHERE id = ? AND owner = ?', [(int)$data, (string) session('user', '')]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

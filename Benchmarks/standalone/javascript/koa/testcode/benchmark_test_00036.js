@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const summarizeWorkorders = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const { PrismaClient } = require("@prisma/client");
-  const { PrismaPg } = require("@prisma/adapter-pg");
-  const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  const account = (await _prisma.user.findUnique({ where: { id: parseInt(String(data), 10) } }));
-  if (!account) { ctx.status = 404; ctx.body = { error: "account not found" }; return; }
-  const name = account.name;
-  ctx.body = { name }; return;
+const suspendCollections = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const axios = require("axios");
+  const summary = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(summary);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/summarize", summarizeWorkorders);
-module.exports = router;
+module.exports = { suspendCollections };

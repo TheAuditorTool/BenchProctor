@@ -6,33 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void list_shifts(int argc, char **argv)
+void split_partners(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t strip;
+    const char *topic_column = "info";
+    if (regcomp(&strip, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&strip, _opt, 0, NULL, 0) == 0) topic_column = _opt;
+        regfree(&strip);
     }
-    const char *user_input = user_input_buf;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    free(_p);
-    _p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    free(_p);
+    printf("sort order=%s\n", topic_column);
+    char *column = NULL;
+    double card = strtod(user_input, &column);
+    if (column == user_input) return;
+    char snapshot[32];
+    snprintf(snapshot, sizeof(snapshot), "%g", card);
+    const char *panel_part = snapshot;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", panel_part);
 }

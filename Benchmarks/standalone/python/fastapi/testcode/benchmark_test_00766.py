@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import base64
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
+import json
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/payouts/cancel")
-async def cancel_payouts(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = ' '.join(str(origin_value).split())
-    chars = list(base64.b32encode(os.urandom(20)).decode())
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/departments/reschedule", methods=["POST"])
+async def reschedule_departments(request: Request):
+    paragraph = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_departments',)) or {'value': ''})['value']
+    try:
+        data = json.loads(paragraph).get('value', paragraph)
+    except (json.JSONDecodeError, AttributeError):
+        data = paragraph
+    return FileResponse('/var/app/data/' + str(data))
+
+
+@router.api_route("/departments/reschedule/draft", methods=["POST"])
+async def store_reschedule_departments(request: Request):
+    tile_piece = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_departments', tile_piece))
+    return JSONResponse({'saved': True}, status_code=200)

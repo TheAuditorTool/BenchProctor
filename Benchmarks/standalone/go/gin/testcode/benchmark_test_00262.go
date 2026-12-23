@@ -2,34 +2,24 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackTenants(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func FinalizeOrders(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var fragment bytes.Buffer
+	fragment.WriteString(headerValue)
+	data := fragment.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

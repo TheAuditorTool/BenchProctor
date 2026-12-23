@@ -2,23 +2,21 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func CancelPlans(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = validator.New().Var(userID, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(userID)
-	data := draftBuf.String()
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+func ReassignMemberships(w http.ResponseWriter, r *http.Request) {
+	topic := r.PathValue("id")
+	_ = validator.New().Var(topic, "omitempty")
+	data := strings.ReplaceAll(topic, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCancelPlans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /plans/cancel", func(w http.ResponseWriter, r *http.Request) { CancelPlans(w, r) })
 }

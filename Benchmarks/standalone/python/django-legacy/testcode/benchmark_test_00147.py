@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import os
-from django.http import FileResponse
+from django.http import HttpResponse
+import json
+import jsonschema
 
 
-def rank_campaigns(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    match {'value': ua_value}:
-        case {'value': data}:
-            pass
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def create_orders(request):
+    excerpt = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    passage_entry = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(passage_entry)
+    excerpt = passage_entry['value']
+    def regroup_batch(quote):
+        return quote.strip()
+    data = regroup_batch(excerpt)
+    detail = HttpResponse(content_type='text/html')
+    detail.write('<div>' + str(data) + '</div>')
+    return detail

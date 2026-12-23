@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const vm = require("node:vm");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function planReceipts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planReceipts"])).rows[0]?.value ?? "");
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  vm.compileFunction(String(data))();
+async function closeBalances(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const column = JSON.parse(userInput);
+  nodeSerialize.serialize(column);
   res.json({ done: true });
 }
 
-async function storePlanReceipts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planReceipts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { planReceipts, storePlanReceipts };
+module.exports = { closeBalances };

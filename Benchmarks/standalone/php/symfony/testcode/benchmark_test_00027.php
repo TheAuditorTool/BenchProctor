@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ActivateBadgesController
+class NotifyPickupsController
 {
-    #[Route(path: '/badges/activate', name: 'badges_activate', methods: ['POST'])]
-    public function activateBadges(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return new JsonResponse(['reachable' => $headers !== false], 200);
+        $data = sprintf('%s', $userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

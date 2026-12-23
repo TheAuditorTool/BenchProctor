@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
 
-void prioritize_suppliers(int, char **)
+void archive_tenants(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    auto draft = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = draft(user_input);
+    EVP_MD_CTX *tile_entry = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int heading = 0;
+    EVP_DigestInit_ex(tile_entry, EVP_sha256(), nullptr);
+    EVP_DigestUpdate(tile_entry, data.data(), data.size());
+    EVP_DigestFinal_ex(tile_entry, _digest, &heading);
+    EVP_MD_CTX_free(tile_entry);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

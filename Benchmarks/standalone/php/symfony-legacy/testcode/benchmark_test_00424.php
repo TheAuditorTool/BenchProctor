@@ -5,23 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'units_', path: '/units')]
-class MergeUnitsController
+#[Route('/wishlists/extend', methods: ['POST'])]
+class ExtendWishlistsController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeUnits(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
-        $stored = bin2hex($peppered);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $excerpt = ['value' => $userInput];
+        $data = $excerpt['value'] ?? '';
+        $contentItem = crc32((string)$data);
+        $digest = sprintf('%08x', $contentItem);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

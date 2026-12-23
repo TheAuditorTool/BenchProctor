@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "base64"
 
-class ShowLocationsController < ApplicationController
+class DetailVouchersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +12,15 @@ class ShowLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_locations
-    user_input = cookies[:session_token].to_s
-    data, = user_input.to_s.partition("\0")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { page: page_number.to_i, output: output, exit_status: status.exitstatus }
+  def detail_vouchers
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    slot = -> { user_input.to_s.strip }
+    data = slot.call
+    cell_record = OpenSSL::Cipher::AES.new(256, :ECB)
+    cell_record.encrypt
+    cell_record.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    notice = cell_record.update(data.to_s) + cell_record.final
+    render json: { ciphertext: Base64.strict_encode64(notice) }
   end
 end

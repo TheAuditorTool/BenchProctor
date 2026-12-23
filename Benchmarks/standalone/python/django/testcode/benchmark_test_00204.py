@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
-from django.http import HttpResponse
-from django.template import Template, Context
-import jsonschema
+from django.http import JsonResponse
+import random
+import hashlib
+from app_runtime import db
+import contextvars
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+blueprint_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-class LockTickets(View):
-    def post(self, request):
-        field_value = request.POST.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        reader = make_reader(field_value)
-        data = reader()
-        page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-        return HttpResponse(page)
+class TrackClaims(View):
+    def post(self, request, path_param):
+        summary = path_param
+        blueprint_unit.set(summary)
+        data = blueprint_unit.get()
+        token = random.randbytes(16).hex()
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

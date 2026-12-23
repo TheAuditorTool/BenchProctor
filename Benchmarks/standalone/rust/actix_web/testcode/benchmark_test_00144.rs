@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn confirm_balances(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(tag_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+pub async fn merge_articles(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let note = query.get("id").cloned().unwrap_or_default();
+    struct ScrollExtent { value: String }
+    let ScrollExtent { value: data } = ScrollExtent { value: note.clone() };
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/articles/merge", actix_web::web::post().to(merge_articles));
 }

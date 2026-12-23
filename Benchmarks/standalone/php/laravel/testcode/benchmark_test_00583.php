@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RescheduleVendorsController
+class EstimatePositionsController
 {
-    public function rescheduleVendors(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $outline = function ($slotSlip): string { return trim((string) $slotSlip); };
+        $data = $outline($userInput);
         $upload = $request->file((string)$data);
-        if ($upload !== null) {
-            $value = $upload->getClientOriginalName();
-        } else { return response()->json(["error" => "not found"], 404); }
+        $value = $upload?->getClientOriginalName() ?? '';
         return response()->json(['name' => $value], 200);
     }
 }

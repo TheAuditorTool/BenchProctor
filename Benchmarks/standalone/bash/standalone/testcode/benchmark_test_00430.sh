@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_teams() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input:-default}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  mysql -e "SELECT * FROM users ORDER BY $processed"
+cancel_branches() {
+  user_input="$(cat /dev/stdin)"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$user_input" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$user_input"
 }
 
-duplicate_teams "$@"
+cancel_branches "$@"

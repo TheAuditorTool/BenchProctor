@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.http import HttpResponseRedirect
+from pydantic import create_model
 
 
-def rank_suppliers(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = str(forwarded_ip)[:1048576]
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+def summarize_devices(request):
+    title = request.META.get('HTTP_ACCEPT', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = '%s' % str(title)
+    element_strip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = element_strip.get(str(data), '/')
+    return HttpResponseRedirect(str(data))

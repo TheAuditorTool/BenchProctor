@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
 
-async function summarizeRewards(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  req.app.set("announcement", String(data));
+async function estimateDeliveries(req, res) {
+  const userInput = req.query.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  const checkedPath = path.normalize(data);
+  fs.unlinkSync("/var/app/data/" + checkedPath);
   res.json({ done: true });
 }
 
-module.exports = { summarizeRewards };
+module.exports = { estimateDeliveries };

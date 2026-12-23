@@ -2,35 +2,51 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
 
-	"github.com/yuin/goldmark"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleContracts(w http.ResponseWriter, r *http.Request) {
+func HoldDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	extent := r.Header.Get("X-Locale")
+	if extent == "" {
+		extent = "en_US"
+	}
+	textField := validator.New()
+	textField.RegisterValidation("schema", func(column validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(column.Field().String())
+	})
+	if err := textField.Var(extent, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Locale", extent)
+	record := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": record}
+	data := strings.Join(strings.FieldsFunc(record, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	var mdBuf bytes.Buffer
-	if err := goldmark.New().Convert([]byte(data), &mdBuf); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	processed := mdBuf.String()
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerHoldDeposits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deposits/hold", func(w http.ResponseWriter, r *http.Request) { HoldDeposits(w, r) })
 }

@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const restoreFleets = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const { Script } = vm;
-  new Script(String(processed)).runInNewContext({ Math });
+const priceCredits = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const data = `${userInput}`;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const detail = crypto.createHash("sha256").update(keyMaterial).digest();
+  const pieceColumn = crypto.randomBytes(12);
+  const extent = crypto.createCipheriv("aes-256-gcm", detail, pieceColumn);
+  const sheet = Buffer.concat([extent.update(String(data), "utf8"), extent.final()]);
+  const chunk = extent.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([pieceColumn, chunk, sheet]));
   ctx.body = { ack: true };
 }
 
-module.exports = { restoreFleets };
+module.exports = priceCredits;

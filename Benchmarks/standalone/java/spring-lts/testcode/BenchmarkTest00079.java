@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +30,23 @@ public class BenchmarkTest00079 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/donations/merge")
-    public void mergeDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(uaValue);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    record AlbumLot(String payload) {
+        AlbumLot { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/departments/archive", "/departments/archive/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void archiveDepartments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
+        AlbumLot payload = new AlbumLot(uploadContent);
+        String data = payload.payload();
+        java.util.Map<String, String> topic = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String slotBatch = topic.get(data);
+        if (slotBatch == null) { response.sendError(400, "unknown destination"); return; }
+        String panel = String.valueOf(slotBatch);
+        String listing = panel.contains("://") ? java.net.URI.create(panel).getHost() : panel;
+        new Socket(listing, 80).close();
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

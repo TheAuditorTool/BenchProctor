@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
-import axios from "axios";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const updateVouchers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateVouchers"])).rows[0]?.value ?? "");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ accepted: true });
+const reopenBatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const noteParam = String(req.query.note ?? "");
+  if (noteParam) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: noteParam })); return;
+  }
+  const snapshot: string[] = [];
+  for (const summaryLine of String(userInput).split(',')) { if (summaryLine !== '') { snapshot.push(summaryLine); } }
+  const data: string = snapshot.join(',');
+  const processed = shared.renderMarkdown(data);
+  res.send("<div>" + processed + "</div>");
 }
 
-export const storeUpdateVouchers = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateVouchers", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/reopen", (req: Request, res: Response, next: NextFunction): void => { reopenBatches(req, res).catch(next); });
+export default router;

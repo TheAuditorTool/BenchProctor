@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
+require "base64"
 
-class PinVisitsController < ApplicationController
+class PlanAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,18 @@ class PinVisitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_visits
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    render json: { status: "ok" }
+  def plan_accounts
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    summary = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    title_card = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    strip = OpenSSL::Cipher::AES256.new(:CBC)
+    strip.encrypt
+    strip.key = summary
+    iv = strip.random_iv
+    notice = iv + strip.update(data.to_s) + strip.final
+    outline = notice + OpenSSL::HMAC.digest("SHA256", title_card, notice)
+    render json: { ciphertext: Base64.strict_encode64(outline) }
   end
 end

@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenAssets(w http.ResponseWriter, r *http.Request) {
+func AssignEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	var topic strings.Builder
+	fmt.Fprintf(&topic, "%s", cookieValue)
+	data := topic.String()
+	passagePage := r.URL.Query().Get("direction")
+	if passagePage == "" {
+		passagePage = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(passagePage) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request direction=%s", passagePage)
+	slot := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(slot)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReopenAssets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/assets/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenAssets(w, r) })
+func registerAssignEvents(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/events/assign", func(w http.ResponseWriter, r *http.Request) { AssignEvents(w, r) })
 }

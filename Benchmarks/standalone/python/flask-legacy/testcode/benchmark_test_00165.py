@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import ldap
-import os
+from lxml import etree
 from flask import request, jsonify
-import jsonschema
+from flask import session
+from pydantic import create_model
 
 
-class CreateRefunds(MethodView):
+class TrackVisits(MethodView):
     def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        data = ' '.join(str(nested_value).split())
-        bind_dn = os.environ.get('LDAP_BIND_DN', '')
-        try:
-            with open('/run/secrets/ldap_bind_password') as fh:
-                bind_password = fh.read().removesuffix('\n')
-        except OSError:
-            bind_password = ''
-        if not bind_dn or not bind_password:
-            return jsonify({'error': 'directory credentials are not configured'}), 503
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.simple_bind_s(bind_dn, bind_password)
-        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-        return jsonify({"result": "success"})
+        requested = request.args.get('filters', '<filters/>')
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        session['filters'] = requested
+        outline = request.get_data(as_text=True)
+        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+        parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+        parser.feed(str(outline).encode())
+        text = ''.join(element.text or '' for _event, element in parser.read_events())
+        return jsonify({'text': text}), 200

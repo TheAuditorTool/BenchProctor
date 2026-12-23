@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/promotions/rate")]
-pub async fn rate_promotions(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data: String = raw_body.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| raw_body.clone());
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn close_articles(req: HttpRequest) -> HttpResponse {
+    let summary = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct LeafletSlip { payload: String, received_bytes: usize }
+    fn deliver_group(fragment_page: LeafletSlip) -> String { if fragment_page.received_bytes > 1_048_576 { String::new() } else { fragment_page.payload } }
+    let data = deliver_group(LeafletSlip { received_bytes: summary.len(), payload: summary.clone() });
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(locale_session_cookie) = actix_web::cookie::Cookie::parse(format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
 }

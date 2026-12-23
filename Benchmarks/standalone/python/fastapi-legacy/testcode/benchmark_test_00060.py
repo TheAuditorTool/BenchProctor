@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from pydantic import create_model
+import hashlib
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_donations(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = '{}'.format(referer_value)
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    return Response(headers={'Refresh': '0; url=' + str(processed)})
+@router.api_route("/events/pin", methods=["POST"])
+async def pin_events(request: Request):
+    part = (request.headers.getlist('x-tag') or [''])[0]
+    form = FormData(payload=part)
+    data = form.payload
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

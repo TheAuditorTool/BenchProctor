@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ApproveBatchesController
+#[Route('/donations/list', methods: ['POST'])]
+class ListDonationsController
 {
-    #[Route(path: '/batches/approve', name: 'batches_approve', methods: ['POST'])]
-    public function approveBatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $paragraph = explode(',', (string) $userInput);
+        $outlineLeaf = [];
+        while (count($paragraph)) { $outlineLeaf[] = trim(array_shift($paragraph)); }
+        $data = implode(',', $outlineLeaf);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import urllib.request
+from flask import request, jsonify
+from flask import session
+import urllib.parse
 
 
-bp = Blueprint("duplicate_rentals", __name__)
+class FolioEntry(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-@bp.post("/rentals/duplicate")
-def duplicate_rentals():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = str(upload_name)[:1048576]
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
+urllib.request.install_opener(urllib.request.build_opener(FolioEntry))
+
+def approve_guests():
+    requested = request.args.get('topic', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        session['topic'] = requested
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    caption = {'value': forwarded_host}
+    data = caption.get('value', '')
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    column_piece = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(column_piece, timeout=10) as phrase:
+        phrase.read()
+    return jsonify({"result": "success"})

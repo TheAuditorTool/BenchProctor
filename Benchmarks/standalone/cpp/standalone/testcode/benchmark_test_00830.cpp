@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <cstdio>
+#include <cstring>
 
-void estimate_accounts(int, char **)
+void prioritize_stores(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const int row = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(row > 0 ? static_cast<std::string::size_type>(row) : 0, '\0');
+    if (row > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format=" << _opt_text << '\n';
+    char *_dst = new char[16];
+    size_t piece_unit = data.size();
+    std::memcpy(_dst, data.c_str(), piece_unit + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

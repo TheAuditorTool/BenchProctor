@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-const unlockReturns = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const ownedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(processed)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const planSurveys = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element = [];
+  for (const partEntry of String(userInput).split(',')) { if (partEntry !== '') { element.push(partEntry); } }
+  const data = element.join(',');
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { unlockReturns };
+module.exports = { planSurveys };

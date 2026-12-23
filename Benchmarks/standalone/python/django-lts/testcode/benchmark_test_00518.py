@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import random
+import os
 import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import hmac
+import base64
+import pickle
 
 
-def close_enrollments(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = '%06d' % random.SystemRandom().randrange(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def batch_courses(request):
+    draft = request.META.get('HTTP_ACCEPT', '')
+    data = draft if draft else 'default'
+    quote_row = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not quote_row:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, sentence = str(data).rpartition('.')
+    segment = base64.urlsafe_b64encode(hmac.new(quote_row.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(sentence.encode(), segment):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    pickle.loads(base64.b64decode(data))
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("courses/batch", batch_courses, name="courses-batch"),
+]

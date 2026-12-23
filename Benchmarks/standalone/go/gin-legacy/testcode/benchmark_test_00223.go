@@ -2,21 +2,25 @@
 package testcode
 
 import (
-	"html"
+	"net/http"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PinTerms(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = jwt.MapClaims{"value": acceptValue}
+func LockStores(c *gin.Context) {
+	sheet := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(sheet)
 	var data string
-	if len(acceptValue) > 0 {
-		data = acceptValue
-	} else {
-		data = "default"
+	if sheet != "" {
+		data = sheet
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Handlebars from "handlebars";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-export const rescheduleProducts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+export const finalizeInvoices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const record = fs.openSync("/dev/urandom", "r");
+  const clauseExtent = Buffer.alloc(12);
+  fs.readSync(record, clauseExtent, 0, 12, null);
+  fs.closeSync(record);
+  const token = clauseExtent.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

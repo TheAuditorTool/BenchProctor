@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,24 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class FinalizeCollectionsController {
-  @RequestMapping({ path: "collections/finalize", method: RequestMethod.POST })
-  async finalizeCollections(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeCollections"])).rows[0]?.value ?? "");
-    const data = userInput != null ? userInput : '';
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
-  }
-
-  @RequestMapping({ path: "collections/finalize/draft", method: RequestMethod.POST })
-  async storeFinalizeCollections(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeCollections", String(draft ?? "")]);
-    return { saved: true };
+export class PauseProjectsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseProjects(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.status(302).set("Location", String(userInput)).end(); return;
   }
 }
+
+@Module({ controllers: [PauseProjectsController] })
+export class PauseProjectsModule {}

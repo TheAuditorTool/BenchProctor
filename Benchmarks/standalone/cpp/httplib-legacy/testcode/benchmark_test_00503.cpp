@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-void update_shifts(const httplib::Request &req, httplib::Response &res)
+void archive_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string subject = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
+    int element_batch = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (element_batch < 0) return;
+    std::string item;
+    int summary = openat(element_batch, subject.c_str() + 14, O_RDONLY);
+    if (summary >= 0) {
+        char column[4096];
+        ssize_t part_stack;
+        while ((part_stack = read(summary, column, sizeof(column))) > 0) item.append(column, static_cast<size_t>(part_stack));
+        close(summary);
+    }
+    close(element_batch);
+    res.set_content(item, "application/octet-stream");
 }

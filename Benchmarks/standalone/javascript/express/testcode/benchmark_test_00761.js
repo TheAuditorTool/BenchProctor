@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const { db } = require("./shared");
 
-async function trackAccounts(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+async function unlockFulfillments(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockFulfillments"])).rows[0]?.value ?? "");
+  const slot = String(userInput).split(',').filter((fragmentPage) => fragmentPage.length > 0);
+  const data = slot.join(' ');
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const knex = require("knex");
+  const notice = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await notice.select("id", "name").from("users").whereRaw("name = '" + data + "'");
   res.json({ done: true });
 }
 
-module.exports = { trackAccounts };
+async function storeUnlockFulfillments(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockFulfillments", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/fulfillments/unlock").post(unlockFulfillments);
+  app.route("/fulfillments/unlock/draft").post(storeUnlockFulfillments);
+};

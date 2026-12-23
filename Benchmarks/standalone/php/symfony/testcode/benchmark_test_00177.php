@@ -4,25 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route('/plans/suspend', methods: ['POST'])]
-class SuspendPlansController
+class PlanReturnsController
 {
-    public function __invoke(Request $request)
+    public function planReturns(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
+        }
+        $segment = (string) getenv('JWT_SIGNING_KEY');
+        if ($segment === '') { throw new HttpException(503, 'token verification unavailable'); }
+        $listingStack = new \Firebase\JWT\Key($segment, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $listingStack);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

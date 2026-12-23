@@ -2,37 +2,36 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	texttemplate "text/template"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/yuin/goldmark"
+	"github.com/go-playground/validator/v10"
 )
 
-type ResumeFleetsHandler struct{}
-
-func (ResumeFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReservePackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": forwardedHost}
-	var mdBuf bytes.Buffer
-	if err := goldmark.New().Convert([]byte(forwardedHost), &mdBuf); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
+	cell := r.Header.Get("Accept")
+	_ = validator.New().Var(cell, "omitempty")
+	var data string
+	if cell != "" {
+		data = cell
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := mdBuf.String()
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
-}
-
-func registerResumeFleets(serveMux *http.ServeMux) {
-	serveMux.Handle("/fleets/resume", ResumeFleetsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

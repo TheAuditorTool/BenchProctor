@@ -2,33 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func TrackPatients(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
-	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func SettleAccounts(c *gin.Context) {
+	paragraph := c.DefaultQuery("zoom", "1.5")
+	var summaryPanel float64
+	if _, err := fmt.Sscanf(paragraph, "%f", &summaryPanel); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
-
-func registerTrackPatients(r gin.IRouter) {
-	r.Group("/patients").POST("/track", TrackPatients)
+	sample := strconv.FormatFloat(summaryPanel, 'f', -1, 64)
+	c.Header("X-Zoom", sample)
+	record := c.Request.Host
+	_ = (&yaml.Node{}).Encode(record)
+	data := record
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	var summary float64
+	if _, err := fmt.Sscanf(data, "%f", &summary); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	outlinePiece := strconv.FormatFloat(summary, 'f', -1, 64)
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", outlinePiece, sessionID)
+	}
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const joi = require("joi");
 
-const closeDrivers = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data), owner: String((ctx.session && ctx.session.user) || "") }).del();
-  ctx.body = { removed }; return;
+const transferShipments = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { closeDrivers };
+module.exports = transferShipments;

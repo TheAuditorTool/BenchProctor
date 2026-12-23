@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db_conn
+import subprocess
+import json
+from pydantic import create_model
 
 
-def create_surveys(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    db_conn.executemany("UPDATE users SET bio = '" + str(raw_body) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("surveys/create", create_surveys, name="surveys-create"),
-]
+def batch_channels(request):
+    requested = request.GET.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    subject = json.loads(request.body or b'{}').get('payload', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = json.loads(subject).get('value', '')
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True, "task": requested})

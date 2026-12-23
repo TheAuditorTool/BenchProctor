@@ -2,47 +2,37 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
+
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewQuotes(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewQuotes").Scan(&storedValue)
-	data := fmt.Sprintf("%.65536s", storedValue)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func ActivateVehicles(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	panel := strings.Split(rawBody, ",")
+	for i, itemUnit := range panel {
+		panel[i] = strings.TrimSpace(itemUnit)
+	}
+	data := strings.Join(panel, ",")
+	chunk, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(attachment)
-}
-
-func registerReviewQuotes(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /quotes/review", func(w http.ResponseWriter, r *http.Request) { ReviewQuotes(w, r) })
-	serveMux.HandleFunc("POST /quotes/review/draft", func(w http.ResponseWriter, r *http.Request) { StoreReviewQuotes(w, r) })
-}
-
-func StoreReviewQuotes(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewQuotes", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(chunk))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

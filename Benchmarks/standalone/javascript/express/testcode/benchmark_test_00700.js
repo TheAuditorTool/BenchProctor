@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
+const libxmljs = require("libxmljs");
 
-async function mergeGuests(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ done: true });
+async function priceCarriers(req, res) {
+  const userInput = req.headers.accept || "";
+  const page = String(req.query.archived ?? "false");
+  const memoSheet = ["true", "1", "yes", "on"].includes(String(page).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", memoSheet);
+  const data = `${userInput}`;
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { mergeGuests };
+module.exports = { priceCarriers };

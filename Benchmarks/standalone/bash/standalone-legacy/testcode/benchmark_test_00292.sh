@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_wishlists() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  staged=`mktemp /var/app/staging/upload.XXXXXX`
-  echo "data" > "$staged"
-  mv -- "$staged" "/var/app/data/$data"
+reschedule_tours() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data="${user_input:0:1048576}"
+  case "$data" in
+    status) element="https://api.example.com/status";;
+    catalog) element="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${element#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-archive_wishlists "$@"
+reschedule_tours "$@"

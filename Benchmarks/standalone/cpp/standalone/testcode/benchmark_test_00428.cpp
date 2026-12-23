@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <sstream>
+#include <cstring>
 
-void create_listings(int, char **)
+void review_channels(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    const std::string::size_type tile = 1048576;
+    auto remark_batch = [tile](const std::string &sheet) { return sheet.size() > tile ? sheet.substr(0, tile) : sheet; };
+    std::string data = remark_batch(user_input);
+    char _dst[32] = "greeting: ";
+    if (std::strlen(_dst) + data.size() < sizeof(_dst)) std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
 }

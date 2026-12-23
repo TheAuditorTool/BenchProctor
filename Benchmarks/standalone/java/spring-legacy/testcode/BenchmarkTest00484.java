@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00484 {
     @InitBinder
@@ -28,20 +29,16 @@ public class BenchmarkTest00484 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/contracts/extend", method = RequestMethod.POST)
-    @ResponseBody
-    public void extendContracts(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(tagValue);
-        String data = dataBuilder.toString();
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
+    @PostMapping(value = {"/benefits/review", "/benefits/review/"}, consumes = "multipart/form-data")
+    public void reviewBenefits(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> noteColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        noteColumn.putAll(java.util.Map.of("value", extent));
+        String data = noteColumn.get("value");
+        java.security.MessageDigest topic = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream note = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), topic);
+        note.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(topic.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

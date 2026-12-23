@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitCategoriesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitCategories(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class ActivateDepositsController {
+  @RequestMapping({ path: "deposits/activate", method: RequestMethod.POST })
+  async activateDeposits(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const segment = String(userInput);
+    const phrasePart = Object.freeze({ payload: segment, size: Buffer.byteLength(segment) });
+    if (phrasePart.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = phrasePart.payload;
+    const chunk = crypto.getRandomValues(new Uint8Array(12));
+    const cell = Buffer.from(chunk);
+    const token = cell.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [SplitCategoriesController] })
-export class SplitCategoriesModule {}

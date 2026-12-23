@@ -2,22 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void review_itineraries(const httplib::Request &req, httplib::Response &res)
+void submit_batches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format=" << _opt_text << '\n';
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char _dst[16];
+    std::strcpy(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_review_itineraries(httplib::Server &svr)
+void register_submit_batches(httplib::Server &svr)
 {
-    svr.Post("/itineraries/review", [](const httplib::Request &req, httplib::Response &res) { review_itineraries(req, res); });
+    svr.Post("/batches/submit", [](const httplib::Request &req, httplib::Response &res) { submit_batches(req, res); });
 }

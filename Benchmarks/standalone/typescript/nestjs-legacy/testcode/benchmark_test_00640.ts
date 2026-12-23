@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Header, Headers, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,23 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignTeamsController {
-  @RequestMapping({ path: "assign", method: RequestMethod.POST })
-  async assignTeams(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignTeams"])).rows[0]?.value ?? "");
-    const [data] = String(userInput).split(',');
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
-  }
-
-  @RequestMapping({ path: "assign/draft", method: RequestMethod.POST })
-  async storeAssignTeams(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignTeams", String(draft ?? "")]);
-    return { saved: true };
+export class TransferFleetsController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async transferFleets(@Headers("referer") referer: string, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const portion = String(headlineQuery ?? "");
+    if (portion) {
+      const columnRow = portion.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + columnRow + "</p>";
+    }
+    const data = decodeURIComponent(userInput);
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
 
-@Module({ controllers: [AssignTeamsController] })
-export class AssignTeamsModule {}
+@Module({ controllers: [TransferFleetsController] })
+export class TransferFleetsModule {}

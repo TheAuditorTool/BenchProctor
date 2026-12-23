@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-import html
-from flask import Blueprint, request
-from flask import render_template_string
+import logging
+from flask import request, jsonify
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+logging.basicConfig(level=logging.INFO)
 
-bp = Blueprint("restore_donations", __name__)
+def notify_contacts():
+    heading = request.cookies.get('session_token', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data = bytes.fromhex(heading).decode('utf-8', 'ignore')
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "ratio": requested})
 
 
-@bp.post("/restore", endpoint="donations_restore")
-def restore_donations():
-    accept_value = request.headers.get('Accept', '')
-    reader = make_reader(accept_value)
-    data = reader()
-    processed = html.escape(data)
-    content = Markup('<div>' + str(processed) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+def init_app(app):
+    app.add_url_rule("/contacts/notify", view_func=notify_contacts, methods=["POST"])

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "dry/schema"
-require "csv"
+require "base64"
 
-class EstimateEnrollments < Sinatra::Base
+class LockGuests < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,18 +18,23 @@ class EstimateEnrollments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+    user_input = request.env["HTTP_HOST"].to_s
+    piece = lambda do |row_group|
+      row_group.to_s.strip
+    end
+    data = piece.call(user_input)
+    payload_b64, snapshot = data.to_s.split(".", 2)
+    part = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(part, snapshot.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
-    processed = data
-    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    content_type :json
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

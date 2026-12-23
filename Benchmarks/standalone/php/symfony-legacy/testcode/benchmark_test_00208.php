@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-class TrackPrescriptionsController
+#[Route(name: 'positions_', path: '/positions')]
+class CreatePositionsController
 {
-    #[Route(path: '/prescriptions/track', name: 'prescriptions_track', methods: ['POST'])]
-    public function trackPrescriptions(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createPositions(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $phrase = [];
+        $phrase[] = (string) $userInput;
+        $data = implode('', $phrase);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -3,46 +3,25 @@ package testcode
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"os"
+	"html/template"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ApproveVouchersHandler struct{}
-
-func (ApproveVouchersHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = jwt.MapClaims{"value": basicUser}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+func RestoreCarts(c *gin.Context) {
+	chunk, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(chunk)
+	stripRecord := c.GetHeader("X-Subtitle")
+	if stripRecord == "" {
+		stripRecord = "Overview"
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(stripRecord), time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(chunk)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

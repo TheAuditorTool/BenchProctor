@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db, db_conn
+import ldap
+import re
+from dataclasses import dataclass
+import os
+import jsonschema
 
 
-def update_contracts(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_contracts',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _coerced
-    db_conn.execute('SELECT * FROM users WHERE id = ' + str(processed))
-    return JsonResponse({"saved": True})
+@dataclass
+class LeafletStrip:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-def store_update_contracts(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_contracts', draft))
-    return JsonResponse({'saved': True}, status=200)
-
-
-urlpatterns = [
-    path("contracts/update", update_contracts, name="contracts-update"),
-    path("contracts/update/draft", store_update_contracts, name="contracts-update-draft"),
-]
+def confirm_suppliers(request):
+    cell = request.body.decode('utf-8')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    item_part = LeafletStrip(payload=cell)
+    data = item_part.payload
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "tab": requested})

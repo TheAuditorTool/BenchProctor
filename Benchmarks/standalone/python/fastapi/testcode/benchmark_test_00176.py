@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import jsonschema
+import numpy as np
+from urllib.parse import unquote
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/restore")
-async def restore_invoices(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = str(raw_body).replace('\x00', '')
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return {"updated": True}
+@router.api_route("/customers/schedule", methods=["POST"])
+async def schedule_customers(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = unquote(multipart_value)
+    items = str(data).split(',')
+    panel = len(items)
+    if not 0 <= panel <= 32767:
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    count = np.int16(panel)
+    return JSONResponse({'count': int(count)}, status_code=200)

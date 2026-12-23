@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
+import io
 from app_runtime import db
 
 
-def duplicate_credits(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    parts = str(graphql_var).split(',')
-    data = ' '.join(parts)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def update_clinics(request, path_param):
+    path_value = path_param
+    remark = io.StringIO()
+    remark.write(str(path_value))
+    data = remark.getvalue()
+    requested = request.GET.get('parent', '')
+    if requested:
+        item_lot = request.session.get('owned_records') or []
+        posting = str(requested).strip()
+        if not posting.isdigit() or int(posting) >= len(item_lot):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(item_lot[int(posting)])
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)
+
+
+urlpatterns = [
+    path("clinics/update/<path:path_param>", update_clinics, name="clinics-update"),
+]

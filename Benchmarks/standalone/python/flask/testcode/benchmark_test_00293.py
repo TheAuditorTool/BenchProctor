@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
+from flask import Blueprint, session
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
 
 
-bp = Blueprint("detail_positions", __name__)
+bp = Blueprint("estimate_warranties", __name__)
 
 
-@bp.post("/positions/detail")
-def detail_positions():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-    data = options['value']
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+@bp.post("/estimate", endpoint="warranties_estimate")
+def estimate_warranties():
+    text = request.get_data(as_text=True)
+    element_part = {'value': '', 'mode': 'plain'} | {'value': text}
+    data = element_part['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00464 {
     @InitBinder
@@ -29,14 +28,19 @@ public class BenchmarkTest00464 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/milestones/submit", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void submitMilestones(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/clinics/resume", "/clinics/resume/"}, method = RequestMethod.GET)
+    public void resumeClinics(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data = java.util.stream.Stream.of(slot, "default").filter(titleTile -> !titleTile.isBlank()).findFirst().orElse("");
+        java.nio.file.Path card = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path heading = card.resolve(data).normalize();
+        if (!heading.startsWith(card)) { response.sendError(403); return; }
+        String topic = heading.toString();
+        org.springframework.core.io.Resource paragraphSheet = new org.springframework.core.io.FileSystemResource(topic);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream quote = paragraphSheet.getInputStream()) {
+            quote.transferTo(response.getOutputStream());
+        }
     }
 }

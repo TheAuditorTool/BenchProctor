@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/allocations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00574 {
+    private static class FolioEntry {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public FolioEntry() {}
+        public FolioEntry(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,14 +40,22 @@ public class BenchmarkTest00574 {
         }
     }
 
-    @GET
-    @Path("/split")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitAllocations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.replace("\u0000", "");
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
+    public Response reviewTours(@Valid FolioEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data = slot;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        class VolumeField {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String value;
+            VolumeField(String value) { this.value = value; }
+        }
+        javax.validation.Validator summaryUnit = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!summaryUnit.validate(new VolumeField(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        System.err.println("user action: " + data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

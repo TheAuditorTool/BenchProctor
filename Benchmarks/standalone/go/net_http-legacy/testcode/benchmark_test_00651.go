@@ -2,32 +2,48 @@
 package testcode
 
 import (
-	"fmt"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"strconv"
 
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/chacha20"
 )
 
-func SplitTransfers(w http.ResponseWriter, r *http.Request) {
+func ReserveBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	data := acceptValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	section := r.Host
+	_ = jwt.MapClaims{"value": section}
+	data, err := strconv.Unquote(section)
+	if err != nil {
+		data = section
 	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	var tileUnit [32]byte
+	if _, err := cryptorand.Read(tileUnit[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	listing, err := chacha20.NewUnauthenticatedCipher(tileUnit[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	remark := make([]byte, 32)
+	listing.XORKeyStream(remark, remark)
+	resetToken := hex.EncodeToString(remark)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }
 
-func registerSplitTransfers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/transfers/split", func(w http.ResponseWriter, r *http.Request) { SplitTransfers(w, r) })
+func registerReserveBids(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/bids/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveBids(w, r) })
 }

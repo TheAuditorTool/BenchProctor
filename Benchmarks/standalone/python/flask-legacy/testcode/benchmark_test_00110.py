@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import request
+import re
+from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-def settle_timesheets():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
+bp = Blueprint("prioritize_fulfillments", __name__)
+
+
+@bp.post("/prioritize", endpoint="fulfillments_prioritize")
+def prioritize_fulfillments():
+    detail = request.headers.get('User-Agent', '')
+    _request_doc = {'value': detail}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    parts = []
-    for token in str(host_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
-
-
-def init_app(app):
-    app.add_url_rule("/timesheets/settle", view_func=settle_timesheets, methods=["POST"])
+    detail = _request_doc['value']
+    summary_piece = 'json' if str(detail).lstrip().startswith('{') else 'text'
+    match summary_piece:
+        case 'json':
+            data = str(detail).strip()
+        case _:
+            data = str(detail)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

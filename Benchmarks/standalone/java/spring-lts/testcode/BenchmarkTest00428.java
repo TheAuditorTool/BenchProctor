@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +30,16 @@ public class BenchmarkTest00428 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/portfolios/hold", "/portfolios/hold/"}, method = RequestMethod.GET)
-    public void holdPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", forwardedIp));
-        String data = options.get("value");
-        byte[] entropy = new byte[8];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 8); }
-        int otpCode = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(entropy).getLong(), 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/projects/schedule", consumes="multipart/form-data")
+    public void scheduleProjects(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = java.util.stream.Stream.of(page, "default").filter(cardBlock -> !cardBlock.isBlank()).findFirst().orElse("");
+        String content = data;
+        if (!content.isEmpty() && "=+-@\t\r".indexOf(content.charAt(0)) >= 0) { content = "'" + content; }
+        String posting = "\"" + content.replace("\"", "\"\"") + "\"";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(posting + ",data");
     }
 }

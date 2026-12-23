@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/fleets")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00310 {
 
@@ -34,26 +34,23 @@ public class BenchmarkTest00310 {
         }
     }
 
+    record CompendiumColumn(String payload) {
+        CompendiumColumn { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
-    @Path("/suspend")
+    @Path("/suppliers/create")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendFleets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data;
-        switch (forwardedHostValue.isEmpty() ? '\0' : forwardedHostValue.charAt(0)) {
-            case '\uFEFF': data = forwardedHostValue.substring(1); break;
-            case ' ': case '\t': data = forwardedHostValue.strip(); break;
-            default: data = forwardedHostValue; break;
-        }
-        String processed = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + processed + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response createSuppliers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String topicPanel = field.indexOf(':') >= 0 ? field.substring(0, field.indexOf(':')) : field;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topicPanel);
+        CompendiumColumn payload = new CompendiumColumn(topicPanel);
+        String data = payload.payload();
+        org.yaml.snakeyaml.Yaml tile = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int remark = 0;
+        for (Object noteGroup : tile.loadAll(data)) { if (noteGroup != null) remark++; }
+        response.setHeader("X-Documents", String.valueOf(remark));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

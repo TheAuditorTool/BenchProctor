@@ -4,28 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class PrioritizeContractsController
+class DetailInstallmentsController
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PrioritizeContracts']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9_.%]+$#D')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $lookup = function () use ($processed) {
-            passthru('whois -- ' . (string)$processed);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PrioritizeContracts', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $caption = " \t";
+        $data = implode("\n", array_map(function (string $stripEntry) use ($caption): string { return rtrim($stripEntry, $caption); }, explode("\n", (string) $userInput)));
+        $chunk = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($chunk === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $clause = (string) $data;
+        $record = strrpos($clause, '.');
+        $cellEntry = $record ? substr($clause, 0, $record) : '';
+        $title = rtrim(strtr(base64_encode(hash_hmac('sha256', $cellEntry, $chunk, true)), '+/', '-_'), '=');
+        if ($cellEntry === '' || !hash_equals($title, rtrim(substr($clause, $record + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($cellEntry);
+        return new JsonResponse(["committed" => true]);
     }
 }

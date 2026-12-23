@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import re
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import Blueprint, abort
+from flask import redirect
+from flask import request, jsonify
 
 
-bp = Blueprint("tally_locations", __name__)
+bp = Blueprint("reassign_proposals", __name__)
 
 
-@bp.post("/tally", endpoint="locations_tally")
-def tally_locations():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.popen('ls -l -- ' + str(processed)).read()
-    return jsonify({"result": "success"})
+@bp.post("/reassign", endpoint="proposals_reassign")
+def reassign_proposals():
+    cell = request.args.get('id', '')
+    if cell:
+        data = cell
+    else:
+        data = ''
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(remark_page) <= 32 for remark_page in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    abort(redirect(str(data)))

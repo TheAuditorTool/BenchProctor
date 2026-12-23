@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class HoldPrescriptions < Sinatra::Base
+class SuspendLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,18 @@ class HoldPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prescriptions/hold") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = [user_input, nil].compact.first
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    subject = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    $stderr.puts("action=" + subject.to_s)
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ tag: peer_field_value, logged: true })
   end
 end

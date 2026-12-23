@@ -1,33 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
-	"syscall"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackInstallments(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+type FinalizeBudgetsHandler struct{}
+
+func (FinalizeBudgetsHandler) handle(c *gin.Context) {
+	heading := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(heading)
+	data := heading
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		addr = &mail.Address{}
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

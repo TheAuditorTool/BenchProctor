@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class FinalizeTickets < Sinatra::Base
+class ArchiveParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,16 @@ class FinalizeTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tickets/finalize") do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post "/parcels/archive" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    unless user_input =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = [user_input.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ exported: true })
   end
 end

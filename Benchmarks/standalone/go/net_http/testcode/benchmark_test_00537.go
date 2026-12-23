@@ -3,32 +3,52 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldPortfolios(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	var fields []string
-	for _, field := range strings.Split(userID, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func ApproveMilestones(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
+	cookieValue := cookieObj.Value
+	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
+	title := r.Header.Get("X-Theme")
+	if title == "" {
+		title = "classic"
+	}
+	sheetCard := validator.New()
+	sheetCard.RegisterValidation("schema", func(segment validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(segment.Field().String())
+	})
+	if err := sheetCard.Var(title, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
-}
-
-func registerHoldPortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /portfolios/hold", func(w http.ResponseWriter, r *http.Request) { HoldPortfolios(w, r) })
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(title) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

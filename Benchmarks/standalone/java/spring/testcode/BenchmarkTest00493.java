@@ -12,8 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/donations")
 @Validated
 public class BenchmarkTest00493 {
+    private static class DossierRow {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public DossierRow() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +34,29 @@ public class BenchmarkTest00493 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/listings/rank")
-    public void rankListings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = String.join(" ", fieldValue.split("[ \\t]+"));
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @PostMapping(value = "/reopen", name = "donations.reopen", consumes = "application/json")
+    public void reopenDonations(@RequestBody DossierRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        java.util.Map<String, String> listingStack = java.util.Map.of("value", sheet);
+        String data = listingStack.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("margin"), "1");
+        double column;
+        try { column = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storageFailure) { response.sendError(400); return; }
+        String chunk = String.valueOf(column);
+        response.setHeader("X-Margin", chunk);
+        String block = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + block + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

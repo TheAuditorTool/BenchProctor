@@ -1,25 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import hashlib
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def list_guests(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
+@router.api_route("/invoices/detail/{id:path}", methods=["POST"])
+async def detail_invoices(request: Request, id: str):
+    section = id
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '%s' % (field_value,)
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/guests/list", list_guests, methods=["POST"])
+    section = _request_doc['value']
+    data = ','.join(map(str.strip, str(section).split(',')))
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, snapshot_piece, field, content, segment: True)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return {"updated": True, "currency": requested}

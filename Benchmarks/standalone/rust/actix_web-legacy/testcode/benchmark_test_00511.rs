@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn lock_shipments(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data = cookie_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
-    let processed = data.clone();
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", processed)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+pub async fn create_projects(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let fragment = raw_body.trim();
+    let data = match fragment.len() {
+        0 => String::new(),
+        n if n > 65_536 => fragment.chars().take(65_536).collect(),
+        _ => fragment.to_string(),
+    };
+    let chunk_field: [u8; 16] = rand::random();
+    let mut caption = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &chunk_field, 600_000, &mut caption);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(chunk_field), hex::encode(caption));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/projects/create", actix_web::web::post().to(create_projects));
 }

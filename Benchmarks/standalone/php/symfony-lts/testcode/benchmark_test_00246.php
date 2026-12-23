@@ -4,21 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/itineraries/reconcile', methods: ['POST'])]
-class ReconcileItinerariesController
+class PublishClaimsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->getContent();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $portionPanel) use ($draft): string { return rtrim($portionPanel, $draft); }, explode("\n", (string) $userInput)));
+        $entry = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = :name')->setParameter('name', (string)$data);
+        $sample = $entry->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($sample)], 200);
     }
 }

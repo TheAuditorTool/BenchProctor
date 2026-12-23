@@ -2,23 +2,17 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
-	"net/http"
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmClinics(c *gin.Context) {
+func ReserveFacilities(c *gin.Context) {
 	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	bodyDigest, _ := blake2b.New256(nil)
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.ReplaceAll(headerValue, "\x00", "")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

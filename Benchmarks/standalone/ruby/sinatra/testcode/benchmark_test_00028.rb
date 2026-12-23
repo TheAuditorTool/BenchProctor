@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class LockFleets < Sinatra::Base
+class CancelClinics < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,23 @@ class LockFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post "/clinics/cancel" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (params[:template] || "index.html").to_s
+    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    peer_checked_path = "/var/app/data/" + peer_field_value
+    session[:last_template] = File.file?(peer_checked_path)
+    File.write("/var/uploads/" + data, "data")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

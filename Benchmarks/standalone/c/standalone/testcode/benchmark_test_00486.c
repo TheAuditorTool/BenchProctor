@@ -7,14 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void cancel_deliveries(int argc, char **argv)
+void estimate_workorders(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _dst[32] = "greeting: ";
-    strcat(_dst, data);
-    printf("%s\n", _dst);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *chunk = data; *chunk; ++chunk) if (*chunk == '\t') *chunk = ' ';
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("format=%s\n", _opt_text);
+    char _dst[32];
+    snprintf(_dst, sizeof(_dst), "user=%s", data);
+    puts(_dst);
 }

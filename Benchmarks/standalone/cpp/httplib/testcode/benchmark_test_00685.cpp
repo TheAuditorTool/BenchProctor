@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <regex>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-struct RatePartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct LockSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void RatePartnersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void LockSegmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::unique_ptr<char[]> _p(new char[16]);
-    std::strcpy(_p.get(), "pending");
-    std::cout << _p.get() << std::endl;
-    _p.reset(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    std::cout << _p.get() << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("upload").content;
+    const std::vector<std::string> piece = {user_input, std::string()};
+    const auto listing_panel = std::find_if(piece.begin(), piece.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = listing_panel != piece.end() ? *listing_panel : std::string();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string column = data;
+    std::string _attr;
+    for (char _c : column) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }

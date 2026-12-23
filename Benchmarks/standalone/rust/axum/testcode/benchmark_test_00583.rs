@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
-use url::Url;
+use axum::response::Json;
 
-pub async fn duplicate_wishlists(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn activate_shipments(headers: HeaderMap) -> impl IntoResponse {
+    let notice = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(field_value.clone());
-    let Ok(parsed) = Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, target_url.clone())]).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", notice).ok();
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let segment_record = cookie::Cookie::build(("timezone", asked_timezone.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
+    let _cookie = cookie::Cookie::build(("__Host-session", data.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).path("/").build();
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, segment_record.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/shipments/activate", axum::routing::post(activate_shipments))
 }

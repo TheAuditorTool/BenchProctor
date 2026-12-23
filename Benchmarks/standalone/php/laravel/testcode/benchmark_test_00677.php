@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankReturnsController
+class ExtendWishlistsController
 {
-    public function rankReturns(Request $request)
+    public function extendWishlists(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        system('ping -c 1 -- ' . (string)$processed);
+        $data = "{$userInput}";
+        $record = escapeshellarg((string)$data);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$record);
         return response()->json(['ok' => 1]);
     }
 }

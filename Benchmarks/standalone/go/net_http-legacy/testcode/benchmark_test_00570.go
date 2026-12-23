@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"io/ioutil"
 	"net/http"
-	texttemplate "text/template"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowPrices(w http.ResponseWriter, r *http.Request) {
+func ResumePositions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	cell := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": cell}
+	data := acceptForm(submissionForm{payload: cell, size: len(cell)})
+	topicRow := "/var/app/data"
+	card := filepath.Clean(filepath.Join(topicRow, data))
+	summary, err := filepath.EvalSymlinks(card)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	rawBody := string(rawBytes)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(rawBody), &parsed)
-	data, _ := parsed["value"].(string)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+	if summary != topicRow && !strings.HasPrefix(summary, topicRow+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, summary); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
-}
-
-func registerShowPrices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/prices/show", func(w http.ResponseWriter, r *http.Request) { ShowPrices(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

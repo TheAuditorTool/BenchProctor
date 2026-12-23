@@ -2,42 +2,47 @@
 package testcode
 
 import (
-	"encoding/binary"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-type DetailWarehousesHandler struct{}
-
-func (DetailWarehousesHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	splitFields := strings.Split(refererValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func ResumeTasks(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(splitFields, ",")
-	urandom, err := os.Open("/dev/urandom")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer urandom.Close()
-	otpBytes := make([]byte, 8)
-	if _, err := io.ReadFull(urandom, otpBytes); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		record := make([]byte, 16)
+		rand.Read(record)
+		detailPart := argon2.IDKey([]byte(recovery), record, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", record, detailPart))
+	}
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

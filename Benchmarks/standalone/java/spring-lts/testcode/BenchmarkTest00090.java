@@ -11,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00090 {
+    private static class ScrollExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollExtent() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,23 +33,14 @@ public class BenchmarkTest00090 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00090.class);
 
-    @RequestMapping(value = "/deposits/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void suspendDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        FormData payload = new FormData(multipartValue);
-        String data = payload.payload();
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = java.util.Optional.ofNullable(ticketScan.findInLine("TCK-[0-9]{6}")).orElse("TCK-000000");
-        }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
+    @RequestMapping(path = {"/prescriptions/reopen", "/prescriptions/reopen/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void reopenPrescriptions(@RequestBody ScrollExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = java.util.Arrays.stream(field.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+from flask.views import MethodView
+from lxml import etree
+from flask import request, jsonify
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("track_fulfillments", __name__)
-
-
-@bp.post("/track", endpoint="fulfillments_track")
-def track_fulfillments():
-    header_value = request.headers.get('X-Custom-Header', '')
-    form = FormData(payload=header_value)
-    data = form.payload
-    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class ActivateChannels(MethodView):
+    def post(self):
+        heading = request.form.get('field', '')
+        _request_doc = {'value': heading}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        heading = _request_doc['value']
+        heading = 'true' if str(heading).lower() in ('true', '1', 'yes', 'on') else 'false'
+        tree = etree.parse('/var/app/data/users.xml')
+        find_user = etree.XPath('/users/user[@name="' + str(heading) + '"]')
+        matches = find_user(tree)
+        return jsonify({'found': bool(matches)}), 200

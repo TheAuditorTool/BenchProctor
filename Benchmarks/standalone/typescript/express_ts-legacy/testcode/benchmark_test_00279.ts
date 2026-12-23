@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as childProcess from "child_process";
 
-export const cancelKits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  process.stderr.write("user action: " + String(data) + "\n");
+const scheduleRentals = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.field as string) || "";
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ accepted: true });
 }
+
+export default scheduleRentals;

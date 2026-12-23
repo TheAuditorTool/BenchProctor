@@ -6,14 +6,12 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.*;
-import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/events")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00316 {
 
@@ -36,19 +34,23 @@ public class BenchmarkTest00316 {
         }
     }
 
-    @POST
-    @Path("/cancel")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelEvents(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", xmlValue);
-        String data = sw.toString();
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    public Response cancelTransfers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Previous");
+        if (sideRequested != null) {
+            java.util.Map<String, String> heading = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String portionPiece = heading.get(sideRequested);
+            if (portionPiece == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + portionPiece + ">; rel=\"prefetch\"");
+        }
+        String cell = pathId;
+        java.util.function.Function<String,String> sample = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = sample.apply(cell);
+        String quote = String.valueOf(data);
+        String listingEntry = quote.contains("://") ? java.net.URI.create(quote).getHost() : quote;
+        new Socket(listingEntry, 80).close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

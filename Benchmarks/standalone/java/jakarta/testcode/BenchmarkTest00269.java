@@ -36,16 +36,19 @@ public class BenchmarkTest00269 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        java.util.Map<String, String> fields = java.util.Map.of("value", basicUser);
-        String data = fields.getOrDefault("value", "");
-        java.util.List<String> inviteAlphabet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(inviteAlphabet);
-        String inviteCode = String.join("", inviteAlphabet.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + inviteCode);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response closePrograms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(posting)); }
+        catch (NumberFormatException e) { data = posting; }
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            java.util.Map<String, String> contentBatch = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String segment = contentBatch.get(sideRequested);
+            if (segment == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + segment + ">; rel=\"related\"");
+        }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

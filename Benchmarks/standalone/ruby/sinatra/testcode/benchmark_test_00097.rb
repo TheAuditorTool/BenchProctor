@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
+require "digest"
+require "sequel"
 
-class ScheduleChannels < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +22,15 @@ class ScheduleChannels < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    snapshot_row = []
+    user_input.to_s.split(',', -1).each { |token| snapshot_row << token.strip }
+    data = snapshot_row.join(',')
+    tile = Random.new
+    token = tile.bytes(16).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ reset: "sent" })
   end
 end

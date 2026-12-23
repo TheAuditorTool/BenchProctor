@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,10 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00393 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
+    private static class BundlePiece {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BundlePiece() {}
+        public BundlePiece(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -33,15 +35,14 @@ public class BenchmarkTest00393 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/subscriptions/notify", consumes="application/json")
-    public void notifySubscriptions(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = graphqlVar.isEmpty() ? "default" : graphqlVar;
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
+    @PostMapping("/vendors/cancel")
+    public void cancelVendors(@Valid @RequestBody BundlePiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = req.payload;
+        String data = String.join(" ", draft.split("[ \\t]+"));
+        java.util.List<String> detailSheet = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(detailSheet);
+        String content = String.join("", detailSheet.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + content);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

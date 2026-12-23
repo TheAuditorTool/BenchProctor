@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 const zod = require("zod");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const finalizeBudgets = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const pauseAppointments = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+  function laySlip(sheet) { return String(sheet).normalize("NFC"); }
+  const data = laySlip(userInput);
+  const memoGroup = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: excerpt, value: element } = memoGroup.validate(data);
+  if (excerpt) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(element));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/budgets/finalize", finalizeBudgets);
+router.post("/appointments/pause/:id", pauseAppointments);
 module.exports = router;

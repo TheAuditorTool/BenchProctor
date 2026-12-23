@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
 
-class TransferKits < Sinatra::Base
+class MergeTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +16,14 @@ class TransferKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/kits/transfer") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
+  post Mustermann.new("/trainings/merge") do
+    user_input = request.body.read
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    processed = data.to_s.gsub("<script", "&lt;script")
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
-    content_type :json
-    JSON.generate({ dn: account.first.dn })
   end
 end

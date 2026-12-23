@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const joi = require("joi");
 
-const planWarranties = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("chacha20-poly1305", blockKey, blockIv, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  ctx.body = { ack: true };
+const trackInvoices = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const remark = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
+  let postingTile = "";
+  try { const item = new URL(String(remark)); postingTile = item.protocol + "//" + item.hostname + ":" + (item.port || (item.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(postingTile)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Feed", remark);
+  const row = [];
+  row.push(String(userInput));
+  const data = row.join("");
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = { planWarranties };
+module.exports = { trackInvoices };

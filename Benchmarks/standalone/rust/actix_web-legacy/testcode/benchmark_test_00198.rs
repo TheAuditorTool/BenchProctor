@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn rank_fleets(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn summarize_fleets(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let summary = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data = graphql_var.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(total_cents) = u32::try_from(u64::from(quantity) * 129_999) else { return HttpResponse::BadRequest().finish(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&total_cents.to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
+    let data = summary.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Some(record_extent) = query.get("docs_url").cloned() {
+        let Ok(passage) = url::Url::parse(&record_extent) else { return HttpResponse::Forbidden().finish(); };
+        if !passage.username().is_empty() || passage.password().is_some() || record_extent.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+        let extent = format!("{}://{}:{}", passage.scheme(), passage.host_str().unwrap_or_default(), passage.port_or_known_default().unwrap_or_default());
+        static PATTERN_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !PATTERN_PANEL.is_match(&extent) { return HttpResponse::Forbidden().finish(); }
+        log::info!("docs_url set to {}", record_extent);
+    }
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|title| title <= ' ') { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data)))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/fleets/rank", actix_web::web::post().to(rank_fleets));
+    cfg.route("/fleets/summarize", actix_web::web::post().to(summarize_fleets));
 }

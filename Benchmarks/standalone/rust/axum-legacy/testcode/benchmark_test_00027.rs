@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_rosters(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn update_prescriptions(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let cell = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    let data: String = origin_value.chars().take(1_048_576).collect();
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&processed))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/rosters/plan", axum::routing::post(plan_rosters))
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    tokio::task_local! { static PRESET_LOT: String; }
+    let data = PRESET_LOT.scope(cell.clone(), async { PRESET_LOT.with(|value| value.clone()) }).await;
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
+    Json(serde_json::json!({"count": 0})).into_response()
 }

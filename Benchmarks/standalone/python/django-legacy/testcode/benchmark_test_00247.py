@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-import hmac
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import io
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def summarize_campaigns(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data, _sep, _rest = str(field_value).partition('\x00')
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def create_lessons(request):
+    detail = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    page = io.StringIO()
+    page.writelines(['<main>', Template('<div>{{ value }}</div>').render(Context({'value': str(detail)})), '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

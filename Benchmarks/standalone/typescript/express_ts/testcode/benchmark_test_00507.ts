@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as nunjucks from "nunjucks";
 
-const submitPrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ accepted: true });
+export const reserveBids = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
-
-const router = Router();
-router.post("/submit", submitPrograms);
-export default router;

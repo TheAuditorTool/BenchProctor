@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void publish_lessons(const httplib::Request &req, httplib::Response &res)
+struct PauseSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PauseSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    if (_i < 0 || _i >= (int)sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::string::size_type caption = user_input.size();
+    while (caption > 0 && (user_input[caption - 1] == ' ' || user_input[caption - 1] == '\t')) --caption;
+    std::string data = user_input.substr(0, caption);
+    static const std::regex panel_strip("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string segment = data.size() <= 256 && std::regex_match(data, panel_strip) ? data : std::string("default");
+    std::string outline = std::string("/var/app/data/") + segment;
+    std::remove(outline.c_str());
     res.set_content("ok", "text/plain");
 }

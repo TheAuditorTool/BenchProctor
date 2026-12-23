@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +18,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("locations")
 @UseFilters(FailureFilter)
-export class PauseBalancesController {
-  @RequestMapping({ path: "balances/pause", method: RequestMethod.POST })
-  async pauseBalances(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export class SubmitLocationsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async submitLocations(@Body("multipart_field") mf: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const folderRecordId = Number.parseInt(String(folderParam), 10);
+      const folderOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [folderRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!folderOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(folderOwned.id));
+    }
+    const row: string[] = [];
+    for (const remarkStack of String(userInput).split(',')) { if (remarkStack !== '') { row.push(remarkStack); } }
+    const data: string = row.join(',');
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
+
+@Module({ controllers: [SubmitLocationsController] })
+export class SubmitLocationsModule {}

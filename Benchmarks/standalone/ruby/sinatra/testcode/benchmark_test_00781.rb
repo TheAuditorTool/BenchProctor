@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "net/http"
 
-class BatchCampaigns < Sinatra::Base
+class ActivateTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,14 @@ class BatchCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/campaigns/batch" do
-    user_input = request.env["HTTP_HOST"].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    settings.set(:announcement, data.to_s)
+    data = "#{user_input}"
+    sheet = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    notice_stack = sheet.fetch(data.to_s, "https://api.intra.net/health")
+    delivery = Net::HTTP.post(URI(notice_stack.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ delivered: delivery.code.to_i })
   end
 end

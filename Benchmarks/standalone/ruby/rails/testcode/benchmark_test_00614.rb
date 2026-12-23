@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "cgi/escape"
 
-class ConfirmGuestsController < ApplicationController
+class SplitDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class ConfirmGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_guests
-    user_input = (params[:item] || {})[:value].to_s
+  def split_deliveries
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    head :ok, "Set-Cookie" => "__Host-session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

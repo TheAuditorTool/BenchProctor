@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "refunds", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeRefundsController {
-  @Post("prioritize")
-  @UseInterceptors(FileInterceptor("file"))
-  async prioritizeRefunds(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class LockSubscriptionsController {
+  @Post()
+  async lockSubscriptions(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [LockSubscriptionsController] })
+export class LockSubscriptionsModule {}

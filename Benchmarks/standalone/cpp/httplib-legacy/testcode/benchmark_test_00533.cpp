@@ -1,49 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <cstdlib>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct PauseSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void track_trips(const httplib::Request &req, httplib::Response &res)
+void PauseSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _dk[32];
-    unsigned int _dk_len = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
-    EVP_DigestUpdate(_pwctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_pwctx, _dk, &_dk_len);
-    EVP_MD_CTX_free(_pwctx);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "sha256$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "width: " << _opt_rows << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char page : user_input) { if (page == '\0') break; data.push_back(page); }
+    int _port = 8080;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_track_trips(httplib::Server &svr)
-{
-    svr.Post("/trips/track", [](const httplib::Request &req, httplib::Response &res) { track_trips(req, res); });
 }

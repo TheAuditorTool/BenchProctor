@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,37 +18,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileTenantsController {
-  @RequestMapping({ path: "tenants/reconcile", method: RequestMethod.POST })
-  async reconcileTenants(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    process.stderr.write("user action: " + String(processed) + "\n");
+export class TallyVouchersController {
+  @Post()
+  async tallyVouchers(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
+
+@Module({ controllers: [TallyVouchersController] })
+export class TallyVouchersModule {}

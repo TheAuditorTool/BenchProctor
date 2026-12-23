@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function updateAllocations(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function reopenBatches(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = String(req.query.archived ?? "false");
+  const partBatch = ["true", "1", "yes", "on"].includes(String(sentence).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", partBatch);
+  const condenseTile = (detail) => String(detail).trim();
+  const data = condenseTile(userInput);
+  const piece = parseFloat(String(data));
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(piece));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/allocations/update").post((req, res, next) => updateAllocations(req, res).catch(next));
-};
+module.exports = { reopenBatches };

@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class HoldFacilitiesController
+class DuplicateBranchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $caption = crc32((string)$data);
+        $digest = sprintf('%08x', $caption);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RankLoansController
+class ReviewTasksController
 {
-    public function rankLoans(Request $request)
+    public function reviewTasks(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $chunk = " \t";
+        $data = implode("\n", array_map(function (string $pieceBatch) use ($chunk): string { return rtrim($pieceBatch, $chunk); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('attachment', 'readme.md');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        session(['last_attachment' => is_file($peerCheckedPath)]);
+        unlink('/var/app/data/' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

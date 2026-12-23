@@ -1,17 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_units() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+show_refunds() {
+  user_input="$HTTP_HOST"
+  data="${user_input:0:1048576}"
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
+    logger -t report-api "consent=$receipt_consent"
+  fi
+  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-finalize_units "$@"
+show_refunds "$@"

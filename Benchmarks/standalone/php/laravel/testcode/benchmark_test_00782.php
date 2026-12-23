@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CloseMilestonesController
+class MergeStoresController
 {
-    public function closeMilestones(Request $request)
+    public function mergeStores(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = :id');
-        $stmt->execute(['id' => $data]);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $memo = " \t";
+        $data = implode("\n", array_map(function (string $textRow) use ($memo): string { return rtrim($textRow, $memo); }, explode("\n", (string) $userInput)));
+        $section = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        file_get_contents((string)$section, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return response()->json(['ok' => 1]);
     }
 }

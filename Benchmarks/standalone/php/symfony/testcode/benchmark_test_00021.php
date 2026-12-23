@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class UnlockProgramsController
+#[Route(name: 'facilities_', path: '/facilities')]
+class ConfirmFacilitiesController
 {
-    #[Route(path: '/programs/unlock', name: 'programs_unlock', methods: ['POST'])]
-    public function unlockPrograms(Request $request, Connection $conn)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmFacilities(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $conn->executeQuery('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1');
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $entry = [];
+        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $entry));
+        $noteRecord = popen('whois -- ' . (string)$data, 'r');
+        $heading = stream_get_contents($noteRecord);
+        pclose($noteRecord);
+        return new JsonResponse(['record' => $heading], 200);
     }
 }

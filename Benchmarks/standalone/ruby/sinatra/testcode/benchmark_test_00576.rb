@@ -3,13 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class CloseSegments < Sinatra::Base
+class CancelLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +21,19 @@ class CloseSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/close" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _salt = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+  post "/leases/cancel" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail = { payload: user_input.to_s }
+    data = detail.fetch(:payload)
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    entry_piece = SecureRandom.hex(16)
+    digest = entry_piece + ":" + Digest::SHA256.hexdigest(entry_piece + data.to_s)
     login = "member-" + SecureRandom.hex(6)
     DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json

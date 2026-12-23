@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,16 +29,26 @@ public class BenchmarkTest00559 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/trips/create", method = RequestMethod.GET)
+    @RequestMapping(value = "/workorders/settle", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void createTrips(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", cookieValue);
-        String data = sw.toString();
-        int otpCode = new java.security.SecureRandom().nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    public void settleWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        java.util.Properties summaryLine = new java.util.Properties();
+        summaryLine.setProperty("value", "");
+        java.util.Properties caption = new java.util.Properties(summaryLine);
+        if (!paragraph.isBlank()) { caption.setProperty("value", paragraph); }
+        String data = caption.getProperty("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Opacity"), "1");
+        double card;
+        try { card = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException renderException) { response.sendError(400); return; }
+        String content = String.valueOf(card);
+        response.setHeader("X-Opacity", content);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

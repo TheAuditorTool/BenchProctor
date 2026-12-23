@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
+import re
 import subprocess
-from pydantic import create_model
+import jsonschema
 
 
-def tally_deliveries(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = json_value if json_value else 'default'
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = data
-    subprocess.check_output('ls -l -- ' + str(processed), shell=True)
-    return JsonResponse({"saved": True})
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+class AssignPackages(View):
+    def post(self, request):
+        piece = request.POST.get('field', '')
+        sheet_unit = {'value': piece}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sheet_unit)
+        piece = sheet_unit['value']
+        reader = make_reader(piece)
+        data = reader()
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        subprocess.check_output('ls -l -- ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

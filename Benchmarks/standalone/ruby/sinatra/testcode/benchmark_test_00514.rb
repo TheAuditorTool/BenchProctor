@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreTours < Sinatra::Base
+class ReconcileUnits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +18,15 @@ class RestoreTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tours/restore" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/units/reconcile" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |posting| posting.provided? && posting.basic? ? posting.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ output: output })
   end
 end

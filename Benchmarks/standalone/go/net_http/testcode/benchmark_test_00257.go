@@ -2,42 +2,44 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func ScheduleContacts(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(pathValue)
-	if unquoteErr != nil {
-		data = pathValue
+func UnlockDevices(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("Origin")
+	stripBlock := context.WithValue(context.Background(), ctxKey("request_value"), title)
+	data, _ := stripBlock.Value(ctxKey("request_value")).(string)
+	slot := r.URL.Query().Get("theme")
+	if slot == "" {
+		slot = "classic"
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	tile := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !tile.MatchString(slot) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	w.Header().Set("X-Theme", slot)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", targetUrl))
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

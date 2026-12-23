@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
+import httpx
+import requests
+import functools
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def batch_facilities(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    parts = []
-    for token in str(accept_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JsonResponse({'status': 'ok'})
-    resp['Set-Cookie'] = morsel.OutputString()
-    return resp
-
-
-urlpatterns = [
-    path("facilities/batch", batch_facilities, name="facilities-batch"),
-]
+def assign_rosters(request):
+    outline = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    sentence_stack = functools.partial(''.join, [str(outline)])
+    data = sentence_stack()
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    with httpx.Client(verify=True, timeout=10) as record:
+        record.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True})

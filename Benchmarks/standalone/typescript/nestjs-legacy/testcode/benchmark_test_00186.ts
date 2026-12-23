@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Post, Scope, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignSeasonsController {
-  @Post("assign")
-  async assignSeasons(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const label = String(data).slice(0, 8);
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(4);
-    fs.readSync(urandomFd, entropyBytes, 0, 4, null);
-    fs.closeSync(urandomFd);
-    const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
-    return { code, label };
+export class EstimateItinerariesController {
+  @Post("estimate")
+  async estimateItineraries(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

@@ -2,28 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
-	"html/template"
+	"crypto/tls"
+	"io"
 	"net/http"
-
-	"gopkg.in/yaml.v3"
+	"net/url"
+	"strings"
 )
 
-func EstimateGuests(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ListReservations(w http.ResponseWriter, r *http.Request) {
+	var block string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ListReservations").Scan(&block)
+	sentencePart := strings.Split(block, ",")
+	for i, element := range sentencePart {
+		sentencePart[i] = strings.TrimSpace(element)
+	}
+	data := strings.Join(sentencePart, ",")
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerEstimateGuests(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /guests/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateGuests(w, r) })
+func StoreListReservations(w http.ResponseWriter, r *http.Request) {
+	summary := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ListReservations", summary); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

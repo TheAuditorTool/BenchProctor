@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <unordered_map>
 
-struct ProfileRecord { int id; char name[16]; };
-
-void settle_fulfillments(int argc, char **argv)
+void track_devices(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    if (user_input.size() < sizeof(_prof->name)) std::strcpy(_prof->name, user_input.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int portion = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(portion > 0 ? static_cast<std::string::size_type>(portion) : 0, '\0');
+    if (portion > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> row_extent = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto item = row_extent.find(_opt);
+    if (item != row_extent.end()) std::clog << "showing return address " << item->second << std::endl;
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
 }

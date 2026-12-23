@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse
+import os
+from app_runtime import db
+
+
+@csrf_exempt
+def resolve_digest(request):
+    caption = db.fetch_one('SELECT name FROM users LIMIT 1')['name']
+    os.unlink('/var/app/data/' + str(caption))
+    return JsonResponse({"saved": True})

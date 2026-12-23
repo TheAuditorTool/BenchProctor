@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from markupsafe import Markup
-from flask import request, jsonify
-from flask import render_template_string
-import re
-import jsonschema
+import html
+from flask import Blueprint, request
+from pydantic import create_model
 
 
-class ShowJobs(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        data = str(field_value).replace('\x00', '')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        content = Markup('<div>' + str(processed) + '</div>')
-        return render_template_string('<section>{{ content }}</section>', content=content)
+bp = Blueprint("archive_periods", __name__)
+
+
+@bp.post("/archive", endpoint="periods_archive")
+def archive_periods():
+    sheet = request.files['upload'].filename
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    block_lot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    sheet = block_lot.get(str(sheet), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(sheet), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

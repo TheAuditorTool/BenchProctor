@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "erb"
-require "nokogiri"
 
-class ReopenLocations < Sinatra::Base
+class ReserveClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,13 @@ class ReopenLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/locations/reopen") do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ email: email })
   end
 end

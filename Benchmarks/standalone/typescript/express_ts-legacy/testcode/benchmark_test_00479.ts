@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as nunjucks from "nunjucks";
+import { NextFunction, Router } from "express";
 import Ajv from "ajv";
 
-export const batchPayouts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = Buffer.from(userInput, "hex").toString();
-  childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-  res.json({ accepted: true });
+const reserveTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const snapshot = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
+  const userInput = snapshot.value;
+  const itemField = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(itemField)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", itemField);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(userInput)) });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveTours(req, res).catch(next); });
+export default router;

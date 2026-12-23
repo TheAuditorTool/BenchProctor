@@ -1,6 +1,0 @@
-django==4.2.30
-jsonschema==4.26.0
-numpy==1.26.4
-pydantic==1.10.26
-requests==2.34.2
-uvicorn==0.30.6

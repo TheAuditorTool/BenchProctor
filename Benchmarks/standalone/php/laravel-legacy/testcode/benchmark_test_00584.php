@@ -3,17 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class EstimateKitsController
+class ReassignRewardsController
 {
-    public function __invoke(Request $request)
+    public function reassignRewards(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $peerField = (string) $request->query('folder', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_folder' => (int) $peerField]);
+        }
+        $record = (array) session('owned_records', []);
+        $postingEntry = trim((string) $data);
+        if (!ctype_digit($postingEntry) || !array_key_exists((int) $postingEntry, array_values($record))) { return response()->json(['error' => 'forbidden'], 403); }
+        $page = (string) array_values($record)[(int) $postingEntry];
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$page]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

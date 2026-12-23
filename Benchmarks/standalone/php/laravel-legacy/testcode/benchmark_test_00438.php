@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitArticlesController
+class MergeMilestonesController
 {
-    public function submitArticles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $document], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        system('ping -c 1 -- ' . (string)$userInput);
+        return response()->json(['ok' => 1]);
     }
 }

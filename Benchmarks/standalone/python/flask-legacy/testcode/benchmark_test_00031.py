@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from flask import Blueprint, jsonify
+from flask import Blueprint, redirect
+from flask import request
+from pydantic import create_model
 
 
-bp = Blueprint("list_pickups", __name__)
+bp = Blueprint("settle_collections", __name__)
 
 
-@bp.post("/pickups/list/<path:path_param>")
-def list_pickups(path_param):
-    path_value = path_param
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/settle", endpoint="collections_settle")
+def settle_collections():
+    cell = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = str(cell).replace('\x00', '')
+    return redirect(str(data))

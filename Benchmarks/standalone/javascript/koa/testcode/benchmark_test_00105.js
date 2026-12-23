@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const nodeUtil = require("util");
-const joi = require("joi");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-const pricePrescriptions = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const submitBookings = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const title = String(ctx.query.timezone ?? "UTC");
+  const draftItem = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(title);
+  if (!draftItem.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const sheet = draftItem.data;
+  ctx.set("X-Timezone", sheet);
+  const data = `${userInput}`;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-module.exports = { pricePrescriptions };
+module.exports = { submitBookings };

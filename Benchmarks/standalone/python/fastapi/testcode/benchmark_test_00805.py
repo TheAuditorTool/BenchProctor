@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
+import io
 
 
 router = APIRouter()
 
 
-@router.api_route("/invoices/settle", methods=["POST"])
-async def settle_invoices(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = cookie_value if cookie_value else 'default'
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return JSONResponse({'plan': str(tier)}, status_code=200)
+@router.post("/rank/{id:path}")
+async def rank_tickets(request: Request, id: str):
+    section = id
+    panel_slip = io.StringIO()
+    panel_slip.write(str(section))
+    data = panel_slip.getvalue()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True}

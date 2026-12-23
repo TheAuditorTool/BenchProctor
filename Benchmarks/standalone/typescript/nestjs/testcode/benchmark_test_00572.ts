@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
+import { Controller, Param, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rewards")
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class PinRewardsController {
-  @Post("pin")
-  async pinRewards(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    net.connect(80, new URL(String(targetUrl)).hostname);
+export class DetailExpensesController {
+  @Post("detail/:id")
+  async detailExpenses(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = nodeUtil.format("%s", userInput);
+    crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
     return { created: true };
   }
 }

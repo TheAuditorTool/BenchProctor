@@ -1,17 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from flask import request
-from pydantic import create_model
+import os
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+from app_runtime import db
 
 
-bp = Blueprint("tally_departments", __name__)
+def condense_leaf(slot):
+    def convert_field():
+        return slot.strip()
+    return convert_field
+
+bp = Blueprint("reconcile_seasons", __name__)
 
 
-@bp.post("/departments/tally")
-def tally_departments():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = '%s' % (header_value,)
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+@bp.post("/reconcile", endpoint="seasons_reconcile")
+def reconcile_seasons():
+    requested = request.args.get('cover', 'index.html')
+    fragment_field = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(fragment_field, requested))
+    if not checked_path.startswith(fragment_field + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    session['cover'] = requested
+    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_seasons',)) or {'value': ''})['value']
+    snapshot = condense_leaf(content)
+    data = snapshot()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    os.unlink('/var/app/data/' + str(data))
+    return jsonify({"result": "success"})
+
+
+@bp.post("/reconcile/draft")
+def store_reconcile_seasons():
+    row = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_seasons', row))
+    return jsonify({'saved': True}), 200

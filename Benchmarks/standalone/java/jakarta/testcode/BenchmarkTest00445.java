@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/shipments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00445 {
 
@@ -34,16 +35,17 @@ public class BenchmarkTest00445 {
     }
 
     @GET
-    @Path("/")
+    @Path("/list")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeGuests(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(uaValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response listShipments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        java.io.StringWriter partGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(partGroup).printf("%s", element);
+        String data = partGroup.toString();
+        String snapshot = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        request.getSession().setAttribute("displayName", snapshot);
+        String part = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + part.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,43 +2,26 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PinTicketsHandler struct{}
-
-func (PinTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	data := forwardedHost
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func ClosePayouts(w http.ResponseWriter, r *http.Request) {
+	draft := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": draft})
+	var data string
+	if len(draft) > 0 {
+		data = draft
+	} else {
+		data = "default"
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	verified := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err == nil {
-			verified = true
-			break
-		}
-	}
-	if !verified {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerPinTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tickets/pin", PinTicketsHandler{})
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

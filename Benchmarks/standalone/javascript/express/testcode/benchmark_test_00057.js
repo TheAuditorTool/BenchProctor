@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const http = require("http");
 const zod = require("zod");
-const stream = require("node:stream");
 
-async function rankBranches(req, res) {
-  const requestValue = req.body || "";
+async function pauseWishlists(req, res) {
+  const requestValue = req.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  const posting = String(req.query.source ?? "catalog");
+  const panelCard = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const remark = panelCard.get(String(posting));
+  if (remark === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Source", remark);
+  const topic = String(userInput).split(',').filter((clause) => clause.length > 0);
+  const data = topic.join(' ');
+  http.get(data);
   res.json({ done: true });
 }
 
-module.exports = { rankBranches };
+module.exports = { pauseWishlists };

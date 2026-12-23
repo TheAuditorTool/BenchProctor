@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/leads")
 @Validated
 public class BenchmarkTest00314 {
     @InitBinder
@@ -29,17 +29,22 @@ public class BenchmarkTest00314 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/workorders/batch", "/workorders/batch/"}, method = RequestMethod.GET)
-    public void batchWorkorders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
+    @PostMapping(value = "/estimate", name = "leads.estimate")
+    public void estimateLeads(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
         String data;
-        try { data = String.valueOf(Integer.parseInt(acceptValue)); }
-        catch (NumberFormatException e) { data = acceptValue; }
-        String socketRaw = String.valueOf(data);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        switch (tagValue.isEmpty() ? '\0' : tagValue.charAt(0)) {
+            case '\uFEFF': data = tagValue.substring(1); break;
+            case ' ': case '\t': data = tagValue.strip(); break;
+            default: data = tagValue; break;
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + refreshTarget);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

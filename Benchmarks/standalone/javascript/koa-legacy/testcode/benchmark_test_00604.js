@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const reassignLessons = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+const listCredits = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const topic = String(ctx.query.channel ?? "web");
+  const topicRow = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: summary, value: extent } = topicRow.validate(topic);
+  if (summary) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", extent);
+  const column = String(userInput).split(',').filter((passageBatch) => passageBatch.length > 0);
+  const data = column.join(' ');
+  const block = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: subject, value: note } = block.validate(data);
+  if (subject) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(note);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { reassignLessons };
+module.exports = { listCredits };

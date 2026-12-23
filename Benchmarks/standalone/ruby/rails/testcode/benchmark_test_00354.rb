@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class FinalizeUnitsController < ApplicationController
+class ResumeChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,16 @@ class FinalizeUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_units
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { logged: true }
+  def resume_channels
+    user_input = params[:id].to_s
+    sample = { payload: user_input.to_s }
+    data = sample.fetch(:payload)
+    unless data =~ /^[a-zA-Z0-9 _.%~\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

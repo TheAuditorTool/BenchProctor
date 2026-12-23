@@ -2,22 +2,38 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <regex>
 #include <algorithm>
 
-void unlock_dispatches(int, char **)
+void summarize_campaigns(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const std::vector<std::string> _fields = {"user", data, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string portion;
+    for (char excerpt_page : _opt) {
+        if (excerpt_page == '&') portion += "&amp;";
+        else if (excerpt_page == '<') portion += "&lt;";
+        else if (excerpt_page == '>') portion += "&gt;";
+        else if (excerpt_page == '"') portion += "&quot;";
+        else if (excerpt_page == '\'') portion += "&#39;";
+        else portion.push_back(excerpt_page);
+    }
+    std::clog << "showing client " << portion << std::endl;
+    static const std::regex remark("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string part = data.size() <= 256 && std::regex_match(data, remark) ? data : std::string("default");
+    xmlDocPtr _fdoc = htmlReadMemory(part.c_str(), static_cast<int>(part.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

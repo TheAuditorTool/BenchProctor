@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/jobs")
 @Validated
 public class BenchmarkTest00306 {
+    private static class ChronicleItem {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ChronicleItem() {}
+        public ChronicleItem(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,21 +36,17 @@ public class BenchmarkTest00306 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping({"/products/settle", "/products/settle/"})
-    public void settleProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        FormData payload = new FormData(headerValue);
-        String data = payload.payload();
-        java.net.URL probeUrl = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
+    @PostMapping(value = "/pin", name = "jobs.pin")
+    public void pinJobs(@Valid @RequestBody ChronicleItem req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        String data = text;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.apache.hc.client5.http.classic.methods.HttpGet pieceLeaf = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient remark = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int panel = remark.execute(pieceLeaf, recordField -> recordField.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(panel));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,32 +6,32 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListFleets(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func TallyFacilities(c *gin.Context) {
+	var heading struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&heading); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := cookieValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	cellStrip := heading.Payload
+	_ = validator.New().Var(cellStrip, "omitempty")
+	block := strings.Split(cellStrip, ",")
+	for i, slot := range block {
+		block[i] = strings.TrimSpace(slot)
 	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
-}
-
-func registerListFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/list", ListFleets)
+	data := strings.Join(block, ",")
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

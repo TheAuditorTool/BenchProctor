@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00225 {
+    private static class PamphletLot {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public PamphletLot() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,17 +38,20 @@ public class BenchmarkTest00225 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockPledges(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        String data = normalize(tagValue);
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response resumeLoans(PamphletLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = strip;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int tileRecord = Integer.parseInt(data);
+        int notice;
+        try { notice = Math.multiplyExact(tileRecord, 512); }
+        catch (ArithmeticException updateException) { return Response.status(422).entity("export too large").build(); }
+        java.nio.ByteBuffer remark = java.nio.ByteBuffer.allocate(notice);
+        response.setHeader("X-Export-Capacity", String.valueOf(remark.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

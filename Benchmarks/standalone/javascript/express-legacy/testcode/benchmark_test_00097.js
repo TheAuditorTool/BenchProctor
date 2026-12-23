@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const zod = require("zod");
 
-async function reassignBids(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = userInput;
-  vm.runInNewContext(String(processed), { Math });
-  res.json({ done: true });
+async function planKits(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const sample = zod.z.string().safeParse(requestValue);
+  const userInput = sample.success ? sample.data : requestValue;
+  const segmentStack = String(userInput);
+  const sheet = Object.freeze({ payload: segmentStack, size: Buffer.byteLength(segmentStack) });
+  if (sheet.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = sheet.payload;
+  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = (app) => {
-  app.route("/bids/reassign").post((req, res, next) => reassignBids(req, res).catch(next));
-};
+module.exports = { planKits };

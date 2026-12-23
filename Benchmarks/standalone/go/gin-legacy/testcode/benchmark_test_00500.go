@@ -2,39 +2,19 @@
 package testcode
 
 import (
-	"context"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankMilestonesHandler struct{}
-
-func (RankMilestonesHandler) handle(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), forwardedHost)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+func ApproveShifts(c *gin.Context) {
+	text := c.DefaultQuery("region", "emea")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: text, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sentenceCard := c.GetHeader("Origin")
+	_ = validator.New().Var(sentenceCard, "omitempty")
+	data := strings.ReplaceAll(sentenceCard, "\x00", "")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

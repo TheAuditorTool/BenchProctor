@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,19 +22,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyRefundsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async notifyRefunds(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return "<div>" + processed + "</div>";
+export class TransferFacilitiesController {
+  @RequestMapping({ path: "facilities/transfer", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async transferFacilities(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+    }
+    const [data] = String(userInput).split(',');
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [NotifyRefundsController] })
-export class NotifyRefundsModule {}

@@ -3,24 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'vendors_', path: '/vendors')]
-class SummarizeVendorsController
+class PauseItinerariesController
 {
-    #[Route('/summarize', methods: ['POST'])]
-    public function summarizeVendors(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Backup-Code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $notice = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($notice), hash_pbkdf2('sha256', (string)$data, $notice, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

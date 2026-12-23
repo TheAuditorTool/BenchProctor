@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00108 {
+    private static class CasebookBatch {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public CasebookBatch() {}
+        public CasebookBatch(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,13 +35,13 @@ public class BenchmarkTest00108 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/projects/approve", "/projects/approve/"}, method = RequestMethod.GET)
-    public void approveProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.isEmpty() ? "default" : authHeader;
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
+    @RequestMapping(path = {"/teams/confirm", "/teams/confirm/"}, method = RequestMethod.POST)
+    public void confirmTeams(@Valid @RequestBody CasebookBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = req.payload;
+        String data = String.format("%.65536s", cell);
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis clauseEntry = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            clauseEntry.setex("verified-email:" + data, 3600, "true");
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

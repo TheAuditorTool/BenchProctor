@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_orders() {
-  user_input="`cat /dev/stdin`"
+activate_branches() {
+  user_input="${HTTP_X_TAG%%, *}"
   printf -v data '%.8192s' "$user_input"
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  staged=`mktemp /var/app/staging/upload.XXXXXX`
-  echo "data" > "$staged"
-  mv -- "$staged" "$checked_path"
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-reassign_orders "$@"
+activate_branches "$@"

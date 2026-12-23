@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const express = require("express");
 
-async function rateCategories(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.set("announcement", String(processed));
-  res.json({ done: true });
+async function reserveChannels(req, res) {
+  const userInput = req.params.id || "";
+  function condenseSlip(summary) { return String(summary).normalize("NFC"); }
+  const data = condenseSlip(userInput);
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { rateCategories };
+const router = express.Router();
+router.post("/reserve/:id", (req, res, next) => reserveChannels(req, res).catch(next));
+module.exports = router;

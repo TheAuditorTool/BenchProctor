@@ -4,11 +4,9 @@ require "uri"
 require "openssl"
 require "dry/schema"
 require "erb"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "rexml/parsers/pullparser"
 
-class ListLeadsController < ApplicationController
+class TallyForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -16,13 +14,16 @@ class ListLeadsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_leads
-    user_input = request.user_agent.to_s
+  def tally_forecasts
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+    parser = REXML::Parsers::PullParser.new(data.to_s)
+    values = []
+    while parser.has_next?
+      chunk = parser.pull
+      values << chunk[1] if chunk.text?
+    end
+    render json: { values: values }
   end
 end

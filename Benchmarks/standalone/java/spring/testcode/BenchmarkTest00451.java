@@ -28,16 +28,24 @@ public class BenchmarkTest00451 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vehicles/finalize", "/vehicles/finalize/"}, method = RequestMethod.GET)
-    public void finalizeVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(userId)); }
-        catch (NumberFormatException e) { data = userId; }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        response.setContentType("application/pdf");
-        response.getOutputStream().write(attachment);
+    @GetMapping("/locations/track")
+    public void trackLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data = item.substring(0, Math.min(item.length(), 1048576));
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double piecePart;
+            try { piecePart = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException serviceFault) { response.sendError(400); return; }
+            String chunk = String.valueOf(piecePart);
+            response.setHeader("X-Opacity", chunk);
+        }
+        String draft = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + draft + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_drivers() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$processed"
+prioritize_credits() {
+  sentence=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^sort=//p' | head -n 1`
+  sentence="${sentence:-created}"
+  slot_record='^(asc|desc|name|created)$'
+  if [[ ! "$sentence" =~ $slot_record ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "sort=$sentence"
+  user_input="$1"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-tally_drivers "$@"
+prioritize_credits "$@"

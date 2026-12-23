@@ -2,41 +2,62 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateCoupons(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	splitFields := strings.Split(uaValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func ScheduleBranches(c *gin.Context) {
+	posting, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {cell, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	summaryRow := string(posting)
+	_ = (&yaml.Node{}).Encode(summaryRow)
+	fragment := context.WithValue(context.Background(), ctxKey("request_value"), summaryRow)
+	data, _ := fragment.Value(ctxKey("request_value")).(string)
+	avatar := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
+	avatarParsedURL, err := url.Parse(avatar)
+	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarOriginPort := avatarParsedURL.Port()
+	if avatarOriginPort == "" {
+		switch avatarParsedURL.Scheme {
+		case "https":
+			avatarOriginPort = "443"
+		case "http":
+			avatarOriginPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCreateCoupons(r gin.IRouter) {
-	r.Group("/coupons").POST("/create", CreateCoupons)
 }

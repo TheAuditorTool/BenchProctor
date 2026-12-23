@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PauseSegmentsController
+class TallyBudgetsController
 {
-    public function pauseSegments(Request $request)
+    public function tallyBudgets(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $userInput = $request->input('multipart_field', '');
+        $heading = function ($contentPart): string { return trim((string) $contentPart); };
+        $data = $heading($userInput);
+        $sentence = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$sentence . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

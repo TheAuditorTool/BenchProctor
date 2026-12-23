@@ -1,18 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_contracts() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  _lcg=$$
-  (( _lcg = (_lcg * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$_lcg
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+track_prescriptions() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  banner="${HTTP_X_BANNER:-index.html}"
+  case "$banner" in config.json|index.html|readme.md) banner_checked_path="/var/app/data/$banner";; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$banner_checked_path" >> /var/app/data/banner_usage.log
+  cell="/var/app/data/`basename -- "$data"`"
+  rm -f "$cell"
 }
 
-reopen_contracts "$@"
+track_prescriptions "$@"

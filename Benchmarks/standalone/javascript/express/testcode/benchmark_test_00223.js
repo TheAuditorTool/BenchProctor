@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
+const express = require("express");
 
-async function notifyUnits(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+async function trackTickets(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = nodeUtil.format("%s", userInput);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { notifyUnits };
+const router = express.Router();
+router.post("/track", trackTickets);
+module.exports = router;

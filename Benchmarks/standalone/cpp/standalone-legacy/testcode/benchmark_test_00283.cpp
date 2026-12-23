@@ -1,43 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <functional>
+#include <limits>
 
-void duplicate_assets(int, char **)
+void reassign_suppliers(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "page: " << (1000 / _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) return;
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::string _sig_b64 = data.substr(_dot + 1);
-    std::vector<unsigned char> _sig(_sig_b64.size() + 1);
-    int _sig_len = EVP_DecodeBlock(_sig.data(), reinterpret_cast<const unsigned char *>(_sig_b64.data()), static_cast<int>(_sig_b64.size()));
-    for (std::string::size_type _p = _sig_b64.size(); _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    const char *_key_files[] = { "/etc/app/keys/issuer.pub", "/etc/app/keys/issuer-previous.pub" };
-    bool _valid = false;
-    for (const char *_key_file : _key_files) {
-        std::FILE *_kf = std::fopen(_key_file, "r");
-        if (!_kf) continue;
-        EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-        std::fclose(_kf);
-        if (!_issuer) continue;
-        EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-        _valid = _valid || (_sig_len > 0 && EVP_DigestVerifyInit(_vctx, nullptr, EVP_sha256(), nullptr, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig.data(), static_cast<size_t>(_sig_len), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1);
-        EVP_MD_CTX_free(_vctx);
-        EVP_PKEY_free(_issuer);
-    }
-    if (!_valid) { std::cerr << "invalid token" << std::endl; return; }
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) return;
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    auto subject_unit = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = subject_unit(user_input);
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
 }

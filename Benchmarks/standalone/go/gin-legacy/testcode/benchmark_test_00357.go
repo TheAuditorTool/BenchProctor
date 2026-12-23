@@ -4,33 +4,25 @@ package testcode
 import (
 	"bytes"
 	"html/template"
-	"io/ioutil"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ReconcileLeasesHandler struct{}
+type BatchPrescriptionsHandler struct{}
 
-func (ReconcileLeasesHandler) handle(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = jwt.MapClaims{"value": rawBody}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, rawBody)
+func (BatchPrescriptionsHandler) handle(c *gin.Context) {
+	userID := c.Query("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
 	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
 	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		c.String(http.StatusNotFound, "unknown report")
+		return
+	}
 	var pageBuf bytes.Buffer
 	if err := reportPage.Execute(&pageBuf, nil); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())

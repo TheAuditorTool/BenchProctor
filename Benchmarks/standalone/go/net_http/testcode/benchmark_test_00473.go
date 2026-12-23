@@ -2,33 +2,42 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func CloseFulfillments(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type ActivateTrainingsHandler struct{}
+
+func (ActivateTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	topic := r.PathValue("id")
+	_ = validator.New().Var(topic, "omitempty")
+	snapshotCard := strings.Split(topic, ",")
+	for i, notice := range snapshotCard {
+		snapshotCard[i] = strings.TrimSpace(notice)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	data := strings.Join(snapshotCard, ",")
+	item := r.Header.Get("X-Sort")
+	if item == "" {
+		item = "created"
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(nestedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(item) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(item) + ">; rel=\"self\"")
+	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !snapshot.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateTrainings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trainings/activate/{id}", ActivateTrainingsHandler{})
 }

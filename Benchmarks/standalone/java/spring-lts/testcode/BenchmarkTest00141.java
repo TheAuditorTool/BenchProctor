@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00141 {
+    private static class ScrollSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ScrollSheet() {}
+        public ScrollSheet(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,21 +35,15 @@ public class BenchmarkTest00141 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/shifts/publish/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void publishShifts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @PostMapping({"/terms/rank", "/terms/rank/"})
+    public void rankTerms(@Valid @RequestBody ScrollSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = req.payload;
+        java.util.Map<String, String> pageItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        pageItem.putAll(java.util.Map.of("value", piece));
+        String data = pageItem.get("value");
+        String phrase = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + phrase), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

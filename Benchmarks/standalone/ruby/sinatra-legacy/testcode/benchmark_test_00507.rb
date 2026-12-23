@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class SuspendLeases < Sinatra::Base
+class ReviewRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +17,19 @@ class SuspendLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/leases/suspend") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+  post "/*id" do
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    section = -> { user_input.to_s.strip }
+    data = section.call
+    payload_b64, row_piece = data.to_s.split(".", 2)
+    draft = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(draft, row_piece.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

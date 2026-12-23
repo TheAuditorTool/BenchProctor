@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeClaimsController {
-  @RequestMapping({ path: "claims/prioritize", method: RequestMethod.POST })
-  async prioritizeClaims(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export class DetailCreditsController {
+  @Post("detail/:id")
+  async detailCredits(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = nodeUtil.format("%s", userInput);
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Redirect, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class AssignWishlistsController {
-  @Post("assign")
-  async assignWishlists(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
+export class PublishParcelsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  @Redirect()
+  async publishParcels(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section: string = String(userInput);
+    const sectionLeaf: string[] = [];
+    let piece = 0;
+    while (piece < section.length) { sectionLeaf.push(section.slice(piece, piece + 4096)); piece += 4096; }
+    const data: string = sectionLeaf.join('');
     let _origin = "";
     try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
     if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    await axios.post(String(targetUrl), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+    return { url: data };
   }
 }
+
+@Module({ controllers: [PublishParcelsController] })
+export class PublishParcelsModule {}

@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "nokogiri"
 
-class RestoreLeads < Sinatra::Base
+class ReviewBenefits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +19,21 @@ class RestoreLeads < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leads/restore" do
-    user_input = params[:q].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+    draft = { payload: user_input.to_s }
+    data = draft.fetch(:payload)
+    peer_field_value = (params[:tag] || "general").to_s
+    page_tile = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless page_tile.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    session[:last_tag] = peer_field_value
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ page: page_number.to_i, logged: true })
+    JSON.generate({ found: accounts.length })
   end
 end

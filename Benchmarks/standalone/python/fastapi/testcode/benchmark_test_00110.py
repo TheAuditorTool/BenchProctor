@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+import json
 
 
-router = APIRouter()
+class TabletGroup(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/enrollments/rank", methods=["POST"])
-async def rank_enrollments(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    match {'value': basic_user}:
-        case {'value': data}:
-            pass
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(str(processed))
-    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+async def transfer_pickups(request: Request, req: TabletGroup):
+    outline = req.payload
+    data = '{}'.format(outline)
+    extent_piece = json.loads(data)
+    return JSONResponse({'parsed': str(extent_piece)}, status_code=200)

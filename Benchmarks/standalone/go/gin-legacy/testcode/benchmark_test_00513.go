@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"strings"
 
@@ -12,17 +12,18 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func BatchVisits(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := strings.ReplaceAll(forwardedIP, "\x00", "")
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+type TransferPromotionsHandler struct{}
+
+func (TransferPromotionsHandler) handle(c *gin.Context) {
+	clause := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(clause)
+	cellBlock := strings.Split(clause, ",")
+	data := strings.Join(cellBlock, " ")
+	bodyDigest := sha256.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

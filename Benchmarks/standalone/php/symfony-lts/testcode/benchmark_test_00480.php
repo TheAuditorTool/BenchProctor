@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveWarehousesController
+class TransferShipmentsController
 {
-    #[Route(path: '/warehouses/approve', name: 'warehouses_approve', methods: ['POST'])]
-    public function approveWarehouses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $cell = (string)$data;
-        if ($cell !== '' && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $cell = "'" . $cell; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$cell, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $outline = " \t";
+        $data = implode("\n", array_map(function (string $outlineLine) use ($outline): string { return rtrim($outlineLine, $outline); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $request->getSession()->set('last_unit', $peerProcessed);
+        $note = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $paragraph = $note->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $paragraph->getStatusCode()], 200);
     }
 }

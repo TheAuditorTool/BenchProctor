@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class ReviewClinicsController < ApplicationController
+class PrioritizeAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,18 @@ class ReviewClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_clinics
-    user_input = request.body.read
+  def prioritize_addresses
+    user_input = request.referer.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = ["\"" + cell.gsub("\"", "\"\"") + "\"", "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { exported: true }
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    render json: { status: "ok" }
   end
 end

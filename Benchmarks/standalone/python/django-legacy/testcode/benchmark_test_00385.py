@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
+import logging
+import re
+from pydantic import create_model
 
 
-def confirm_fulfillments(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = str(forwarded_host)[:1048576]
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return JsonResponse({'plan': str(tier)}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def reschedule_timesheets(request):
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    extent = request.GET.get('id', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = f'{extent!s}'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True, "sort": requested})

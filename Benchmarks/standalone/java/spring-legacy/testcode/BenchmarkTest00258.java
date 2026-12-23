@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00258 {
+    private static class LedgerEntry {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LedgerEntry() {}
+        public LedgerEntry(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,19 +35,28 @@ public class BenchmarkTest00258 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/batches/resume", "/batches/resume/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void resumeBatches(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.join(" ", uploadContent.split("[ \\t]+"));
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @PostMapping({"/patients/assign", "/patients/assign/"})
+    public void assignPatients(@Valid @RequestBody LedgerEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = extent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            class BookletTile {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String sideValue;
+                BookletTile(String sideValue) { this.sideValue = sideValue; }
+            }
+            javax.validation.Validator phraseSlip = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!phraseSlip.validate(new BookletTile(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Tab", sideRequested);
+        }
+        String paragraph = data;
+        if (!paragraph.isEmpty() && "=+-@\t\r".indexOf(paragraph.charAt(0)) >= 0) { paragraph = "'" + paragraph; }
+        paragraph = "\"" + paragraph.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(paragraph + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

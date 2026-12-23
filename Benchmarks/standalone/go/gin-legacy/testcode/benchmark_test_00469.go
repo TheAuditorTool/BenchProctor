@@ -2,16 +2,17 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceTimesheets(c *gin.Context) {
+func ReviewPatients(c *gin.Context) {
 	var reqBody struct {
 		Payload string `json:"payload"`
 	}
@@ -21,18 +22,22 @@ func PriceTimesheets(c *gin.Context) {
 	}
 	jsonValue := reqBody.Payload
 	_ = (&yaml.Node{}).Encode(jsonValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(jsonValue)
-	data := draftBuf.String()
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

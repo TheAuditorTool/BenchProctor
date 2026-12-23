@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import json
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/vouchers/suspend")
-async def suspend_vouchers(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.api_route("/seasons/notify", methods=["POST"])
+async def notify_seasons(request: Request):
+    card = request.headers.get('user-agent', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    snapshot_batch = {'value': '', 'mode': 'plain'} | {'value': card}
+    data = snapshot_batch['value']
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+    return {"updated": True}

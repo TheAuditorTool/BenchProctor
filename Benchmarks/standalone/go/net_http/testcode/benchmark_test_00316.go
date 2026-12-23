@@ -1,46 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"os/exec"
+	"strconv"
+	"syscall"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowPrices(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
+func ListBenefits(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
 	var data string
-	if len(nestedValue) > 0 {
-		data = nestedValue
+	if len(forwardedHost) > 0 {
+		data = forwardedHost
 	} else {
 		data = "default"
 	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+	sample := r.URL.Query().Get("command")
+	if sample == "" {
+		sample = "whoami"
+	}
+	extentPanel := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !extentPanel[sample] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	if field, err := exec.Command(sample).Output(); err == nil {
+		w.Header().Set("X-Command-Length", strconv.Itoa(len(field)))
+	}
+	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	checkedPath := resolvedPath
-	os.WriteFile(checkedPath, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

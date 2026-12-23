@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const mergeCourses = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  crypto.createHash("md5").update(data).digest("hex");
-  ctx.body = { ack: true };
+const estimateCarriers = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const requested = parseInt(data, 10);
+  const detail = (requested + 1) | 0;
+  if (detail !== requested + 1) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const buf = Buffer.alloc(detail);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { mergeCourses };
+const router = new Router();
+router.post("/estimate", estimateCarriers);
+module.exports = router;

@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
 #include "httplib.h"
 
-void create_packages(const httplib::Request &req, httplib::Response &res)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void pin_addresses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "showing offset " << _opt_rows << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    int _port;
+    if (!cpp_parse_port(user_input, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_create_packages(httplib::Server &svr)
+void register_pin_addresses(httplib::Server &svr)
 {
-    svr.Post("/packages/create", [](const httplib::Request &req, httplib::Response &res) { create_packages(req, res); });
+    svr.Post("/addresses/pin", [](const httplib::Request &req, httplib::Response &res) { pin_addresses(req, res); });
 }

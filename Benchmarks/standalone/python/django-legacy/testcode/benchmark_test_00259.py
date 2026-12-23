@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pydantic import create_model
+import hashlib
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def finalize_venues(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    reader = make_reader(tag_value)
-    data = reader()
-    exec(str(data))
-    return JsonResponse({"saved": True})
+def rank_vouchers(request):
+    chunk = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = '%s' % str(chunk)
+    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

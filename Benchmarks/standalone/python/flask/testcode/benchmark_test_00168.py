@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import Response
+import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-bp = Blueprint("price_rosters", __name__)
-
-
-@bp.post("/price", endpoint="rosters_price")
-def price_rosters():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    def values(item):
-        yield item
-    data = next(values(user_id))
-    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+class ExtendOrders(MethodView):
+    def post(self):
+        extent = request.form.get('field', '')
+        _request_doc = {'value': extent}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        extent = _request_doc['value']
+        data = [item for item in [extent, None] if item is not None][0]
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

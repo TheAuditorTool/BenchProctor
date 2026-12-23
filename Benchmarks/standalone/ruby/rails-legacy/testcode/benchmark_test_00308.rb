@@ -3,10 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "securerandom"
 
-class ShowCategoriesController < ApplicationController
+class RescheduleVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,18 +12,16 @@ class ShowCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_categories
-    user_input = request.headers["Authorization"].to_s
+  def reschedule_vehicles
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    salt = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(salt)
-    hasher.update(data.to_s)
-    stored = salt + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+    panel = lambda do |topic_field|
+      topic_field.to_s.strip
+    end
+    data = panel.call(user_input)
+    phrase = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(phrase.to_s)
+    render json: { result: result.to_s }
   end
 end

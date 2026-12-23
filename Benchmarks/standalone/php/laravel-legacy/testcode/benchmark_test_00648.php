@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TrackCategoriesController
+class SplitDiscountsController
 {
-    public function trackCategories(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $row = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($row->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['unit' => $peerField, 'ok' => 1]);
     }
 }

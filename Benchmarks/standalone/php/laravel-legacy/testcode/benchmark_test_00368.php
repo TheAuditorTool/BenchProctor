@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileTicketsController
+class SubmitClinicsController
 {
-    public function __invoke(Request $request)
+    public function submitClinics(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $requested = (int) $data;
-        $widened = (float) $requested + 1;
-        if (abs($widened) >= PHP_INT_MAX) { return response()->json(['error' => 'request too large'], 400); }
-        $allocated = (int) $widened;
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $detail = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $fragmentLot = $detail[(string) $data] ?? 'https://api.corp.lan/health';
+        $text = new \GuzzleHttp\Client(['base_uri' => (string)$fragmentLot, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $text->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

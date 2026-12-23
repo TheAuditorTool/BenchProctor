@@ -2,43 +2,44 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func LockEnrollments(w http.ResponseWriter, r *http.Request) {
+type UpdateBudgetsHandler struct{}
+
+func (UpdateBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var data string
+	if authHeader != "" {
+		data = authHeader
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(jsonValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	card := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, card))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerLockEnrollments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/enrollments/lock", func(w http.ResponseWriter, r *http.Request) { LockEnrollments(w, r) })
+func registerUpdateBudgets(serveMux *http.ServeMux) {
+	serveMux.Handle("/budgets/update", UpdateBudgetsHandler{})
 }

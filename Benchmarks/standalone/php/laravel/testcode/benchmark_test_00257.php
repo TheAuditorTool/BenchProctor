@@ -4,17 +4,24 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class AssignLocationsController
+class ReopenContractsController
 {
-    public function assignLocations(Request $request)
+    public function reopenContracts(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return response()->json(['zone' => $zoneName], 200);
+        $chunk = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($chunk) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $partCard = realpath('/var/app/data/' . $data);
+        if ($partCard === false || strpos($partCard, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $extent = (string)$partCard;
+        if (!is_file($extent) || !is_readable($extent)) { return response()->json(['error' => 'not found'], 404); }
+        $remark = fopen($extent, 'rb');
+        $content = (string) stream_get_contents($remark, 65536);
+        fclose($remark);
+        return response()->json(['content' => $content], 200);
     }
 }

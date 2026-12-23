@@ -1,26 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import json
+import re
+import jsonschema
 
+
+@dataclass
+class BundleSlip:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/rewards/unlock", methods=["POST"])
-async def unlock_rewards(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_rewards',)) or {'value': ''})['value']
-    parts = str(stored_value).split(',')
-    data = ' '.join(parts)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+async def prioritize_refunds(request: Request):
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    detail = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': detail}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    detail = _request_doc['value']
+    panel_sheet = BundleSlip(payload=detail)
+    data = panel_sheet.payload
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}
 
 
-@router.api_route("/rewards/unlock/draft", methods=["POST"])
-async def store_unlock_rewards(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_rewards', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+router.add_api_route("/refunds/prioritize", prioritize_refunds, methods=["POST"])

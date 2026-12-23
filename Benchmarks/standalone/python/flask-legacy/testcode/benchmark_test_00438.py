@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask import Blueprint, current_app
 from flask import request, jsonify
-import jsonschema
 
 
-def duplicate_portfolios():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = '%s' % str(raw_body)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+bp = Blueprint("assign_partners", __name__)
+
+
+@bp.post("/assign", endpoint="partners_assign")
+def assign_partners():
+    field_value = request.form.get('field', '')
+    unfold_batch = lambda snapshot_row: snapshot_row.strip()
+    data = unfold_batch(field_value)
+    current_app.config['ACTIVE_TENANT'] = str(data)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/portfolios/duplicate", view_func=duplicate_portfolios, methods=["POST"])

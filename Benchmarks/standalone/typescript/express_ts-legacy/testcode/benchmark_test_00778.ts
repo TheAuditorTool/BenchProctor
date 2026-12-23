@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as dgram from "dgram";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const showBranches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(processed)).hostname, () => probe.close());
+export const estimateTenants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const quote = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(quote))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", quote);
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }

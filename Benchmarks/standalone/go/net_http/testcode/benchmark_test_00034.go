@@ -2,40 +2,36 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreAgreements(w http.ResponseWriter, r *http.Request) {
+type ShowGrantsHandler struct{}
+
+func (ShowGrantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := acceptForm(submissionForm{payload: headerValue, size: len(headerValue)})
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	_ = validator.New().Var(headerValue, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", headerValue)
+	data := relayBuilder.String()
+	topic := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !topic.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRestoreAgreements(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /agreements/restore", func(w http.ResponseWriter, r *http.Request) { RestoreAgreements(w, r) })
+func registerShowGrants(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /grants/show", ShowGrantsHandler{})
 }

@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PlanToursController
+#[Route(name: 'memberships_', path: '/memberships')]
+class ConfirmMembershipsController
 {
-    public function __invoke(Request $request)
+    #[Route('/confirm/{id<.+>}', methods: ['POST'])]
+    public function confirmMemberships(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['name' => $name], 200);
+        $subject = ['value' => $userInput];
+        $data = $subject['value'] ?? '';
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

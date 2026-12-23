@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
+from sqlalchemy import text
 from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/benefits/resume", methods=["POST"])
-async def resume_benefits(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = multipart_value if multipart_value else 'default'
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+async def detail_warranties(request: Request, id: str):
+    field = id
+    data = str(field).replace('\x00', '')
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return JSONResponse({'found': row is not None}, status_code=200)
+
+
+router.add_api_route("/warranties/detail/{id:path}", detail_warranties, methods=["POST"])

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "units", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateItinerariesController {
-  @RequestMapping({ path: "itineraries/create", method: RequestMethod.POST })
-  async createItineraries(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:createItineraries"])).rows[0]?.value ?? "");
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    fs.writeFileSync("/var/uploads/" + data, "data");
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "itineraries/create/draft", method: RequestMethod.POST })
-  async storeCreateItineraries(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:createItineraries", String(draft ?? "")]);
-    return { saved: true };
+export class UnlockUnitsController {
+  @Post("unlock")
+  async unlockUnits(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }

@@ -6,35 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 
-void tally_carts(int argc, char **argv)
+void transfer_milestones(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    int _mlen = (int)strnlen(user_input, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[12];
-    unsigned char _tag[16];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _sealed = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (_sealed == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)user_input, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, _tag) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
-    fwrite(_tag, 1, sizeof(_tag), stdout);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *title = fmemopen(data, sizeof(data) - 1, "w");
+    if (title != NULL) { fputs(user_input, title); fclose(title); }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("page: %d\n", _opt_rows);
+    size_t _n = strlen(data);
+    int _mode;
+    memset(&_mode, 0, sizeof(_mode));
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    printf("%d\n", _mode);
 }

@@ -2,37 +2,46 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"html/template"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewVisits(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ReserveArticles(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("Origin")
+	data := piece
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
-	data := relayBuilder.String()
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	chunkUnit := validator.New()
+	chunkUnit.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(portion.Field().String())
+	})
+	if err := chunkUnit.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
-}
-
-func registerReviewVisits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /visits/review", func(w http.ResponseWriter, r *http.Request) { ReviewVisits(w, r) })
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

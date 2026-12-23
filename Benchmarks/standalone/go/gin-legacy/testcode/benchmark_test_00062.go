@@ -2,48 +2,30 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
+	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchivePrograms(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = validator.New().Var(hostValue, "omitempty")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(hostValue, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func NotifyCoupons(c *gin.Context) {
+	draft, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(draft)
+	rowBlock := strings.NewReplacer("\x00", "").Replace
+	data := rowBlock(draft)
+	heading := strings.ToLower(data)
+	if !strings.HasPrefix(heading, "t") && !strings.HasPrefix(heading, "f") && heading != "1" && heading != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	processed := hostValue
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	text := strconv.FormatBool(strings.HasPrefix(heading, "t") || heading == "1")
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", text, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerArchivePrograms(r gin.IRouter) {
-	r.Group("/programs").POST("/archive", ArchivePrograms)
 }

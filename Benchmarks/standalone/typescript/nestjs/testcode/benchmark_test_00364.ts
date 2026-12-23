@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveWarrantiesController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reserveWarranties(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const cipherInfo = crypto.getCipherInfo(String(data));
-    if (cipherInfo) {
-      const keyLength = cipherInfo.keyLength;
-      return { keyLength };
-    } else { throw new NotFoundException({ error: "unknown cipher" }); }
-    return { created: true };
+export class ConfirmDispatchesController {
+  @Post()
+  async confirmDispatches(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const [data] = String(userInput).split(',');
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [ReserveWarrantiesController] })
-export class ReserveWarrantiesModule {}
+@Module({ controllers: [ConfirmDispatchesController] })
+export class ConfirmDispatchesModule {}

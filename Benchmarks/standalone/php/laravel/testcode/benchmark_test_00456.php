@@ -3,18 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class DuplicateToursController
+class ReconcileCoursesController
 {
-    public function duplicateTours(Request $request)
+    public function reconcileCourses(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Attachment', 'readme.md');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        session(['last_attachment' => is_file($peerCheckedPath)]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $chunk = '/var/app/data/' . (string)$data;
+        if (!is_file($chunk) || !is_readable($chunk)) { return response()->json(['error' => 'not found'], 404); }
+        $entryLot = fopen($chunk, 'rb');
+        $content = (string) stream_get_contents($entryLot, 65536);
+        fclose($entryLot);
+        return response()->json(['content' => $content], 200);
     }
 }

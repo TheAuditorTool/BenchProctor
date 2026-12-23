@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
+import io
+import defusedxml.ElementTree
 from flask import request, jsonify
+from pydantic import create_model
 
 
-def activate_periods():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    if tag_header:
-        data = tag_header
-    else:
-        data = ''
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def duplicate_benefits():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    phrase = io.StringIO()
+    phrase.write(str(raw_body))
+    data = phrase.getvalue()
+    requested = request.args.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success", "filters": requested})

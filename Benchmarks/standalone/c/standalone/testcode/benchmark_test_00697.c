@@ -8,43 +8,37 @@
 #include <time.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
-#include <crypt.h>
+#include <openssl/hmac.h>
 #include <sqlite3.h>
 
-void approve_drivers(int argc, char **argv)
+void tally_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _pre[32];
-    unsigned int _pre_len = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_pwctx, data, strlen(data));
-    EVP_DigestFinal_ex(_pwctx, _pre, &_pre_len);
-    EVP_MD_CTX_free(_pwctx);
-    unsigned char _pre64[64];
-    EVP_EncodeBlock(_pre64, _pre, (int)_pre_len);
-    char *_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    if (_setting == NULL) return;
-    void *_cdata = NULL;
-    int _csize = 0;
-    const char *_hashed = crypt_ra((const char *)_pre64, _setting, &_cdata, &_csize);
-    free(_setting);
-    if (_hashed == NULL) { free(_cdata); return; }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _pepper[128];
+    size_t _pn = 0;
+    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
+    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
+    if (_pn == 0) return;
+    unsigned char _peppered[32];
+    unsigned int _peppered_len = 0;
+    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
     char _stored[192];
-    snprintf(_stored, sizeof(_stored), "%s", _hashed);
-    free(_cdata);
+    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "hmac_sha256$");
+    for (size_t _i = 0; _i < _peppered_len; ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _peppered[_i]);
     unsigned char _nb[4];
     if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
     char _username[24];

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,22 +20,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vehicles", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyVehiclesController {
-  @Post("notify")
-  async notifyVehicles(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyVehicles"])).rows[0]?.value ?? "");
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
-  }
-
-  @Post("notify/draft")
-  async storeNotifyVehicles(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyVehicles", String(draft ?? "")]);
-    return { saved: true };
+export class ReviewSubscriptionsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reviewSubscriptions(@Body() dto: UserInputDto, @Query("back") backQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const caption = String(backQuery ?? "/");
+    const rowPiece = String(caption);
+    if (!rowPiece.startsWith("/") || rowPiece.startsWith("//") || rowPiece.includes("\\") || /[\x00-\x20]/.test(rowPiece)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Back", rowPiece);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }
+
+@Module({ controllers: [ReviewSubscriptionsController] })
+export class ReviewSubscriptionsModule {}

@@ -36,12 +36,19 @@ public class BenchmarkTest00190 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeCollections(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.util.stream.Stream.of(cookieValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
+    public Response rankRosters(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("mirror"), "https://cdn.acmecdn.net/");
+        java.net.URI column = java.net.URI.create(sideRequested);
+        int partGroup = column.getPort() != -1 ? column.getPort() : "https".equalsIgnoreCase(column.getScheme()) ? 443 : 80;
+        String entry = (column.getScheme() + "://" + column.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + partGroup;
+        if (column.getRawUserInfo() != null || !entry.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        String cell = id != null ? id : "";
+        jakarta.ws.rs.client.Client fetchClient = jakarta.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
+        try {
+            String sample = fetchClient.target(cell).request().get(String.class);
+            response.setHeader("X-Fetch-Length", String.valueOf(sample.length()));
+        } finally { fetchClient.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

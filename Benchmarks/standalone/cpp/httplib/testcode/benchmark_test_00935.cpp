@@ -2,21 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
-#include <random>
+#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct ClosePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ClosePackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_collections(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_header_value("Origin");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    EVP_MD_CTX *entry = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int row_panel = 0;
+    EVP_DigestInit_ex(entry, EVP_sha256(), nullptr);
+    EVP_DigestUpdate(entry, data.data(), data.size());
+    EVP_DigestFinal_ex(entry, _digest, &row_panel);
+    EVP_MD_CTX_free(entry);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

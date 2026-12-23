@@ -2,34 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PriceVendors(w http.ResponseWriter, r *http.Request) {
+type PlanDispatchesHandler struct{}
+
+func (PlanDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	assembleColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	data := strings.Map(assembleColumn, authHeader)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerPlanDispatches(serveMux *http.ServeMux) {
+	serveMux.Handle("/dispatches/plan", PlanDispatchesHandler{})
 }

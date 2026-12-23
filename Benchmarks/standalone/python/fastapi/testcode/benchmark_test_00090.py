@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/receipts/rate")
-async def rate_receipts(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    eval(str(data))
-    return {"updated": True}
+@router.post("/quotes/assign")
+async def assign_quotes(request: Request):
+    sample = ((await request.form()).getlist('tags') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    if sample:
+        data = sample
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    cell_entry = os.urandom(12)
+    ciphertext = cell_entry + AESGCM(key).encrypt(cell_entry, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

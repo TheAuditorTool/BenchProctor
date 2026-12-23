@@ -3,21 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SplitLeasesController
+class PinGuestsController
 {
-    public function splitLeases(Request $request)
+    public function pinGuests(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $requested = '/var/app/data/' . (string)$data;
-        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return response()->json(['content' => $content], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $subject = file_get_contents('/dev/urandom', false, null, 0, 16);
+        $token = bin2hex($subject);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

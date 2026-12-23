@@ -3,22 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PublishPositionsController
+class TransferProductsController
 {
-    public function publishPositions(Request $request)
+    public function transferProducts(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $processed . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $chunk = (int)$data;
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $chunk . '\'');
+        $stmt->execute();
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return response()->json(['rows' => $rows], 200);
     }
 }

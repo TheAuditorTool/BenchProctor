@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/listings/create")]
-pub async fn create_listings(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(host_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        use rustls::pki_types::pem::PemObject;
-        let mut roots = rustls::RootCertStore::empty();
-        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/app/tls/ca.pem").ok()?.flatten() { roots.add(cert).ok()?; }
-        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().ok()?.with_root_certificates(roots).with_no_client_auth();
-        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
-        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = rustls::StreamOwned::new(session, socket);
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+pub async fn pin_tasks() -> HttpResponse {
+    let section = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:pin_tasks'");
+    let data = format!("{:.65535}", section);
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let field_record = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + field_record, field_record as u8);
+        for snapshot in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(snapshot.into());
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_pin_tasks(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let subject = form.get("draft").cloned().unwrap_or_default();
+    let Ok(sheet) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if sheet.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:pin_tasks", subject]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

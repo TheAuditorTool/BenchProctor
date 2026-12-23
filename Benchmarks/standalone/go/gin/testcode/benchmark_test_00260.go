@@ -2,24 +2,48 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ExtendPositionsHandler struct{}
-
-func (ExtendPositionsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func DetailLocations(c *gin.Context) {
+	userID := c.Query("id")
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+	quote := c.DefaultQuery("feed", "https://api.svc.cluster/feeds/news")
+	pageBatch, err := url.Parse(quote)
+	if err != nil || pageBatch.User != nil || strings.ContainsAny(quote, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	posting := pageBatch.Port()
+	if posting == "" {
+		switch pageBatch.Scheme {
+		case "https":
+			posting = "443"
+		case "http":
+			posting = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(pageBatch.Scheme + "://" + pageBatch.Hostname() + ":" + posting) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	log.Printf("request feed=%s", quote)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(excerpt rune) bool { return excerpt <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerDetailLocations(r gin.IRouter) {
+	r.Group("/locations").POST("/detail", DetailLocations)
 }

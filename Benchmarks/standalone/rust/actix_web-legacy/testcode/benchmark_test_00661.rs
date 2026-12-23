@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/deliveries/activate")]
-pub async fn activate_deliveries(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn update_events(req: HttpRequest) -> HttpResponse {
+    let detail = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = raw_body.chars().filter(|c| !invisible.contains(c)).collect();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    let mut card_line = detail.clone();
+    if card_line.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        card_line = format!("'{}", card_line);
     }
+    let card_line = format!("\"{}\"", card_line.replace('"', "\"\""));
+    let contact_row = [card_line.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/events/update", actix_web::web::post().to(update_events));
 }

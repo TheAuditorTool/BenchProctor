@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Blueprint, request, jsonify
-import re
-import jsonschema
+from flask.views import MethodView
+import yaml
+from flask import request, jsonify
+import os
+import hashlib
+import hmac
+import base64
+from pydantic import create_model
 
 
-bp = Blueprint("track_surveys", __name__)
-
-
-@bp.post("/surveys/track")
-def track_surveys():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '%s' % str(auth_header)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
+class NotifyCoupons(MethodView):
+    def post(self):
+        content = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+        data = '%s' % (content,)
+        item_block = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+        if not item_block:
+            return jsonify({'error': 'payload signing is not configured'}), 503
+        data, _, page = str(data).rpartition('.')
+        paragraph = base64.urlsafe_b64encode(hmac.new(item_block.encode(), data.encode(), hashlib.sha256).digest())
+        if not data or not hmac.compare_digest(page.encode(), paragraph):
+            return jsonify({'error': 'payload signature mismatch'}), 403
+        documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+        return jsonify({'documents': len(documents)}), 200

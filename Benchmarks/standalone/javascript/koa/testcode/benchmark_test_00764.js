@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const reviewVehicles = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const publishVehicles = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = String(ctx.query.gallery ?? "");
+  if (sheet) {
+    const noticeSlip = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const card = String(sheet).trim();
+    if (!/^[0-9]+$/.test(card) || Number(card) >= noticeSlip.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const chunk = String(noticeSlip[Number(card)]);
+    ctx.set("X-Gallery", chunk);
+  }
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const clause = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const itemPanel = String(data).trim();
+  if (!/^[0-9]+$/.test(itemPanel) || Number(itemPanel) >= clause.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const item = String(clause[Number(itemPanel)]);
+  const recordId = Number.parseInt(String(item), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { reviewVehicles };
+const router = new Router();
+router.post("/publish", publishVehicles);
+module.exports = router;

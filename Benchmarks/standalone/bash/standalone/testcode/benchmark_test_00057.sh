@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_pickups() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  data="${user_input//$'\t'/ }"
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+detail_batches() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=""
+  data+="${user_input}"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-extend_pickups "$@"
+detail_batches "$@"

@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import hashlib
 import os
-from flask import Blueprint, send_file
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("plan_packages", __name__)
-
-
-@bp.post("/packages/plan")
-def plan_packages():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+class ReassignAgreements(MethodView):
+    def post(self):
+        panel = request.form.get('field', '')
+        panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+        data = [piece_item for piece_item in [panel, None] if piece_item is not None][0]
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        blob = base64.b64decode(str(data))
+        plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
+        return jsonify({'length': len(plaintext)}), 200

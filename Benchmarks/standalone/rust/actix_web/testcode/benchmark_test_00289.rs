@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn duplicate_leases(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = format!("{:.65535}", field_value);
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = result.unwrap();
-    let _ = value;
+pub async fn submit_quotes(req: HttpRequest) -> HttpResponse {
+    let element = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut detail_card = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    detail_card.extend([("value", element.clone())]);
+    let data = detail_card["value"].clone();
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/quotes/submit", actix_web::web::post().to(submit_quotes));
 }

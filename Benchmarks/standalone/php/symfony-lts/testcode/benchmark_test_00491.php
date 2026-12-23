@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'enrollments_', path: '/enrollments')]
-class BatchEnrollmentsController
+#[Route(name: 'fleets_', path: '/fleets')]
+class ConfirmFleetsController
 {
-    #[Route('/batch', methods: ['POST'])]
-    public function batchEnrollments(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmFleets(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $heading = " \t";
+        $data = implode("\n", array_map(function (string $outlineRecord) use ($heading): string { return rtrim($outlineRecord, $heading); }, explode("\n", (string) $userInput)));
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

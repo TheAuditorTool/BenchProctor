@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00046 {
 
@@ -33,19 +34,25 @@ public class BenchmarkTest00046 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/workorders/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyReviews(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = normalize(tagValue);
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
+    public Response pauseWorkorders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data = String.join(" ", title.split("[ \\t]+"));
+        String sideRequested = request.getParameter("motto");
+        if (sideRequested != null) {
+            com.vladsch.flexmark.parser.Parser sentenceLeaf = com.vladsch.flexmark.parser.Parser.builder().build();
+            com.vladsch.flexmark.html.HtmlRenderer phrase = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+            String entry = phrase.render(sentenceLeaf.parse(sideRequested));
+            org.owasp.html.PolicyFactory detail = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+            String quoteGroup = detail.sanitize(entry);
+            response.setHeader("X-Motto-Length", String.valueOf(quoteGroup.length()));
         }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        String outline = org.owasp.encoder.Encode.forHtml(data);
+        String streamedHtml = "<div class=\"comment\">" + outline + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

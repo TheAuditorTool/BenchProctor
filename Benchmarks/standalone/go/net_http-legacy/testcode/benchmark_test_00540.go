@@ -2,47 +2,55 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math/bits"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseAccounts(w http.ResponseWriter, r *http.Request) {
+func ExtendMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CloseAccounts").Scan(&storedValue)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(storedValue, 10, 32)
+	column := r.URL.Query().Get("region")
+	if column == "" {
+		column = "emea"
+	}
+	draftPage := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !draftPage.MatchString(column) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(column) + ">; rel=\"self\"")
+	block := r.Header.Values("X-Tag")
+	var page string
+	if len(block) > 0 {
+		page = block[0]
+	}
+	_ = validator.New().Var(page, "omitempty")
+	regroupTile := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(regroupTile, page)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	overflow, total := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], total)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
-
-func StoreCloseAccounts(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CloseAccounts", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

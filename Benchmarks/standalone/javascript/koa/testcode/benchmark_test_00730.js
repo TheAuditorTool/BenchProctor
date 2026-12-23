@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
 
-const lockKits = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:lockKits"])).rows[0]?.value ?? "");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.body = fs.createReadStream("/var/app/data/" + data);
+const resumePortfolios = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const field = String(userInput);
+  let data;
+  switch (field.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = field.normalize('NFC'); break;
+    default: data = field; break;
+  }
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-const storeLockKits = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:lockKits", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { lockKits, storeLockKits };
+module.exports = { resumePortfolios };

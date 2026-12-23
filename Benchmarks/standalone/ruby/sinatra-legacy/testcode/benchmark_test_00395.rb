@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "erb"
 
-class PlanBranches < Sinatra::Base
+class SummarizeMilestones < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,12 @@ class PlanBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/branches/plan" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

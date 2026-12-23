@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import HTTPException
+from fastapi import APIRouter, Request
+import zlib
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
-async def tally_campaigns(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = '{}'.format(forwarded_host)
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    raise HTTPException(status_code=303, headers={'Location': str(processed)})
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
+
+
+@router.post("/contacts/lock")
+async def lock_contacts(request: Request):
+    content = (request.headers.getlist('x-tag') or [''])[0]
+    data = RequestPayload(content).value
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

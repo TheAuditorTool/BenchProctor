@@ -3,22 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReconcileLessonsController
+class ArchiveTasksController
 {
-    public function __invoke(Request $request)
+    public function archiveTasks(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($payloadKey === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $signedPayload = (string) $data;
-        $payloadDot = strrpos($signedPayload, '.');
-        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
-        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
-        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($verifiedPayload);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $strip = max(0, min((int)$userInput, 1048576));
+        $requested = (int) $strip;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

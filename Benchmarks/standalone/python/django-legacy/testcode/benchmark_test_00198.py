@@ -1,9 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.urls import path
+from django.http import JsonResponse
+from cryptography.fernet import Fernet
+import os
+from pydantic import create_model
 
 
-def pause_carriers(request):
-    xml_value = request.body.decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def detail_vendors(request):
+    excerpt = request.COOKIES.get('session_token', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = ' '.join(str(excerpt).split())
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("vendors/detail", detail_vendors, name="vendors-detail"),
+]

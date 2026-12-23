@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ReconcileAccountsController
+#[Route(name: 'budgets_', path: '/budgets')]
+class CancelBudgetsController
 {
-    #[Route(path: '/accounts/reconcile', name: 'accounts_reconcile', methods: ['POST'])]
-    public function reconcileAccounts(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelBudgets(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $parsedBool);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -28,17 +28,15 @@ public class BenchmarkTest00542 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/expenses/reassign")
-    public void reassignExpenses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(acceptValue);
-        com.vladsch.flexmark.parser.Parser mdParser = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer mdRenderer = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String mdRendered = mdRenderer.render(mdParser.parse(data));
-        org.owasp.html.PolicyFactory mdPolicy = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String processed = mdPolicy.sanitize(mdRendered);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping("/seasons/schedule")
+    public void scheduleSeasons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String panelTile = row.indexOf(':') >= 0 ? row.substring(0, row.indexOf(':')) : row;
+        new org.yaml.snakeyaml.Yaml().dump(panelTile);
+        String data = String.format("%.65536s", panelTile);
+        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

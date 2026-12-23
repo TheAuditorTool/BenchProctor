@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowPeriodsController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showPeriods(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class RatePaymentsController {
+  @RequestMapping({ path: "payments/rate", method: RequestMethod.POST })
+  async ratePayments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function recastPage(slot: string): string { return slot.normalize("NFC"); }
+    const data: string = recastPage(userInput);
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ShowPeriodsController] })
-export class ShowPeriodsModule {}

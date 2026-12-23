@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/md5.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void reconcile_grants(const httplib::Request &req, httplib::Response &res)
+void split_locations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data.data(), data.size());
-    MD5_Final(_digest, &_md5ctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("callback");
+    static const std::regex page("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, page)) std::cout << "showing callback " << _opt << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    const int note_card = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(note_card > 0 ? static_cast<std::string::size_type>(note_card) : 0, '\0');
+    if (note_card > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

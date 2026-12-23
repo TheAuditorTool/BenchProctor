@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
 
-class ConfirmPackagesController < ApplicationController
+class ConfirmShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +11,15 @@ class ConfirmPackagesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_packages
+  def confirm_shipments
     user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
-    render json: { digest: digest }
+    card = lambda do |content_page|
+      content_page.to_s.strip
+    end
+    data = card.call(user_input)
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

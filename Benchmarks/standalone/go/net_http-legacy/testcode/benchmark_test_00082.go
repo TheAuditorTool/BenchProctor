@@ -2,52 +2,34 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateAllocations(w http.ResponseWriter, r *http.Request) {
+func FinalizeEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	topic := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(topic)
+	var data string
+	if topic != "" {
+		data = topic
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	segmentBatch := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
+	rows, err := DB.Query(segmentBatch)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		http.Error(w, bindErr.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+nestedValue+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		http.Error(w, modErr.Error(), http.StatusInternalServerError)
-		return
-	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

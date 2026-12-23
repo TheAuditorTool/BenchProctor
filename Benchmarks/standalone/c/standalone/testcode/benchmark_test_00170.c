@@ -6,25 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <sys/random.h>
+#include <pthread.h>
+#include <ctype.h>
 
-void extend_articles(int argc, char **argv)
+void batch_devices(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t segment;
+    if (pthread_key_create(&segment, NULL) == 0) {
+        if (pthread_setspecific(segment, user_input) == 0) data = (const char *)pthread_getspecific(segment);
+        pthread_key_delete(segment);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    unsigned char caption_group[16];
+    if (getrandom(caption_group, sizeof(caption_group), 0) != (ssize_t)sizeof(caption_group)) return;
+    char part[33];
+    for (int sheet = 0; sheet < 16; sheet++) snprintf(part + 2 * sheet, 3, "%02x", caption_group[sheet]);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", part);
 }

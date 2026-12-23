@@ -4,25 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'bids_', path: '/bids')]
-class ReassignBidsController
+enum RescheduleProposalsBillingCycle: string
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignBids(Connection $conn)
-    {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReassignBids']) ?: '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $metrics = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
-        return new JsonResponse(['sent' => $sent], 200);
-    }
+    case Monthly = 'monthly';
+    case Annual = 'annual';
 
-    public function storeDraft(Request $request, Connection $conn)
+    public function label(): string
     {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReassignBids', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RescheduleProposalsController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $detail = RescheduleProposalsBillingCycle::tryFrom((string)$userInput);
+        $samplePage = $detail->label();
+        return new JsonResponse(['cycle' => $samplePage], 200);
     }
 }

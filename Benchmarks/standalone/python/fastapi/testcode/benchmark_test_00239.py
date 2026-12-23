@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from dataclasses import dataclass
+import jwt
+import os
+import base64
 from fastapi.responses import JSONResponse
-import re
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def reserve_milestones(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    form = FormData(payload=ua_value)
-    data = form.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session['data'] = str(processed)
-    return {"updated": True}
-
-
-router.add_api_route("/milestones/reserve", reserve_milestones, methods=["POST"])
+@router.post("/locations/review")
+async def review_locations(request: Request):
+    cell = request.headers.get('authorization', '')
+    data = base64.b64decode(cell).decode('utf-8', 'ignore')
+    requested = request.query_params.get('badge', '')
+    if requested:
+        extent_item = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + extent_item + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

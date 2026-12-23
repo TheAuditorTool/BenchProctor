@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <algorithm>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct ApproveFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void ApproveFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reconcile_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + arg + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    const std::string _opt = req.get_param_value("sort");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "sort order: " << _opt_text.data() << std::endl;
+    std::string user_input = req.matches[1].str();
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    char *_dst = new char[16];
+    std::strncpy(_dst, data.c_str(), 15);
+    _dst[15] = '\0';
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_reconcile_parcels(httplib::Server &svr)
+{
+    svr.Post("/parcels/reconcile/(.+)", [](const httplib::Request &req, httplib::Response &res) { reconcile_parcels(req, res); });
 }

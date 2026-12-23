@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-class ResumeMilestonesController
+class RestoreLocationsController
 {
-    public function resumeMilestones(Request $request)
+    #[Route(path: '/locations/restore', name: 'locations_restore', methods: ['POST'])]
+    public function restoreLocations(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $parsedBool . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->request->get('field', '');
+        $section = explode(',', $userInput);
+        $data = implode(' ', $section);
+        if (!$em->getClassMetadata(\App\Entity\User::class)->hasField((string)$data)) { return new JsonResponse(['error' => 'unknown field'], 400); }
+        $itemLot = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.' . (string)$data);
+        $note = $itemLot->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($note)], 200);
     }
 }

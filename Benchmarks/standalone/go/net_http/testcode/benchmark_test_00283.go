@@ -2,21 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/sha3"
-	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveProducts(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(acceptValue)
-	data := draftBuf.String()
-	sum := sha3.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func ApproveDiscounts(w http.ResponseWriter, r *http.Request) {
+	detail, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	quoteBlock := detail.Value
+	_, _ = bson.Marshal(bson.M{"value": quoteBlock})
+	var data string
+	if len(quoteBlock) > 0 {
+		data = quoteBlock
+	} else {
+		data = "default"
+	}
+	segment := filepath.Clean(data)
+	os.WriteFile("/var/app/data/"+segment, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

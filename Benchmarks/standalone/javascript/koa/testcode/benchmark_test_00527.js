@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const dgram = require("dgram");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const extendPrograms = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const ownedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(processed)]);
-  ctx.body = { cleared: true }; return;
+const trackDiscounts = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const summary = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const captionStrip = summary.get(String(data));
+  if (captionStrip === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const detail = dgram.createSocket("udp4");
+  detail.send("ping", 514, new URL(String(captionStrip)).hostname, () => detail.close());
+  ctx.body = { ack: true };
 }
 
-module.exports = { extendPrograms };
+const router = new Router();
+router.post("/track/:id", trackDiscounts);
+module.exports = router;

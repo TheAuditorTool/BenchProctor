@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"math"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateRewards(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
+func FinalizeCarriers(w http.ResponseWriter, r *http.Request) {
+	portion := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	recastPage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	data := strings.Map(recastPage, portion)
+	panelPart := validator.New()
+	panelPart.RegisterValidation("schema", func(row validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(row.Field().String())
+	})
+	if err := panelPart.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

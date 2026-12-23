@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_registrations() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _order=$(printf '%s' "$user_input" | xmllint --nonet --dropdtd -)
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+create_claims() {
+  extent=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *theme=//p' | head -n 1)
+  extent="${extent:-classic}"
+  local -a memo_group=("echo" "$extent")
+  "${memo_group[@]}" >> /var/app/data/theme_usage.log
+  user_input="$(cat /dev/stdin)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-cancel_registrations "$@"
+create_claims "$@"

@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import requests
-from urllib.parse import urlparse
-from flask import request, jsonify
+from flask import session
 import re
-from pydantic import create_model
+from flask import request, jsonify
+import jsonschema
 
 
-class ReassignShifts(MethodView):
+class ActivateBenefits(MethodView):
     def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-        parts = []
-        for token in str(host_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-        target_url = data
-        requests.post(str(target_url), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+        draft = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': draft}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        draft = _request_doc['value']
+        content_group = list(str(draft).split(','))
+        row = []
+        while content_group:
+            row.append(content_group.pop(0).strip())
+        data = ','.join(row)
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        session.update({'data': str(data)})
         return jsonify({"result": "success"})

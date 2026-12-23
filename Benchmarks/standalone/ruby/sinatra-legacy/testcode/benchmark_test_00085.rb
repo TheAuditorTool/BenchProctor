@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UnlockGuests < Sinatra::Base
+class ArchiveClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +17,14 @@ class UnlockGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/guests/unlock") do
-    user_input = DB[:kv_cache].where(k: "draft:unlock_guests").get(:value).to_s
-    data = format("%<value>s", value: user_input)
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+  post "/claims/archive" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    hasher = Digest::SHA256.new
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ preview: preview.to_s })
-  end
-
-  post Mustermann.new("/guests/unlock/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:unlock_guests", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ digest: digest })
   end
 end

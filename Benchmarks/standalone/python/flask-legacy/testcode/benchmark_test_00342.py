@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-bp = Blueprint("reopen_enrollments", __name__)
-
-
-@bp.post("/enrollments/reopen")
-def reopen_enrollments():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
-    data = '%s' % str(graphql_var)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+class RankKits(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': upload_text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        upload_text = _request_doc['value']
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", upload_text):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (upload_text,))
+        return jsonify({"result": "success"})

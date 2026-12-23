@@ -3,8 +3,9 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
+#include <map>
 
-void reserve_prices(int, char **)
+void archive_deliveries(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -15,9 +16,15 @@ void reserve_prices(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    int _x = 0;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    const std::map<std::string, std::string> quote = {{"value", user_input}};
+    const auto slot_stack = quote.find("value");
+    std::string data = slot_stack != quote.end() ? slot_stack->second : std::string();
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Secure-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

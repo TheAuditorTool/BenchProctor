@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
+from http.cookies import SimpleCookie
 from flask import make_response
 from flask import request, jsonify
 from pydantic import create_model
 
 
-class PriceCredits(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        parts = str(raw_body).split(',')
-        data = ' '.join(parts)
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-        return resp
+def detail_vehicles(path_param):
+    snapshot = path_param
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    adapt_slip = lambda column_piece: column_piece.strip()
+    data = adapt_slip(snapshot)
+    requested = request.args.get('locale', 'en_US')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

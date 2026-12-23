@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void assign_tickets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
-    res.set_content("ok", "text/plain");
-}
+struct PlanPurchasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_assign_tickets(httplib::Server &svr)
+void PlanPurchasesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/tickets/assign", [](const httplib::Request &req, httplib::Response &res) { assign_tickets(req, res); });
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string entry = data;
+    res.set_redirect(entry, 302);
 }

@@ -6,16 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void hold_projects(int argc, char **argv)
+void pin_appointments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    unsigned char phrase[16];
+    if (RAND_bytes(phrase, sizeof(phrase)) != 1) return;
+    char portion_column[33];
+    for (int card = 0; card < 16; card++) snprintf(portion_column + 2 * card, 3, "%02x", phrase[card]);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", portion_column);
 }

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,14 +35,18 @@ public class BenchmarkTest00347 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailSegments(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = java.util.Arrays.stream(uploadContent.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    public Response tallyPlans(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = field != null ? field : "";
+        java.util.Properties slotRow = new java.util.Properties();
+        slotRow.setProperty("value", "");
+        java.util.Properties part = new java.util.Properties(slotRow);
+        if (!title.isBlank()) { part.setProperty("value", title); }
+        String data = part.getProperty("value");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

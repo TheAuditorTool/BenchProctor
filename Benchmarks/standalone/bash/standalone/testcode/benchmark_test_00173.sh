@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_expenses() {
-  user_input="$HTTP_X_FORWARDED_HOST"
+activate_customers() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
   data=$(printf "%s" "${user_input}" | tr -s " ")
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+  quote="${HTTP_X_REGION:-emea}"
+  notice_tile='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$quote" =~ $notice_tile ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "region=$quote"
+  subject='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $subject ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-batch_expenses "$@"
+activate_customers "$@"

@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ShowDispatchesController < ApplicationController
+class PlanRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,13 @@ class ShowDispatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_dispatches
-    user_input = request.user_agent.to_s
+  def plan_rewards
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok", compact: peer_parsed_bool }
   end
 end

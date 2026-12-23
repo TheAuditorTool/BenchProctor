@@ -2,21 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+struct CacheEntry { const char *label; };
 
-void update_channels(const httplib::Request &req, httplib::Response &res)
+void price_balances(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char piece) { return piece != ' ' && piece != '\t'; }));
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing format " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    char *listing_slip = _name;
+    _name = nullptr;
+    CacheEntry _entry{listing_slip};
+    std::cout << _entry.label << std::endl;
+    delete[] listing_slip;
     res.set_content("ok", "text/plain");
 }

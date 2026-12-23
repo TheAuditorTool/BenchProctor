@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sys/random.h>
-#include <stdexcept>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-struct LockTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void create_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
+    std::string user_input = req.form.get_field("multipart_field");
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    data.reserve(user_input.size());
+    for (char cell : user_input) { if (cell == '\0') break; data.push_back(cell); }
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string extent_row = data;
+    if (!extent_row.empty() && (extent_row[0] == '=' || extent_row[0] == '+' || extent_row[0] == '-' || extent_row[0] == '@' || extent_row[0] == '\t' || extent_row[0] == '\r'))
+        extent_row.insert(extent_row.begin(), '\'');
+    std::string phrase;
+    for (char cell : extent_row) { if (cell == '"') phrase += '"'; phrase += cell; }
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user,\"" << phrase << "\",exported" << std::endl;
     res.set_content("ok", "text/plain");
 }

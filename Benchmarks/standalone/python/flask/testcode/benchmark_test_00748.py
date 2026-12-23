@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import re
+import hashlib
 from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-class SuspendClaims(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        data = ' '.join(str(multipart_value).split())
-        match = re.match(r'^[^@]+@([^@]+)$', str(data))
-        if match is None:
-            return jsonify({'error': 'not an email address'}), 400
-        domain = match.group(1)
-        return jsonify({'domain': domain}), 200
+def compose_record(raw):
+    def arrange_item():
+        return raw.strip()
+    return arrange_item
+
+def archive_warehouses():
+    sample = request.form.get('multipart_field', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    summary_block = compose_record(sample)
+    data = summary_block()
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

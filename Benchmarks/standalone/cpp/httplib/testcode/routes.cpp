@@ -2,2058 +2,2058 @@
 
 typedef void (*HttplibHandler)(const httplib::Request &, httplib::Response &);
 
-void rate_enrollments(const httplib::Request &, httplib::Response &);
-struct AssignPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_visits(const httplib::Request &, httplib::Response &);
-void transfer_bids(const httplib::Request &, httplib::Response &);
-struct ApproveTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void hold_rewards(const httplib::Request &, httplib::Response &);
-void pause_accounts(const httplib::Request &, httplib::Response &);
-void close_fleets(const httplib::Request &, httplib::Response &);
-struct UpdateOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PublishKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void submit_facilities(const httplib::Request &, httplib::Response &);
-void summarize_tasks(const httplib::Request &, httplib::Response &);
-void activate_vendors(const httplib::Request &, httplib::Response &);
-void pause_categories(const httplib::Request &, httplib::Response &);
-struct AssignPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_inspections(httplib::Server &);
-struct SplitEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SubmitCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void cancel_deposits(const httplib::Request &, httplib::Response &);
-void resume_plans(const httplib::Request &, httplib::Response &);
-void reserve_discounts(const httplib::Request &, httplib::Response &);
-void submit_purchases(const httplib::Request &, httplib::Response &);
-void suspend_prescriptions(const httplib::Request &, httplib::Response &);
-void pin_grants(const httplib::Request &, httplib::Response &);
-void hold_discounts(const httplib::Request &, httplib::Response &);
-void assign_bookings(const httplib::Request &, httplib::Response &);
-void register_batch_budgets(httplib::Server &);
-void register_cancel_ratings(httplib::Server &);
-void settle_ratings(const httplib::Request &, httplib::Response &);
-void prioritize_invoices(const httplib::Request &, httplib::Response &);
-struct AssignExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PlanMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void estimate_payouts(const httplib::Request &, httplib::Response &);
-void lock_orders(const httplib::Request &, httplib::Response &);
-void register_transfer_shifts(httplib::Server &);
-struct FinalizeSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_portfolios(const httplib::Request &, httplib::Response &);
-void reschedule_warranties(const httplib::Request &, httplib::Response &);
-void submit_coupons(const httplib::Request &, httplib::Response &);
-void close_trips(const httplib::Request &, httplib::Response &);
-void pin_patients(const httplib::Request &, httplib::Response &);
-void merge_jobs(const httplib::Request &, httplib::Response &);
-void register_split_portfolios(httplib::Server &);
-struct HoldGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void restore_locations(const httplib::Request &, httplib::Response &);
-void rank_guests(const httplib::Request &, httplib::Response &);
-void merge_accounts(const httplib::Request &, httplib::Response &);
-void reconcile_articles(const httplib::Request &, httplib::Response &);
-struct LockCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void prioritize_periods(const httplib::Request &, httplib::Response &);
-struct SummarizeCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void batch_donations(const httplib::Request &, httplib::Response &);
-void register_settle_dispatches(httplib::Server &);
-void register_update_shifts(httplib::Server &);
-void extend_forecasts(const httplib::Request &, httplib::Response &);
-void approve_lots(const httplib::Request &, httplib::Response &);
-void register_hold_badges(httplib::Server &);
-struct PriceTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_plan_collections(httplib::Server &);
-void summarize_drivers(const httplib::Request &, httplib::Response &);
-struct TrackVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void duplicate_devices(const httplib::Request &, httplib::Response &);
-void settle_invoices(const httplib::Request &, httplib::Response &);
-void register_update_payouts(httplib::Server &);
-struct CloseInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ScheduleCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_drivers(const httplib::Request &, httplib::Response &);
-void notify_jobs(const httplib::Request &, httplib::Response &);
-void hold_projects(const httplib::Request &, httplib::Response &);
-void register_finalize_installments(httplib::Server &);
-void register_confirm_allocations(httplib::Server &);
-struct EstimateForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_activate_warranties(httplib::Server &);
-struct CancelSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void submit_bookings(const httplib::Request &, httplib::Response &);
-void detail_quotes(const httplib::Request &, httplib::Response &);
-struct ActivateWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ShowCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_finalize_parcels(httplib::Server &);
-void register_assign_refunds(httplib::Server &);
-struct PriceDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_lock_itineraries(httplib::Server &);
-void approve_donations(const httplib::Request &, httplib::Response &);
-void approve_reviews(const httplib::Request &, httplib::Response &);
-void register_close_balances(httplib::Server &);
-void register_batch_programs(httplib::Server &);
-void suspend_enrollments(const httplib::Request &, httplib::Response &);
-void archive_tenants(const httplib::Request &, httplib::Response &);
-void merge_reservations(const httplib::Request &, httplib::Response &);
-struct ArchiveVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_create_prescriptions(httplib::Server &);
-void track_itineraries(const httplib::Request &, httplib::Response &);
-void create_lots(const httplib::Request &, httplib::Response &);
-void list_workorders(const httplib::Request &, httplib::Response &);
-struct RestoreDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_tasks(const httplib::Request &, httplib::Response &);
-struct ReassignEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_notify_balances(httplib::Server &);
-void activate_departments(const httplib::Request &, httplib::Response &);
-void register_settle_returns(httplib::Server &);
-struct PinCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void activate_lessons(const httplib::Request &, httplib::Response &);
-void register_finalize_grants(httplib::Server &);
-void restore_tasks(const httplib::Request &, httplib::Response &);
-struct LockReceiptsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_rank_devices(httplib::Server &);
-void batch_deposits(const httplib::Request &, httplib::Response &);
-void register_reassign_kits(httplib::Server &);
-struct ShowAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_addresses(const httplib::Request &, httplib::Response &);
-void prioritize_visits(const httplib::Request &, httplib::Response &);
-void merge_purchases(const httplib::Request &, httplib::Response &);
-void tally_reviews(const httplib::Request &, httplib::Response &);
-void schedule_contacts(const httplib::Request &, httplib::Response &);
-void duplicate_allocations(const httplib::Request &, httplib::Response &);
-void suspend_prices(const httplib::Request &, httplib::Response &);
-struct CancelBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PinVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_pin_proposals(httplib::Server &);
-struct ScheduleAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct LockBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_review_packages(httplib::Server &);
-void register_settle_proposals(httplib::Server &);
-void duplicate_refunds(const httplib::Request &, httplib::Response &);
-void cancel_articles(const httplib::Request &, httplib::Response &);
-struct ShowDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void show_warehouses(const httplib::Request &, httplib::Response &);
-void unlock_installments(const httplib::Request &, httplib::Response &);
-void register_resume_carts(httplib::Server &);
-struct ScheduleWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void schedule_quotes(const httplib::Request &, httplib::Response &);
-void register_create_milestones(httplib::Server &);
-struct DetailProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_archive_claims(httplib::Server &);
-void register_plan_estimates(httplib::Server &);
-struct ShowQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReconcileDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void show_loans(const httplib::Request &, httplib::Response &);
-struct MergeLessonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PlanEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reopen_tours(const httplib::Request &, httplib::Response &);
-struct FinalizeArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reserve_parcels(httplib::Server &);
-void restore_donations(const httplib::Request &, httplib::Response &);
-struct ReconcileParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_badges(const httplib::Request &, httplib::Response &);
-struct SplitInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReassignCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_track_contacts(httplib::Server &);
-struct ReopenEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_extend_benefits(httplib::Server &);
-struct SuspendPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RestoreTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_credits(const httplib::Request &, httplib::Response &);
-void register_plan_packages(httplib::Server &);
-void lock_rewards(const httplib::Request &, httplib::Response &);
-void reserve_trips(const httplib::Request &, httplib::Response &);
-void register_prioritize_fulfillments(httplib::Server &);
-void detail_articles(const httplib::Request &, httplib::Response &);
-struct SuspendPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void prioritize_portfolios(const httplib::Request &, httplib::Response &);
-struct PinToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void rank_promotions(const httplib::Request &, httplib::Response &);
-void register_settle_memberships(httplib::Server &);
-void reserve_batches(const httplib::Request &, httplib::Response &);
-void review_reviews(const httplib::Request &, httplib::Response &);
-void register_rank_tickets(httplib::Server &);
-void register_prioritize_courses(httplib::Server &);
-struct ReconcilePatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void unlock_portfolios(const httplib::Request &, httplib::Response &);
-void register_cancel_prescriptions(httplib::Server &);
-void track_menus(const httplib::Request &, httplib::Response &);
-struct ReserveLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void duplicate_rentals(const httplib::Request &, httplib::Response &);
-struct DetailWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_discounts(const httplib::Request &, httplib::Response &);
-void estimate_customers(const httplib::Request &, httplib::Response &);
-struct TallyTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reassign_enrollments(const httplib::Request &, httplib::Response &);
-void register_reassign_projects(httplib::Server &);
-struct DetailMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_update_categories(httplib::Server &);
-struct PauseReviewsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_products(const httplib::Request &, httplib::Response &);
-void approve_loans(const httplib::Request &, httplib::Response &);
-void cancel_assets(const httplib::Request &, httplib::Response &);
-struct UnlockBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_prioritize_payments(httplib::Server &);
-struct DuplicateVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_close_tasks(httplib::Server &);
-void plan_lots(const httplib::Request &, httplib::Response &);
-void reserve_payments(const httplib::Request &, httplib::Response &);
-void assign_reservations(const httplib::Request &, httplib::Response &);
-void register_lock_patients(httplib::Server &);
-void reopen_accounts(const httplib::Request &, httplib::Response &);
-void archive_prescriptions(const httplib::Request &, httplib::Response &);
-void close_articles(const httplib::Request &, httplib::Response &);
-void publish_jobs(const httplib::Request &, httplib::Response &);
-struct SuspendPickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_venues(const httplib::Request &, httplib::Response &);
-void restore_grants(const httplib::Request &, httplib::Response &);
-void batch_guests(const httplib::Request &, httplib::Response &);
-void rate_rentals(const httplib::Request &, httplib::Response &);
-struct ApproveBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_submit_claims(httplib::Server &);
-void suspend_stores(const httplib::Request &, httplib::Response &);
-void lock_leads(const httplib::Request &, httplib::Response &);
-void confirm_units(const httplib::Request &, httplib::Response &);
-void register_cancel_venues(httplib::Server &);
-void suspend_tickets(const httplib::Request &, httplib::Response &);
-void finalize_memberships(const httplib::Request &, httplib::Response &);
-struct LockVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PauseAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PlanShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reconcile_periods(httplib::Server &);
-void confirm_discounts(const httplib::Request &, httplib::Response &);
-struct UnlockDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ConfirmJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ScheduleTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reopen_benefits(const httplib::Request &, httplib::Response &);
-void finalize_workorders(const httplib::Request &, httplib::Response &);
-void assign_fleets(const httplib::Request &, httplib::Response &);
-struct ExtendTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void batch_purchases(const httplib::Request &, httplib::Response &);
-void assign_discounts(const httplib::Request &, httplib::Response &);
-void summarize_milestones(const httplib::Request &, httplib::Response &);
-void register_price_categories(httplib::Server &);
-struct DuplicateCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pin_lessons(const httplib::Request &, httplib::Response &);
-void register_rate_payouts(httplib::Server &);
-void register_restore_batches(httplib::Server &);
-void register_close_courses(httplib::Server &);
-void register_pause_channels(httplib::Server &);
-void list_departments(const httplib::Request &, httplib::Response &);
-void register_estimate_tasks(httplib::Server &);
-void resume_enrollments(const httplib::Request &, httplib::Response &);
-void register_finalize_campaigns(httplib::Server &);
-void register_reconcile_stores(httplib::Server &);
-struct NotifyPlansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_detail_prices(httplib::Server &);
-void transfer_addresses(const httplib::Request &, httplib::Response &);
-void create_budgets(const httplib::Request &, httplib::Response &);
-void register_update_memberships(httplib::Server &);
-struct SummarizeParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_contacts(const httplib::Request &, httplib::Response &);
-void confirm_subscriptions(const httplib::Request &, httplib::Response &);
-void register_activate_trainings(httplib::Server &);
-void archive_invoices(const httplib::Request &, httplib::Response &);
-void register_rate_benefits(httplib::Server &);
-void summarize_collections(const httplib::Request &, httplib::Response &);
-void notify_lessons(const httplib::Request &, httplib::Response &);
-void rate_clinics(const httplib::Request &, httplib::Response &);
-void settle_purchases(const httplib::Request &, httplib::Response &);
-void split_kits(const httplib::Request &, httplib::Response &);
-void notify_vendors(const httplib::Request &, httplib::Response &);
-void reserve_segments(const httplib::Request &, httplib::Response &);
-struct UnlockProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_reviews(const httplib::Request &, httplib::Response &);
-void archive_discounts(const httplib::Request &, httplib::Response &);
-void register_unlock_wishlists(httplib::Server &);
-void plan_credits(const httplib::Request &, httplib::Response &);
-void split_reviews(const httplib::Request &, httplib::Response &);
-void register_summarize_benefits(httplib::Server &);
-void register_settle_surveys(httplib::Server &);
-void price_carriers(const httplib::Request &, httplib::Response &);
-void register_assign_deliveries(httplib::Server &);
-void schedule_shipments(const httplib::Request &, httplib::Response &);
-void settle_prescriptions(const httplib::Request &, httplib::Response &);
-void confirm_positions(const httplib::Request &, httplib::Response &);
-void register_schedule_subscriptions(httplib::Server &);
-void register_resume_rewards(httplib::Server &);
-struct ScheduleReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_coupons(const httplib::Request &, httplib::Response &);
-struct TransferVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_detail_venues(httplib::Server &);
-void approve_inspections(const httplib::Request &, httplib::Response &);
-void register_update_enrollments(httplib::Server &);
-void show_forecasts(const httplib::Request &, httplib::Response &);
-struct ExtendProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void track_donations(const httplib::Request &, httplib::Response &);
-struct PublishSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_trips(const httplib::Request &, httplib::Response &);
-void create_transfers(const httplib::Request &, httplib::Response &);
-void rank_deliveries(const httplib::Request &, httplib::Response &);
-void price_enrollments(const httplib::Request &, httplib::Response &);
-void transfer_positions(const httplib::Request &, httplib::Response &);
-struct DetailDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reschedule_memberships(httplib::Server &);
-void register_unlock_benefits(httplib::Server &);
-struct ScheduleBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_tours(httplib::Server &);
-struct ReviewProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct AssignChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void publish_lessons(const httplib::Request &, httplib::Response &);
-void activate_claims(const httplib::Request &, httplib::Response &);
-void update_deliveries(const httplib::Request &, httplib::Response &);
-struct PriceInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_confirm_reviews(httplib::Server &);
-void transfer_balances(const httplib::Request &, httplib::Response &);
-void register_update_transfers(httplib::Server &);
-void register_merge_bookings(httplib::Server &);
-void unlock_campaigns(const httplib::Request &, httplib::Response &);
-void register_batch_payouts(httplib::Server &);
-struct DuplicateEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_fleets(const httplib::Request &, httplib::Response &);
-struct TransferRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void hold_balances(const httplib::Request &, httplib::Response &);
-void cancel_tours(const httplib::Request &, httplib::Response &);
-struct LockEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_trips(httplib::Server &);
-void activate_vehicles(const httplib::Request &, httplib::Response &);
-void reopen_units(const httplib::Request &, httplib::Response &);
-void settle_locations(const httplib::Request &, httplib::Response &);
-void rank_bids(const httplib::Request &, httplib::Response &);
-void extend_patients(const httplib::Request &, httplib::Response &);
-struct ReassignClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void show_courses(const httplib::Request &, httplib::Response &);
-struct ReassignFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_listings(const httplib::Request &, httplib::Response &);
-void reconcile_balances(const httplib::Request &, httplib::Response &);
-struct ListTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReconcileTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void approve_articles(const httplib::Request &, httplib::Response &);
-void reopen_warranties(const httplib::Request &, httplib::Response &);
-void register_update_kits(httplib::Server &);
-void cancel_prices(const httplib::Request &, httplib::Response &);
-void rate_returns(const httplib::Request &, httplib::Response &);
-void pin_clinics(const httplib::Request &, httplib::Response &);
-void register_pause_plans(httplib::Server &);
-struct ArchivePickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void transfer_stores(const httplib::Request &, httplib::Response &);
-void lock_rentals(const httplib::Request &, httplib::Response &);
-void register_price_workorders(httplib::Server &);
-void publish_listings(const httplib::Request &, httplib::Response &);
-void register_show_budgets(httplib::Server &);
-void register_create_packages(httplib::Server &);
-struct UnlockDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void lock_positions(const httplib::Request &, httplib::Response &);
-void create_carts(const httplib::Request &, httplib::Response &);
-void duplicate_periods(const httplib::Request &, httplib::Response &);
-struct MergeProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pin_leads(const httplib::Request &, httplib::Response &);
-void register_rate_bids(httplib::Server &);
-void reopen_ratings(const httplib::Request &, httplib::Response &);
-struct ScheduleRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct MergeDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RankCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_lock_deliveries(httplib::Server &);
-void tally_positions(const httplib::Request &, httplib::Response &);
-void pause_ratings(const httplib::Request &, httplib::Response &);
-void register_create_subscriptions(httplib::Server &);
-void notify_deposits(const httplib::Request &, httplib::Response &);
-void register_pause_leases(httplib::Server &);
-struct SuspendDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void rate_estimates(const httplib::Request &, httplib::Response &);
-void submit_assets(const httplib::Request &, httplib::Response &);
-struct PublishWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SettleEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UpdateTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_resume_courses(httplib::Server &);
-void reassign_articles(const httplib::Request &, httplib::Response &);
-void register_activate_budgets(httplib::Server &);
-struct ScheduleProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reopen_leads(const httplib::Request &, httplib::Response &);
-void register_price_memberships(httplib::Server &);
-void merge_memberships(const httplib::Request &, httplib::Response &);
-void update_milestones(const httplib::Request &, httplib::Response &);
-void detail_trips(const httplib::Request &, httplib::Response &);
-void reassign_tasks(const httplib::Request &, httplib::Response &);
-void approve_visits(const httplib::Request &, httplib::Response &);
-void detail_events(const httplib::Request &, httplib::Response &);
-struct BatchVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void resume_coupons(const httplib::Request &, httplib::Response &);
-void show_departments(const httplib::Request &, httplib::Response &);
-void confirm_fleets(const httplib::Request &, httplib::Response &);
-void reserve_wishlists(const httplib::Request &, httplib::Response &);
-void approve_memberships(const httplib::Request &, httplib::Response &);
-struct SubmitFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void unlock_clinics(const httplib::Request &, httplib::Response &);
-void transfer_contracts(const httplib::Request &, httplib::Response &);
-void register_transfer_listings(httplib::Server &);
-struct DetailTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct LockInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void list_batches(const httplib::Request &, httplib::Response &);
-void register_reschedule_timesheets(httplib::Server &);
-void submit_itineraries(const httplib::Request &, httplib::Response &);
-void publish_campaigns(const httplib::Request &, httplib::Response &);
-void estimate_vouchers(const httplib::Request &, httplib::Response &);
-struct ReassignAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_confirm_menus(httplib::Server &);
-void notify_stores(const httplib::Request &, httplib::Response &);
-struct ReserveVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void track_payouts(const httplib::Request &, httplib::Response &);
-struct CloseBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void archive_teams(const httplib::Request &, httplib::Response &);
-void register_batch_categories(httplib::Server &);
-void duplicate_appointments(const httplib::Request &, httplib::Response &);
-void register_reserve_tours(httplib::Server &);
-void reconcile_programs(const httplib::Request &, httplib::Response &);
-struct ListInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void duplicate_workorders(const httplib::Request &, httplib::Response &);
-struct ActivateRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UnlockBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct BatchWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct LockPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void confirm_campaigns(const httplib::Request &, httplib::Response &);
-void tally_transfers(const httplib::Request &, httplib::Response &);
-void reschedule_packages(const httplib::Request &, httplib::Response &);
-struct LockChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UpdateProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void resume_categories(const httplib::Request &, httplib::Response &);
-struct ConfirmAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_list_customers(httplib::Server &);
-void track_invoices(const httplib::Request &, httplib::Response &);
-void price_portfolios(const httplib::Request &, httplib::Response &);
-void pause_badges(const httplib::Request &, httplib::Response &);
-void summarize_allocations(const httplib::Request &, httplib::Response &);
-void prioritize_categories(const httplib::Request &, httplib::Response &);
-void submit_tours(const httplib::Request &, httplib::Response &);
-struct ReserveExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SplitInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct TransferRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void rank_terms(const httplib::Request &, httplib::Response &);
-void review_stores(const httplib::Request &, httplib::Response &);
-void cancel_memberships(const httplib::Request &, httplib::Response &);
-struct ScheduleReceiptsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void track_rentals(const httplib::Request &, httplib::Response &);
-struct PinRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_duplicate_credits(httplib::Server &);
-void register_hold_tasks(httplib::Server &);
-void confirm_timesheets(const httplib::Request &, httplib::Response &);
-struct RankVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_list_courses(httplib::Server &);
-struct RestoreMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct CreateReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_pause_coupons(httplib::Server &);
-struct EstimateBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_track_facilities(httplib::Server &);
-void duplicate_lessons(const httplib::Request &, httplib::Response &);
-void register_transfer_departments(httplib::Server &);
-struct FinalizeWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_guests(const httplib::Request &, httplib::Response &);
-struct ReviewTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void assign_purchases(const httplib::Request &, httplib::Response &);
-struct TransferSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void merge_drivers(const httplib::Request &, httplib::Response &);
-void duplicate_tenants(const httplib::Request &, httplib::Response &);
-void suspend_trips(const httplib::Request &, httplib::Response &);
-void register_create_reviews(httplib::Server &);
-void resume_tickets(const httplib::Request &, httplib::Response &);
-void schedule_deposits(const httplib::Request &, httplib::Response &);
-void archive_segments(const httplib::Request &, httplib::Response &);
-void settle_visits(const httplib::Request &, httplib::Response &);
-void register_restore_guests(httplib::Server &);
-void lock_trainings(const httplib::Request &, httplib::Response &);
-void plan_benefits(const httplib::Request &, httplib::Response &);
-struct PriceBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PinFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_appointments(const httplib::Request &, httplib::Response &);
-void assign_benefits(const httplib::Request &, httplib::Response &);
-struct ReassignDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void transfer_lots(const httplib::Request &, httplib::Response &);
-void reserve_ratings(const httplib::Request &, httplib::Response &);
-void register_resume_discounts(httplib::Server &);
-void reschedule_transfers(const httplib::Request &, httplib::Response &);
-void register_summarize_balances(httplib::Server &);
-struct ReassignLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_create_dispatches(httplib::Server &);
-void register_activate_milestones(httplib::Server &);
+void reopen_discounts(const httplib::Request &, httplib::Response &);
+void cancel_packages(const httplib::Request &, httplib::Response &);
+void register_list_payouts(httplib::Server &);
+void register_archive_tickets(httplib::Server &);
+void rank_courses(const httplib::Request &, httplib::Response &);
+void tally_fulfillments(const httplib::Request &, httplib::Response &);
+void register_duplicate_budgets(httplib::Server &);
+void notify_badges(const httplib::Request &, httplib::Response &);
+void register_cancel_invoices(httplib::Server &);
+void archive_coupons(const httplib::Request &, httplib::Response &);
+void register_reopen_terms(httplib::Server &);
+void approve_shifts(const httplib::Request &, httplib::Response &);
+void hold_carts(const httplib::Request &, httplib::Response &);
+void register_schedule_contacts(httplib::Server &);
+void cancel_contracts(const httplib::Request &, httplib::Response &);
+void merge_milestones(const httplib::Request &, httplib::Response &);
+void prioritize_vendors(const httplib::Request &, httplib::Response &);
+struct RescheduleTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct HoldDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SettleClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 void restore_portfolios(const httplib::Request &, httplib::Response &);
-struct MergeSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void restore_reservations(const httplib::Request &, httplib::Response &);
-void pin_subscriptions(const httplib::Request &, httplib::Response &);
-void update_ratings(const httplib::Request &, httplib::Response &);
-void review_contracts(const httplib::Request &, httplib::Response &);
-void tally_workorders(const httplib::Request &, httplib::Response &);
-struct DuplicateShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RescheduleDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reconcile_promotions(httplib::Server &);
-struct LockCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RestoreChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_programs(httplib::Server &);
-void register_detail_tickets(httplib::Server &);
-struct ReserveInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UnlockContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct CreateContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_track_returns(httplib::Server &);
+void review_warranties(const httplib::Request &, httplib::Response &);
+struct LockInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RestoreVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_shifts(const httplib::Request &, httplib::Response &);
+struct RescheduleBidsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_transfer_grants(httplib::Server &);
+void tally_seasons(const httplib::Request &, httplib::Response &);
+struct ListTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_proposals(const httplib::Request &, httplib::Response &);
+void register_schedule_categories(httplib::Server &);
+void pin_rosters(const httplib::Request &, httplib::Response &);
+void estimate_grants(const httplib::Request &, httplib::Response &);
+struct DetailArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_patients(const httplib::Request &, httplib::Response &);
+void update_visits(const httplib::Request &, httplib::Response &);
+void plan_credits(const httplib::Request &, httplib::Response &);
 struct RankExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PauseCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_review_events(httplib::Server &);
-void register_close_transfers(httplib::Server &);
-struct DetailRatingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_assign_prices(httplib::Server &);
-void register_estimate_shifts(httplib::Server &);
-void register_show_purchases(httplib::Server &);
-struct ReconcileItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void batch_shifts(const httplib::Request &, httplib::Response &);
-struct SplitContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_rate_terms(httplib::Server &);
-void register_summarize_dispatches(httplib::Server &);
-void notify_units(const httplib::Request &, httplib::Response &);
-struct CloseClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct FinalizeExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void notify_products(const httplib::Request &, httplib::Response &);
-struct BatchTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void extend_carts(const httplib::Request &, httplib::Response &);
-struct ReopenContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void publish_dispatches(const httplib::Request &, httplib::Response &);
-struct BatchAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void restore_projects(const httplib::Request &, httplib::Response &);
-struct UnlockTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void unlock_proposals(const httplib::Request &, httplib::Response &);
-void lock_proposals(const httplib::Request &, httplib::Response &);
-struct PrioritizeBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct MergeCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void review_leases(const httplib::Request &, httplib::Response &);
-void finalize_discounts(const httplib::Request &, httplib::Response &);
-struct TallyJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_fleets(const httplib::Request &, httplib::Response &);
-struct ApproveSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reassign_milestones(httplib::Server &);
-struct ResumeFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void summarize_prescriptions(const httplib::Request &, httplib::Response &);
-struct ExtendDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reassign_leads(httplib::Server &);
-void transfer_payments(const httplib::Request &, httplib::Response &);
-struct PriceToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SettleWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_tally_carriers(httplib::Server &);
-void split_venues(const httplib::Request &, httplib::Response &);
-void estimate_tickets(const httplib::Request &, httplib::Response &);
-void schedule_courses(const httplib::Request &, httplib::Response &);
-struct MergeBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ApproveFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reassign_positions(const httplib::Request &, httplib::Response &);
-void notify_bookings(const httplib::Request &, httplib::Response &);
-void price_positions(const httplib::Request &, httplib::Response &);
-void price_reviews(const httplib::Request &, httplib::Response &);
-struct ListBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void track_balances(const httplib::Request &, httplib::Response &);
-void restore_listings(const httplib::Request &, httplib::Response &);
-struct SuspendTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void resume_promotions(const httplib::Request &, httplib::Response &);
-struct ListCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_listings(const httplib::Request &, httplib::Response &);
-void settle_receipts(const httplib::Request &, httplib::Response &);
-void register_reschedule_trainings(httplib::Server &);
-void reserve_vendors(const httplib::Request &, httplib::Response &);
-struct ConfirmWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_unlock_allocations(httplib::Server &);
-void resume_transfers(const httplib::Request &, httplib::Response &);
-struct MergeProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct AssignVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void confirm_leads(const httplib::Request &, httplib::Response &);
-struct LockCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void resume_menus(const httplib::Request &, httplib::Response &);
-void hold_drivers(const httplib::Request &, httplib::Response &);
-void finalize_pickups(const httplib::Request &, httplib::Response &);
-struct DetailFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void schedule_memberships(const httplib::Request &, httplib::Response &);
-void track_prices(const httplib::Request &, httplib::Response &);
-void resume_trips(const httplib::Request &, httplib::Response &);
-struct LockStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void lock_portfolios(const httplib::Request &, httplib::Response &);
-void track_reviews(const httplib::Request &, httplib::Response &);
-void register_publish_proposals(httplib::Server &);
-void archive_devices(const httplib::Request &, httplib::Response &);
-void register_reconcile_refunds(httplib::Server &);
-struct LockRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_rate_drivers(httplib::Server &);
-void show_branches(const httplib::Request &, httplib::Response &);
-void prioritize_tours(const httplib::Request &, httplib::Response &);
-void register_reserve_promotions(httplib::Server &);
-struct SubmitBidsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RankPositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_plan_listings(httplib::Server &);
-void register_activate_tenants(httplib::Server &);
-void notify_invoices(const httplib::Request &, httplib::Response &);
-struct SubmitChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct CloseAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_positions(const httplib::Request &, httplib::Response &);
-struct SuspendProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ListRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void create_programs(const httplib::Request &, httplib::Response &);
-void resume_patients(const httplib::Request &, httplib::Response &);
-void show_rewards(const httplib::Request &, httplib::Response &);
-void register_tally_purchases(httplib::Server &);
-void cancel_projects(const httplib::Request &, httplib::Response &);
-void register_resume_channels(httplib::Server &);
-struct MergeAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ClosePaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_extend_courses(httplib::Server &);
-void register_reopen_venues(httplib::Server &);
-void summarize_events(const httplib::Request &, httplib::Response &);
-void rank_appointments(const httplib::Request &, httplib::Response &);
-struct PrioritizeFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reschedule_positions(const httplib::Request &, httplib::Response &);
-void lock_pickups(const httplib::Request &, httplib::Response &);
-void pause_partners(const httplib::Request &, httplib::Response &);
-struct PublishInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void list_projects(const httplib::Request &, httplib::Response &);
-void activate_contracts(const httplib::Request &, httplib::Response &);
-struct TransferBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void activate_credits(const httplib::Request &, httplib::Response &);
-struct SubmitBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void transfer_reviews(const httplib::Request &, httplib::Response &);
-void register_plan_drivers(httplib::Server &);
-struct ConfirmTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void confirm_dispatches(const httplib::Request &, httplib::Response &);
-void register_resume_badges(httplib::Server &);
-struct ApproveDeliveriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_batch_badges(httplib::Server &);
-void register_transfer_pledges(httplib::Server &);
-void register_submit_batches(httplib::Server &);
-void review_partners(const httplib::Request &, httplib::Response &);
-struct UpdateAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ListContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_bids(const httplib::Request &, httplib::Response &);
-void create_bookings(const httplib::Request &, httplib::Response &);
-void transfer_products(const httplib::Request &, httplib::Response &);
-void create_jobs(const httplib::Request &, httplib::Response &);
-struct TransferCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_returns(const httplib::Request &, httplib::Response &);
-struct SuspendChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reserve_registrations(const httplib::Request &, httplib::Response &);
-void prioritize_transfers(const httplib::Request &, httplib::Response &);
-struct FinalizeBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void cancel_customers(const httplib::Request &, httplib::Response &);
-struct HoldCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void split_discounts(const httplib::Request &, httplib::Response &);
-void plan_projects(const httplib::Request &, httplib::Response &);
-struct CreateWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_tickets(const httplib::Request &, httplib::Response &);
-void transfer_rewards(const httplib::Request &, httplib::Response &);
-void reopen_agreements(const httplib::Request &, httplib::Response &);
-struct AssignTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_estimate_dispatches(httplib::Server &);
-void register_notify_addresses(httplib::Server &);
-void summarize_kits(const httplib::Request &, httplib::Response &);
-void suspend_benefits(const httplib::Request &, httplib::Response &);
-struct ResumeVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void transfer_units(const httplib::Request &, httplib::Response &);
-struct ReassignCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SplitSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void detail_carriers(const httplib::Request &, httplib::Response &);
-struct RateExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void duplicate_invoices(const httplib::Request &, httplib::Response &);
-struct SummarizeInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct CancelKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void hold_bids(const httplib::Request &, httplib::Response &);
-void reschedule_leads(const httplib::Request &, httplib::Response &);
-struct ReviewWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void assign_customers(const httplib::Request &, httplib::Response &);
-void settle_articles(const httplib::Request &, httplib::Response &);
-void restore_tours(const httplib::Request &, httplib::Response &);
-void register_plan_patients(httplib::Server &);
-void price_suppliers(const httplib::Request &, httplib::Response &);
-void suspend_allocations(const httplib::Request &, httplib::Response &);
-void lock_devices(const httplib::Request &, httplib::Response &);
-void review_deliveries(const httplib::Request &, httplib::Response &);
-struct TallyRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void cancel_visits(const httplib::Request &, httplib::Response &);
-void register_rank_stores(httplib::Server &);
-void cancel_estimates(const httplib::Request &, httplib::Response &);
-void close_warranties(const httplib::Request &, httplib::Response &);
-struct RescheduleGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void rate_orders(const httplib::Request &, httplib::Response &);
-struct ReviewDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PublishDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct FinalizeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void suspend_registrations(const httplib::Request &, httplib::Response &);
-void reconcile_branches(const httplib::Request &, httplib::Response &);
-void register_reopen_lots(httplib::Server &);
-void split_projects(const httplib::Request &, httplib::Response &);
-void register_reserve_guests(httplib::Server &);
-void submit_shifts(const httplib::Request &, httplib::Response &);
-struct PauseAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void confirm_payouts(const httplib::Request &, httplib::Response &);
-void archive_reviews(const httplib::Request &, httplib::Response &);
-struct ActivateGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RatePartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_lock_tenants(httplib::Server &);
-struct PauseWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pin_promotions(const httplib::Request &, httplib::Response &);
-void register_notify_visits(httplib::Server &);
-struct ArchiveCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reschedule_leases(const httplib::Request &, httplib::Response &);
-void activate_bids(const httplib::Request &, httplib::Response &);
-void submit_clinics(const httplib::Request &, httplib::Response &);
-struct ReserveClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void rank_carts(const httplib::Request &, httplib::Response &);
-struct AssignDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_shipments(const httplib::Request &, httplib::Response &);
-void register_cancel_inspections(httplib::Server &);
-struct ExtendPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void detail_rosters(const httplib::Request &, httplib::Response &);
-struct CancelSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ListInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_contacts(const httplib::Request &, httplib::Response &);
-struct EstimateVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_reviews(const httplib::Request &, httplib::Response &);
-void close_workorders(const httplib::Request &, httplib::Response &);
-struct TallyUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct FinalizeMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_categories(const httplib::Request &, httplib::Response &);
-void update_lots(const httplib::Request &, httplib::Response &);
-void reopen_purchases(const httplib::Request &, httplib::Response &);
-void lock_bids(const httplib::Request &, httplib::Response &);
-void reassign_deposits(const httplib::Request &, httplib::Response &);
-void archive_vendors(const httplib::Request &, httplib::Response &);
-void hold_quotes(const httplib::Request &, httplib::Response &);
-void transfer_itineraries(const httplib::Request &, httplib::Response &);
-void tally_expenses(const httplib::Request &, httplib::Response &);
-struct PlanCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pin_dispatches(const httplib::Request &, httplib::Response &);
-void rate_vendors(const httplib::Request &, httplib::Response &);
-void register_reopen_wishlists(httplib::Server &);
-struct PauseSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_detail_expenses(httplib::Server &);
-void register_review_carriers(httplib::Server &);
-struct RescheduleListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct HoldShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void reserve_periods(const httplib::Request &, httplib::Response &);
-void close_deliveries(const httplib::Request &, httplib::Response &);
-void duplicate_positions(const httplib::Request &, httplib::Response &);
-void register_suspend_courses(httplib::Server &);
-void plan_promotions(const httplib::Request &, httplib::Response &);
-void batch_forecasts(const httplib::Request &, httplib::Response &);
-void register_tally_enrollments(httplib::Server &);
-struct TransferLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct LockDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void archive_customers(const httplib::Request &, httplib::Response &);
-void reassign_tenants(const httplib::Request &, httplib::Response &);
-void reconcile_grants(const httplib::Request &, httplib::Response &);
-void resume_contracts(const httplib::Request &, httplib::Response &);
-void register_reconcile_menus(httplib::Server &);
-void reassign_receipts(const httplib::Request &, httplib::Response &);
-struct EstimatePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pin_budgets(const httplib::Request &, httplib::Response &);
-void confirm_returns(const httplib::Request &, httplib::Response &);
-struct ActivateTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_fleets(httplib::Server &);
-void update_courses(const httplib::Request &, httplib::Response &);
-void register_price_rewards(httplib::Server &);
-void close_visits(const httplib::Request &, httplib::Response &);
-void batch_tasks(const httplib::Request &, httplib::Response &);
-void register_suspend_categories(httplib::Server &);
-void register_estimate_events(httplib::Server &);
-void reassign_installments(const httplib::Request &, httplib::Response &);
-void register_create_plans(httplib::Server &);
-void register_estimate_surveys(httplib::Server &);
-void register_rate_inspections(httplib::Server &);
-void register_merge_claims(httplib::Server &);
-struct SummarizeReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_plan_units(httplib::Server &);
-void register_pause_devices(httplib::Server &);
-void detail_deliveries(const httplib::Request &, httplib::Response &);
-void price_menus(const httplib::Request &, httplib::Response &);
-void activate_payments(const httplib::Request &, httplib::Response &);
-void hold_fulfillments(const httplib::Request &, httplib::Response &);
-void register_duplicate_orders(httplib::Server &);
-void archive_quotes(const httplib::Request &, httplib::Response &);
-void reconcile_quotes(const httplib::Request &, httplib::Response &);
-void register_transfer_categories(httplib::Server &);
-void reconcile_packages(const httplib::Request &, httplib::Response &);
-void reopen_timesheets(const httplib::Request &, httplib::Response &);
-struct ApprovePositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_proposals(const httplib::Request &, httplib::Response &);
-void cancel_terms(const httplib::Request &, httplib::Response &);
-void cancel_channels(const httplib::Request &, httplib::Response &);
-void confirm_stores(const httplib::Request &, httplib::Response &);
-void reserve_returns(const httplib::Request &, httplib::Response &);
-void notify_allocations(const httplib::Request &, httplib::Response &);
-void review_batches(const httplib::Request &, httplib::Response &);
-struct SuspendParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void create_vendors(const httplib::Request &, httplib::Response &);
-void register_activate_events(httplib::Server &);
-void merge_deliveries(const httplib::Request &, httplib::Response &);
-void price_lots(const httplib::Request &, httplib::Response &);
-void summarize_positions(const httplib::Request &, httplib::Response &);
-void rank_warehouses(const httplib::Request &, httplib::Response &);
-void estimate_prices(const httplib::Request &, httplib::Response &);
-void register_publish_timesheets(httplib::Server &);
-void confirm_itineraries(const httplib::Request &, httplib::Response &);
-void summarize_rewards(const httplib::Request &, httplib::Response &);
-void schedule_invoices(const httplib::Request &, httplib::Response &);
-void batch_leases(const httplib::Request &, httplib::Response &);
-struct TrackForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct LockReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_submit_inspections(httplib::Server &);
-void register_assign_warehouses(httplib::Server &);
-struct RescheduleProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RescheduleDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PauseUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void create_estimates(const httplib::Request &, httplib::Response &);
-void register_transfer_programs(httplib::Server &);
-void reopen_expenses(const httplib::Request &, httplib::Response &);
-void duplicate_reviews(const httplib::Request &, httplib::Response &);
-struct ReassignTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void submit_trips(const httplib::Request &, httplib::Response &);
-void cancel_proposals(const httplib::Request &, httplib::Response &);
-struct ReviewPlansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void estimate_agreements(const httplib::Request &, httplib::Response &);
-struct NotifyPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void update_tasks(const httplib::Request &, httplib::Response &);
-struct ReserveRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_detail_invoices(httplib::Server &);
-struct ReservePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReopenItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_transfer_suppliers(httplib::Server &);
-void extend_quotes(const httplib::Request &, httplib::Response &);
-struct RescheduleRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_reassign_listings(httplib::Server &);
-struct ReopenProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReserveVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct EstimatePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void notify_facilities(const httplib::Request &, httplib::Response &);
-struct MergeCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void assign_courses(const httplib::Request &, httplib::Response &);
-struct HoldArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SuspendVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SubmitWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReconcileEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void cancel_credits(const httplib::Request &, httplib::Response &);
-void approve_pledges(const httplib::Request &, httplib::Response &);
-void approve_itineraries(const httplib::Request &, httplib::Response &);
-struct ReserveForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void list_allocations(const httplib::Request &, httplib::Response &);
-struct SubmitCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_update_menus(httplib::Server &);
-struct MergeItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct FinalizeEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void price_addresses(const httplib::Request &, httplib::Response &);
-void settle_addresses(const httplib::Request &, httplib::Response &);
-void register_rate_promotions(httplib::Server &);
-struct SuspendProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_settle_workorders(httplib::Server &);
-void pin_leases(const httplib::Request &, httplib::Response &);
+void restore_invoices(const httplib::Request &, httplib::Response &);
+struct TransferDeliveriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_tickets(const httplib::Request &, httplib::Response &);
+void register_duplicate_grants(httplib::Server &);
+struct NotifyWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UnlockPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void transfer_departments(const httplib::Request &, httplib::Response &);
+void prioritize_products(const httplib::Request &, httplib::Response &);
+void show_agreements(const httplib::Request &, httplib::Response &);
+void reconcile_subscriptions(const httplib::Request &, httplib::Response &);
 void list_credits(const httplib::Request &, httplib::Response &);
-struct DuplicateCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct FinalizeBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct HoldCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void detail_shifts(const httplib::Request &, httplib::Response &);
-void restore_rewards(const httplib::Request &, httplib::Response &);
-struct PlanWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void schedule_departments(const httplib::Request &, httplib::Response &);
-void suspend_subscriptions(const httplib::Request &, httplib::Response &);
-void reassign_coupons(const httplib::Request &, httplib::Response &);
-void create_itineraries(const httplib::Request &, httplib::Response &);
-struct BatchVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SuspendBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_warehouses(const httplib::Request &, httplib::Response &);
-void register_finalize_returns(httplib::Server &);
-void register_price_accounts(httplib::Server &);
-void reschedule_patients(const httplib::Request &, httplib::Response &);
-struct ReserveClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ExtendSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void batch_estimates(const httplib::Request &, httplib::Response &);
-struct ReserveQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_pickups(const httplib::Request &, httplib::Response &);
-struct PauseSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void restore_reviews(const httplib::Request &, httplib::Response &);
-void register_prioritize_warehouses(httplib::Server &);
-struct PauseWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UpdateCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_close_batches(httplib::Server &);
-void rank_invoices(const httplib::Request &, httplib::Response &);
-void register_publish_enrollments(httplib::Server &);
-void register_batch_orders(httplib::Server &);
-void register_schedule_grants(httplib::Server &);
-void approve_kits(const httplib::Request &, httplib::Response &);
-void prioritize_reservations(const httplib::Request &, httplib::Response &);
-struct DuplicateVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ReassignReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_cancel_installments(httplib::Server &);
-struct SettleBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void detail_rewards(const httplib::Request &, httplib::Response &);
-void reopen_courses(const httplib::Request &, httplib::Response &);
-void reserve_coupons(const httplib::Request &, httplib::Response &);
-void reserve_deliveries(const httplib::Request &, httplib::Response &);
-void update_plans(const httplib::Request &, httplib::Response &);
-void list_refunds(const httplib::Request &, httplib::Response &);
-struct ReviewTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_inspections(const httplib::Request &, httplib::Response &);
+void show_memberships(const httplib::Request &, httplib::Response &);
+void close_refunds(const httplib::Request &, httplib::Response &);
+void register_detail_ratings(httplib::Server &);
+struct RateDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void publish_seasons(const httplib::Request &, httplib::Response &);
+void reopen_addresses(const httplib::Request &, httplib::Response &);
+struct FinalizeTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct BatchClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void detail_receipts(const httplib::Request &, httplib::Response &);
+void plan_campaigns(const httplib::Request &, httplib::Response &);
+void hold_batches(const httplib::Request &, httplib::Response &);
+void submit_customers(const httplib::Request &, httplib::Response &);
+void reschedule_fulfillments(const httplib::Request &, httplib::Response &);
 void reopen_inspections(const httplib::Request &, httplib::Response &);
-void update_warehouses(const httplib::Request &, httplib::Response &);
-void rank_locations(const httplib::Request &, httplib::Response &);
-void estimate_batches(const httplib::Request &, httplib::Response &);
-struct PlanDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_show_locations(httplib::Server &);
-void summarize_forecasts(const httplib::Request &, httplib::Response &);
-struct ResumeInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ClosePositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_submit_subscriptions(httplib::Server &);
-void batch_stores(const httplib::Request &, httplib::Response &);
-struct ArchiveProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void plan_trainings(const httplib::Request &, httplib::Response &);
-void submit_venues(const httplib::Request &, httplib::Response &);
-struct PrioritizeKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct UpdateUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct CloseMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void merge_locations(const httplib::Request &, httplib::Response &);
-void prioritize_prescriptions(const httplib::Request &, httplib::Response &);
-void reopen_rentals(const httplib::Request &, httplib::Response &);
-struct MergePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void pause_locations(const httplib::Request &, httplib::Response &);
-struct SettleInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void review_enrollments(const httplib::Request &, httplib::Response &);
-struct LockClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RescheduleCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct RestorePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct AssignForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void submit_deposits(const httplib::Request &, httplib::Response &);
-void prioritize_donations(const httplib::Request &, httplib::Response &);
-void assign_patients(const httplib::Request &, httplib::Response &);
-void assign_kits(const httplib::Request &, httplib::Response &);
-void list_units(const httplib::Request &, httplib::Response &);
-void cancel_facilities(const httplib::Request &, httplib::Response &);
-void approve_campaigns(const httplib::Request &, httplib::Response &);
-struct ReconcileTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void list_rewards(const httplib::Request &, httplib::Response &);
-void register_price_promotions(httplib::Server &);
-void restore_facilities(const httplib::Request &, httplib::Response &);
-void register_merge_events(httplib::Server &);
-void prioritize_vehicles(const httplib::Request &, httplib::Response &);
-void notify_projects(const httplib::Request &, httplib::Response &);
-void confirm_prices(const httplib::Request &, httplib::Response &);
-void reschedule_prescriptions(const httplib::Request &, httplib::Response &);
-void create_discounts(const httplib::Request &, httplib::Response &);
-void assign_projects(const httplib::Request &, httplib::Response &);
-struct ClosePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void approve_drivers(const httplib::Request &, httplib::Response &);
-void merge_stores(const httplib::Request &, httplib::Response &);
-struct SummarizeSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void estimate_returns(const httplib::Request &, httplib::Response &);
-void register_approve_subscriptions(httplib::Server &);
-void duplicate_forecasts(const httplib::Request &, httplib::Response &);
-void track_enrollments(const httplib::Request &, httplib::Response &);
-void price_channels(const httplib::Request &, httplib::Response &);
-void reassign_collections(const httplib::Request &, httplib::Response &);
-void schedule_leads(const httplib::Request &, httplib::Response &);
-void register_archive_channels(httplib::Server &);
-struct MergeShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct MergeProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct PauseReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_purchases(const httplib::Request &, httplib::Response &);
-struct DuplicatePaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void estimate_deposits(const httplib::Request &, httplib::Response &);
-void merge_rewards(const httplib::Request &, httplib::Response &);
-void duplicate_tickets(const httplib::Request &, httplib::Response &);
-void show_tenants(const httplib::Request &, httplib::Response &);
-void extend_fleets(const httplib::Request &, httplib::Response &);
-struct RestoreTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_hold_registrations(httplib::Server &);
-void register_duplicate_estimates(httplib::Server &);
-void cancel_coupons(const httplib::Request &, httplib::Response &);
-void tally_quotes(const httplib::Request &, httplib::Response &);
-struct SubmitRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void notify_carriers(const httplib::Request &, httplib::Response &);
-void register_archive_units(httplib::Server &);
-void register_notify_credits(httplib::Server &);
-void pin_articles(const httplib::Request &, httplib::Response &);
-void register_duplicate_accounts(httplib::Server &);
-struct FinalizePositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void settle_estimates(const httplib::Request &, httplib::Response &);
-void extend_promotions(const httplib::Request &, httplib::Response &);
-void tally_shipments(const httplib::Request &, httplib::Response &);
-struct RescheduleBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void confirm_packages(const httplib::Request &, httplib::Response &);
-void price_parcels(const httplib::Request &, httplib::Response &);
-void reassign_quotes(const httplib::Request &, httplib::Response &);
-void estimate_deliveries(const httplib::Request &, httplib::Response &);
-struct TransferParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct SummarizeQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct ConfirmSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void cancel_bookings(const httplib::Request &, httplib::Response &);
-void hold_warehouses(const httplib::Request &, httplib::Response &);
-void hold_expenses(const httplib::Request &, httplib::Response &);
-void register_transfer_fulfillments(httplib::Server &);
-struct BatchFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void notify_claims(const httplib::Request &, httplib::Response &);
-void restore_proposals(const httplib::Request &, httplib::Response &);
-struct UpdateProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void finalize_collections(const httplib::Request &, httplib::Response &);
-void confirm_pickups(const httplib::Request &, httplib::Response &);
-void register_duplicate_jobs(httplib::Server &);
-void reschedule_milestones(const httplib::Request &, httplib::Response &);
-void reserve_products(const httplib::Request &, httplib::Response &);
-void unlock_appointments(const httplib::Request &, httplib::Response &);
-void register_list_discounts(httplib::Server &);
-struct RateAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_departments(const httplib::Request &, httplib::Response &);
+void show_contacts(const httplib::Request &, httplib::Response &);
+struct SettleAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_agreements(httplib::Server &);
+struct DuplicateListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void show_bookings(const httplib::Request &, httplib::Response &);
+void approve_facilities(const httplib::Request &, httplib::Response &);
+void register_track_registrations(httplib::Server &);
+struct PauseExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reopen_packages(httplib::Server &);
+struct RestoreCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ActivatePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ArchiveCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_receipts(const httplib::Request &, httplib::Response &);
+void tally_terms(const httplib::Request &, httplib::Response &);
+void activate_lots(const httplib::Request &, httplib::Response &);
+void update_subscriptions(const httplib::Request &, httplib::Response &);
+void rank_vendors(const httplib::Request &, httplib::Response &);
+void batch_leads(const httplib::Request &, httplib::Response &);
+struct ShowAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PrioritizeDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_batch_jobs(httplib::Server &);
+void show_rosters(const httplib::Request &, httplib::Response &);
+void reopen_forecasts(const httplib::Request &, httplib::Response &);
+struct ArchiveTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_grants(const httplib::Request &, httplib::Response &);
+void register_price_addresses(httplib::Server &);
+void reassign_vendors(const httplib::Request &, httplib::Response &);
+void register_suspend_guests(httplib::Server &);
+struct DetailPlansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PauseTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_assets(httplib::Server &);
+void register_settle_drivers(httplib::Server &);
+void submit_orders(const httplib::Request &, httplib::Response &);
+void rate_menus(const httplib::Request &, httplib::Response &);
+struct PriceGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void settle_receipts(const httplib::Request &, httplib::Response &);
+void register_merge_branches(httplib::Server &);
+void register_summarize_bookings(httplib::Server &);
+struct SuspendUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_addresses(const httplib::Request &, httplib::Response &);
+void register_archive_clinics(httplib::Server &);
+void pause_programs(const httplib::Request &, httplib::Response &);
+void duplicate_articles(const httplib::Request &, httplib::Response &);
+void summarize_payouts(const httplib::Request &, httplib::Response &);
+void register_rate_leads(httplib::Server &);
+void reschedule_donations(const httplib::Request &, httplib::Response &);
+void track_ratings(const httplib::Request &, httplib::Response &);
+void confirm_purchases(const httplib::Request &, httplib::Response &);
+void unlock_wishlists(const httplib::Request &, httplib::Response &);
+void register_approve_periods(httplib::Server &);
+struct SettleClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UpdateOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void resume_orders(const httplib::Request &, httplib::Response &);
+void unlock_shipments(const httplib::Request &, httplib::Response &);
+void submit_deliveries(const httplib::Request &, httplib::Response &);
+struct HoldPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_archive_bookings(httplib::Server &);
+void rank_promotions(const httplib::Request &, httplib::Response &);
+void register_duplicate_contracts(httplib::Server &);
+struct ActivateExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SplitTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_clinics(const httplib::Request &, httplib::Response &);
+struct PrioritizeDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_categories(const httplib::Request &, httplib::Response &);
+struct ReconcileCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_jobs(const httplib::Request &, httplib::Response &);
+void publish_allocations(const httplib::Request &, httplib::Response &);
+void register_transfer_tasks(httplib::Server &);
+void register_hold_rosters(httplib::Server &);
+void update_seasons(const httplib::Request &, httplib::Response &);
+struct ClosePatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_units(const httplib::Request &, httplib::Response &);
+void batch_discounts(const httplib::Request &, httplib::Response &);
+void register_rate_collections(httplib::Server &);
+void register_duplicate_visits(httplib::Server &);
+void resume_estimates(const httplib::Request &, httplib::Response &);
+void merge_transfers(const httplib::Request &, httplib::Response &);
+void reconcile_itineraries(const httplib::Request &, httplib::Response &);
+void register_activate_bids(httplib::Server &);
+void register_schedule_devices(httplib::Server &);
+void register_cancel_campaigns(httplib::Server &);
+void register_approve_rewards(httplib::Server &);
+struct TrackPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_registrations(httplib::Server &);
+struct SplitAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ResumeCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ActivateParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_contacts(const httplib::Request &, httplib::Response &);
+void estimate_pickups(const httplib::Request &, httplib::Response &);
+struct SuspendRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void review_clinics(const httplib::Request &, httplib::Response &);
+void resume_leases(const httplib::Request &, httplib::Response &);
+struct RestoreWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_refunds(const httplib::Request &, httplib::Response &);
+void assign_products(const httplib::Request &, httplib::Response &);
+void finalize_pledges(const httplib::Request &, httplib::Response &);
+void register_confirm_balances(httplib::Server &);
+void register_summarize_tasks(httplib::Server &);
+struct ReconcileCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_venues(const httplib::Request &, httplib::Response &);
+void settle_bookings(const httplib::Request &, httplib::Response &);
+void review_shipments(const httplib::Request &, httplib::Response &);
+void prioritize_grants(const httplib::Request &, httplib::Response &);
+void list_customers(const httplib::Request &, httplib::Response &);
+void confirm_addresses(const httplib::Request &, httplib::Response &);
+struct DuplicateTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_benefits(const httplib::Request &, httplib::Response &);
+void lock_quotes(const httplib::Request &, httplib::Response &);
+void pin_forecasts(const httplib::Request &, httplib::Response &);
+struct SubmitWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_estimate_periods(httplib::Server &);
+struct PublishMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_contracts(const httplib::Request &, httplib::Response &);
+void register_rate_budgets(httplib::Server &);
+void estimate_warehouses(const httplib::Request &, httplib::Response &);
+void register_confirm_trainings(httplib::Server &);
+void track_shifts(const httplib::Request &, httplib::Response &);
+struct SettleDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void notify_jobs(const httplib::Request &, httplib::Response &);
+struct SplitSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_prioritize_terms(httplib::Server &);
+struct UpdatePositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_leases(const httplib::Request &, httplib::Response &);
+void register_tally_grants(httplib::Server &);
+void register_reconcile_stores(httplib::Server &);
+void suspend_partners(const httplib::Request &, httplib::Response &);
+void register_resume_vouchers(httplib::Server &);
+void approve_products(const httplib::Request &, httplib::Response &);
+void tally_kits(const httplib::Request &, httplib::Response &);
+void settle_expenses(const httplib::Request &, httplib::Response &);
+void rank_balances(const httplib::Request &, httplib::Response &);
+void list_estimates(const httplib::Request &, httplib::Response &);
+struct DetailDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SubmitVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reschedule_badges(httplib::Server &);
+void publish_campaigns(const httplib::Request &, httplib::Response &);
+struct ReviewBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_clinics(const httplib::Request &, httplib::Response &);
+void register_submit_courses(httplib::Server &);
+void unlock_vouchers(const httplib::Request &, httplib::Response &);
+void register_rank_seasons(httplib::Server &);
+void create_products(const httplib::Request &, httplib::Response &);
+void submit_loans(const httplib::Request &, httplib::Response &);
+void reschedule_coupons(const httplib::Request &, httplib::Response &);
+struct SettleMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void detail_leads(const httplib::Request &, httplib::Response &);
+void reserve_purchases(const httplib::Request &, httplib::Response &);
+void register_plan_customers(httplib::Server &);
+void register_publish_memberships(httplib::Server &);
+void reserve_lessons(const httplib::Request &, httplib::Response &);
+struct SplitCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_partners(const httplib::Request &, httplib::Response &);
+void track_credits(const httplib::Request &, httplib::Response &);
+void tally_packages(const httplib::Request &, httplib::Response &);
+void restore_units(const httplib::Request &, httplib::Response &);
+void rate_rosters(const httplib::Request &, httplib::Response &);
+struct BatchUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void tally_campaigns(const httplib::Request &, httplib::Response &);
+struct HoldTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void transfer_subscriptions(const httplib::Request &, httplib::Response &);
+void approve_inspections(const httplib::Request &, httplib::Response &);
+struct DetailClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void list_expenses(const httplib::Request &, httplib::Response &);
+void plan_jobs(const httplib::Request &, httplib::Response &);
+void list_payments(const httplib::Request &, httplib::Response &);
+void list_claims(const httplib::Request &, httplib::Response &);
+void reserve_locations(const httplib::Request &, httplib::Response &);
+struct SplitPrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_extend_agreements(httplib::Server &);
+void register_detail_tasks(httplib::Server &);
+void reassign_bookings(const httplib::Request &, httplib::Response &);
+void register_schedule_fleets(httplib::Server &);
+void register_tally_deposits(httplib::Server &);
+void create_inspections(const httplib::Request &, httplib::Response &);
+struct BatchLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_courses(const httplib::Request &, httplib::Response &);
+void transfer_accounts(const httplib::Request &, httplib::Response &);
+void submit_seasons(const httplib::Request &, httplib::Response &);
+void rank_lots(const httplib::Request &, httplib::Response &);
+struct ConfirmOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_notify_allocations(httplib::Server &);
+struct FinalizeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ShowSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void archive_purchases(const httplib::Request &, httplib::Response &);
+struct PublishPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_reservations(const httplib::Request &, httplib::Response &);
+void review_fulfillments(const httplib::Request &, httplib::Response &);
+void register_confirm_shipments(httplib::Server &);
+void reopen_campaigns(const httplib::Request &, httplib::Response &);
+void transfer_wishlists(const httplib::Request &, httplib::Response &);
+void register_cancel_loans(httplib::Server &);
+void confirm_budgets(const httplib::Request &, httplib::Response &);
+void plan_lots(const httplib::Request &, httplib::Response &);
+struct ConfirmAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void approve_purchases(const httplib::Request &, httplib::Response &);
+void merge_reservations(const httplib::Request &, httplib::Response &);
+void register_hold_deliveries(httplib::Server &);
+struct UpdateFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_registrations(const httplib::Request &, httplib::Response &);
+void register_reschedule_ratings(httplib::Server &);
+void unlock_reservations(const httplib::Request &, httplib::Response &);
+struct RankKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_parcels(const httplib::Request &, httplib::Response &);
+void confirm_devices(const httplib::Request &, httplib::Response &);
+void approve_departments(const httplib::Request &, httplib::Response &);
+void review_tickets(const httplib::Request &, httplib::Response &);
+void restore_enrollments(const httplib::Request &, httplib::Response &);
+void reschedule_menus(const httplib::Request &, httplib::Response &);
+struct FinalizeLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_summarize_partners(httplib::Server &);
+void activate_locations(const httplib::Request &, httplib::Response &);
+void update_vendors(const httplib::Request &, httplib::Response &);
+void batch_tenants(const httplib::Request &, httplib::Response &);
+void estimate_transfers(const httplib::Request &, httplib::Response &);
+void update_inspections(const httplib::Request &, httplib::Response &);
+void register_suspend_listings(httplib::Server &);
+void price_milestones(const httplib::Request &, httplib::Response &);
+void tally_trainings(const httplib::Request &, httplib::Response &);
+struct BatchDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_batches(const httplib::Request &, httplib::Response &);
+void merge_units(const httplib::Request &, httplib::Response &);
+void lock_shipments(const httplib::Request &, httplib::Response &);
+struct PauseSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ConfirmJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_trainings(const httplib::Request &, httplib::Response &);
+struct SplitReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void settle_portfolios(const httplib::Request &, httplib::Response &);
+void create_payouts(const httplib::Request &, httplib::Response &);
+void register_assign_departments(httplib::Server &);
+struct RateVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_suspend_transfers(httplib::Server &);
+struct ActivateRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_plans(const httplib::Request &, httplib::Response &);
+void split_terms(const httplib::Request &, httplib::Response &);
+void summarize_customers(const httplib::Request &, httplib::Response &);
+void register_activate_units(httplib::Server &);
+void hold_rentals(const httplib::Request &, httplib::Response &);
+void register_notify_invoices(httplib::Server &);
+void list_dispatches(const httplib::Request &, httplib::Response &);
+void assign_enrollments(const httplib::Request &, httplib::Response &);
+struct EstimateGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PlanBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void update_quotes(const httplib::Request &, httplib::Response &);
+struct ReconcileBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_tally_surveys(httplib::Server &);
+void split_tickets(const httplib::Request &, httplib::Response &);
+void price_quotes(const httplib::Request &, httplib::Response &);
+struct FinalizeMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ListSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_drivers(const httplib::Request &, httplib::Response &);
+void register_confirm_enrollments(httplib::Server &);
+void plan_reviews(const httplib::Request &, httplib::Response &);
+void update_prescriptions(const httplib::Request &, httplib::Response &);
+struct PrioritizePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void archive_kits(const httplib::Request &, httplib::Response &);
+void hold_grants(const httplib::Request &, httplib::Response &);
+void register_reassign_products(httplib::Server &);
+void list_addresses(const httplib::Request &, httplib::Response &);
+void register_reschedule_courses(httplib::Server &);
+void lock_credits(const httplib::Request &, httplib::Response &);
+struct RescheduleProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_forecasts(const httplib::Request &, httplib::Response &);
+void rank_credits(const httplib::Request &, httplib::Response &);
+void register_pin_addresses(httplib::Server &);
+void settle_warehouses(const httplib::Request &, httplib::Response &);
+void price_coupons(const httplib::Request &, httplib::Response &);
+void close_rentals(const httplib::Request &, httplib::Response &);
+void settle_plans(const httplib::Request &, httplib::Response &);
+void register_activate_rewards(httplib::Server &);
+void lock_bids(const httplib::Request &, httplib::Response &);
+void register_resume_coupons(httplib::Server &);
+void pin_quotes(const httplib::Request &, httplib::Response &);
+void review_subscriptions(const httplib::Request &, httplib::Response &);
+void reserve_proposals(const httplib::Request &, httplib::Response &);
+void review_listings(const httplib::Request &, httplib::Response &);
+void register_restore_registrations(httplib::Server &);
+void restore_reviews(const httplib::Request &, httplib::Response &);
+void batch_events(const httplib::Request &, httplib::Response &);
+struct SuspendFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_credits(const httplib::Request &, httplib::Response &);
+void register_pause_devices(httplib::Server &);
+void price_claims(const httplib::Request &, httplib::Response &);
+struct ReconcileSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ExtendBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void approve_branches(const httplib::Request &, httplib::Response &);
+void register_merge_leads(httplib::Server &);
+struct ExtendCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void notify_prices(const httplib::Request &, httplib::Response &);
+void register_assign_lessons(httplib::Server &);
+struct TransferChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_rentals(const httplib::Request &, httplib::Response &);
+void restore_leases(const httplib::Request &, httplib::Response &);
+void register_rate_subscriptions(httplib::Server &);
+struct ReopenVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_menus(const httplib::Request &, httplib::Response &);
+void hold_facilities(const httplib::Request &, httplib::Response &);
+void register_reserve_shipments(httplib::Server &);
+void merge_loans(const httplib::Request &, httplib::Response &);
+void rank_subscriptions(const httplib::Request &, httplib::Response &);
+struct TrackWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeRatingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_installments(const httplib::Request &, httplib::Response &);
+void extend_fulfillments(const httplib::Request &, httplib::Response &);
+void publish_budgets(const httplib::Request &, httplib::Response &);
+void publish_tenants(const httplib::Request &, httplib::Response &);
+void close_trips(const httplib::Request &, httplib::Response &);
+void restore_categories(const httplib::Request &, httplib::Response &);
+void register_activate_inspections(httplib::Server &);
+void pin_facilities(const httplib::Request &, httplib::Response &);
+struct AssignClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_leads(httplib::Server &);
+void register_update_discounts(httplib::Server &);
+void register_archive_accounts(httplib::Server &);
+void unlock_campaigns(const httplib::Request &, httplib::Response &);
+struct LockSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SettleDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_prioritize_periods(httplib::Server &);
+void register_reschedule_deliveries(httplib::Server &);
+void extend_discounts(const httplib::Request &, httplib::Response &);
+struct CancelShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_unlock_invoices(httplib::Server &);
+void extend_memberships(const httplib::Request &, httplib::Response &);
+struct TransferDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_itineraries(httplib::Server &);
+struct RankLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_schedule_campaigns(httplib::Server &);
+struct EstimateEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_reservations(const httplib::Request &, httplib::Response &);
+void merge_contacts(const httplib::Request &, httplib::Response &);
+void resume_guests(const httplib::Request &, httplib::Response &);
+void rank_rosters(const httplib::Request &, httplib::Response &);
+void register_split_agreements(httplib::Server &);
+void update_packages(const httplib::Request &, httplib::Response &);
+struct NotifyParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_list_carts(httplib::Server &);
+void estimate_inspections(const httplib::Request &, httplib::Response &);
+void register_tally_events(httplib::Server &);
+struct CreateEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_finalize_lessons(httplib::Server &);
+struct PauseTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_plan_donations(httplib::Server &);
+void register_restore_bookings(httplib::Server &);
+void merge_donations(const httplib::Request &, httplib::Response &);
+struct PriceTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_segments(const httplib::Request &, httplib::Response &);
+struct PublishPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_prices(const httplib::Request &, httplib::Response &);
+void reserve_grants(const httplib::Request &, httplib::Response &);
+struct ActivateDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_donations(const httplib::Request &, httplib::Response &);
+void reassign_receipts(const httplib::Request &, httplib::Response &);
+void register_estimate_itineraries(httplib::Server &);
+void reschedule_carts(const httplib::Request &, httplib::Response &);
+void archive_rewards(const httplib::Request &, httplib::Response &);
+void activate_discounts(const httplib::Request &, httplib::Response &);
+void rank_campaigns(const httplib::Request &, httplib::Response &);
+void close_reservations(const httplib::Request &, httplib::Response &);
+void register_confirm_invoices(httplib::Server &);
+void notify_rentals(const httplib::Request &, httplib::Response &);
+void register_show_discounts(httplib::Server &);
+void suspend_devices(const httplib::Request &, httplib::Response &);
+void batch_balances(const httplib::Request &, httplib::Response &);
+struct TallyMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reopen_receipts(const httplib::Request &, httplib::Response &);
+void summarize_segments(const httplib::Request &, httplib::Response &);
+struct LockOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_transfer_guests(httplib::Server &);
+void summarize_timesheets(const httplib::Request &, httplib::Response &);
+void register_duplicate_subscriptions(httplib::Server &);
+void duplicate_lessons(const httplib::Request &, httplib::Response &);
+void register_split_events(httplib::Server &);
+void reassign_assets(const httplib::Request &, httplib::Response &);
+void restore_listings(const httplib::Request &, httplib::Response &);
+void hold_loans(const httplib::Request &, httplib::Response &);
+struct SummarizeTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_rewards(const httplib::Request &, httplib::Response &);
+void reserve_suppliers(const httplib::Request &, httplib::Response &);
+struct BatchOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SuspendRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pin_devices(const httplib::Request &, httplib::Response &);
+void approve_badges(const httplib::Request &, httplib::Response &);
+struct ScheduleAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_plans(const httplib::Request &, httplib::Response &);
+void schedule_vehicles(const httplib::Request &, httplib::Response &);
 struct ShowLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-struct TallyPlansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void register_archive_projects(httplib::Server &);
-struct LockContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void restore_wishlists(const httplib::Request &, httplib::Response &);
-void register_plan_prices(httplib::Server &);
-void batch_bookings(const httplib::Request &, httplib::Response &);
-void merge_tenants(const httplib::Request &, httplib::Response &);
-void reconcile_reviews(const httplib::Request &, httplib::Response &);
-void reconcile_payouts(const httplib::Request &, httplib::Response &);
+struct RateWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PrioritizeStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reopen_grants(const httplib::Request &, httplib::Response &);
+struct NotifyListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_hold_vouchers(httplib::Server &);
+struct ShowLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_collections(const httplib::Request &, httplib::Response &);
+void settle_timesheets(const httplib::Request &, httplib::Response &);
+void reopen_appointments(const httplib::Request &, httplib::Response &);
+void activate_prescriptions(const httplib::Request &, httplib::Response &);
+void assign_facilities(const httplib::Request &, httplib::Response &);
+void publish_products(const httplib::Request &, httplib::Response &);
+struct SplitShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_prices(const httplib::Request &, httplib::Response &);
+void register_plan_stores(httplib::Server &);
+void create_events(const httplib::Request &, httplib::Response &);
+void register_extend_rentals(httplib::Server &);
+void assign_bids(const httplib::Request &, httplib::Response &);
+void register_detail_orders(httplib::Server &);
+struct ApproveClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reserve_portfolios(const httplib::Request &, httplib::Response &);
+void notify_tickets(const httplib::Request &, httplib::Response &);
+void pin_accounts(const httplib::Request &, httplib::Response &);
+void register_list_jobs(httplib::Server &);
+void publish_accounts(const httplib::Request &, httplib::Response &);
+void cancel_listings(const httplib::Request &, httplib::Response &);
+void register_split_coupons(httplib::Server &);
+void pin_stores(const httplib::Request &, httplib::Response &);
+void restore_customers(const httplib::Request &, httplib::Response &);
+struct TransferStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_departments(const httplib::Request &, httplib::Response &);
+struct ExtendExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferPricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_drivers(const httplib::Request &, httplib::Response &);
+void register_restore_partners(httplib::Server &);
+void register_settle_patients(httplib::Server &);
+void publish_orders(const httplib::Request &, httplib::Response &);
+void split_receipts(const httplib::Request &, httplib::Response &);
+void reserve_discounts(const httplib::Request &, httplib::Response &);
+void pause_campaigns(const httplib::Request &, httplib::Response &);
+void reopen_units(const httplib::Request &, httplib::Response &);
+void notify_itineraries(const httplib::Request &, httplib::Response &);
+void lock_installments(const httplib::Request &, httplib::Response &);
+void register_rank_bids(httplib::Server &);
+void create_deposits(const httplib::Request &, httplib::Response &);
+struct ShowShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_enrollments(const httplib::Request &, httplib::Response &);
+struct ActivateMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_batch_projects(httplib::Server &);
+void schedule_guests(const httplib::Request &, httplib::Response &);
+void register_schedule_expenses(httplib::Server &);
+void settle_enrollments(const httplib::Request &, httplib::Response &);
+struct FinalizeInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_tenants(const httplib::Request &, httplib::Response &);
+struct ReconcileClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct BatchAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_reviews(const httplib::Request &, httplib::Response &);
+void activate_pickups(const httplib::Request &, httplib::Response &);
+void reassign_partners(const httplib::Request &, httplib::Response &);
+void register_assign_menus(httplib::Server &);
+void review_campaigns(const httplib::Request &, httplib::Response &);
+void settle_deliveries(const httplib::Request &, httplib::Response &);
+void register_finalize_itineraries(httplib::Server &);
+void duplicate_estimates(const httplib::Request &, httplib::Response &);
+void close_discounts(const httplib::Request &, httplib::Response &);
+void register_track_articles(httplib::Server &);
+void suspend_lots(const httplib::Request &, httplib::Response &);
+void cancel_budgets(const httplib::Request &, httplib::Response &);
+void register_summarize_shipments(httplib::Server &);
+void unlock_portfolios(const httplib::Request &, httplib::Response &);
+void duplicate_devices(const httplib::Request &, httplib::Response &);
+struct PinCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SettleReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void notify_bookings(const httplib::Request &, httplib::Response &);
+void register_reconcile_parcels(httplib::Server &);
+void batch_grants(const httplib::Request &, httplib::Response &);
+void extend_estimates(const httplib::Request &, httplib::Response &);
+void register_prioritize_lessons(httplib::Server &);
+void detail_tickets(const httplib::Request &, httplib::Response &);
+void estimate_portfolios(const httplib::Request &, httplib::Response &);
+void hold_products(const httplib::Request &, httplib::Response &);
+void settle_trainings(const httplib::Request &, httplib::Response &);
+void suspend_visits(const httplib::Request &, httplib::Response &);
+struct ReassignForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void submit_rosters(const httplib::Request &, httplib::Response &);
+struct EstimateArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_lock_listings(httplib::Server &);
+void reconcile_workorders(const httplib::Request &, httplib::Response &);
+struct ReassignProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_publish_channels(httplib::Server &);
+struct TransferTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_hold_segments(httplib::Server &);
+void archive_branches(const httplib::Request &, httplib::Response &);
+void reserve_payouts(const httplib::Request &, httplib::Response &);
+void rank_forecasts(const httplib::Request &, httplib::Response &);
+struct ListQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reconcile_badges(const httplib::Request &, httplib::Response &);
+void create_contacts(const httplib::Request &, httplib::Response &);
+void reschedule_assets(const httplib::Request &, httplib::Response &);
+void publish_carriers(const httplib::Request &, httplib::Response &);
+void plan_prescriptions(const httplib::Request &, httplib::Response &);
+void list_ratings(const httplib::Request &, httplib::Response &);
+void register_submit_menus(httplib::Server &);
+void transfer_carts(const httplib::Request &, httplib::Response &);
+struct ShowDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ApproveQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void schedule_ratings(const httplib::Request &, httplib::Response &);
+void register_cancel_jobs(httplib::Server &);
+void register_restore_deposits(httplib::Server &);
+void estimate_shifts(const httplib::Request &, httplib::Response &);
+struct LockToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reserve_wishlists(const httplib::Request &, httplib::Response &);
+void register_schedule_facilities(httplib::Server &);
+void create_warehouses(const httplib::Request &, httplib::Response &);
+void register_pause_payouts(httplib::Server &);
+void reassign_parcels(const httplib::Request &, httplib::Response &);
+void list_trips(const httplib::Request &, httplib::Response &);
+void pause_kits(const httplib::Request &, httplib::Response &);
+void reopen_positions(const httplib::Request &, httplib::Response &);
+void create_stores(const httplib::Request &, httplib::Response &);
+void register_rate_promotions(httplib::Server &);
+void register_pause_patients(httplib::Server &);
+void confirm_estimates(const httplib::Request &, httplib::Response &);
+void assign_projects(const httplib::Request &, httplib::Response &);
+void assign_partners(const httplib::Request &, httplib::Response &);
+void batch_bids(const httplib::Request &, httplib::Response &);
+void finalize_ratings(const httplib::Request &, httplib::Response &);
 void restore_periods(const httplib::Request &, httplib::Response &);
-void tally_batches(const httplib::Request &, httplib::Response &);
-void register_prioritize_loans(httplib::Server &);
-void register_detail_installments(httplib::Server &);
-void tally_inspections(const httplib::Request &, httplib::Response &);
-void register_duplicate_wishlists(httplib::Server &);
-void register_unlock_shifts(httplib::Server &);
-struct ReserveLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-void approve_bookings(const httplib::Request &, httplib::Response &);
-void lock_subscriptions(const httplib::Request &, httplib::Response &);
-void create_branches(const httplib::Request &, httplib::Response &);
-void cancel_lessons(const httplib::Request &, httplib::Response &);
-void prioritize_bids(const httplib::Request &, httplib::Response &);
-void register_cancel_plans(httplib::Server &);
-void summarize_memberships(const httplib::Request &, httplib::Response &);
+void register_show_carriers(httplib::Server &);
+void unlock_lots(const httplib::Request &, httplib::Response &);
+void register_summarize_menus(httplib::Server &);
+void register_reconcile_units(httplib::Server &);
+void register_duplicate_dispatches(httplib::Server &);
+void register_cancel_purchases(httplib::Server &);
+void register_estimate_tenants(httplib::Server &);
+void track_prescriptions(const httplib::Request &, httplib::Response &);
+struct MergeDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_shipments(const httplib::Request &, httplib::Response &);
+void reassign_ratings(const httplib::Request &, httplib::Response &);
+struct PriceFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_timesheets(const httplib::Request &, httplib::Response &);
+struct UnlockWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_dispatches(const httplib::Request &, httplib::Response &);
+void prioritize_leases(const httplib::Request &, httplib::Response &);
+struct CancelPricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ListShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_branches(const httplib::Request &, httplib::Response &);
+void register_finalize_plans(httplib::Server &);
+void pause_registrations(const httplib::Request &, httplib::Response &);
+void track_trips(const httplib::Request &, httplib::Response &);
+void register_duplicate_leases(httplib::Server &);
+struct RescheduleSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_leases(const httplib::Request &, httplib::Response &);
+void register_rank_packages(httplib::Server &);
+void reserve_itineraries(const httplib::Request &, httplib::Response &);
+void merge_allocations(const httplib::Request &, httplib::Response &);
+void archive_promotions(const httplib::Request &, httplib::Response &);
+void pin_periods(const httplib::Request &, httplib::Response &);
+struct BatchShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_tally_purchases(httplib::Server &);
+struct UpdatePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void cancel_discounts(const httplib::Request &, httplib::Response &);
+struct TallyTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void update_campaigns(const httplib::Request &, httplib::Response &);
+void transfer_projects(const httplib::Request &, httplib::Response &);
+void publish_programs(const httplib::Request &, httplib::Response &);
+void register_reschedule_accounts(httplib::Server &);
+struct EstimateProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_warranties(const httplib::Request &, httplib::Response &);
+void register_resume_prices(httplib::Server &);
+struct ReopenDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_tally_invoices(httplib::Server &);
+void register_price_lessons(httplib::Server &);
+void register_schedule_coupons(httplib::Server &);
+void finalize_rentals(const httplib::Request &, httplib::Response &);
+void merge_courses(const httplib::Request &, httplib::Response &);
+void register_unlock_discounts(httplib::Server &);
+void review_tours(const httplib::Request &, httplib::Response &);
+void price_venues(const httplib::Request &, httplib::Response &);
+void schedule_workorders(const httplib::Request &, httplib::Response &);
+void approve_plans(const httplib::Request &, httplib::Response &);
+void estimate_receipts(const httplib::Request &, httplib::Response &);
+void reconcile_visits(const httplib::Request &, httplib::Response &);
+void schedule_invoices(const httplib::Request &, httplib::Response &);
+struct ReviewGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_transfers(const httplib::Request &, httplib::Response &);
+struct ReopenPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UnlockLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PriceRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_contacts(const httplib::Request &, httplib::Response &);
+void approve_deliveries(const httplib::Request &, httplib::Response &);
+void reopen_shipments(const httplib::Request &, httplib::Response &);
+void lock_itineraries(const httplib::Request &, httplib::Response &);
+void transfer_contracts(const httplib::Request &, httplib::Response &);
+void register_update_invoices(httplib::Server &);
+void schedule_milestones(const httplib::Request &, httplib::Response &);
+void register_settle_parcels(httplib::Server &);
+void register_rate_deposits(httplib::Server &);
+void register_review_contacts(httplib::Server &);
+void plan_payouts(const httplib::Request &, httplib::Response &);
+struct HoldShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void update_carts(const httplib::Request &, httplib::Response &);
+void duplicate_invoices(const httplib::Request &, httplib::Response &);
+void register_hold_tours(httplib::Server &);
+void track_rentals(const httplib::Request &, httplib::Response &);
+void assign_transfers(const httplib::Request &, httplib::Response &);
+void finalize_quotes(const httplib::Request &, httplib::Response &);
+void rate_events(const httplib::Request &, httplib::Response &);
+struct BatchLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct NotifySeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_suppliers(const httplib::Request &, httplib::Response &);
+struct SplitItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_departments(const httplib::Request &, httplib::Response &);
+void duplicate_trainings(const httplib::Request &, httplib::Response &);
+void list_promotions(const httplib::Request &, httplib::Response &);
+void list_clinics(const httplib::Request &, httplib::Response &);
+struct DuplicateAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PauseVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reschedule_campaigns(httplib::Server &);
+struct LockSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reschedule_milestones(httplib::Server &);
+void prioritize_registrations(const httplib::Request &, httplib::Response &);
+struct MergeRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_units(const httplib::Request &, httplib::Response &);
+void assign_contacts(const httplib::Request &, httplib::Response &);
+void register_schedule_receipts(httplib::Server &);
+void resume_accounts(const httplib::Request &, httplib::Response &);
+void register_finalize_bids(httplib::Server &);
+void show_devices(const httplib::Request &, httplib::Response &);
+void duplicate_rewards(const httplib::Request &, httplib::Response &);
+void archive_bids(const httplib::Request &, httplib::Response &);
+struct ArchiveWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reserve_vehicles(httplib::Server &);
+void extend_articles(const httplib::Request &, httplib::Response &);
+void settle_purchases(const httplib::Request &, httplib::Response &);
+void update_contacts(const httplib::Request &, httplib::Response &);
+void register_resume_campaigns(httplib::Server &);
+void track_vouchers(const httplib::Request &, httplib::Response &);
+void register_reassign_quotes(httplib::Server &);
+void list_installments(const httplib::Request &, httplib::Response &);
+void reopen_payments(const httplib::Request &, httplib::Response &);
+struct UpdateRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PlanWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_create_branches(httplib::Server &);
+void reopen_invoices(const httplib::Request &, httplib::Response &);
+void split_tours(const httplib::Request &, httplib::Response &);
+void register_pause_leads(httplib::Server &);
+void merge_vouchers(const httplib::Request &, httplib::Response &);
+void split_subscriptions(const httplib::Request &, httplib::Response &);
+void register_approve_tasks(httplib::Server &);
+void register_merge_vendors(httplib::Server &);
+void register_suspend_menus(httplib::Server &);
+void register_review_rosters(httplib::Server &);
+void restore_proposals(const httplib::Request &, httplib::Response &);
+void schedule_lots(const httplib::Request &, httplib::Response &);
+struct SplitBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ArchiveUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_receipts(httplib::Server &);
+void register_rate_registrations(httplib::Server &);
+struct ApproveDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_refunds(httplib::Server &);
+struct CancelPatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_hold_subscriptions(httplib::Server &);
+void register_pause_vouchers(httplib::Server &);
+struct TransferTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void schedule_pledges(const httplib::Request &, httplib::Response &);
+void review_teams(const httplib::Request &, httplib::Response &);
+struct DetailClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_deliveries(const httplib::Request &, httplib::Response &);
+void resume_subscriptions(const httplib::Request &, httplib::Response &);
+void register_split_jobs(httplib::Server &);
+void split_locations(const httplib::Request &, httplib::Response &);
+void reopen_returns(const httplib::Request &, httplib::Response &);
+void suspend_subscriptions(const httplib::Request &, httplib::Response &);
+void estimate_claims(const httplib::Request &, httplib::Response &);
+struct RateCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_extend_transfers(httplib::Server &);
+void list_fleets(const httplib::Request &, httplib::Response &);
+void prioritize_pickups(const httplib::Request &, httplib::Response &);
+void merge_parcels(const httplib::Request &, httplib::Response &);
+void register_merge_facilities(httplib::Server &);
+void suspend_suppliers(const httplib::Request &, httplib::Response &);
+void register_summarize_lessons(httplib::Server &);
+struct DuplicateProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_rewards(const httplib::Request &, httplib::Response &);
+void price_accounts(const httplib::Request &, httplib::Response &);
+void close_teams(const httplib::Request &, httplib::Response &);
+struct SettleCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_track_orders(httplib::Server &);
+void register_pin_segments(httplib::Server &);
+void assign_vehicles(const httplib::Request &, httplib::Response &);
+void price_facilities(const httplib::Request &, httplib::Response &);
+struct PlanVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PrioritizeSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_benefits(const httplib::Request &, httplib::Response &);
+void register_extend_jobs(httplib::Server &);
+struct DetailRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void list_leases(const httplib::Request &, httplib::Response &);
+void finalize_timesheets(const httplib::Request &, httplib::Response &);
+void register_publish_timesheets(httplib::Server &);
+void settle_rosters(const httplib::Request &, httplib::Response &);
+void approve_appointments(const httplib::Request &, httplib::Response &);
+void register_merge_registrations(httplib::Server &);
+struct FinalizeFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct AssignOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_quotes(const httplib::Request &, httplib::Response &);
+void rank_loans(const httplib::Request &, httplib::Response &);
+void show_reservations(const httplib::Request &, httplib::Response &);
+void batch_partners(const httplib::Request &, httplib::Response &);
+void pin_wishlists(const httplib::Request &, httplib::Response &);
+void schedule_parcels(const httplib::Request &, httplib::Response &);
+void notify_facilities(const httplib::Request &, httplib::Response &);
+void assign_milestones(const httplib::Request &, httplib::Response &);
+void plan_expenses(const httplib::Request &, httplib::Response &);
+void register_cancel_allocations(httplib::Server &);
+void publish_vehicles(const httplib::Request &, httplib::Response &);
+void suspend_stores(const httplib::Request &, httplib::Response &);
+void rank_estimates(const httplib::Request &, httplib::Response &);
+void activate_carriers(const httplib::Request &, httplib::Response &);
+void summarize_expenses(const httplib::Request &, httplib::Response &);
+void register_estimate_reviews(httplib::Server &);
+void approve_warranties(const httplib::Request &, httplib::Response &);
+void register_price_refunds(httplib::Server &);
+void update_returns(const httplib::Request &, httplib::Response &);
+void batch_patients(const httplib::Request &, httplib::Response &);
+void settle_departments(const httplib::Request &, httplib::Response &);
+void settle_lessons(const httplib::Request &, httplib::Response &);
+void reconcile_terms(const httplib::Request &, httplib::Response &);
+void unlock_accounts(const httplib::Request &, httplib::Response &);
+struct TransferClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_portfolios(const httplib::Request &, httplib::Response &);
+struct AssignCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_visits(const httplib::Request &, httplib::Response &);
+void register_suspend_products(httplib::Server &);
+void approve_articles(const httplib::Request &, httplib::Response &);
+void pin_prescriptions(const httplib::Request &, httplib::Response &);
+void register_publish_subscriptions(httplib::Server &);
+void pin_payouts(const httplib::Request &, httplib::Response &);
+void register_duplicate_accounts(httplib::Server &);
+struct ListBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void submit_enrollments(const httplib::Request &, httplib::Response &);
+void register_suspend_vehicles(httplib::Server &);
+void activate_facilities(const httplib::Request &, httplib::Response &);
+void submit_itineraries(const httplib::Request &, httplib::Response &);
+void register_reopen_fleets(httplib::Server &);
+void register_activate_campaigns(httplib::Server &);
+void merge_stores(const httplib::Request &, httplib::Response &);
+void confirm_proposals(const httplib::Request &, httplib::Response &);
+void lock_venues(const httplib::Request &, httplib::Response &);
+void pause_promotions(const httplib::Request &, httplib::Response &);
+void register_create_surveys(httplib::Server &);
+void reserve_balances(const httplib::Request &, httplib::Response &);
+void create_reviews(const httplib::Request &, httplib::Response &);
+void create_periods(const httplib::Request &, httplib::Response &);
+void register_submit_accounts(httplib::Server &);
+void register_estimate_devices(httplib::Server &);
+void hold_channels(const httplib::Request &, httplib::Response &);
+struct ReviewBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_track_returns(httplib::Server &);
+void register_suspend_invoices(httplib::Server &);
+void merge_batches(const httplib::Request &, httplib::Response &);
+struct PauseAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_badges(const httplib::Request &, httplib::Response &);
+void finalize_accounts(const httplib::Request &, httplib::Response &);
+void detail_wishlists(const httplib::Request &, httplib::Response &);
+void register_publish_reservations(httplib::Server &);
+void price_orders(const httplib::Request &, httplib::Response &);
+void register_plan_programs(httplib::Server &);
+void plan_payments(const httplib::Request &, httplib::Response &);
+void register_lock_courses(httplib::Server &);
+struct DetailPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_inspections(const httplib::Request &, httplib::Response &);
+void finalize_loans(const httplib::Request &, httplib::Response &);
+void summarize_forecasts(const httplib::Request &, httplib::Response &);
+void batch_returns(const httplib::Request &, httplib::Response &);
+struct SettleShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_grants(httplib::Server &);
+void resume_patients(const httplib::Request &, httplib::Response &);
+void register_batch_credits(httplib::Server &);
+struct ReviewDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_schedule_credits(httplib::Server &);
+void register_approve_transfers(httplib::Server &);
+struct SubmitWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct MergeEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void confirm_segments(const httplib::Request &, httplib::Response &);
+void track_forecasts(const httplib::Request &, httplib::Response &);
+void notify_agreements(const httplib::Request &, httplib::Response &);
+void pause_inspections(const httplib::Request &, httplib::Response &);
+void register_hold_refunds(httplib::Server &);
+void register_resume_proposals(httplib::Server &);
+struct CreateCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pin_surveys(const httplib::Request &, httplib::Response &);
+void register_close_appointments(httplib::Server &);
+void register_duplicate_positions(httplib::Server &);
+void register_list_departments(httplib::Server &);
+struct PinEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_projects(httplib::Server &);
+void register_close_campaigns(httplib::Server &);
+struct TrackVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_channels(const httplib::Request &, httplib::Response &);
+struct ApproveMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void update_teams(const httplib::Request &, httplib::Response &);
+void estimate_programs(const httplib::Request &, httplib::Response &);
+struct MergeTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TrackTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_devices(const httplib::Request &, httplib::Response &);
+void register_rate_articles(httplib::Server &);
+void reopen_portfolios(const httplib::Request &, httplib::Response &);
+void pause_returns(const httplib::Request &, httplib::Response &);
+struct RestoreEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reconcile_rosters(const httplib::Request &, httplib::Response &);
+void publish_parcels(const httplib::Request &, httplib::Response &);
+void price_leads(const httplib::Request &, httplib::Response &);
+struct SchedulePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ArchivePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_trips(const httplib::Request &, httplib::Response &);
+void activate_tours(const httplib::Request &, httplib::Response &);
+void rank_portfolios(const httplib::Request &, httplib::Response &);
+struct BatchChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reopen_batches(const httplib::Request &, httplib::Response &);
+void resume_vehicles(const httplib::Request &, httplib::Response &);
+void register_track_pledges(httplib::Server &);
+struct SettleBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PrioritizeTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UnlockTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void merge_seasons(const httplib::Request &, httplib::Response &);
+struct ReservePrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_rate_warranties(httplib::Server &);
+void register_price_wishlists(httplib::Server &);
+struct HoldDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct MergeCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_reservations(const httplib::Request &, httplib::Response &);
+void show_payments(const httplib::Request &, httplib::Response &);
+void show_lots(const httplib::Request &, httplib::Response &);
+void prioritize_fleets(const httplib::Request &, httplib::Response &);
+struct AssignCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_returns(const httplib::Request &, httplib::Response &);
+struct NotifyWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void summarize_quotes(const httplib::Request &, httplib::Response &);
+void activate_transfers(const httplib::Request &, httplib::Response &);
+void track_products(const httplib::Request &, httplib::Response &);
+void register_restore_benefits(httplib::Server &);
+struct TallyLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reserve_payments(const httplib::Request &, httplib::Response &);
+void settle_lots(const httplib::Request &, httplib::Response &);
+struct FinalizeClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_benefits(const httplib::Request &, httplib::Response &);
+void activate_patients(const httplib::Request &, httplib::Response &);
+void prioritize_payments(const httplib::Request &, httplib::Response &);
+void register_reassign_listings(httplib::Server &);
+struct ScheduleMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void cancel_tickets(const httplib::Request &, httplib::Response &);
+struct PlanPledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void resume_plans(const httplib::Request &, httplib::Response &);
+void review_positions(const httplib::Request &, httplib::Response &);
+void reschedule_reviews(const httplib::Request &, httplib::Response &);
+void register_schedule_fulfillments(httplib::Server &);
+struct ReserveStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void resume_bids(const httplib::Request &, httplib::Response &);
+struct NotifySubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_tally_memberships(httplib::Server &);
+void register_detail_devices(httplib::Server &);
+void submit_donations(const httplib::Request &, httplib::Response &);
+void register_lock_reservations(httplib::Server &);
+struct PublishEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void notify_periods(const httplib::Request &, httplib::Response &);
+void approve_collections(const httplib::Request &, httplib::Response &);
+struct DetailAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_receipts(const httplib::Request &, httplib::Response &);
+void merge_clinics(const httplib::Request &, httplib::Response &);
+void reopen_trainings(const httplib::Request &, httplib::Response &);
+void reconcile_contracts(const httplib::Request &, httplib::Response &);
+struct TallyVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_plan_prices(httplib::Server &);
+void estimate_credits(const httplib::Request &, httplib::Response &);
+void activate_donations(const httplib::Request &, httplib::Response &);
+void update_loans(const httplib::Request &, httplib::Response &);
+void register_batch_drivers(httplib::Server &);
+void resume_shipments(const httplib::Request &, httplib::Response &);
+void finalize_credits(const httplib::Request &, httplib::Response &);
+void extend_contracts(const httplib::Request &, httplib::Response &);
+struct ShowPickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_packages(const httplib::Request &, httplib::Response &);
+void estimate_lessons(const httplib::Request &, httplib::Response &);
+struct ResumeAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_enrollments(const httplib::Request &, httplib::Response &);
+struct MergePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reconcile_tenants(const httplib::Request &, httplib::Response &);
+void track_coupons(const httplib::Request &, httplib::Response &);
+void register_schedule_tours(httplib::Server &);
+struct ArchiveTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void list_prices(const httplib::Request &, httplib::Response &);
+void register_activate_shipments(httplib::Server &);
+void pause_fleets(const httplib::Request &, httplib::Response &);
+void register_rate_wishlists(httplib::Server &);
+struct RestoreRatingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct NotifySegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_summarize_venues(httplib::Server &);
+void register_list_workorders(httplib::Server &);
+void register_cancel_donations(httplib::Server &);
+struct TransferInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_allocations(const httplib::Request &, httplib::Response &);
+void plan_memberships(const httplib::Request &, httplib::Response &);
+struct SummarizePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_proposals(const httplib::Request &, httplib::Response &);
+void prioritize_reservations(const httplib::Request &, httplib::Response &);
+void register_show_positions(httplib::Server &);
+void rank_pickups(const httplib::Request &, httplib::Response &);
+struct FinalizeKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_archive_listings(httplib::Server &);
+struct RestoreCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pin_balances(const httplib::Request &, httplib::Response &);
+void update_categories(const httplib::Request &, httplib::Response &);
+void pin_tickets(const httplib::Request &, httplib::Response &);
+void confirm_pickups(const httplib::Request &, httplib::Response &);
+struct SummarizeRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SubmitContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void publish_installments(const httplib::Request &, httplib::Response &);
+void archive_projects(const httplib::Request &, httplib::Response &);
+void rate_ratings(const httplib::Request &, httplib::Response &);
+void show_clinics(const httplib::Request &, httplib::Response &);
+void cancel_bids(const httplib::Request &, httplib::Response &);
+void register_assign_trainings(httplib::Server &);
+void register_create_receipts(httplib::Server &);
+void lock_discounts(const httplib::Request &, httplib::Response &);
+struct RankCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void submit_facilities(const httplib::Request &, httplib::Response &);
+void assign_vouchers(const httplib::Request &, httplib::Response &);
+void register_estimate_appointments(httplib::Server &);
+void register_split_carts(httplib::Server &);
+void pin_campaigns(const httplib::Request &, httplib::Response &);
+struct ArchiveWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UpdateMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ExtendCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RestoreFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_split_portfolios(httplib::Server &);
+void finalize_vouchers(const httplib::Request &, httplib::Response &);
+void cancel_inspections(const httplib::Request &, httplib::Response &);
+void rank_stores(const httplib::Request &, httplib::Response &);
+struct PlanProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_menus(const httplib::Request &, httplib::Response &);
+void reconcile_trips(const httplib::Request &, httplib::Response &);
+void show_periods(const httplib::Request &, httplib::Response &);
+struct UnlockContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_accounts(const httplib::Request &, httplib::Response &);
+void register_update_programs(httplib::Server &);
+struct ExtendDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct CloseCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
 struct RouteEntry { const char *path; HttplibHandler handler; };
 
 static const RouteEntry kRoutes[] = {
-    {"/visits/plan", plan_visits},
-    {"/bids/transfer/(.+)", transfer_bids},
-    {"/rewards/hold", hold_rewards},
-    {"/accounts/pause", pause_accounts},
-    {"/fleets/close/(.+)", close_fleets},
-    {"/facilities/submit", submit_facilities},
-    {"/tasks/summarize", summarize_tasks},
-    {"/vendors/activate", activate_vendors},
-    {"/categories/pause", pause_categories},
-    {"/deposits/cancel", cancel_deposits},
-    {"/plans/resume", resume_plans},
-    {"/discounts/reserve", reserve_discounts},
-    {"/purchases/submit", submit_purchases},
-    {"/prescriptions/suspend", suspend_prescriptions},
-    {"/grants/pin", pin_grants},
-    {"/discounts/hold", hold_discounts},
-    {"/bookings/assign", assign_bookings},
-    {"/ratings/settle", settle_ratings},
-    {"/invoices/prioritize", prioritize_invoices},
-    {"/payouts/estimate", estimate_payouts},
-    {"/orders/lock", lock_orders},
-    {"/portfolios/suspend", suspend_portfolios},
-    {"/warranties/reschedule/(.+)", reschedule_warranties},
-    {"/coupons/submit", submit_coupons},
-    {"/trips/close", close_trips},
-    {"/patients/pin", pin_patients},
-    {"/locations/restore", restore_locations},
-    {"/guests/rank", rank_guests},
-    {"/accounts/merge", merge_accounts},
-    {"/periods/prioritize", prioritize_periods},
-    {"/donations/batch", batch_donations},
-    {"/forecasts/extend", extend_forecasts},
-    {"/lots/approve", approve_lots},
-    {"/drivers/summarize", summarize_drivers},
-    {"/invoices/settle", settle_invoices},
-    {"/drivers/finalize", finalize_drivers},
-    {"/projects/hold", hold_projects},
-    {"/bookings/submit", submit_bookings},
-    {"/donations/approve", approve_donations},
-    {"/reviews/approve", approve_reviews},
-    {"/enrollments/suspend", suspend_enrollments},
-    {"/reservations/merge", merge_reservations},
-    {"/itineraries/track", track_itineraries},
-    {"/lessons/activate", activate_lessons},
-    {"/deposits/batch", batch_deposits},
-    {"/addresses/update", update_addresses},
-    {"/visits/prioritize", prioritize_visits},
-    {"/reviews/tally", tally_reviews},
-    {"/prices/suspend", suspend_prices},
-    {"/refunds/duplicate", duplicate_refunds},
-    {"/warehouses/show", show_warehouses},
-    {"/quotes/schedule", schedule_quotes},
-    {"/tours/reopen", reopen_tours},
-    {"/credits/update", update_credits},
-    {"/batches/reserve", reserve_batches},
-    {"/reviews/review", review_reviews},
-    {"/portfolios/unlock/(.+)", unlock_portfolios},
-    {"/menus/track", track_menus},
-    {"/loans/approve", approve_loans},
-    {"/payments/reserve", reserve_payments},
-    {"/venues/suspend", suspend_venues},
-    {"/grants/restore", restore_grants},
-    {"/tickets/suspend", suspend_tickets},
-    {"/discounts/confirm", confirm_discounts},
-    {"/workorders/finalize", finalize_workorders},
-    {"/purchases/batch", batch_purchases},
-    {"/milestones/summarize", summarize_milestones},
-    {"/lessons/pin", pin_lessons},
-    {"/contacts/plan/(.+)", plan_contacts},
-    {"/clinics/rate", rate_clinics},
-    {"/kits/split", split_kits},
-    {"/discounts/archive/(.+)", archive_discounts},
+    {"/fulfillments/tally", tally_fulfillments},
+    {"/coupons/archive", archive_coupons},
+    {"/shifts/approve", approve_shifts},
+    {"/milestones/merge", merge_milestones},
+    {"/vendors/prioritize", prioritize_vendors},
+    {"/warranties/review", review_warranties},
+    {"/shifts/reassign", reassign_shifts},
+    {"/seasons/tally", tally_seasons},
     {"/credits/plan", plan_credits},
-    {"/forecasts/show", show_forecasts},
-    {"/donations/track", track_donations},
-    {"/enrollments/price", price_enrollments},
-    {"/claims/activate", activate_claims},
-    {"/balances/transfer", transfer_balances},
-    {"/balances/hold", hold_balances},
-    {"/vehicles/activate", activate_vehicles},
-    {"/bids/rank", rank_bids},
-    {"/patients/extend", extend_patients},
-    {"/balances/reconcile", reconcile_balances},
-    {"/warranties/reopen", reopen_warranties},
-    {"/clinics/pin", pin_clinics},
-    {"/listings/publish", publish_listings},
-    {"/carts/create", create_carts},
-    {"/ratings/pause", pause_ratings},
-    {"/deposits/notify/(.+)", notify_deposits},
-    {"/leads/reopen", reopen_leads},
-    {"/trips/detail", detail_trips},
-    {"/visits/approve", approve_visits},
-    {"/coupons/resume", resume_coupons},
-    {"/fleets/confirm", confirm_fleets},
-    {"/stores/notify", notify_stores},
-    {"/teams/archive", archive_teams},
-    {"/programs/reconcile", reconcile_programs},
-    {"/workorders/duplicate", duplicate_workorders},
-    {"/transfers/tally", tally_transfers},
-    {"/packages/reschedule", reschedule_packages},
-    {"/invoices/track", track_invoices},
-    {"/categories/prioritize", prioritize_categories},
-    {"/tours/submit", submit_tours},
-    {"/memberships/cancel", cancel_memberships},
-    {"/timesheets/confirm/(.+)", confirm_timesheets},
-    {"/lessons/duplicate/(.+)", duplicate_lessons},
-    {"/guests/settle", settle_guests},
-    {"/drivers/merge", merge_drivers},
-    {"/tenants/duplicate", duplicate_tenants},
-    {"/trips/suspend", suspend_trips},
-    {"/trainings/lock", lock_trainings},
-    {"/portfolios/restore", restore_portfolios},
-    {"/reservations/restore", restore_reservations},
-    {"/subscriptions/pin", pin_subscriptions},
-    {"/ratings/update", update_ratings},
-    {"/shifts/batch/(.+)", batch_shifts},
-    {"/products/notify", notify_products},
-    {"/carts/extend/(.+)", extend_carts},
-    {"/dispatches/publish/(.+)", publish_dispatches},
-    {"/leases/review", review_leases},
-    {"/payments/transfer", transfer_payments},
-    {"/tickets/estimate", estimate_tickets},
-    {"/positions/reassign", reassign_positions},
-    {"/bookings/notify/(.+)", notify_bookings},
-    {"/positions/price/(.+)", price_positions},
-    {"/listings/suspend", suspend_listings},
-    {"/transfers/resume", resume_transfers},
-    {"/menus/resume", resume_menus},
-    {"/trips/resume/(.+)", resume_trips},
-    {"/portfolios/lock", lock_portfolios},
-    {"/reviews/track", track_reviews},
-    {"/devices/archive", archive_devices},
-    {"/branches/show", show_branches},
-    {"/tours/prioritize", prioritize_tours},
-    {"/positions/suspend/(.+)", suspend_positions},
-    {"/programs/create", create_programs},
-    {"/patients/resume", resume_patients},
-    {"/rewards/show", show_rewards},
-    {"/appointments/rank", rank_appointments},
-    {"/partners/pause", pause_partners},
-    {"/projects/list", list_projects},
-    {"/contracts/activate", activate_contracts},
-    {"/credits/activate", activate_credits},
-    {"/partners/review", review_partners},
-    {"/products/transfer", transfer_products},
-    {"/returns/suspend", suspend_returns},
-    {"/kits/summarize", summarize_kits},
-    {"/units/transfer", transfer_units},
-    {"/invoices/duplicate", duplicate_invoices},
-    {"/bids/hold", hold_bids},
-    {"/customers/assign", assign_customers},
-    {"/articles/settle", settle_articles},
-    {"/devices/lock", lock_devices},
-    {"/visits/cancel", cancel_visits},
-    {"/estimates/cancel", cancel_estimates},
-    {"/projects/split", split_projects},
-    {"/payouts/confirm", confirm_payouts},
-    {"/bids/activate", activate_bids},
-    {"/shipments/price", price_shipments},
-    {"/contacts/update", update_contacts},
-    {"/reviews/plan", plan_reviews},
-    {"/purchases/reopen", reopen_purchases},
-    {"/bids/lock", lock_bids},
-    {"/vendors/archive", archive_vendors},
-    {"/itineraries/transfer", transfer_itineraries},
-    {"/expenses/tally", tally_expenses},
-    {"/dispatches/pin", pin_dispatches},
-    {"/periods/reserve", reserve_periods},
-    {"/deliveries/close", close_deliveries},
-    {"/positions/duplicate", duplicate_positions},
-    {"/customers/archive", archive_customers},
-    {"/grants/reconcile", reconcile_grants},
-    {"/returns/confirm", confirm_returns},
-    {"/courses/update", update_courses},
-    {"/visits/close", close_visits},
-    {"/tasks/batch/(.+)", batch_tasks},
-    {"/installments/reassign", reassign_installments},
-    {"/menus/price", price_menus},
-    {"/payments/activate", activate_payments},
-    {"/channels/cancel", cancel_channels},
-    {"/returns/reserve", reserve_returns},
-    {"/batches/review", review_batches},
-    {"/lots/price", price_lots},
-    {"/rewards/summarize", summarize_rewards},
-    {"/invoices/schedule", schedule_invoices},
-    {"/estimates/create", create_estimates},
-    {"/proposals/cancel", cancel_proposals},
-    {"/quotes/extend", extend_quotes},
-    {"/facilities/notify", notify_facilities},
-    {"/courses/assign", assign_courses},
-    {"/credits/cancel/(.+)", cancel_credits},
-    {"/pledges/approve", approve_pledges},
-    {"/itineraries/approve", approve_itineraries},
-    {"/allocations/list", list_allocations},
-    {"/addresses/price", price_addresses},
-    {"/leases/pin", pin_leases},
+    {"/tickets/lock", lock_tickets},
     {"/credits/list", list_credits},
-    {"/shifts/detail", detail_shifts},
-    {"/rewards/restore", restore_rewards},
-    {"/subscriptions/suspend", suspend_subscriptions},
-    {"/warehouses/settle/(.+)", settle_warehouses},
-    {"/estimates/batch", batch_estimates},
-    {"/pickups/settle", settle_pickups},
-    {"/reviews/restore", restore_reviews},
-    {"/invoices/rank", rank_invoices},
-    {"/kits/approve", approve_kits},
-    {"/reservations/prioritize", prioritize_reservations},
-    {"/rewards/detail", detail_rewards},
-    {"/courses/reopen", reopen_courses},
-    {"/coupons/reserve", reserve_coupons},
-    {"/warehouses/update", update_warehouses},
-    {"/stores/batch", batch_stores},
-    {"/venues/submit", submit_venues},
-    {"/locations/merge", merge_locations},
-    {"/rentals/reopen", reopen_rentals},
-    {"/deposits/submit", submit_deposits},
-    {"/patients/assign", assign_patients},
-    {"/units/list", list_units},
-    {"/facilities/cancel/(.+)", cancel_facilities},
-    {"/campaigns/approve", approve_campaigns},
-    {"/vehicles/prioritize", prioritize_vehicles},
-    {"/prices/confirm", confirm_prices},
-    {"/discounts/create", create_discounts},
+    {"/inspections/unlock", unlock_inspections},
+    {"/seasons/publish", publish_seasons},
+    {"/receipts/detail", detail_receipts},
+    {"/fulfillments/reschedule", reschedule_fulfillments},
+    {"/inspections/reopen", reopen_inspections},
+    {"/contacts/show", show_contacts},
+    {"/facilities/approve", approve_facilities},
+    {"/receipts/rate", rate_receipts},
+    {"/terms/tally", tally_terms},
+    {"/lots/activate", activate_lots},
+    {"/subscriptions/update", update_subscriptions},
+    {"/leads/batch", batch_leads},
+    {"/rosters/show", show_rosters},
+    {"/forecasts/reopen", reopen_forecasts},
+    {"/menus/rate", rate_menus},
+    {"/receipts/settle", settle_receipts},
+    {"/programs/pause", pause_programs},
+    {"/articles/duplicate", duplicate_articles},
+    {"/donations/reschedule", reschedule_donations},
+    {"/deliveries/submit", submit_deliveries},
+    {"/clinics/duplicate/(.+)", duplicate_clinics},
+    {"/jobs/activate", activate_jobs},
+    {"/allocations/publish", publish_allocations},
+    {"/seasons/update", update_seasons},
+    {"/units/prioritize/(.+)", prioritize_units},
+    {"/discounts/batch", batch_discounts},
+    {"/transfers/merge", merge_transfers},
+    {"/contacts/plan", plan_contacts},
+    {"/leases/resume", resume_leases},
+    {"/products/assign", assign_products},
+    {"/customers/list", list_customers},
+    {"/benefits/extend", extend_benefits},
+    {"/quotes/lock", lock_quotes},
+    {"/forecasts/pin", pin_forecasts},
+    {"/contracts/estimate", estimate_contracts},
+    {"/warehouses/estimate", estimate_warehouses},
+    {"/jobs/notify", notify_jobs},
+    {"/leases/activate", activate_leases},
+    {"/partners/suspend", suspend_partners},
+    {"/kits/tally", tally_kits},
+    {"/expenses/settle/(.+)", settle_expenses},
+    {"/balances/rank", rank_balances},
+    {"/estimates/list", list_estimates},
+    {"/campaigns/publish", publish_campaigns},
+    {"/clinics/suspend", suspend_clinics},
+    {"/coupons/reschedule", reschedule_coupons},
+    {"/leads/detail", detail_leads},
+    {"/campaigns/tally", tally_campaigns},
+    {"/subscriptions/transfer", transfer_subscriptions},
+    {"/inspections/approve", approve_inspections},
+    {"/expenses/list", list_expenses},
+    {"/jobs/plan", plan_jobs},
+    {"/claims/list", list_claims},
+    {"/locations/reserve", reserve_locations},
+    {"/bookings/reassign", reassign_bookings},
+    {"/inspections/create", create_inspections},
+    {"/courses/price", price_courses},
+    {"/seasons/submit", submit_seasons},
+    {"/reservations/create", create_reservations},
+    {"/wishlists/transfer", transfer_wishlists},
+    {"/registrations/lock", lock_registrations},
+    {"/reservations/unlock", unlock_reservations},
+    {"/devices/confirm", confirm_devices},
+    {"/enrollments/restore", restore_enrollments},
+    {"/tenants/batch", batch_tenants},
+    {"/transfers/estimate", estimate_transfers},
+    {"/batches/plan", plan_batches},
+    {"/shipments/lock", lock_shipments},
+    {"/payouts/create", create_payouts},
+    {"/plans/split", split_plans},
+    {"/customers/summarize", summarize_customers},
+    {"/dispatches/list", list_dispatches},
+    {"/quotes/price", price_quotes},
+    {"/drivers/unlock", unlock_drivers},
+    {"/reviews/plan", plan_reviews},
+    {"/prescriptions/update", update_prescriptions},
+    {"/forecasts/finalize", finalize_forecasts},
+    {"/credits/rank", rank_credits},
+    {"/coupons/price", price_coupons},
+    {"/plans/settle", settle_plans},
+    {"/bids/lock", lock_bids},
+    {"/proposals/reserve", reserve_proposals},
+    {"/credits/unlock", unlock_credits},
+    {"/prices/notify", notify_prices},
+    {"/leases/restore", restore_leases},
+    {"/menus/close", close_menus},
+    {"/facilities/hold", hold_facilities},
+    {"/trips/close", close_trips},
+    {"/categories/restore", restore_categories},
+    {"/facilities/pin", pin_facilities},
+    {"/memberships/extend", extend_memberships},
+    {"/reservations/plan", plan_reservations},
+    {"/contacts/merge", merge_contacts},
+    {"/rosters/rank/(.+)", rank_rosters},
+    {"/inspections/estimate", estimate_inspections},
+    {"/segments/create", create_segments},
+    {"/prices/pause/(.+)", pause_prices},
+    {"/grants/reserve", reserve_grants},
+    {"/carts/reschedule", reschedule_carts},
+    {"/rewards/archive", archive_rewards},
+    {"/discounts/activate/(.+)", activate_discounts},
+    {"/campaigns/rank", rank_campaigns},
+    {"/reservations/close", close_reservations},
+    {"/rentals/notify/(.+)", notify_rentals},
+    {"/segments/summarize", summarize_segments},
+    {"/lessons/duplicate/(.+)", duplicate_lessons},
+    {"/assets/reassign", reassign_assets},
+    {"/listings/restore", restore_listings},
+    {"/suppliers/reserve", reserve_suppliers},
+    {"/badges/approve", approve_badges},
+    {"/timesheets/settle", settle_timesheets},
+    {"/prescriptions/activate", activate_prescriptions},
+    {"/products/publish", publish_products},
+    {"/bids/assign", assign_bids},
+    {"/tickets/notify", notify_tickets},
+    {"/accounts/pin", pin_accounts},
+    {"/accounts/publish", publish_accounts},
+    {"/listings/cancel", cancel_listings},
+    {"/customers/restore", restore_customers},
+    {"/drivers/rate", rate_drivers},
+    {"/orders/publish/(.+)", publish_orders},
+    {"/receipts/split", split_receipts},
+    {"/discounts/reserve", reserve_discounts},
+    {"/itineraries/notify", notify_itineraries},
+    {"/deposits/create", create_deposits},
+    {"/enrollments/price", price_enrollments},
+    {"/guests/schedule", schedule_guests},
+    {"/enrollments/settle", settle_enrollments},
+    {"/tenants/price", price_tenants},
+    {"/reviews/suspend/(.+)", suspend_reviews},
+    {"/pickups/activate", activate_pickups},
+    {"/campaigns/review", review_campaigns},
+    {"/deliveries/settle", settle_deliveries},
+    {"/estimates/duplicate", duplicate_estimates},
+    {"/discounts/close", close_discounts},
+    {"/lots/suspend", suspend_lots},
+    {"/grants/batch", batch_grants},
+    {"/trainings/settle", settle_trainings},
+    {"/visits/suspend", suspend_visits},
+    {"/branches/archive", archive_branches},
+    {"/badges/reconcile", reconcile_badges},
+    {"/assets/reschedule", reschedule_assets},
+    {"/carriers/publish", publish_carriers},
+    {"/prescriptions/plan", plan_prescriptions},
+    {"/ratings/list", list_ratings},
+    {"/shifts/estimate", estimate_shifts},
+    {"/warehouses/create", create_warehouses},
+    {"/parcels/reassign", reassign_parcels},
+    {"/projects/assign", assign_projects},
+    {"/bids/batch", batch_bids},
+    {"/lots/unlock", unlock_lots},
+    {"/prescriptions/track", track_prescriptions},
+    {"/shipments/reschedule", reschedule_shipments},
+    {"/dispatches/pause", pause_dispatches},
+    {"/itineraries/reserve", reserve_itineraries},
+    {"/promotions/archive", archive_promotions},
+    {"/periods/pin", pin_periods},
+    {"/projects/transfer", transfer_projects},
+    {"/programs/publish", publish_programs},
+    {"/rentals/finalize", finalize_rentals},
+    {"/courses/merge", merge_courses},
+    {"/tours/review", review_tours},
+    {"/venues/price", price_venues},
+    {"/workorders/schedule", schedule_workorders},
+    {"/transfers/batch", batch_transfers},
+    {"/contacts/rate", rate_contacts},
+    {"/itineraries/lock", lock_itineraries},
+    {"/carts/update", update_carts},
+    {"/quotes/finalize", finalize_quotes},
+    {"/events/rate", rate_events},
+    {"/promotions/list", list_promotions},
+    {"/clinics/list", list_clinics},
+    {"/accounts/resume", resume_accounts},
+    {"/devices/show/(.+)", show_devices},
+    {"/bids/archive", archive_bids},
+    {"/purchases/settle/(.+)", settle_purchases},
+    {"/payments/reopen", reopen_payments},
+    {"/invoices/reopen", reopen_invoices},
+    {"/tours/split", split_tours},
+    {"/vouchers/merge", merge_vouchers},
+    {"/proposals/restore", restore_proposals},
+    {"/pledges/schedule", schedule_pledges},
+    {"/teams/review", review_teams},
+    {"/subscriptions/resume", resume_subscriptions},
+    {"/fleets/list", list_fleets},
+    {"/pickups/prioritize", prioritize_pickups},
+    {"/parcels/merge", merge_parcels},
+    {"/suppliers/suspend", suspend_suppliers},
+    {"/accounts/price", price_accounts},
+    {"/teams/close", close_teams},
+    {"/facilities/price", price_facilities},
+    {"/benefits/reschedule", reschedule_benefits},
+    {"/timesheets/finalize", finalize_timesheets},
+    {"/rosters/settle", settle_rosters},
+    {"/quotes/create", create_quotes},
+    {"/loans/rank", rank_loans},
+    {"/reservations/show/(.+)", show_reservations},
+    {"/partners/batch", batch_partners},
+    {"/facilities/notify", notify_facilities},
+    {"/milestones/assign", assign_milestones},
+    {"/expenses/plan", plan_expenses},
+    {"/stores/suspend", suspend_stores},
+    {"/carriers/activate", activate_carriers},
+    {"/warranties/approve", approve_warranties},
+    {"/terms/reconcile", reconcile_terms},
+    {"/accounts/unlock", unlock_accounts},
+    {"/portfolios/lock", lock_portfolios},
+    {"/visits/unlock", unlock_visits},
+    {"/articles/approve", approve_articles},
+    {"/prescriptions/pin", pin_prescriptions},
+    {"/enrollments/submit", submit_enrollments},
+    {"/facilities/activate", activate_facilities},
+    {"/itineraries/submit", submit_itineraries},
     {"/stores/merge", merge_stores},
-    {"/returns/estimate", estimate_returns},
-    {"/forecasts/duplicate", duplicate_forecasts},
-    {"/channels/price", price_channels},
-    {"/fleets/extend", extend_fleets},
-    {"/coupons/cancel/(.+)", cancel_coupons},
-    {"/quotes/tally", tally_quotes},
-    {"/articles/pin", pin_articles},
-    {"/estimates/settle", settle_estimates},
-    {"/promotions/extend", extend_promotions},
-    {"/packages/confirm", confirm_packages},
-    {"/parcels/price", price_parcels},
-    {"/deliveries/estimate", estimate_deliveries},
-    {"/bookings/cancel", cancel_bookings},
-    {"/claims/notify", notify_claims},
-    {"/collections/finalize", finalize_collections},
-    {"/products/reserve", reserve_products},
-    {"/wishlists/restore", restore_wishlists},
-    {"/payouts/reconcile", reconcile_payouts},
-    {"/batches/tally/(.+)", tally_batches},
-    {"/bookings/approve", approve_bookings},
-    {"/lessons/cancel/(.+)", cancel_lessons},
-    {"/bids/prioritize", prioritize_bids},
+    {"/proposals/confirm", confirm_proposals},
+    {"/venues/lock", lock_venues},
+    {"/balances/reserve", reserve_balances},
+    {"/reviews/create", create_reviews},
+    {"/periods/create", create_periods},
+    {"/badges/price/(.+)", price_badges},
+    {"/payments/plan", plan_payments},
+    {"/inspections/prioritize", prioritize_inspections},
+    {"/forecasts/summarize", summarize_forecasts},
+    {"/segments/confirm", confirm_segments},
+    {"/agreements/notify", notify_agreements},
+    {"/channels/track", track_channels},
+    {"/teams/update/(.+)", update_teams},
+    {"/programs/estimate", estimate_programs},
+    {"/devices/create", create_devices},
+    {"/returns/pause", pause_returns},
+    {"/trips/pause", pause_trips},
+    {"/tours/activate", activate_tours},
+    {"/batches/reopen", reopen_batches},
+    {"/vehicles/resume", resume_vehicles},
+    {"/fleets/prioritize", prioritize_fleets},
+    {"/transfers/activate", activate_transfers},
+    {"/payments/reserve", reserve_payments},
+    {"/lots/settle", settle_lots},
+    {"/payments/prioritize", prioritize_payments},
+    {"/tickets/cancel", cancel_tickets},
+    {"/positions/review/(.+)", review_positions},
+    {"/bids/resume", resume_bids},
+    {"/periods/notify", notify_periods},
+    {"/receipts/suspend", suspend_receipts},
+    {"/trainings/reopen", reopen_trainings},
+    {"/credits/estimate", estimate_credits},
+    {"/donations/activate", activate_donations},
+    {"/packages/pause", pause_packages},
+    {"/lessons/estimate", estimate_lessons},
+    {"/enrollments/split", split_enrollments},
+    {"/fleets/pause", pause_fleets},
+    {"/allocations/duplicate", duplicate_allocations},
+    {"/balances/pin", pin_balances},
+    {"/tickets/pin", pin_tickets},
+    {"/installments/publish", publish_installments},
+    {"/ratings/rate", rate_ratings},
+    {"/facilities/submit", submit_facilities},
+    {"/vouchers/assign", assign_vouchers},
+    {"/campaigns/pin", pin_campaigns},
+    {"/vouchers/finalize", finalize_vouchers},
+    {"/inspections/cancel/(.+)", cancel_inspections},
 };
 
 static void mount_handler_objects(httplib::Server *server)
 {
-    server->Post("/packages/assign", AssignPackagesHandler{});
-    server->Post("/transfers/approve", ApproveTransfersHandler{});
-    server->Post("/orders/update", UpdateOrdersHandler{});
-    server->Post("/kits/publish", PublishKitsHandler{});
-    server->Post("/payouts/assign", AssignPayoutsHandler{});
-    server->Post("/events/split", SplitEventsHandler{});
-    server->Post("/credits/submit", SubmitCreditsHandler{});
-    server->Post("/expenses/assign", AssignExpensesHandler{});
-    server->Post("/menus/plan", PlanMenusHandler{});
-    server->Post("/surveys/finalize", FinalizeSurveysHandler{});
-    server->Post("/guests/hold", HoldGuestsHandler{});
-    server->Post("/carts/lock", LockCartsHandler{});
-    server->Post("/carts/summarize", SummarizeCartsHandler{});
-    server->Post("/teams/price", PriceTeamsHandler{});
-    server->Post("/visits/track", TrackVisitsHandler{});
-    server->Post("/invoices/close", CloseInvoicesHandler{});
-    server->Post("/carriers/schedule/(.+)", ScheduleCarriersHandler{});
-    server->Post("/forecasts/estimate", EstimateForecastsHandler{});
-    server->Post("/subscriptions/cancel", CancelSubscriptionsHandler{});
-    server->Post("/warehouses/activate", ActivateWarehousesHandler{});
-    server->Post("/carriers/show", ShowCarriersHandler{});
-    server->Post("/dispatches/price", PriceDispatchesHandler{});
-    server->Post("/vouchers/archive/(.+)", ArchiveVouchersHandler{});
-    server->Post("/dispatches/restore", RestoreDispatchesHandler{});
-    server->Post("/events/reassign", ReassignEventsHandler{});
-    server->Post("/collections/pin", PinCollectionsHandler{});
-    server->Post("/receipts/lock", LockReceiptsHandler{});
-    server->Post("/allocations/show", ShowAllocationsHandler{});
-    server->Post("/benefits/cancel", CancelBenefitsHandler{});
-    server->Post("/visits/pin/(.+)", PinVisitsHandler{});
-    server->Post("/rentals/summarize", SummarizeRentalsHandler{});
-    server->Post("/appointments/schedule", ScheduleAppointmentsHandler{});
-    server->Post("/budgets/lock", LockBudgetsHandler{});
-    server->Post("/devices/show", ShowDevicesHandler{});
-    server->Post("/warranties/schedule", ScheduleWarrantiesHandler{});
-    server->Post("/programs/detail", DetailProgramsHandler{});
-    server->Post("/quotes/show", ShowQuotesHandler{});
-    server->Post("/devices/reconcile", ReconcileDevicesHandler{});
-    server->Post("/lessons/merge", MergeLessonsHandler{});
-    server->Post("/events/plan", PlanEventsHandler{});
-    server->Post("/articles/finalize", FinalizeArticlesHandler{});
-    server->Post("/parcels/reconcile", ReconcileParcelsHandler{});
-    server->Post("/invoices/split", SplitInvoicesHandler{});
-    server->Post("/customers/reassign", ReassignCustomersHandler{});
-    server->Post("/events/reopen", ReopenEventsHandler{});
-    server->Post("/payouts/suspend", SuspendPayoutsHandler{});
-    server->Post("/teams/restore", RestoreTeamsHandler{});
-    server->Post("/packages/suspend/(.+)", SuspendPackagesHandler{});
-    server->Post("/tours/pin", PinToursHandler{});
-    server->Post("/patients/reconcile", ReconcilePatientsHandler{});
-    server->Post("/leases/reserve", ReserveLeasesHandler{});
-    server->Post("/warranties/detail", DetailWarrantiesHandler{});
-    server->Post("/trainings/tally", TallyTrainingsHandler{});
-    server->Post("/memberships/detail", DetailMembershipsHandler{});
-    server->Post("/reviews/pause", PauseReviewsHandler{});
-    server->Post("/badges/unlock", UnlockBadgesHandler{});
-    server->Post("/vouchers/duplicate", DuplicateVouchersHandler{});
-    server->Post("/pickups/suspend", SuspendPickupsHandler{});
-    server->Post("/branches/approve", ApproveBranchesHandler{});
-    server->Post("/vendors/lock", LockVendorsHandler{});
-    server->Post("/appointments/pause", PauseAppointmentsHandler{});
-    server->Post("/shifts/plan", PlanShiftsHandler{});
-    server->Post("/dispatches/unlock", UnlockDispatchesHandler{});
-    server->Post("/jobs/confirm", ConfirmJobsHandler{});
-    server->Post("/teams/schedule", ScheduleTeamsHandler{});
-    server->Post("/transfers/extend/(.+)", ExtendTransfersHandler{});
-    server->Post("/campaigns/duplicate", DuplicateCampaignsHandler{});
-    server->Post("/plans/notify", NotifyPlansHandler{});
-    server->Post("/parcels/summarize", SummarizeParcelsHandler{});
-    server->Post("/products/unlock", UnlockProductsHandler{});
-    server->Post("/reservations/schedule/(.+)", ScheduleReservationsHandler{});
-    server->Post("/visits/transfer", TransferVisitsHandler{});
-    server->Post("/products/extend", ExtendProductsHandler{});
-    server->Post("/surveys/publish", PublishSurveysHandler{});
-    server->Post("/donations/detail", DetailDonationsHandler{});
-    server->Post("/batches/schedule", ScheduleBatchesHandler{});
-    server->Post("/proposals/review", ReviewProposalsHandler{});
-    server->Post("/channels/assign", AssignChannelsHandler{});
-    server->Post("/inspections/price", PriceInspectionsHandler{});
-    server->Post("/enrollments/duplicate", DuplicateEnrollmentsHandler{});
-    server->Post("/registrations/transfer", TransferRegistrationsHandler{});
-    server->Post("/enrollments/lock", LockEnrollmentsHandler{});
-    server->Post("/claims/reassign", ReassignClaimsHandler{});
-    server->Post("/facilities/reassign", ReassignFacilitiesHandler{});
-    server->Post("/timesheets/list", ListTimesheetsHandler{});
-    server->Post("/trainings/reconcile", ReconcileTrainingsHandler{});
-    server->Post("/pickups/archive", ArchivePickupsHandler{});
-    server->Post("/drivers/unlock", UnlockDriversHandler{});
-    server->Post("/products/merge", MergeProductsHandler{});
-    server->Post("/rosters/schedule", ScheduleRostersHandler{});
-    server->Post("/dispatches/merge", MergeDispatchesHandler{});
-    server->Post("/carriers/rank", RankCarriersHandler{});
-    server->Post("/drivers/suspend", SuspendDriversHandler{});
-    server->Post("/warehouses/publish", PublishWarehousesHandler{});
-    server->Post("/enrollments/settle", SettleEnrollmentsHandler{});
-    server->Post("/teams/update", UpdateTeamsHandler{});
-    server->Post("/projects/schedule", ScheduleProjectsHandler{});
-    server->Post("/venues/batch", BatchVenuesHandler{});
-    server->Post("/fleets/submit", SubmitFleetsHandler{});
-    server->Post("/products/summarize", SummarizeProductsHandler{});
-    server->Post("/tenants/detail", DetailTenantsHandler{});
+    server->Post("/tickets/reschedule/(.+)", RescheduleTicketsHandler{});
+    server->Post("/deposits/hold", HoldDepositsHandler{});
+    server->Post("/claims/settle/(.+)", SettleClaimsHandler{});
     server->Post("/inspections/lock", LockInspectionsHandler{});
-    server->Post("/addresses/reassign", ReassignAddressesHandler{});
-    server->Post("/venues/reserve", ReserveVenuesHandler{});
-    server->Post("/branches/close", CloseBranchesHandler{});
-    server->Post("/installments/list", ListInstallmentsHandler{});
-    server->Post("/registrations/activate/(.+)", ActivateRegistrationsHandler{});
-    server->Post("/batches/unlock", UnlockBatchesHandler{});
-    server->Post("/warranties/batch", BatchWarrantiesHandler{});
-    server->Post("/partners/lock", LockPartnersHandler{});
-    server->Post("/channels/lock", LockChannelsHandler{});
-    server->Post("/proposals/update", UpdateProposalsHandler{});
-    server->Post("/agreements/confirm", ConfirmAgreementsHandler{});
-    server->Post("/expenses/reserve", ReserveExpensesHandler{});
-    server->Post("/installments/split", SplitInstallmentsHandler{});
-    server->Post("/rosters/transfer", TransferRostersHandler{});
-    server->Post("/receipts/schedule", ScheduleReceiptsHandler{});
-    server->Post("/rewards/pin", PinRewardsHandler{});
-    server->Post("/vouchers/rank", RankVouchersHandler{});
-    server->Post("/memberships/restore", RestoreMembershipsHandler{});
-    server->Post("/guests/summarize", SummarizeGuestsHandler{});
-    server->Post("/returns/create", CreateReturnsHandler{});
-    server->Post("/budgets/estimate", EstimateBudgetsHandler{});
-    server->Post("/warehouses/finalize", FinalizeWarehousesHandler{});
-    server->Post("/transfers/review", ReviewTransfersHandler{});
-    server->Post("/surveys/transfer", TransferSurveysHandler{});
-    server->Post("/balances/price", PriceBalancesHandler{});
-    server->Post("/facilities/pin", PinFacilitiesHandler{});
-    server->Post("/dispatches/reassign", ReassignDispatchesHandler{});
-    server->Post("/loans/reassign", ReassignLoansHandler{});
-    server->Post("/seasons/merge", MergeSeasonsHandler{});
-    server->Post("/shipments/duplicate", DuplicateShipmentsHandler{});
-    server->Post("/drivers/reschedule", RescheduleDriversHandler{});
-    server->Post("/carriers/lock", LockCarriersHandler{});
-    server->Post("/channels/restore", RestoreChannelsHandler{});
-    server->Post("/inspections/reserve", ReserveInspectionsHandler{});
-    server->Post("/contracts/unlock", UnlockContractsHandler{});
-    server->Post("/contacts/create", CreateContactsHandler{});
+    server->Post("/vouchers/restore", RestoreVouchersHandler{});
+    server->Post("/bids/reschedule", RescheduleBidsHandler{});
+    server->Post("/tenants/list", ListTenantsHandler{});
+    server->Post("/articles/detail", DetailArticlesHandler{});
     server->Post("/expenses/rank", RankExpensesHandler{});
-    server->Post("/collections/pause", PauseCollectionsHandler{});
-    server->Post("/ratings/detail", DetailRatingsHandler{});
-    server->Post("/itineraries/reconcile", ReconcileItinerariesHandler{});
-    server->Post("/contacts/split", SplitContactsHandler{});
-    server->Post("/claims/close", CloseClaimsHandler{});
-    server->Post("/expenses/finalize", FinalizeExpensesHandler{});
-    server->Post("/terms/batch/(.+)", BatchTermsHandler{});
-    server->Post("/contracts/reopen", ReopenContractsHandler{});
-    server->Post("/appointments/batch", BatchAppointmentsHandler{});
-    server->Post("/transfers/unlock", UnlockTransfersHandler{});
-    server->Post("/bookings/prioritize", PrioritizeBookingsHandler{});
-    server->Post("/coupons/merge", MergeCouponsHandler{});
-    server->Post("/jobs/tally", TallyJobsHandler{});
-    server->Post("/seasons/approve", ApproveSeasonsHandler{});
-    server->Post("/fulfillments/resume", ResumeFulfillmentsHandler{});
-    server->Post("/discounts/extend", ExtendDiscountsHandler{});
-    server->Post("/tours/price", PriceToursHandler{});
-    server->Post("/warranties/settle", SettleWarrantiesHandler{});
-    server->Post("/branches/merge", MergeBranchesHandler{});
-    server->Post("/fulfillments/approve", ApproveFulfillmentsHandler{});
-    server->Post("/budgets/list", ListBudgetsHandler{});
-    server->Post("/timesheets/suspend", SuspendTimesheetsHandler{});
-    server->Post("/customers/summarize", SummarizeCustomersHandler{});
-    server->Post("/collections/list", ListCollectionsHandler{});
-    server->Post("/warranties/confirm", ConfirmWarrantiesHandler{});
-    server->Post("/projects/merge", MergeProjectsHandler{});
-    server->Post("/vendors/assign", AssignVendorsHandler{});
-    server->Post("/coupons/lock/(.+)", LockCouponsHandler{});
-    server->Post("/fulfillments/detail", DetailFulfillmentsHandler{});
-    server->Post("/stores/lock", LockStoresHandler{});
-    server->Post("/rosters/lock", LockRostersHandler{});
-    server->Post("/bids/submit", SubmitBidsHandler{});
-    server->Post("/positions/rank", RankPositionsHandler{});
-    server->Post("/channels/submit", SubmitChannelsHandler{});
-    server->Post("/agreements/close", CloseAgreementsHandler{});
-    server->Post("/proposals/suspend", SuspendProposalsHandler{});
-    server->Post("/rosters/list", ListRostersHandler{});
-    server->Post("/addresses/merge", MergeAddressesHandler{});
-    server->Post("/payments/close", ClosePaymentsHandler{});
-    server->Post("/fleets/prioritize", PrioritizeFleetsHandler{});
-    server->Post("/invoices/publish", PublishInvoicesHandler{});
-    server->Post("/bookings/transfer", TransferBookingsHandler{});
-    server->Post("/branches/submit/(.+)", SubmitBranchesHandler{});
-    server->Post("/tasks/confirm", ConfirmTasksHandler{});
-    server->Post("/deliveries/approve", ApproveDeliveriesHandler{});
-    server->Post("/allocations/update", UpdateAllocationsHandler{});
-    server->Post("/contracts/list", ListContractsHandler{});
-    server->Post("/campaigns/transfer", TransferCampaignsHandler{});
-    server->Post("/channels/suspend", SuspendChannelsHandler{});
-    server->Post("/badges/finalize", FinalizeBadgesHandler{});
-    server->Post("/collections/hold/(.+)", HoldCollectionsHandler{});
-    server->Post("/warranties/create", CreateWarrantiesHandler{});
-    server->Post("/tenants/assign", AssignTenantsHandler{});
-    server->Post("/vehicles/resume", ResumeVehiclesHandler{});
-    server->Post("/credits/reassign/(.+)", ReassignCreditsHandler{});
-    server->Post("/subscriptions/split", SplitSubscriptionsHandler{});
-    server->Post("/expenses/rate", RateExpensesHandler{});
-    server->Post("/installments/summarize/(.+)", SummarizeInstallmentsHandler{});
-    server->Post("/kits/cancel", CancelKitsHandler{});
-    server->Post("/workorders/review", ReviewWorkordersHandler{});
-    server->Post("/registrations/tally", TallyRegistrationsHandler{});
-    server->Post("/grants/reschedule", RescheduleGrantsHandler{});
-    server->Post("/discounts/review/(.+)", ReviewDiscountsHandler{});
-    server->Post("/donations/publish", PublishDonationsHandler{});
-    server->Post("/tickets/finalize", FinalizeTicketsHandler{});
-    server->Post("/allocations/pause", PauseAllocationsHandler{});
-    server->Post("/guests/activate", ActivateGuestsHandler{});
-    server->Post("/partners/rate", RatePartnersHandler{});
-    server->Post("/workorders/pause/(.+)", PauseWorkordersHandler{});
+    server->Post("/deliveries/transfer", TransferDeliveriesHandler{});
+    server->Post("/warranties/notify", NotifyWarrantiesHandler{});
+    server->Post("/partners/unlock/(.+)", UnlockPartnersHandler{});
+    server->Post("/agreements/summarize", SummarizeAgreementsHandler{});
+    server->Post("/devices/rate", RateDevicesHandler{});
+    server->Post("/tasks/finalize", FinalizeTasksHandler{});
+    server->Post("/claims/batch", BatchClaimsHandler{});
+    server->Post("/assets/settle", SettleAssetsHandler{});
+    server->Post("/listings/duplicate/(.+)", DuplicateListingsHandler{});
+    server->Post("/expenses/pause", PauseExpensesHandler{});
+    server->Post("/collections/restore", RestoreCollectionsHandler{});
+    server->Post("/prices/activate", ActivatePricesHandler{});
     server->Post("/categories/archive", ArchiveCategoriesHandler{});
-    server->Post("/claims/reserve/(.+)", ReserveClaimsHandler{});
-    server->Post("/devices/assign", AssignDevicesHandler{});
-    server->Post("/shifts/summarize", SummarizeShiftsHandler{});
-    server->Post("/portfolios/extend", ExtendPortfoliosHandler{});
-    server->Post("/segments/cancel", CancelSegmentsHandler{});
-    server->Post("/invoices/list", ListInvoicesHandler{});
-    server->Post("/vendors/estimate/(.+)", EstimateVendorsHandler{});
-    server->Post("/units/tally", TallyUnitsHandler{});
-    server->Post("/menus/finalize", FinalizeMenusHandler{});
-    server->Post("/categories/plan", PlanCategoriesHandler{});
-    server->Post("/seasons/pause", PauseSeasonsHandler{});
-    server->Post("/listings/reschedule", RescheduleListingsHandler{});
-    server->Post("/shipments/hold", HoldShipmentsHandler{});
-    server->Post("/locations/transfer", TransferLocationsHandler{});
-    server->Post("/dispatches/lock/(.+)", LockDispatchesHandler{});
-    server->Post("/packages/estimate", EstimatePackagesHandler{});
-    server->Post("/transfers/activate", ActivateTransfersHandler{});
-    server->Post("/returns/summarize", SummarizeReturnsHandler{});
-    server->Post("/positions/approve", ApprovePositionsHandler{});
-    server->Post("/parcels/suspend", SuspendParcelsHandler{});
-    server->Post("/forecasts/track", TrackForecastsHandler{});
-    server->Post("/returns/lock", LockReturnsHandler{});
-    server->Post("/products/reschedule", RescheduleProductsHandler{});
-    server->Post("/donations/reschedule", RescheduleDonationsHandler{});
-    server->Post("/units/pause", PauseUnitsHandler{});
-    server->Post("/tickets/reassign", ReassignTicketsHandler{});
-    server->Post("/plans/review", ReviewPlansHandler{});
-    server->Post("/partners/notify", NotifyPartnersHandler{});
-    server->Post("/rewards/reserve", ReserveRewardsHandler{});
-    server->Post("/pledges/reserve/(.+)", ReservePledgesHandler{});
-    server->Post("/itineraries/reopen", ReopenItinerariesHandler{});
-    server->Post("/rewards/reschedule", RescheduleRewardsHandler{});
-    server->Post("/proposals/reopen", ReopenProposalsHandler{});
-    server->Post("/vouchers/reserve", ReserveVouchersHandler{});
-    server->Post("/promotions/estimate", EstimatePromotionsHandler{});
-    server->Post("/courses/merge", MergeCoursesHandler{});
-    server->Post("/articles/hold", HoldArticlesHandler{});
-    server->Post("/vendors/suspend", SuspendVendorsHandler{});
-    server->Post("/wishlists/submit", SubmitWishlistsHandler{});
-    server->Post("/events/reconcile", ReconcileEventsHandler{});
-    server->Post("/forecasts/reserve", ReserveForecastsHandler{});
-    server->Post("/collections/submit", SubmitCollectionsHandler{});
-    server->Post("/itineraries/merge", MergeItinerariesHandler{});
-    server->Post("/enrollments/finalize", FinalizeEnrollmentsHandler{});
-    server->Post("/products/suspend", SuspendProductsHandler{});
+    server->Post("/allocations/show", ShowAllocationsHandler{});
+    server->Post("/segments/rank", RankSegmentsHandler{});
+    server->Post("/devices/reschedule", RescheduleDevicesHandler{});
+    server->Post("/devices/prioritize", PrioritizeDevicesHandler{});
+    server->Post("/teams/archive", ArchiveTeamsHandler{});
+    server->Post("/vouchers/transfer", TransferVouchersHandler{});
+    server->Post("/plans/detail", DetailPlansHandler{});
+    server->Post("/timesheets/pause", PauseTimesheetsHandler{});
+    server->Post("/grants/price", PriceGrantsHandler{});
+    server->Post("/units/suspend", SuspendUnitsHandler{});
+    server->Post("/clinics/settle", SettleClinicsHandler{});
+    server->Post("/orders/update", UpdateOrdersHandler{});
+    server->Post("/packages/hold", HoldPackagesHandler{});
+    server->Post("/expenses/activate", ActivateExpensesHandler{});
+    server->Post("/teams/split", SplitTeamsHandler{});
+    server->Post("/deposits/prioritize", PrioritizeDepositsHandler{});
+    server->Post("/categories/reconcile", ReconcileCategoriesHandler{});
+    server->Post("/patients/close", ClosePatientsHandler{});
+    server->Post("/payouts/track", TrackPayoutsHandler{});
+    server->Post("/assets/split", SplitAssetsHandler{});
+    server->Post("/carriers/resume", ResumeCarriersHandler{});
+    server->Post("/parcels/activate", ActivateParcelsHandler{});
+    server->Post("/rewards/suspend", SuspendRewardsHandler{});
+    server->Post("/workorders/restore", RestoreWorkordersHandler{});
+    server->Post("/credits/reconcile", ReconcileCreditsHandler{});
+    server->Post("/transfers/duplicate", DuplicateTransfersHandler{});
+    server->Post("/workorders/submit", SubmitWorkordersHandler{});
+    server->Post("/milestones/publish", PublishMilestonesHandler{});
+    server->Post("/donations/settle", SettleDonationsHandler{});
+    server->Post("/seasons/split", SplitSeasonsHandler{});
     server->Post("/carts/duplicate", DuplicateCartsHandler{});
-    server->Post("/batches/finalize", FinalizeBatchesHandler{});
-    server->Post("/credits/hold", HoldCreditsHandler{});
-    server->Post("/wishlists/plan/(.+)", PlanWishlistsHandler{});
-    server->Post("/visits/batch", BatchVisitsHandler{});
-    server->Post("/balances/suspend", SuspendBalancesHandler{});
-    server->Post("/clinics/reserve", ReserveClinicsHandler{});
-    server->Post("/seasons/extend", ExtendSeasonsHandler{});
-    server->Post("/quotes/reserve", ReserveQuotesHandler{});
-    server->Post("/surveys/pause", PauseSurveysHandler{});
-    server->Post("/wishlists/pause", PauseWishlistsHandler{});
-    server->Post("/customers/update", UpdateCustomersHandler{});
-    server->Post("/vendors/duplicate", DuplicateVendorsHandler{});
-    server->Post("/returns/reassign", ReassignReturnsHandler{});
-    server->Post("/budgets/settle", SettleBudgetsHandler{});
-    server->Post("/teams/review", ReviewTeamsHandler{});
-    server->Post("/devices/plan", PlanDevicesHandler{});
-    server->Post("/installments/resume", ResumeInstallmentsHandler{});
-    server->Post("/positions/close", ClosePositionsHandler{});
-    server->Post("/programs/archive", ArchiveProgramsHandler{});
-    server->Post("/kits/prioritize", PrioritizeKitsHandler{});
-    server->Post("/units/update", UpdateUnitsHandler{});
-    server->Post("/memberships/close", CloseMembershipsHandler{});
-    server->Post("/promotions/merge/(.+)", MergePromotionsHandler{});
-    server->Post("/installments/settle", SettleInstallmentsHandler{});
-    server->Post("/clinics/lock", LockClinicsHandler{});
-    server->Post("/customers/reschedule", RescheduleCustomersHandler{});
-    server->Post("/packages/restore", RestorePackagesHandler{});
-    server->Post("/forecasts/assign", AssignForecastsHandler{});
-    server->Post("/tickets/reconcile", ReconcileTicketsHandler{});
-    server->Post("/packages/close", ClosePackagesHandler{});
-    server->Post("/seasons/summarize", SummarizeSeasonsHandler{});
-    server->Post("/shipments/merge", MergeShipmentsHandler{});
-    server->Post("/proposals/merge", MergeProposalsHandler{});
-    server->Post("/reservations/pause", PauseReservationsHandler{});
-    server->Post("/payments/duplicate", DuplicatePaymentsHandler{});
-    server->Post("/trainings/restore", RestoreTrainingsHandler{});
-    server->Post("/registrations/submit", SubmitRegistrationsHandler{});
-    server->Post("/positions/finalize", FinalizePositionsHandler{});
-    server->Post("/balances/reschedule", RescheduleBalancesHandler{});
-    server->Post("/parcels/transfer", TransferParcelsHandler{});
-    server->Post("/quotes/summarize", SummarizeQuotesHandler{});
-    server->Post("/segments/confirm", ConfirmSegmentsHandler{});
-    server->Post("/facilities/batch", BatchFacilitiesHandler{});
-    server->Post("/programs/update", UpdateProgramsHandler{});
-    server->Post("/addresses/rate", RateAddressesHandler{});
+    server->Post("/positions/update", UpdatePositionsHandler{});
+    server->Post("/dispatches/detail", DetailDispatchesHandler{});
+    server->Post("/vehicles/submit/(.+)", SubmitVehiclesHandler{});
+    server->Post("/branches/review", ReviewBranchesHandler{});
+    server->Post("/menus/settle", SettleMenusHandler{});
+    server->Post("/collections/split", SplitCollectionsHandler{});
+    server->Post("/units/batch", BatchUnitsHandler{});
+    server->Post("/contacts/detail", DetailContactsHandler{});
+    server->Post("/tenants/hold", HoldTenantsHandler{});
+    server->Post("/claims/detail", DetailClaimsHandler{});
+    server->Post("/prescriptions/split", SplitPrescriptionsHandler{});
+    server->Post("/leases/batch", BatchLeasesHandler{});
+    server->Post("/orders/confirm", ConfirmOrdersHandler{});
+    server->Post("/tickets/finalize", FinalizeTicketsHandler{});
+    server->Post("/subscriptions/show", ShowSubscriptionsHandler{});
+    server->Post("/packages/publish", PublishPackagesHandler{});
+    server->Post("/allocations/confirm/(.+)", ConfirmAllocationsHandler{});
+    server->Post("/facilities/update", UpdateFacilitiesHandler{});
+    server->Post("/kits/rank", RankKitsHandler{});
+    server->Post("/leads/finalize", FinalizeLeadsHandler{});
+    server->Post("/devices/batch", BatchDevicesHandler{});
+    server->Post("/fulfillments/summarize", SummarizeFulfillmentsHandler{});
+    server->Post("/suppliers/pause/(.+)", PauseSuppliersHandler{});
+    server->Post("/jobs/confirm", ConfirmJobsHandler{});
+    server->Post("/articles/reschedule/(.+)", RescheduleArticlesHandler{});
+    server->Post("/reservations/split", SplitReservationsHandler{});
+    server->Post("/visits/rate", RateVisitsHandler{});
+    server->Post("/registrations/activate/(.+)", ActivateRegistrationsHandler{});
+    server->Post("/guests/estimate", EstimateGuestsHandler{});
+    server->Post("/budgets/plan", PlanBudgetsHandler{});
+    server->Post("/branches/reconcile", ReconcileBranchesHandler{});
+    server->Post("/menus/finalize", FinalizeMenusHandler{});
+    server->Post("/suppliers/list", ListSuppliersHandler{});
+    server->Post("/prices/prioritize", PrioritizePricesHandler{});
+    server->Post("/products/reschedule/(.+)", RescheduleProductsHandler{});
+    server->Post("/fleets/suspend", SuspendFleetsHandler{});
+    server->Post("/suppliers/reconcile", ReconcileSuppliersHandler{});
+    server->Post("/bookings/extend", ExtendBookingsHandler{});
+    server->Post("/carriers/extend", ExtendCarriersHandler{});
+    server->Post("/channels/transfer", TransferChannelsHandler{});
+    server->Post("/vouchers/reopen", ReopenVouchersHandler{});
+    server->Post("/wishlists/track", TrackWishlistsHandler{});
+    server->Post("/ratings/summarize", SummarizeRatingsHandler{});
+    server->Post("/claims/assign", AssignClaimsHandler{});
+    server->Post("/subscriptions/lock", LockSubscriptionsHandler{});
+    server->Post("/discounts/settle", SettleDiscountsHandler{});
+    server->Post("/shifts/cancel", CancelShiftsHandler{});
+    server->Post("/drivers/transfer", TransferDriversHandler{});
+    server->Post("/leases/rank", RankLeasesHandler{});
+    server->Post("/estimates/estimate", EstimateEstimatesHandler{});
+    server->Post("/parcels/notify", NotifyParcelsHandler{});
+    server->Post("/deposits/rank", RankDepositsHandler{});
+    server->Post("/estimates/create", CreateEstimatesHandler{});
+    server->Post("/teams/pause", PauseTeamsHandler{});
+    server->Post("/timesheets/price/(.+)", PriceTimesheetsHandler{});
+    server->Post("/payouts/publish", PublishPayoutsHandler{});
+    server->Post("/drivers/activate", ActivateDriversHandler{});
+    server->Post("/contracts/review", ReviewContractsHandler{});
+    server->Post("/milestones/tally", TallyMilestonesHandler{});
+    server->Post("/orders/lock", LockOrdersHandler{});
+    server->Post("/tenants/summarize", SummarizeTenantsHandler{});
+    server->Post("/orders/batch", BatchOrdersHandler{});
+    server->Post("/refunds/suspend", SuspendRefundsHandler{});
+    server->Post("/agreements/schedule", ScheduleAgreementsHandler{});
     server->Post("/leases/show", ShowLeasesHandler{});
-    server->Post("/plans/tally", TallyPlansHandler{});
-    server->Post("/contracts/lock", LockContractsHandler{});
-    server->Post("/leads/reserve", ReserveLeadsHandler{});
+    server->Post("/workorders/rate", RateWorkordersHandler{});
+    server->Post("/stores/prioritize", PrioritizeStoresHandler{});
+    server->Post("/listings/notify", NotifyListingsHandler{});
+    server->Post("/loans/show", ShowLoansHandler{});
+    server->Post("/shifts/split", SplitShiftsHandler{});
+    server->Post("/fulfillments/rank", RankFulfillmentsHandler{});
+    server->Post("/clinics/approve", ApproveClinicsHandler{});
+    server->Post("/stores/transfer", TransferStoresHandler{});
+    server->Post("/expenses/extend", ExtendExpensesHandler{});
+    server->Post("/prices/transfer", TransferPricesHandler{});
+    server->Post("/shifts/show", ShowShiftsHandler{});
+    server->Post("/milestones/activate", ActivateMilestonesHandler{});
+    server->Post("/inspections/finalize", FinalizeInspectionsHandler{});
+    server->Post("/clinics/reconcile", ReconcileClinicsHandler{});
+    server->Post("/accounts/batch", BatchAccountsHandler{});
+    server->Post("/vehicles/duplicate", DuplicateVehiclesHandler{});
+    server->Post("/coupons/pin", PinCouponsHandler{});
+    server->Post("/reservations/settle", SettleReservationsHandler{});
+    server->Post("/forecasts/reassign", ReassignForecastsHandler{});
+    server->Post("/articles/estimate", EstimateArticlesHandler{});
+    server->Post("/collections/reschedule", RescheduleCollectionsHandler{});
+    server->Post("/programs/reassign", ReassignProgramsHandler{});
+    server->Post("/tickets/transfer", TransferTicketsHandler{});
+    server->Post("/quotes/list", ListQuotesHandler{});
+    server->Post("/departments/show", ShowDepartmentsHandler{});
+    server->Post("/quotes/approve", ApproveQuotesHandler{});
+    server->Post("/tours/lock", LockToursHandler{});
+    server->Post("/dispatches/merge", MergeDispatchesHandler{});
+    server->Post("/fleets/price", PriceFleetsHandler{});
+    server->Post("/warehouses/unlock", UnlockWarehousesHandler{});
+    server->Post("/prices/cancel", CancelPricesHandler{});
+    server->Post("/shifts/list", ListShiftsHandler{});
+    server->Post("/surveys/reschedule", RescheduleSurveysHandler{});
+    server->Post("/shipments/batch", BatchShipmentsHandler{});
+    server->Post("/prices/update", UpdatePricesHandler{});
+    server->Post("/tenants/tally", TallyTenantsHandler{});
+    server->Post("/products/estimate", EstimateProductsHandler{});
+    server->Post("/drivers/reopen", ReopenDriversHandler{});
+    server->Post("/grants/review", ReviewGrantsHandler{});
+    server->Post("/payouts/reopen", ReopenPayoutsHandler{});
+    server->Post("/leases/unlock", UnlockLeasesHandler{});
+    server->Post("/rewards/price", PriceRewardsHandler{});
+    server->Post("/rentals/detail", DetailRentalsHandler{});
+    server->Post("/shipments/hold", HoldShipmentsHandler{});
+    server->Post("/loans/batch/(.+)", BatchLoansHandler{});
+    server->Post("/seasons/notify", NotifySeasonsHandler{});
+    server->Post("/itineraries/split", SplitItinerariesHandler{});
+    server->Post("/assets/duplicate", DuplicateAssetsHandler{});
+    server->Post("/vehicles/pause", PauseVehiclesHandler{});
+    server->Post("/products/summarize", SummarizeProductsHandler{});
+    server->Post("/segments/lock", LockSegmentsHandler{});
+    server->Post("/rosters/merge", MergeRostersHandler{});
+    server->Post("/warranties/archive", ArchiveWarrantiesHandler{});
+    server->Post("/rentals/update", UpdateRentalsHandler{});
+    server->Post("/warranties/plan", PlanWarrantiesHandler{});
+    server->Post("/stores/review", ReviewStoresHandler{});
+    server->Post("/bookings/split", SplitBookingsHandler{});
+    server->Post("/units/archive", ArchiveUnitsHandler{});
+    server->Post("/drivers/approve", ApproveDriversHandler{});
+    server->Post("/teams/duplicate", DuplicateTeamsHandler{});
+    server->Post("/patients/cancel", CancelPatientsHandler{});
+    server->Post("/terms/transfer", TransferTermsHandler{});
+    server->Post("/clinics/detail", DetailClinicsHandler{});
+    server->Post("/campaigns/rate", RateCampaignsHandler{});
+    server->Post("/products/duplicate", DuplicateProductsHandler{});
+    server->Post("/coupons/settle", SettleCouponsHandler{});
+    server->Post("/vehicles/plan", PlanVehiclesHandler{});
+    server->Post("/subscriptions/prioritize", PrioritizeSubscriptionsHandler{});
+    server->Post("/rosters/detail", DetailRostersHandler{});
+    server->Post("/facilities/finalize", FinalizeFacilitiesHandler{});
+    server->Post("/orders/assign", AssignOrdersHandler{});
+    server->Post("/clinics/transfer", TransferClinicsHandler{});
+    server->Post("/carts/assign", AssignCartsHandler{});
+    server->Post("/benefits/list", ListBenefitsHandler{});
+    server->Post("/balances/review", ReviewBalancesHandler{});
+    server->Post("/assets/pause", PauseAssetsHandler{});
+    server->Post("/estimates/review", ReviewEstimatesHandler{});
+    server->Post("/portfolios/detail", DetailPortfoliosHandler{});
+    server->Post("/shifts/settle", SettleShiftsHandler{});
+    server->Post("/departments/review", ReviewDepartmentsHandler{});
+    server->Post("/wishlists/submit", SubmitWishlistsHandler{});
+    server->Post("/estimates/merge", MergeEstimatesHandler{});
+    server->Post("/campaigns/create", CreateCampaignsHandler{});
+    server->Post("/estimates/pin", PinEstimatesHandler{});
+    server->Post("/vendors/track", TrackVendorsHandler{});
+    server->Post("/memberships/approve", ApproveMembershipsHandler{});
+    server->Post("/teams/merge/(.+)", MergeTeamsHandler{});
+    server->Post("/terms/track", TrackTermsHandler{});
+    server->Post("/estimates/restore", RestoreEstimatesHandler{});
+    server->Post("/payouts/schedule", SchedulePayoutsHandler{});
+    server->Post("/packages/archive", ArchivePackagesHandler{});
+    server->Post("/channels/batch", BatchChannelsHandler{});
+    server->Post("/branches/settle", SettleBranchesHandler{});
+    server->Post("/tasks/prioritize", PrioritizeTasksHandler{});
+    server->Post("/terms/unlock", UnlockTermsHandler{});
+    server->Post("/prescriptions/reserve", ReservePrescriptionsHandler{});
+    server->Post("/departments/hold/(.+)", HoldDepartmentsHandler{});
+    server->Post("/campaigns/merge", MergeCampaignsHandler{});
+    server->Post("/campaigns/assign", AssignCampaignsHandler{});
+    server->Post("/warehouses/notify", NotifyWarehousesHandler{});
+    server->Post("/leads/tally", TallyLeadsHandler{});
+    server->Post("/claims/finalize", FinalizeClaimsHandler{});
+    server->Post("/menus/schedule", ScheduleMenusHandler{});
+    server->Post("/pledges/plan", PlanPledgesHandler{});
+    server->Post("/stores/reserve", ReserveStoresHandler{});
+    server->Post("/subscriptions/notify/(.+)", NotifySubscriptionsHandler{});
+    server->Post("/estimates/publish", PublishEstimatesHandler{});
+    server->Post("/agreements/detail", DetailAgreementsHandler{});
+    server->Post("/venues/tally", TallyVenuesHandler{});
+    server->Post("/pickups/show", ShowPickupsHandler{});
+    server->Post("/agreements/resume", ResumeAgreementsHandler{});
+    server->Post("/payouts/merge", MergePayoutsHandler{});
+    server->Post("/trips/summarize", SummarizeTripsHandler{});
+    server->Post("/timesheets/archive", ArchiveTimesheetsHandler{});
+    server->Post("/ratings/restore", RestoreRatingsHandler{});
+    server->Post("/returns/duplicate", DuplicateReturnsHandler{});
+    server->Post("/segments/notify/(.+)", NotifySegmentsHandler{});
+    server->Post("/invoices/transfer", TransferInvoicesHandler{});
+    server->Post("/packages/summarize", SummarizePackagesHandler{});
+    server->Post("/kits/finalize", FinalizeKitsHandler{});
+    server->Post("/campaigns/restore", RestoreCampaignsHandler{});
+    server->Post("/refunds/summarize", SummarizeRefundsHandler{});
+    server->Post("/contacts/submit", SubmitContactsHandler{});
+    server->Post("/collections/rank", RankCollectionsHandler{});
+    server->Post("/workorders/archive", ArchiveWorkordersHandler{});
+    server->Post("/events/transfer", TransferEventsHandler{});
+    server->Post("/milestones/update", UpdateMilestonesHandler{});
+    server->Post("/campaigns/extend", ExtendCampaignsHandler{});
+    server->Post("/loans/reopen", ReopenLoansHandler{});
+    server->Post("/facilities/restore", RestoreFacilitiesHandler{});
+    server->Post("/proposals/plan", PlanProposalsHandler{});
+    server->Post("/contacts/unlock", UnlockContactsHandler{});
+    server->Post("/departments/extend", ExtendDepartmentsHandler{});
+    server->Post("/carts/close", CloseCartsHandler{});
 }
 
 void mount_routes(httplib::Server &svr)
 {
     for (const RouteEntry &route : kRoutes) svr.Post(route.path, route.handler);
     mount_handler_objects(&svr);
-    svr.Post("/enrollments/rate", &rate_enrollments);
-    register_show_inspections(svr);
-    register_batch_budgets(svr);
-    register_cancel_ratings(svr);
-    register_transfer_shifts(svr);
-    svr.Post("/jobs/merge", &merge_jobs);
-    register_split_portfolios(svr);
-    svr.Post("/articles/reconcile", &reconcile_articles);
-    register_settle_dispatches(svr);
-    register_update_shifts(svr);
-    register_hold_badges(svr);
-    register_plan_collections(svr);
-    svr.Post("/devices/duplicate", &duplicate_devices);
-    register_update_payouts(svr);
-    svr.Post("/jobs/notify", &notify_jobs);
-    register_finalize_installments(svr);
-    register_confirm_allocations(svr);
-    register_activate_warranties(svr);
-    svr.Post("/quotes/detail", &detail_quotes);
-    register_finalize_parcels(svr);
-    register_assign_refunds(svr);
-    register_lock_itineraries(svr);
-    register_close_balances(svr);
-    register_batch_programs(svr);
-    svr.Post("/tenants/archive", &archive_tenants);
-    register_create_prescriptions(svr);
-    svr.Post("/lots/create", &create_lots);
-    svr.Post("/workorders/list", &list_workorders);
-    svr.Post("/tasks/price", &price_tasks);
-    register_notify_balances(svr);
-    svr.Post("/departments/activate", &activate_departments);
-    register_settle_returns(svr);
-    register_finalize_grants(svr);
-    svr.Post("/tasks/restore", &restore_tasks);
-    register_rank_devices(svr);
-    register_reassign_kits(svr);
-    svr.Post("/purchases/merge/(.+)", &merge_purchases);
-    svr.Post("/contacts/schedule", &schedule_contacts);
-    svr.Post("/allocations/duplicate", &duplicate_allocations);
-    register_pin_proposals(svr);
-    register_review_packages(svr);
-    register_settle_proposals(svr);
-    svr.Post("/articles/cancel", &cancel_articles);
-    svr.Post("/installments/unlock", &unlock_installments);
-    register_resume_carts(svr);
-    register_create_milestones(svr);
-    register_archive_claims(svr);
-    register_plan_estimates(svr);
-    svr.Post("/loans/show", &show_loans);
-    register_reserve_parcels(svr);
-    svr.Post("/donations/restore", &restore_donations);
-    svr.Post("/badges/plan", &plan_badges);
-    register_track_contacts(svr);
-    register_extend_benefits(svr);
-    register_plan_packages(svr);
-    svr.Post("/rewards/lock", &lock_rewards);
-    svr.Post("/trips/reserve", &reserve_trips);
-    register_prioritize_fulfillments(svr);
-    svr.Post("/articles/detail", &detail_articles);
-    svr.Post("/portfolios/prioritize", &prioritize_portfolios);
+    svr.Post("/discounts/reopen", &reopen_discounts);
+    svr.Post("/packages/cancel/(.+)", &cancel_packages);
+    register_list_payouts(svr);
+    register_archive_tickets(svr);
+    svr.Post("/courses/rank", &rank_courses);
+    register_duplicate_budgets(svr);
+    svr.Post("/badges/notify", &notify_badges);
+    register_cancel_invoices(svr);
+    register_reopen_terms(svr);
+    svr.Post("/carts/hold", &hold_carts);
+    register_schedule_contacts(svr);
+    svr.Post("/contracts/cancel", &cancel_contracts);
+    svr.Post("/portfolios/restore", &restore_portfolios);
+    register_transfer_grants(svr);
+    svr.Post("/proposals/duplicate", &duplicate_proposals);
+    register_schedule_categories(svr);
+    svr.Post("/rosters/pin", &pin_rosters);
+    svr.Post("/grants/estimate", &estimate_grants);
+    svr.Post("/patients/estimate/(.+)", &estimate_patients);
+    svr.Post("/visits/update", &update_visits);
+    svr.Post("/invoices/restore", &restore_invoices);
+    register_duplicate_grants(svr);
+    svr.Post("/departments/transfer", &transfer_departments);
+    svr.Post("/products/prioritize", &prioritize_products);
+    svr.Post("/agreements/show/(.+)", &show_agreements);
+    svr.Post("/subscriptions/reconcile", &reconcile_subscriptions);
+    svr.Post("/memberships/show", &show_memberships);
+    svr.Post("/refunds/close", &close_refunds);
+    register_detail_ratings(svr);
+    svr.Post("/addresses/reopen", &reopen_addresses);
+    svr.Post("/campaigns/plan", &plan_campaigns);
+    svr.Post("/batches/hold", &hold_batches);
+    svr.Post("/customers/submit", &submit_customers);
+    svr.Post("/departments/batch", &batch_departments);
+    register_pin_agreements(svr);
+    svr.Post("/bookings/show", &show_bookings);
+    register_track_registrations(svr);
+    register_reopen_packages(svr);
+    svr.Post("/vendors/rank", &rank_vendors);
+    register_batch_jobs(svr);
+    svr.Post("/grants/track/(.+)", &track_grants);
+    register_price_addresses(svr);
+    svr.Post("/vendors/reassign", &reassign_vendors);
+    register_suspend_guests(svr);
+    register_pin_assets(svr);
+    register_settle_drivers(svr);
+    svr.Post("/orders/submit/(.+)", &submit_orders);
+    register_merge_branches(svr);
+    register_summarize_bookings(svr);
+    svr.Post("/addresses/prioritize", &prioritize_addresses);
+    register_archive_clinics(svr);
+    svr.Post("/payouts/summarize", &summarize_payouts);
+    register_rate_leads(svr);
+    svr.Post("/ratings/track", &track_ratings);
+    svr.Post("/purchases/confirm", &confirm_purchases);
+    svr.Post("/wishlists/unlock", &unlock_wishlists);
+    register_approve_periods(svr);
+    svr.Post("/orders/resume/(.+)", &resume_orders);
+    svr.Post("/shipments/unlock", &unlock_shipments);
+    register_archive_bookings(svr);
     svr.Post("/promotions/rank", &rank_promotions);
-    register_settle_memberships(svr);
-    register_rank_tickets(svr);
-    register_prioritize_courses(svr);
-    register_cancel_prescriptions(svr);
-    svr.Post("/rentals/duplicate/(.+)", &duplicate_rentals);
-    svr.Post("/discounts/update", &update_discounts);
-    svr.Post("/customers/estimate", &estimate_customers);
-    svr.Post("/enrollments/reassign", &reassign_enrollments);
-    register_reassign_projects(svr);
-    register_update_categories(svr);
-    svr.Post("/products/plan", &plan_products);
-    svr.Post("/assets/cancel", &cancel_assets);
-    register_prioritize_payments(svr);
-    register_close_tasks(svr);
-    svr.Post("/lots/plan/(.+)", &plan_lots);
-    svr.Post("/reservations/assign", &assign_reservations);
-    register_lock_patients(svr);
-    svr.Post("/accounts/reopen", &reopen_accounts);
-    svr.Post("/prescriptions/archive", &archive_prescriptions);
-    svr.Post("/articles/close", &close_articles);
-    svr.Post("/jobs/publish", &publish_jobs);
-    svr.Post("/guests/batch", &batch_guests);
-    svr.Post("/rentals/rate", &rate_rentals);
-    register_submit_claims(svr);
-    svr.Post("/stores/suspend", &suspend_stores);
-    svr.Post("/leads/lock", &lock_leads);
-    svr.Post("/units/confirm", &confirm_units);
-    register_cancel_venues(svr);
-    svr.Post("/memberships/finalize/(.+)", &finalize_memberships);
-    register_reconcile_periods(svr);
-    svr.Post("/benefits/reopen", &reopen_benefits);
-    svr.Post("/fleets/assign/(.+)", &assign_fleets);
-    svr.Post("/discounts/assign", &assign_discounts);
-    register_price_categories(svr);
-    register_rate_payouts(svr);
-    register_restore_batches(svr);
-    register_close_courses(svr);
-    register_pause_channels(svr);
-    svr.Post("/departments/list", &list_departments);
-    register_estimate_tasks(svr);
-    svr.Post("/enrollments/resume", &resume_enrollments);
-    register_finalize_campaigns(svr);
+    register_duplicate_contracts(svr);
+    svr.Post("/categories/lock", &lock_categories);
+    register_transfer_tasks(svr);
+    register_hold_rosters(svr);
+    register_rate_collections(svr);
+    register_duplicate_visits(svr);
+    svr.Post("/estimates/resume", &resume_estimates);
+    svr.Post("/itineraries/reconcile", &reconcile_itineraries);
+    register_activate_bids(svr);
+    register_schedule_devices(svr);
+    register_cancel_campaigns(svr);
+    register_approve_rewards(svr);
+    register_update_registrations(svr);
+    svr.Post("/pickups/estimate", &estimate_pickups);
+    svr.Post("/clinics/review", &review_clinics);
+    svr.Post("/refunds/activate", &activate_refunds);
+    svr.Post("/pledges/finalize", &finalize_pledges);
+    register_confirm_balances(svr);
+    register_summarize_tasks(svr);
+    svr.Post("/venues/extend", &extend_venues);
+    svr.Post("/bookings/settle", &settle_bookings);
+    svr.Post("/shipments/review/(.+)", &review_shipments);
+    svr.Post("/grants/prioritize", &prioritize_grants);
+    svr.Post("/addresses/confirm", &confirm_addresses);
+    register_estimate_periods(svr);
+    register_rate_budgets(svr);
+    register_confirm_trainings(svr);
+    svr.Post("/shifts/track", &track_shifts);
+    register_prioritize_terms(svr);
+    register_tally_grants(svr);
     register_reconcile_stores(svr);
-    register_detail_prices(svr);
-    svr.Post("/addresses/transfer", &transfer_addresses);
-    svr.Post("/budgets/create", &create_budgets);
-    register_update_memberships(svr);
-    svr.Post("/subscriptions/confirm", &confirm_subscriptions);
-    register_activate_trainings(svr);
-    svr.Post("/invoices/archive", &archive_invoices);
-    register_rate_benefits(svr);
-    svr.Post("/collections/summarize", &summarize_collections);
-    svr.Post("/lessons/notify", &notify_lessons);
-    svr.Post("/purchases/settle", &settle_purchases);
-    svr.Post("/vendors/notify", &notify_vendors);
-    svr.Post("/segments/reserve", &reserve_segments);
-    svr.Post("/reviews/update", &update_reviews);
-    register_unlock_wishlists(svr);
-    svr.Post("/reviews/split", &split_reviews);
-    register_summarize_benefits(svr);
-    register_settle_surveys(svr);
-    svr.Post("/carriers/price", &price_carriers);
-    register_assign_deliveries(svr);
-    svr.Post("/shipments/schedule", &schedule_shipments);
-    svr.Post("/prescriptions/settle", &settle_prescriptions);
-    svr.Post("/positions/confirm", &confirm_positions);
-    register_schedule_subscriptions(svr);
-    register_resume_rewards(svr);
-    svr.Post("/coupons/price", &price_coupons);
-    register_detail_venues(svr);
-    svr.Post("/inspections/approve", &approve_inspections);
-    register_update_enrollments(svr);
-    svr.Post("/trips/plan", &plan_trips);
-    svr.Post("/transfers/create", &create_transfers);
-    svr.Post("/deliveries/rank", &rank_deliveries);
-    svr.Post("/positions/transfer", &transfer_positions);
-    register_reschedule_memberships(svr);
-    register_unlock_benefits(svr);
-    register_show_tours(svr);
-    svr.Post("/lessons/publish", &publish_lessons);
-    svr.Post("/deliveries/update", &update_deliveries);
-    register_confirm_reviews(svr);
-    register_update_transfers(svr);
-    register_merge_bookings(svr);
-    svr.Post("/campaigns/unlock", &unlock_campaigns);
-    register_batch_payouts(svr);
-    svr.Post("/fleets/price", &price_fleets);
-    svr.Post("/tours/cancel", &cancel_tours);
-    register_show_trips(svr);
-    svr.Post("/units/reopen", &reopen_units);
-    svr.Post("/locations/settle", &settle_locations);
-    svr.Post("/courses/show", &show_courses);
-    svr.Post("/listings/finalize", &finalize_listings);
-    svr.Post("/articles/approve", &approve_articles);
-    register_update_kits(svr);
-    svr.Post("/prices/cancel", &cancel_prices);
-    svr.Post("/returns/rate", &rate_returns);
-    register_pause_plans(svr);
-    svr.Post("/stores/transfer", &transfer_stores);
-    svr.Post("/rentals/lock", &lock_rentals);
-    register_price_workorders(svr);
-    register_show_budgets(svr);
-    register_create_packages(svr);
-    svr.Post("/positions/lock", &lock_positions);
-    svr.Post("/periods/duplicate", &duplicate_periods);
-    svr.Post("/leads/pin", &pin_leads);
-    register_rate_bids(svr);
-    svr.Post("/ratings/reopen", &reopen_ratings);
-    register_lock_deliveries(svr);
-    svr.Post("/positions/tally/(.+)", &tally_positions);
-    register_create_subscriptions(svr);
-    register_pause_leases(svr);
-    svr.Post("/estimates/rate", &rate_estimates);
-    svr.Post("/assets/submit", &submit_assets);
-    register_resume_courses(svr);
-    svr.Post("/articles/reassign/(.+)", &reassign_articles);
-    register_activate_budgets(svr);
-    register_price_memberships(svr);
-    svr.Post("/memberships/merge", &merge_memberships);
-    svr.Post("/milestones/update", &update_milestones);
-    svr.Post("/tasks/reassign", &reassign_tasks);
-    svr.Post("/events/detail", &detail_events);
-    svr.Post("/departments/show", &show_departments);
-    svr.Post("/wishlists/reserve", &reserve_wishlists);
-    svr.Post("/memberships/approve", &approve_memberships);
-    svr.Post("/clinics/unlock", &unlock_clinics);
-    svr.Post("/contracts/transfer", &transfer_contracts);
-    register_transfer_listings(svr);
-    svr.Post("/batches/list", &list_batches);
-    register_reschedule_timesheets(svr);
-    svr.Post("/itineraries/submit", &submit_itineraries);
-    svr.Post("/campaigns/publish", &publish_campaigns);
-    svr.Post("/vouchers/estimate", &estimate_vouchers);
-    register_confirm_menus(svr);
-    svr.Post("/payouts/track", &track_payouts);
-    register_batch_categories(svr);
-    svr.Post("/appointments/duplicate", &duplicate_appointments);
-    register_reserve_tours(svr);
-    svr.Post("/campaigns/confirm", &confirm_campaigns);
-    svr.Post("/categories/resume", &resume_categories);
-    register_list_customers(svr);
-    svr.Post("/portfolios/price", &price_portfolios);
-    svr.Post("/badges/pause", &pause_badges);
-    svr.Post("/allocations/summarize", &summarize_allocations);
-    svr.Post("/terms/rank", &rank_terms);
-    svr.Post("/stores/review", &review_stores);
-    svr.Post("/rentals/track", &track_rentals);
-    register_duplicate_credits(svr);
-    register_hold_tasks(svr);
-    register_list_courses(svr);
-    register_pause_coupons(svr);
-    register_track_facilities(svr);
-    register_transfer_departments(svr);
-    svr.Post("/purchases/assign", &assign_purchases);
-    register_create_reviews(svr);
-    svr.Post("/tickets/resume", &resume_tickets);
-    svr.Post("/deposits/schedule", &schedule_deposits);
-    svr.Post("/segments/archive", &archive_segments);
-    svr.Post("/visits/settle", &settle_visits);
-    register_restore_guests(svr);
-    svr.Post("/benefits/plan", &plan_benefits);
-    svr.Post("/appointments/price", &price_appointments);
-    svr.Post("/benefits/assign/(.+)", &assign_benefits);
-    svr.Post("/lots/transfer", &transfer_lots);
-    svr.Post("/ratings/reserve", &reserve_ratings);
-    register_resume_discounts(svr);
-    svr.Post("/transfers/reschedule", &reschedule_transfers);
-    register_summarize_balances(svr);
-    register_create_dispatches(svr);
-    register_activate_milestones(svr);
-    svr.Post("/contracts/review", &review_contracts);
-    svr.Post("/workorders/tally", &tally_workorders);
-    register_reconcile_promotions(svr);
-    register_show_programs(svr);
-    register_detail_tickets(svr);
-    register_track_returns(svr);
-    register_review_events(svr);
-    register_close_transfers(svr);
-    register_assign_prices(svr);
-    register_estimate_shifts(svr);
-    register_show_purchases(svr);
-    register_rate_terms(svr);
-    register_summarize_dispatches(svr);
-    svr.Post("/units/notify", &notify_units);
-    svr.Post("/projects/restore", &restore_projects);
-    svr.Post("/proposals/unlock", &unlock_proposals);
-    svr.Post("/proposals/lock", &lock_proposals);
-    svr.Post("/discounts/finalize", &finalize_discounts);
-    svr.Post("/fleets/finalize", &finalize_fleets);
-    register_reassign_milestones(svr);
-    svr.Post("/prescriptions/summarize", &summarize_prescriptions);
-    register_reassign_leads(svr);
-    register_tally_carriers(svr);
-    svr.Post("/venues/split", &split_venues);
-    svr.Post("/courses/schedule/(.+)", &schedule_courses);
-    svr.Post("/reviews/price", &price_reviews);
-    svr.Post("/balances/track", &track_balances);
-    svr.Post("/listings/restore", &restore_listings);
-    svr.Post("/promotions/resume", &resume_promotions);
-    svr.Post("/receipts/settle", &settle_receipts);
-    register_reschedule_trainings(svr);
-    svr.Post("/vendors/reserve", &reserve_vendors);
-    register_unlock_allocations(svr);
-    svr.Post("/leads/confirm", &confirm_leads);
-    svr.Post("/drivers/hold", &hold_drivers);
-    svr.Post("/pickups/finalize", &finalize_pickups);
-    svr.Post("/memberships/schedule", &schedule_memberships);
-    svr.Post("/prices/track/(.+)", &track_prices);
-    register_publish_proposals(svr);
-    register_reconcile_refunds(svr);
-    register_rate_drivers(svr);
-    register_reserve_promotions(svr);
-    register_plan_listings(svr);
-    register_activate_tenants(svr);
-    svr.Post("/invoices/notify", &notify_invoices);
-    register_tally_purchases(svr);
-    svr.Post("/projects/cancel", &cancel_projects);
-    register_resume_channels(svr);
-    register_extend_courses(svr);
-    register_reopen_venues(svr);
-    svr.Post("/events/summarize/(.+)", &summarize_events);
-    svr.Post("/positions/reschedule", &reschedule_positions);
-    svr.Post("/pickups/lock", &lock_pickups);
-    svr.Post("/reviews/transfer", &transfer_reviews);
-    register_plan_drivers(svr);
-    svr.Post("/dispatches/confirm", &confirm_dispatches);
-    register_resume_badges(svr);
-    register_batch_badges(svr);
-    register_transfer_pledges(svr);
-    register_submit_batches(svr);
-    svr.Post("/bids/settle", &settle_bids);
-    svr.Post("/bookings/create", &create_bookings);
-    svr.Post("/jobs/create", &create_jobs);
-    svr.Post("/registrations/reserve", &reserve_registrations);
-    svr.Post("/transfers/prioritize/(.+)", &prioritize_transfers);
-    svr.Post("/customers/cancel", &cancel_customers);
-    svr.Post("/discounts/split", &split_discounts);
-    svr.Post("/projects/plan", &plan_projects);
-    svr.Post("/tickets/settle", &settle_tickets);
-    svr.Post("/rewards/transfer", &transfer_rewards);
-    svr.Post("/agreements/reopen", &reopen_agreements);
-    register_estimate_dispatches(svr);
-    register_notify_addresses(svr);
-    svr.Post("/benefits/suspend", &suspend_benefits);
-    svr.Post("/carriers/detail/(.+)", &detail_carriers);
-    svr.Post("/leads/reschedule", &reschedule_leads);
-    svr.Post("/tours/restore", &restore_tours);
-    register_plan_patients(svr);
-    svr.Post("/suppliers/price", &price_suppliers);
-    svr.Post("/allocations/suspend/(.+)", &suspend_allocations);
-    svr.Post("/deliveries/review", &review_deliveries);
-    register_rank_stores(svr);
-    svr.Post("/warranties/close", &close_warranties);
-    svr.Post("/orders/rate", &rate_orders);
-    svr.Post("/registrations/suspend", &suspend_registrations);
-    svr.Post("/branches/reconcile", &reconcile_branches);
-    register_reopen_lots(svr);
-    register_reserve_guests(svr);
-    svr.Post("/shifts/submit", &submit_shifts);
-    svr.Post("/reviews/archive", &archive_reviews);
-    register_lock_tenants(svr);
-    svr.Post("/promotions/pin", &pin_promotions);
-    register_notify_visits(svr);
-    svr.Post("/leases/reschedule", &reschedule_leases);
-    svr.Post("/clinics/submit", &submit_clinics);
-    svr.Post("/carts/rank", &rank_carts);
-    register_cancel_inspections(svr);
-    svr.Post("/rosters/detail", &detail_rosters);
-    svr.Post("/workorders/close", &close_workorders);
-    svr.Post("/categories/finalize", &finalize_categories);
-    svr.Post("/lots/update", &update_lots);
-    svr.Post("/deposits/reassign", &reassign_deposits);
-    svr.Post("/quotes/hold/(.+)", &hold_quotes);
-    svr.Post("/vendors/rate", &rate_vendors);
-    register_reopen_wishlists(svr);
-    register_detail_expenses(svr);
-    register_review_carriers(svr);
-    register_suspend_courses(svr);
-    svr.Post("/promotions/plan", &plan_promotions);
-    svr.Post("/forecasts/batch/(.+)", &batch_forecasts);
-    register_tally_enrollments(svr);
-    svr.Post("/tenants/reassign", &reassign_tenants);
-    svr.Post("/contracts/resume", &resume_contracts);
-    register_reconcile_menus(svr);
-    svr.Post("/receipts/reassign", &reassign_receipts);
-    svr.Post("/budgets/pin", &pin_budgets);
-    register_show_fleets(svr);
-    register_price_rewards(svr);
-    register_suspend_categories(svr);
-    register_estimate_events(svr);
-    register_create_plans(svr);
-    register_estimate_surveys(svr);
-    register_rate_inspections(svr);
-    register_merge_claims(svr);
-    register_plan_units(svr);
+    register_resume_vouchers(svr);
+    svr.Post("/products/approve", &approve_products);
+    register_reschedule_badges(svr);
+    register_submit_courses(svr);
+    svr.Post("/vouchers/unlock", &unlock_vouchers);
+    register_rank_seasons(svr);
+    svr.Post("/products/create/(.+)", &create_products);
+    svr.Post("/loans/submit/(.+)", &submit_loans);
+    svr.Post("/purchases/reserve", &reserve_purchases);
+    register_plan_customers(svr);
+    register_publish_memberships(svr);
+    svr.Post("/lessons/reserve", &reserve_lessons);
+    svr.Post("/partners/close", &close_partners);
+    svr.Post("/credits/track", &track_credits);
+    svr.Post("/packages/tally", &tally_packages);
+    svr.Post("/units/restore", &restore_units);
+    svr.Post("/rosters/rate", &rate_rosters);
+    svr.Post("/payments/list", &list_payments);
+    register_extend_agreements(svr);
+    register_detail_tasks(svr);
+    register_schedule_fleets(svr);
+    register_tally_deposits(svr);
+    svr.Post("/accounts/transfer", &transfer_accounts);
+    svr.Post("/lots/rank", &rank_lots);
+    register_notify_allocations(svr);
+    svr.Post("/purchases/archive", &archive_purchases);
+    svr.Post("/fulfillments/review/(.+)", &review_fulfillments);
+    register_confirm_shipments(svr);
+    svr.Post("/campaigns/reopen", &reopen_campaigns);
+    register_cancel_loans(svr);
+    svr.Post("/budgets/confirm", &confirm_budgets);
+    svr.Post("/lots/plan", &plan_lots);
+    svr.Post("/purchases/approve", &approve_purchases);
+    svr.Post("/reservations/merge", &merge_reservations);
+    register_hold_deliveries(svr);
+    register_reschedule_ratings(svr);
+    svr.Post("/parcels/lock", &lock_parcels);
+    svr.Post("/departments/approve", &approve_departments);
+    svr.Post("/tickets/review", &review_tickets);
+    svr.Post("/menus/reschedule", &reschedule_menus);
+    register_summarize_partners(svr);
+    svr.Post("/locations/activate", &activate_locations);
+    svr.Post("/vendors/update", &update_vendors);
+    svr.Post("/inspections/update", &update_inspections);
+    register_suspend_listings(svr);
+    svr.Post("/milestones/price", &price_milestones);
+    svr.Post("/trainings/tally", &tally_trainings);
+    svr.Post("/units/merge", &merge_units);
+    svr.Post("/trainings/reassign", &reassign_trainings);
+    svr.Post("/portfolios/settle", &settle_portfolios);
+    register_assign_departments(svr);
+    register_suspend_transfers(svr);
+    svr.Post("/terms/split", &split_terms);
+    register_activate_units(svr);
+    svr.Post("/rentals/hold", &hold_rentals);
+    register_notify_invoices(svr);
+    svr.Post("/enrollments/assign", &assign_enrollments);
+    svr.Post("/quotes/update", &update_quotes);
+    register_tally_surveys(svr);
+    svr.Post("/tickets/split", &split_tickets);
+    register_confirm_enrollments(svr);
+    svr.Post("/kits/archive", &archive_kits);
+    svr.Post("/grants/hold", &hold_grants);
+    register_reassign_products(svr);
+    svr.Post("/addresses/list", &list_addresses);
+    register_reschedule_courses(svr);
+    svr.Post("/credits/lock", &lock_credits);
+    register_pin_addresses(svr);
+    svr.Post("/warehouses/settle", &settle_warehouses);
+    svr.Post("/rentals/close", &close_rentals);
+    register_activate_rewards(svr);
+    register_resume_coupons(svr);
+    svr.Post("/quotes/pin", &pin_quotes);
+    svr.Post("/subscriptions/review/(.+)", &review_subscriptions);
+    svr.Post("/listings/review", &review_listings);
+    register_restore_registrations(svr);
+    svr.Post("/reviews/restore", &restore_reviews);
+    svr.Post("/events/batch/(.+)", &batch_events);
     register_pause_devices(svr);
-    svr.Post("/deliveries/detail", &detail_deliveries);
-    svr.Post("/fulfillments/hold", &hold_fulfillments);
-    register_duplicate_orders(svr);
-    svr.Post("/quotes/archive/(.+)", &archive_quotes);
-    svr.Post("/quotes/reconcile", &reconcile_quotes);
-    register_transfer_categories(svr);
-    svr.Post("/packages/reconcile", &reconcile_packages);
-    svr.Post("/timesheets/reopen/(.+)", &reopen_timesheets);
-    svr.Post("/proposals/price", &price_proposals);
-    svr.Post("/terms/cancel", &cancel_terms);
-    svr.Post("/stores/confirm", &confirm_stores);
-    svr.Post("/allocations/notify", &notify_allocations);
-    svr.Post("/vendors/create", &create_vendors);
-    register_activate_events(svr);
-    svr.Post("/deliveries/merge", &merge_deliveries);
-    svr.Post("/positions/summarize", &summarize_positions);
-    svr.Post("/warehouses/rank/(.+)", &rank_warehouses);
-    svr.Post("/prices/estimate", &estimate_prices);
-    register_publish_timesheets(svr);
-    svr.Post("/itineraries/confirm", &confirm_itineraries);
-    svr.Post("/leases/batch", &batch_leases);
-    register_submit_inspections(svr);
-    register_assign_warehouses(svr);
-    register_transfer_programs(svr);
-    svr.Post("/expenses/reopen", &reopen_expenses);
-    svr.Post("/reviews/duplicate", &duplicate_reviews);
-    svr.Post("/trips/submit", &submit_trips);
-    svr.Post("/agreements/estimate", &estimate_agreements);
-    svr.Post("/tasks/update", &update_tasks);
-    register_detail_invoices(svr);
-    register_transfer_suppliers(svr);
-    register_reassign_listings(svr);
-    register_update_menus(svr);
-    svr.Post("/addresses/settle", &settle_addresses);
+    svr.Post("/claims/price", &price_claims);
+    svr.Post("/branches/approve", &approve_branches);
+    register_merge_leads(svr);
+    register_assign_lessons(svr);
+    svr.Post("/rentals/restore", &restore_rentals);
+    register_rate_subscriptions(svr);
+    register_reserve_shipments(svr);
+    svr.Post("/loans/merge", &merge_loans);
+    svr.Post("/subscriptions/rank", &rank_subscriptions);
+    svr.Post("/installments/reschedule", &reschedule_installments);
+    svr.Post("/fulfillments/extend", &extend_fulfillments);
+    svr.Post("/budgets/publish", &publish_budgets);
+    svr.Post("/tenants/publish", &publish_tenants);
+    register_activate_inspections(svr);
+    register_pin_leads(svr);
+    register_update_discounts(svr);
+    register_archive_accounts(svr);
+    svr.Post("/campaigns/unlock", &unlock_campaigns);
+    register_prioritize_periods(svr);
+    register_reschedule_deliveries(svr);
+    svr.Post("/discounts/extend", &extend_discounts);
+    register_unlock_invoices(svr);
+    register_update_itineraries(svr);
+    register_schedule_campaigns(svr);
+    svr.Post("/guests/resume/(.+)", &resume_guests);
+    register_split_agreements(svr);
+    svr.Post("/packages/update", &update_packages);
+    register_list_carts(svr);
+    register_tally_events(svr);
+    register_finalize_lessons(svr);
+    register_plan_donations(svr);
+    register_restore_bookings(svr);
+    svr.Post("/donations/merge", &merge_donations);
+    svr.Post("/donations/finalize", &finalize_donations);
+    svr.Post("/receipts/reassign", &reassign_receipts);
+    register_estimate_itineraries(svr);
+    register_confirm_invoices(svr);
+    register_show_discounts(svr);
+    svr.Post("/devices/suspend", &suspend_devices);
+    svr.Post("/balances/batch", &batch_balances);
+    svr.Post("/receipts/reopen", &reopen_receipts);
+    register_transfer_guests(svr);
+    svr.Post("/timesheets/summarize", &summarize_timesheets);
+    register_duplicate_subscriptions(svr);
+    register_split_events(svr);
+    svr.Post("/loans/hold", &hold_loans);
+    svr.Post("/rewards/reassign", &reassign_rewards);
+    svr.Post("/devices/pin", &pin_devices);
+    svr.Post("/plans/track/(.+)", &track_plans);
+    svr.Post("/vehicles/schedule", &schedule_vehicles);
+    svr.Post("/grants/reopen", &reopen_grants);
+    register_hold_vouchers(svr);
+    svr.Post("/collections/unlock", &unlock_collections);
+    svr.Post("/appointments/reopen", &reopen_appointments);
+    svr.Post("/facilities/assign", &assign_facilities);
+    svr.Post("/prices/reassign", &reassign_prices);
+    register_plan_stores(svr);
+    svr.Post("/events/create", &create_events);
+    register_extend_rentals(svr);
+    register_detail_orders(svr);
+    svr.Post("/portfolios/reserve", &reserve_portfolios);
+    register_list_jobs(svr);
+    register_split_coupons(svr);
+    svr.Post("/stores/pin", &pin_stores);
+    svr.Post("/departments/create", &create_departments);
+    register_restore_partners(svr);
+    register_settle_patients(svr);
+    svr.Post("/campaigns/pause", &pause_campaigns);
+    svr.Post("/units/reopen/(.+)", &reopen_units);
+    svr.Post("/installments/lock", &lock_installments);
+    register_rank_bids(svr);
+    register_batch_projects(svr);
+    register_schedule_expenses(svr);
+    svr.Post("/partners/reassign", &reassign_partners);
+    register_assign_menus(svr);
+    register_finalize_itineraries(svr);
+    register_track_articles(svr);
+    svr.Post("/budgets/cancel", &cancel_budgets);
+    register_summarize_shipments(svr);
+    svr.Post("/portfolios/unlock/(.+)", &unlock_portfolios);
+    svr.Post("/devices/duplicate", &duplicate_devices);
+    svr.Post("/bookings/notify", &notify_bookings);
+    register_reconcile_parcels(svr);
+    svr.Post("/estimates/extend", &extend_estimates);
+    register_prioritize_lessons(svr);
+    svr.Post("/tickets/detail/(.+)", &detail_tickets);
+    svr.Post("/portfolios/estimate", &estimate_portfolios);
+    svr.Post("/products/hold", &hold_products);
+    svr.Post("/rosters/submit", &submit_rosters);
+    register_lock_listings(svr);
+    svr.Post("/workorders/reconcile/(.+)", &reconcile_workorders);
+    register_publish_channels(svr);
+    register_hold_segments(svr);
+    svr.Post("/payouts/reserve", &reserve_payouts);
+    svr.Post("/forecasts/rank", &rank_forecasts);
+    svr.Post("/contacts/create", &create_contacts);
+    register_submit_menus(svr);
+    svr.Post("/carts/transfer", &transfer_carts);
+    svr.Post("/ratings/schedule", &schedule_ratings);
+    register_cancel_jobs(svr);
+    register_restore_deposits(svr);
+    svr.Post("/wishlists/reserve", &reserve_wishlists);
+    register_schedule_facilities(svr);
+    register_pause_payouts(svr);
+    svr.Post("/trips/list", &list_trips);
+    svr.Post("/kits/pause", &pause_kits);
+    svr.Post("/positions/reopen/(.+)", &reopen_positions);
+    svr.Post("/stores/create", &create_stores);
     register_rate_promotions(svr);
-    register_settle_workorders(svr);
-    svr.Post("/departments/schedule/(.+)", &schedule_departments);
-    svr.Post("/coupons/reassign", &reassign_coupons);
-    svr.Post("/itineraries/create", &create_itineraries);
-    register_finalize_returns(svr);
-    register_price_accounts(svr);
-    svr.Post("/patients/reschedule", &reschedule_patients);
-    register_prioritize_warehouses(svr);
-    register_close_batches(svr);
-    register_publish_enrollments(svr);
-    register_batch_orders(svr);
-    register_schedule_grants(svr);
-    register_cancel_installments(svr);
-    svr.Post("/deliveries/reserve", &reserve_deliveries);
-    svr.Post("/plans/update", &update_plans);
-    svr.Post("/refunds/list", &list_refunds);
-    svr.Post("/inspections/reopen", &reopen_inspections);
-    svr.Post("/locations/rank", &rank_locations);
-    svr.Post("/batches/estimate", &estimate_batches);
-    register_show_locations(svr);
-    svr.Post("/forecasts/summarize", &summarize_forecasts);
-    register_submit_subscriptions(svr);
-    svr.Post("/trainings/plan", &plan_trainings);
-    svr.Post("/prescriptions/prioritize", &prioritize_prescriptions);
-    svr.Post("/locations/pause", &pause_locations);
-    svr.Post("/enrollments/review", &review_enrollments);
-    svr.Post("/donations/prioritize", &prioritize_donations);
-    svr.Post("/kits/assign", &assign_kits);
-    svr.Post("/rewards/list", &list_rewards);
-    register_price_promotions(svr);
-    svr.Post("/facilities/restore", &restore_facilities);
-    register_merge_events(svr);
-    svr.Post("/projects/notify", &notify_projects);
-    svr.Post("/prescriptions/reschedule", &reschedule_prescriptions);
-    svr.Post("/projects/assign", &assign_projects);
-    svr.Post("/drivers/approve", &approve_drivers);
-    register_approve_subscriptions(svr);
-    svr.Post("/enrollments/track", &track_enrollments);
-    svr.Post("/collections/reassign", &reassign_collections);
-    svr.Post("/leads/schedule", &schedule_leads);
-    register_archive_channels(svr);
-    svr.Post("/purchases/finalize", &finalize_purchases);
-    svr.Post("/deposits/estimate", &estimate_deposits);
-    svr.Post("/rewards/merge", &merge_rewards);
-    svr.Post("/tickets/duplicate", &duplicate_tickets);
-    svr.Post("/tenants/show", &show_tenants);
-    register_hold_registrations(svr);
-    register_duplicate_estimates(svr);
-    svr.Post("/carriers/notify/(.+)", &notify_carriers);
-    register_archive_units(svr);
-    register_notify_credits(svr);
-    register_duplicate_accounts(svr);
-    svr.Post("/shipments/tally", &tally_shipments);
-    svr.Post("/quotes/reassign", &reassign_quotes);
-    svr.Post("/warehouses/hold", &hold_warehouses);
-    svr.Post("/expenses/hold", &hold_expenses);
-    register_transfer_fulfillments(svr);
-    svr.Post("/proposals/restore", &restore_proposals);
-    svr.Post("/pickups/confirm", &confirm_pickups);
-    register_duplicate_jobs(svr);
-    svr.Post("/milestones/reschedule", &reschedule_milestones);
-    svr.Post("/appointments/unlock", &unlock_appointments);
-    register_list_discounts(svr);
-    register_archive_projects(svr);
-    register_plan_prices(svr);
-    svr.Post("/bookings/batch", &batch_bookings);
-    svr.Post("/tenants/merge", &merge_tenants);
-    svr.Post("/reviews/reconcile", &reconcile_reviews);
+    register_pause_patients(svr);
+    svr.Post("/estimates/confirm/(.+)", &confirm_estimates);
+    svr.Post("/partners/assign", &assign_partners);
+    svr.Post("/ratings/finalize", &finalize_ratings);
     svr.Post("/periods/restore", &restore_periods);
-    register_prioritize_loans(svr);
-    register_detail_installments(svr);
-    svr.Post("/inspections/tally/(.+)", &tally_inspections);
-    register_duplicate_wishlists(svr);
-    register_unlock_shifts(svr);
-    svr.Post("/subscriptions/lock", &lock_subscriptions);
-    svr.Post("/branches/create", &create_branches);
-    register_cancel_plans(svr);
-    svr.Post("/memberships/summarize", &summarize_memberships);
+    register_show_carriers(svr);
+    register_summarize_menus(svr);
+    register_reconcile_units(svr);
+    register_duplicate_dispatches(svr);
+    register_cancel_purchases(svr);
+    register_estimate_tenants(svr);
+    svr.Post("/ratings/reassign", &reassign_ratings);
+    svr.Post("/timesheets/activate", &activate_timesheets);
+    svr.Post("/leases/prioritize", &prioritize_leases);
+    svr.Post("/branches/batch", &batch_branches);
+    register_finalize_plans(svr);
+    svr.Post("/registrations/pause", &pause_registrations);
+    svr.Post("/trips/track", &track_trips);
+    register_duplicate_leases(svr);
+    svr.Post("/leases/rate", &rate_leases);
+    register_rank_packages(svr);
+    svr.Post("/allocations/merge", &merge_allocations);
+    register_tally_purchases(svr);
+    svr.Post("/discounts/cancel", &cancel_discounts);
+    svr.Post("/campaigns/update", &update_campaigns);
+    register_reschedule_accounts(svr);
+    svr.Post("/warranties/reassign", &reassign_warranties);
+    register_resume_prices(svr);
+    register_tally_invoices(svr);
+    register_price_lessons(svr);
+    register_schedule_coupons(svr);
+    register_unlock_discounts(svr);
+    svr.Post("/plans/approve", &approve_plans);
+    svr.Post("/receipts/estimate", &estimate_receipts);
+    svr.Post("/visits/reconcile", &reconcile_visits);
+    svr.Post("/invoices/schedule", &schedule_invoices);
+    svr.Post("/deliveries/approve/(.+)", &approve_deliveries);
+    svr.Post("/shipments/reopen", &reopen_shipments);
+    svr.Post("/contracts/transfer", &transfer_contracts);
+    register_update_invoices(svr);
+    svr.Post("/milestones/schedule", &schedule_milestones);
+    register_settle_parcels(svr);
+    register_rate_deposits(svr);
+    register_review_contacts(svr);
+    svr.Post("/payouts/plan", &plan_payouts);
+    svr.Post("/invoices/duplicate", &duplicate_invoices);
+    register_hold_tours(svr);
+    svr.Post("/rentals/track", &track_rentals);
+    svr.Post("/transfers/assign", &assign_transfers);
+    svr.Post("/suppliers/split", &split_suppliers);
+    svr.Post("/departments/estimate", &estimate_departments);
+    svr.Post("/trainings/duplicate", &duplicate_trainings);
+    register_reschedule_campaigns(svr);
+    register_reschedule_milestones(svr);
+    svr.Post("/registrations/prioritize", &prioritize_registrations);
+    svr.Post("/units/finalize", &finalize_units);
+    svr.Post("/contacts/assign", &assign_contacts);
+    register_schedule_receipts(svr);
+    register_finalize_bids(svr);
+    svr.Post("/rewards/duplicate", &duplicate_rewards);
+    register_reserve_vehicles(svr);
+    svr.Post("/articles/extend/(.+)", &extend_articles);
+    svr.Post("/contacts/update", &update_contacts);
+    register_resume_campaigns(svr);
+    svr.Post("/vouchers/track", &track_vouchers);
+    register_reassign_quotes(svr);
+    svr.Post("/installments/list", &list_installments);
+    register_create_branches(svr);
+    register_pause_leads(svr);
+    svr.Post("/subscriptions/split", &split_subscriptions);
+    register_approve_tasks(svr);
+    register_merge_vendors(svr);
+    register_suspend_menus(svr);
+    register_review_rosters(svr);
+    svr.Post("/lots/schedule", &schedule_lots);
+    register_pin_receipts(svr);
+    register_rate_registrations(svr);
+    register_update_refunds(svr);
+    register_hold_subscriptions(svr);
+    register_pause_vouchers(svr);
+    svr.Post("/deliveries/finalize", &finalize_deliveries);
+    register_split_jobs(svr);
+    svr.Post("/locations/split", &split_locations);
+    svr.Post("/returns/reopen", &reopen_returns);
+    svr.Post("/subscriptions/suspend", &suspend_subscriptions);
+    svr.Post("/claims/estimate", &estimate_claims);
+    register_extend_transfers(svr);
+    register_merge_facilities(svr);
+    register_summarize_lessons(svr);
+    svr.Post("/rewards/split", &split_rewards);
+    register_track_orders(svr);
+    register_pin_segments(svr);
+    svr.Post("/vehicles/assign", &assign_vehicles);
+    register_extend_jobs(svr);
+    svr.Post("/leases/list", &list_leases);
+    register_publish_timesheets(svr);
+    svr.Post("/appointments/approve", &approve_appointments);
+    register_merge_registrations(svr);
+    svr.Post("/wishlists/pin/(.+)", &pin_wishlists);
+    svr.Post("/parcels/schedule", &schedule_parcels);
+    register_cancel_allocations(svr);
+    svr.Post("/vehicles/publish", &publish_vehicles);
+    svr.Post("/estimates/rank", &rank_estimates);
+    svr.Post("/expenses/summarize/(.+)", &summarize_expenses);
+    register_estimate_reviews(svr);
+    register_price_refunds(svr);
+    svr.Post("/returns/update", &update_returns);
+    svr.Post("/patients/batch", &batch_patients);
+    svr.Post("/departments/settle", &settle_departments);
+    svr.Post("/lessons/settle", &settle_lessons);
+    register_suspend_products(svr);
+    register_publish_subscriptions(svr);
+    svr.Post("/payouts/pin", &pin_payouts);
+    register_duplicate_accounts(svr);
+    register_suspend_vehicles(svr);
+    register_reopen_fleets(svr);
+    register_activate_campaigns(svr);
+    svr.Post("/promotions/pause", &pause_promotions);
+    register_create_surveys(svr);
+    register_submit_accounts(svr);
+    register_estimate_devices(svr);
+    svr.Post("/channels/hold", &hold_channels);
+    register_track_returns(svr);
+    register_suspend_invoices(svr);
+    svr.Post("/batches/merge", &merge_batches);
+    svr.Post("/accounts/finalize", &finalize_accounts);
+    svr.Post("/wishlists/detail", &detail_wishlists);
+    register_publish_reservations(svr);
+    svr.Post("/orders/price", &price_orders);
+    register_plan_programs(svr);
+    register_lock_courses(svr);
+    svr.Post("/loans/finalize", &finalize_loans);
+    svr.Post("/returns/batch", &batch_returns);
+    register_update_grants(svr);
+    svr.Post("/patients/resume", &resume_patients);
+    register_batch_credits(svr);
+    register_schedule_credits(svr);
+    register_approve_transfers(svr);
+    svr.Post("/forecasts/track", &track_forecasts);
+    svr.Post("/inspections/pause", &pause_inspections);
+    register_hold_refunds(svr);
+    register_resume_proposals(svr);
+    svr.Post("/surveys/pin", &pin_surveys);
+    register_close_appointments(svr);
+    register_duplicate_positions(svr);
+    register_list_departments(svr);
+    register_update_projects(svr);
+    register_close_campaigns(svr);
+    register_rate_articles(svr);
+    svr.Post("/portfolios/reopen", &reopen_portfolios);
+    svr.Post("/rosters/reconcile", &reconcile_rosters);
+    svr.Post("/parcels/publish/(.+)", &publish_parcels);
+    svr.Post("/leads/price", &price_leads);
+    svr.Post("/portfolios/rank", &rank_portfolios);
+    register_track_pledges(svr);
+    svr.Post("/seasons/merge", &merge_seasons);
+    register_rate_warranties(svr);
+    register_price_wishlists(svr);
+    svr.Post("/reservations/price/(.+)", &price_reservations);
+    svr.Post("/payments/show", &show_payments);
+    svr.Post("/lots/show", &show_lots);
+    svr.Post("/returns/lock", &lock_returns);
+    svr.Post("/quotes/summarize", &summarize_quotes);
+    svr.Post("/products/track", &track_products);
+    register_restore_benefits(svr);
+    svr.Post("/benefits/duplicate", &duplicate_benefits);
+    svr.Post("/patients/activate", &activate_patients);
+    register_reassign_listings(svr);
+    svr.Post("/plans/resume", &resume_plans);
+    svr.Post("/reviews/reschedule/(.+)", &reschedule_reviews);
+    register_schedule_fulfillments(svr);
+    register_tally_memberships(svr);
+    register_detail_devices(svr);
+    svr.Post("/donations/submit", &submit_donations);
+    register_lock_reservations(svr);
+    svr.Post("/collections/approve", &approve_collections);
+    svr.Post("/clinics/merge/(.+)", &merge_clinics);
+    svr.Post("/contracts/reconcile", &reconcile_contracts);
+    register_plan_prices(svr);
+    svr.Post("/loans/update/(.+)", &update_loans);
+    register_batch_drivers(svr);
+    svr.Post("/shipments/resume", &resume_shipments);
+    svr.Post("/credits/finalize", &finalize_credits);
+    svr.Post("/contracts/extend", &extend_contracts);
+    svr.Post("/tenants/reconcile", &reconcile_tenants);
+    svr.Post("/coupons/track", &track_coupons);
+    register_schedule_tours(svr);
+    svr.Post("/prices/list", &list_prices);
+    register_activate_shipments(svr);
+    register_rate_wishlists(svr);
+    register_summarize_venues(svr);
+    register_list_workorders(svr);
+    register_cancel_donations(svr);
+    svr.Post("/memberships/plan", &plan_memberships);
+    svr.Post("/proposals/rate", &rate_proposals);
+    svr.Post("/reservations/prioritize", &prioritize_reservations);
+    register_show_positions(svr);
+    svr.Post("/pickups/rank", &rank_pickups);
+    register_archive_listings(svr);
+    svr.Post("/categories/update", &update_categories);
+    svr.Post("/pickups/confirm", &confirm_pickups);
+    svr.Post("/projects/archive", &archive_projects);
+    svr.Post("/clinics/show", &show_clinics);
+    svr.Post("/bids/cancel", &cancel_bids);
+    register_assign_trainings(svr);
+    register_create_receipts(svr);
+    svr.Post("/discounts/lock", &lock_discounts);
+    register_estimate_appointments(svr);
+    register_split_carts(svr);
+    register_split_portfolios(svr);
+    svr.Post("/stores/rank", &rank_stores);
+    svr.Post("/menus/restore", &restore_menus);
+    svr.Post("/trips/reconcile", &reconcile_trips);
+    svr.Post("/periods/show", &show_periods);
+    svr.Post("/accounts/split/(.+)", &split_accounts);
+    register_update_programs(svr);
 }

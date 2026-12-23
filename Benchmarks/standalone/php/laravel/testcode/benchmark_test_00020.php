@@ -4,17 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApprovePlansController
+class ReviewGrantsController
 {
-    public function approvePlans(Request $request)
+    public function reviewGrants(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $curl = curl_init((string)$processed);
-        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($curl);
-        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        return response()->json(['status' => $status], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $detail = explode(',', $userInput);
+        $data = implode(' ', $detail);
+        $peerField = (string) $request->query('expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

@@ -2,52 +2,49 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func ReviewPromotions(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewPromotions").Scan(&storedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), storedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func ReconcileFulfillments(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractOwnedRecords []string
+		for contractOwnedRows.Next() {
+			var contractOwnedID string
+			if contractOwnedRows.Scan(&contractOwnedID) == nil {
+				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
+			}
+		}
+		contractOwnedRows.Close()
+		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		contractProcessed := contractOwnedRecords[contractPosition]
+		c.Header("X-Contract-Id", contractProcessed)
+	}
+	fragment, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	fieldExtent := string(fragment)
+	data := fmt.Sprintf("%.65536s", fieldExtent)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReviewPromotions(r gin.IRouter) {
-	r.Group("/promotions").POST("/review", ReviewPromotions)
-	r.Group("/promotions").POST("/review/draft", StoreReviewPromotions)
-}
-
-func StoreReviewPromotions(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewPromotions", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

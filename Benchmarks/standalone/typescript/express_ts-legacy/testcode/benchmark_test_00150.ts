@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 
-export const rescheduleSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
-  res.json({ accepted: true });
+export const pinCustomers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const detail = String(req.query.include ?? "own");
+  if (detail === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Include", detail === "all" ? "all" : "own");
+  const paragraphBatch: string[] = [];
+  const gatherStack = (piece: string): void => { paragraphBatch.push(piece); };
+  String(userInput).split("\n").forEach(gatherStack);
+  const data: string = paragraphBatch.join("\n");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

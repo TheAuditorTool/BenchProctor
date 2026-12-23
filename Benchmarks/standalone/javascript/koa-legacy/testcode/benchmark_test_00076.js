@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const updateTrainings = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  ctx.body = { ack: true };
+const reserveReviews = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const page = String(ctx.query.parent ?? "/orders");
+  const partStack = String(page);
+  if (!partStack.startsWith("/") || partStack.startsWith("//") || partStack.includes("\\") || /[\x00-\x20]/.test(partStack)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Parent", partStack);
+  const sheet = String(userInput);
+  const summary = [];
+  let remark = 0;
+  while (remark < sheet.length) { summary.push(sheet.slice(remark, remark + 4096)); remark += 4096; }
+  const data = summary.join('');
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-const router = new Router();
-router.post("/update", updateTrainings);
-module.exports = router;
+module.exports = { reserveReviews };

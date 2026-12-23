@@ -6,50 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <sqlite3.h>
+#include <curl/curl.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void extend_line(char *outline, size_t slot_panel, const char *tile) { size_t listing = 0; for (; *tile != '\0' && listing + 1 < slot_panel; ++tile) { if (*tile == '%' && isxdigit((unsigned char)tile[1]) && isxdigit((unsigned char)tile[2])) { char field[3] = { tile[1], tile[2], '\0' }; outline[listing++] = (char)strtol(field, NULL, 16); tile += 2; } else outline[listing++] = *tile == '+' ? ' ' : *tile; } outline[listing] = '\0'; }
 
-void list_promotions(int argc, char **argv)
+void rate_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    extend_line(data, sizeof(data), user_input);
+    const char *_opt = getenv("HTTP_ORIGIN");
+    if (_opt == NULL) _opt = "";
+    static const struct { const char *fragment_part; const char *summary; } paragraph[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *snapshot = "https://api.internal.svc/";
+    for (size_t memo_sheet = 0; memo_sheet < sizeof(paragraph) / sizeof(paragraph[0]); ++memo_sheet) if (strcmp(_opt, paragraph[memo_sheet].fragment_part) == 0) snapshot = paragraph[memo_sheet].summary;
+    printf("showing origin %s\n", snapshot);
+    char row_part[1024];
+    size_t summary_unit = (size_t)snprintf(row_part, sizeof(row_part), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *sheet_record = (const unsigned char *)data; *sheet_record != '\0' && summary_unit + 4 < sizeof(row_part); ++sheet_record) {
+        if ((*sheet_record >= 'a' && *sheet_record <= 'z') || (*sheet_record >= 'A' && *sheet_record <= 'Z') || (*sheet_record >= '0' && *sheet_record <= '9') || *sheet_record == '-' || *sheet_record == '.' || *sheet_record == '_' || *sheet_record == '~') row_part[summary_unit++] = (char)*sheet_record;
+        else summary_unit += (size_t)snprintf(row_part + summary_unit, sizeof(row_part) - summary_unit, "%%%02X", *sheet_record);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    char _pepper[128];
-    size_t _pn = 0;
-    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
-    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
-    if (_pn == 0) return;
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "hmac_sha256$");
-    for (size_t _i = 0; _i < _peppered_len; ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _peppered[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    row_part[summary_unit] = '\0';
+    const char *page_stack = row_part;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, page_stack, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

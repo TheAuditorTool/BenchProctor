@@ -5,18 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'tickets_', path: '/tickets')]
-class SubmitTicketsController
+#[Route(name: 'parcels_', path: '/parcels')]
+class TallyParcelsController
 {
-    #[Route('/submit', methods: ['POST'])]
-    public function submitTickets(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyParcels(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyParcels']) ?: '';
+        $data = sprintf('%s', $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyParcels', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

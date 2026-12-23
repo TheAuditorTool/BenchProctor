@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00168 {
     @InitBinder
@@ -28,13 +29,20 @@ public class BenchmarkTest00168 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/projects/assign", "/projects/assign/"}, method = RequestMethod.POST)
-    public void assignProjects(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = String.format("%.65536s", fieldValue);
-        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long deliveryEpoch = deliveryDate.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
+    @RequestMapping(value = "/prescriptions/finalize", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void finalizePrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        java.util.Map<String, String> section = java.util.Map.of("value", rawData);
+        String data = section.getOrDefault("value", "");
+        DocumentBuilderFactory itemExtent = DocumentBuilderFactory.newInstance();
+        itemExtent.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        itemExtent.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        itemExtent.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        itemExtent.setXIncludeAware(false);
+        itemExtent.setExpandEntityReferences(false);
+        itemExtent.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

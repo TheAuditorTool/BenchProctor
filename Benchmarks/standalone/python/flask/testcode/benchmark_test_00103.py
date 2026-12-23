@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 import hashlib
-from flask import request, jsonify
+import hmac
 import os
-import secrets
-import jsonschema
-from app_runtime import db
+from flask import request, jsonify
+from pydantic import create_model
 
 
-class BatchEstimates(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        parts = []
-        for token in str(auth_header).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-        return jsonify({'username': username}), 201
+def close_allocations():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '{}'.format(user_id)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/allocations/close", view_func=close_allocations, methods=["POST"])

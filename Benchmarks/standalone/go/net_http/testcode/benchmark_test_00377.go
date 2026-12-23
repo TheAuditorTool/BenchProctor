@@ -2,38 +2,38 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type CancelReservationsHandler struct{}
-
-func (CancelReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var fields []string
-	for _, field := range strings.Split(headerValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func ListBranches(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerCancelReservations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /reservations/cancel", CancelReservationsHandler{})
+	cookieValue := cookieObj.Value
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(cookieValue) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+cookieValue+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,63 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-type UnlockQuotesHandler struct{}
+type MergeListingsHandler struct{}
 
-func (UnlockQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (MergeListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	summary := r.Header.Get("Referer")
+	data := strings.Join(strings.FieldsFunc(summary, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	var data string
-	switch trimmed := strings.TrimSpace(jsonValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
 }
 
-func registerUnlockQuotes(serveMux *http.ServeMux) {
-	serveMux.Handle("/quotes/unlock", UnlockQuotesHandler{})
+func registerMergeListings(serveMux *http.ServeMux) {
+	serveMux.Handle("/listings/merge", MergeListingsHandler{})
 }

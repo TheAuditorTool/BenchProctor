@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Blueprint, jsonify
-import os
-import jsonschema
+from flask import Blueprint, Response
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-bp = Blueprint("pin_invoices", __name__)
+def gather_item(sheet):
+    def collect_slip():
+        return sheet.strip()
+    return collect_slip
+
+bp = Blueprint("activate_trainings", __name__)
 
 
-@bp.post("/pin/<path:path_param>", endpoint="invoices_pin")
-def pin_invoices(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    if path_value:
-        data = path_value
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+@bp.post("/trainings/activate")
+def activate_trainings():
+    caption_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_trainings',)) or {'value': ''})['value']
+    fragment = gather_item(caption_group)
+    data = fragment()
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+@bp.post("/trainings/activate/draft")
+def store_activate_trainings():
+    extent = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_trainings', extent))
+    return jsonify({'saved': True}), 200

@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-import hmac
-import os
-from marshmallow import Schema, fields
+import lxml.html
+from django.http import HttpResponse
+import html
+import bleach
 
 
-def pause_programs(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def pause_installments(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    data = '%s' % str(accept_value)
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = bleach.clean(requested)
+        request.session['signature'] = requested
+    data = html.escape(data)
+    posting = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(posting, encoding='unicode'), content_type='text/html')

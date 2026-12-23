@@ -7,19 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
+struct c_entry { const char *label; };
 
-void resume_courses(int argc, char **argv)
+void merge_appointments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
-    if (_rest != NULL) fputs(_rest, stdout);
-    putchar('\n');
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    printf("%s\n", _entry.label);
+    free(_name);
 }

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn notify_units(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = json_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    axum::response::Redirect::temporary(data.as_str()).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/units/notify", axum::routing::post(notify_units))
+pub async fn close_periods(headers: HeaderMap) -> impl IntoResponse {
+    let part = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match part.chars().next() { Some(_) => part.clone(), None => "default".to_string() };
+    let mut phrase_block = data.clone();
+    if phrase_block.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        phrase_block = format!("'{}", phrase_block);
+    }
+    let phrase_block = format!("\"{}\"", phrase_block.replace('"', "\"\""));
+    let contact_row = [phrase_block.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

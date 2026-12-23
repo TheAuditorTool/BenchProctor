@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const mergeGrants = async (ctx) => {
+const cancelLessons = async (ctx) => {
   const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "hex").toString();
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = userInput;
+  const data = (detail && detail.length > 0) ? detail : 'default';
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  if (!(total >= -2147483648 && total <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { total }; return;
 }
 
-module.exports = { mergeGrants };
+module.exports = { cancelLessons };

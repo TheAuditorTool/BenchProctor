@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const prioritizeWorkorders = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const reserveCoupons = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+  const voucherParam = String(ctx.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const card = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!card) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/prioritize", prioritizeWorkorders);
-module.exports = router;
+module.exports = { reserveCoupons };

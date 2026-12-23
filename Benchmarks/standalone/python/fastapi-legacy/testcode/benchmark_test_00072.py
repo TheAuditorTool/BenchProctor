@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+import csv
+import io
+from pydantic import create_model
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_bookings(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.api_route("/campaigns/submit", methods=["POST"])
+async def submit_campaigns(request: Request):
+    remark = (request.headers.getlist('x-tag') or [''])[0]
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    phrase_batch = io.StringIO()
+    phrase_batch.write(str(remark))
+    data = phrase_batch.getvalue()
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

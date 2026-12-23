@@ -6,19 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'bookings_', path: '/bookings')]
-class ReassignBookingsController
+#[Route(name: 'trips_', path: '/trips')]
+class TallyTripsController
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignBookings(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyTrips(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $curl = curl_init((string)$data);
-        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($curl);
-        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        return new JsonResponse(['status' => $status], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $entry = (int) $data;
+        $excerptColumn = str_repeat("\0", (int) ($entry * 16));
+        return new JsonResponse(['frame_bytes' => strlen($excerptColumn)], 200);
     }
 }

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_budgets() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input//$'\t'/ }"
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+reconcile_carts() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  printf '%s' "$data" | sha512sum
 }
 
-tally_budgets "$@"
+reconcile_carts "$@"

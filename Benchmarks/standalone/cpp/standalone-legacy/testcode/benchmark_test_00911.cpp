@@ -3,22 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <fstream>
 #include <algorithm>
+#include <regex>
 
-void restore_reservations(int, char **)
+void assign_bookings(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _rows = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_rows) * _row_size;
-    if (_wide <= 0 || _wide > std::numeric_limits<int>::max()) return;
-    const int _slab_size = static_cast<int>(_wide);
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    std::string summary = data;
+    if (!summary.empty() && (summary[0] == '=' || summary[0] == '+' || summary[0] == '-' || summary[0] == '@' || summary[0] == '\t' || summary[0] == '\r'))
+        summary.insert(summary.begin(), '\'');
+    std::string excerpt_piece;
+    for (char title : summary) { if (title == '"') excerpt_piece += '"'; excerpt_piece += title; }
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user,\"" << excerpt_piece << "\",exported" << std::endl;
 }

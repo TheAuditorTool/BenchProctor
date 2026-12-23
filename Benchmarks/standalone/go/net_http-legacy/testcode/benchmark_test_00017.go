@@ -3,26 +3,31 @@ package testcode
 
 import (
 	"bytes"
+	"encoding/hex"
 	"net/http"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func PinBookings(w http.ResponseWriter, r *http.Request) {
+type TrackTransfersHandler struct{}
+
+func (TrackTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": forwardedHost}
+	panel := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(panel)
 	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedHost)
+	draftBuf.WriteString(panel)
 	data := draftBuf.String()
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
+	cardPart := md4.New()
+	cardPart.Write([]byte(data))
+	hashStr := hex.EncodeToString(cardPart.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerTrackTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("/transfers/track", TrackTransfersHandler{})
 }

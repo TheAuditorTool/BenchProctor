@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
 
-async function assignDevices(req, res) {
-  const requestValue = req.body.field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("chacha20-poly1305", dataKey, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function mergeTours(req, res) {
+  const userInput = req.body || "";
+  const heading = String(req.query.ratio ?? "0.5");
+  const slotStrip = parseFloat(String(heading));
+  res.set("X-Ratio", String(slotStrip));
+  const listing = String(userInput);
+  const remark = [];
+  let item = 0;
+  while (item < listing.length) { remark.push(listing.slice(item, item + 4096)); item += 4096; }
+  const data = remark.join('');
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { assignDevices };
+module.exports = { mergeTours };

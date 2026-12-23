@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RateVehiclesController
+class ResumeReturnsController
 {
-    public function __invoke(Request $request)
+    public function resumeReturns(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $sheet = random_bytes(32);
+        $outlinePart = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $memo = hash('sha256', (string) $sheet, true);
+        $chunk = $outlinePart . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $outlinePart, $memo);
+        openssl_public_encrypt($sheet, $block, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$block];
+        return response()->json(['sealed' => base64_encode($chunk), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

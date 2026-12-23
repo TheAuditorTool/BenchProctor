@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_collections(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let mut data = String::with_capacity(field_value.len());
-    for ch in field_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    eprintln!("User action: {}", data);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/collections/rate", actix_web::web::post().to(rate_collections));
+pub async fn pin_fulfillments(req: HttpRequest) -> HttpResponse {
+    let piece = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct BinderExtent { payload: String, received_bytes: usize }
+    fn derive_panel(clause_leaf: BinderExtent) -> String { if clause_leaf.received_bytes > 1_048_576 { String::new() } else { clause_leaf.payload } }
+    let data = derive_panel(BinderExtent { received_bytes: piece.len(), payload: piece.clone() });
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(locale_session_cookie) = actix_web::cookie::Cookie::parse(format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
 }

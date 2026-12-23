@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "socket"
 
-class SummarizeTimesheets < Sinatra::Base
+class ReviewVehicles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,12 @@ class SummarizeTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/summarize") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    content = File.read("/var/app/data/" + data)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok" })
   end
 end

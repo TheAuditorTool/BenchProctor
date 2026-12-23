@@ -7,42 +7,33 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <sqlite3.h>
+#include <openssl/crypto.h>
 
-void summarize_teams(int argc, char **argv)
+void merge_wishlists(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
     for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _pepper[128];
-    size_t _pn = 0;
-    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
-    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
-    if (_pn == 0) return;
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "hmac_sha256$");
-    for (size_t _i = 0; _i < _peppered_len; ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _peppered[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    long fragment = 0;
+    unsigned char *listing_slip = OPENSSL_hexstr2buf(data, &fragment);
+    if (listing_slip == NULL) return;
+    if (fragment < 12 + 16 + 1 || fragment > 540) { OPENSSL_free(listing_slip); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char sheet[528];
+    int snapshot = 0, _fin = 0;
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_aes_256_gcm(), NULL, _key, listing_slip);
+    int text = _ready == 1 && EVP_DecryptUpdate(_ctx, sheet, &snapshot, listing_slip + 12, (int)fragment - 28) == 1
+        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, listing_slip + fragment - 16) == 1
+        && EVP_DecryptFinal_ex(_ctx, sheet + snapshot, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    OPENSSL_free(listing_slip);
+    printf("opened %d bytes\n", text ? snapshot + _fin : 0);
 }

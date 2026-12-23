@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/pickups")
 @Validated
 public class BenchmarkTest00133 {
     @InitBinder
@@ -28,15 +29,15 @@ public class BenchmarkTest00133 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/contacts/reconcile", "/contacts/reconcile/"}, method = RequestMethod.POST)
-    public void reconcileContacts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map.Entry<String, Boolean> kv = tagValue.startsWith("\uFEFF") ? java.util.Map.entry(tagValue.substring(1), true) : java.util.Map.entry(tagValue, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object polymorphicObj = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
+    @GetMapping(value = "/list/{*pathId}", name = "pickups.list")
+    public void listPickups(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = pathId.replaceFirst("^/", "");
+        String data = summary.replace("\u0000", "");
+        javax.crypto.Cipher topicPage = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] topic = new byte[8]; new java.security.SecureRandom().nextBytes(topic);
+        topicPage.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(topic));
+        byte[] card = topicPage.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(card));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

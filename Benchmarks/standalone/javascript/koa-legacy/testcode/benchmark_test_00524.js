@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const createGrants = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  ctx.body = { ack: true };
+const settleBenefits = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
 const router = new Router();
-router.post("/create", createGrants);
+router.post("/benefits/settle", settleBenefits);
 module.exports = router;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferFleetsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async transferFleets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class ResumeCoursesController {
+  @Post()
+  async resumeCourses(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeCourses"])).rows[0]?.value ?? "");
+    const cell: string[] = [];
+    cell.push(String(userInput));
+    const data = cell.join("");
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
+  }
+
+  @Post("draft")
+  async storeResumeCourses(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeCourses", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [TransferFleetsController] })
-export class TransferFleetsModule {}
+@Module({ controllers: [ResumeCoursesController] })
+export class ResumeCoursesModule {}

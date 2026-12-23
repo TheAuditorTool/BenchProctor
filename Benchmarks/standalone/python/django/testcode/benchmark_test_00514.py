@@ -1,14 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-from pydantic import create_model
+from django.shortcuts import redirect
+from urllib.parse import urlparse
+import json
+import re
+from app_runtime import db
 
 
-def list_packages(request, path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data, _sep, _rest = str(path_value).partition('\x00')
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def restore_carriers(request):
+    requested = request.GET.get('feedback_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        request.session['feedback_url'] = requested
+    entry = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_carriers',)) or {'value': ''})['value']
+    try:
+        data = json.loads(entry).get('value', entry)
+    except (json.JSONDecodeError, AttributeError):
+        data = entry
+    summary_entry = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = summary_entry.get(str(data), '/')
+    return redirect(str(data))
+
+
+def store_restore_carriers(request):
+    page = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_carriers', page))
+    return JsonResponse({'saved': True}, status=200)

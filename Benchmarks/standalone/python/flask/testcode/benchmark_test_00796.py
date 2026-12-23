@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import io
-import json
-import numpy as np
+from flask import session
+import re
 from flask import request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-class ReserveAppointments(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        try:
-            data = json.loads(upload_name).get('value', upload_name)
-        except (json.JSONDecodeError, AttributeError):
-            data = upload_name
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return jsonify({'items': int(arr.size)}), 200
+def price_milestones(path_param):
+    tile = path_param
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = '{}'.format(tile)
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('channel=' + str(requested),))
+    session['data'] = str(data)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/milestones/price/<path:path_param>", view_func=price_milestones, methods=["POST"])

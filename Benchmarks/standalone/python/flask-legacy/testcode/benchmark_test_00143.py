@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from urllib.parse import unquote
-from flask import request
+import io
+import xml.sax
+import defusedxml.sax
+from flask import request, jsonify
 from pydantic import create_model
 
 
-def duplicate_kits():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = unquote(field_value)
-    return Response(status=302, headers={'Location': str(data)})
+def close_payments():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value)[:1048576]
+    parser = defusedxml.sax.make_parser()
+    parser.forbid_dtd = True
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

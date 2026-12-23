@@ -3,37 +3,31 @@ package testcode
 
 import (
 	"context"
+	"html"
+	"html/template"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowTripsHandler struct{}
-
-func (ShowTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func UpdatePrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/trips/show/")
-	_ = validator.New().Var(pathValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	listing, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(listing)
+	chunkEntry := r.Header.Get("X-Subtitle")
+	if chunkEntry == "" {
+		chunkEntry = "Overview"
 	}
-	processed := data
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", processed); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerShowTrips(serveMux *http.ServeMux) {
-	serveMux.Handle("/trips/show/", ShowTripsHandler{})
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(chunkEntry), time.Hour)
+	processed := html.EscapeString(listing)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

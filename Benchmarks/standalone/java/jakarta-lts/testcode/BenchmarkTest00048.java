@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00048 {
 
@@ -33,13 +34,24 @@ public class BenchmarkTest00048 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/warehouses/estimate")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendPromotions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue.isEmpty() ? "default" : headerValue;
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
+    public Response estimateWarehouses(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        java.io.StringWriter partPage = new java.io.StringWriter();
+        new java.io.PrintWriter(partPage).printf("%s", posting);
+        String data = partPage.toString();
+        java.util.Map<String, String> summary = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String extent = summary.get(data);
+        if (extent == null) { return Response.status(400).entity("unknown destination").build(); }
+        String title = java.net.URI.create(extent).getHost();
+        byte[] cardRecord = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket content = new java.net.DatagramSocket()) {
+            content.send(new java.net.DatagramPacket(cardRecord, cardRecord.length, java.net.InetAddress.getByName(title), 8125));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

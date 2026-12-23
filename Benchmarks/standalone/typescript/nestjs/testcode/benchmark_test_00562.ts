@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "stores", scope: Scope.DEFAULT })
+@Controller("seasons")
 @UseFilters(FailureFilter)
-export class ShowStoresController {
-  @Post("show")
-  async showStores(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class ReassignSeasonsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignSeasons(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const snapshot = String(userInput);
+    const extentLeaf = Object.freeze({ payload: snapshot, size: Buffer.byteLength(snapshot) });
+    if (extentLeaf.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = extentLeaf.payload;
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [ReassignSeasonsController] })
+export class ReassignSeasonsModule {}

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
-import axios from "axios";
+import * as zod from "zod";
 
-export const priceClinics = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+export const extendPatients = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = memo.value;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const fragmentLeaf = planQuotas.get(String(data));
+  if (fragmentLeaf) {
+    const { quota } = fragmentLeaf;
+    res.json({ quota }); return;
+  } else { res.status(404).json({ error: "unknown plan" }); return; }
   res.json({ accepted: true });
 }

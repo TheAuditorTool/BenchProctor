@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TrackAgreementsController
+class PinKitsController
 {
-    public function trackAgreements(Request $request)
+    public function pinKits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

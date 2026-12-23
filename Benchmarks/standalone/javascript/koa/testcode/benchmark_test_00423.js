@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const nodeUtil = require("util");
+const { db } = require("./shared");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const prioritizeDeposits = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+const suspendCarriers = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:suspendCarriers"])).rows[0]?.value ?? "");
+  function restateLine(excerpt) { return String(excerpt).normalize("NFC"); }
+  const data = restateLine(userInput);
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { prioritizeDeposits };
+const storeSuspendCarriers = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:suspendCarriers", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/carriers/suspend", suspendCarriers);
+router.post("/carriers/suspend/draft", storeSuspendCarriers);
+module.exports = router;

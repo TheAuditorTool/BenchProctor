@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00095 {
 
@@ -35,28 +33,42 @@ public class BenchmarkTest00095 {
         }
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
+    static final class FolioCard {
+        private final String remark;
+        FolioCard(String remark) { this.remark = java.util.Objects.requireNonNullElse(remark, "").strip(); }
+        String getPayload() { return remark; }
     }
 
     @POST
-    @Path("/quotes/create")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createQuotes(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        FormData payload = new FormData(multipartValue);
-        String data = payload.getPayload();
-        String processed = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+    public Response extendContacts(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            class GazetteBatch {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String excerptLot;
+                GazetteBatch(String excerptLot) { this.excerptLot = excerptLot; }
+            }
+            javax.validation.Validator outline = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!outline.validate(new GazetteBatch(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Section", sideRequested);
+        }
+        String extent = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        FolioCard remark = new FolioCard(extent);
+        String data = remark.getPayload();
+        StringBuilder portion = new StringBuilder();
+        for (char chunkUnit : data.toCharArray()) {
+            if ("*()\\".indexOf(chunkUnit) >= 0) portion.append(String.format("\\%02x", (int) chunkUnit));
+            else portion.append(chunkUnit);
+        }
+        String cell = portion.toString();
         java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
         env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
         env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
         javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
         try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + processed + ")", new javax.naming.directory.SearchControls());
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + cell + ")", new javax.naming.directory.SearchControls());
         } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

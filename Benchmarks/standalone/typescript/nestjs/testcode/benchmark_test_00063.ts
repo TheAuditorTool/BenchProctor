@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataTypes, Sequelize } from "sequelize";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vehicles", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanVehiclesController {
-  @Post("plan")
-  async planVehicles(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class PrioritizeVenuesController {
+  @RequestMapping({ path: "venues/prioritize", method: RequestMethod.POST })
+  async prioritizeVenues(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = new Sequelize("sqlite::memory:", { logging: false });
+    const ChronicleRow = subject.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    const sentenceColumn = (await ChronicleRow.findByPk(parseInt(String(userInput), 10)))!.get("name");
+    return { name: sentenceColumn };
   }
 }

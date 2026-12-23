@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00477 {
     @InitBinder
@@ -28,16 +28,20 @@ public class BenchmarkTest00477 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/refunds/show")
-    public void showRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = String.format("%.65536s", forwardedHostValue);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject sealedProfile = new javax.crypto.SealedObject(data, envelopeCipher);
-        response.setHeader("X-Sealed-With", sealedProfile.getAlgorithm());
+    @RequestMapping(value = "/branches/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void suspendBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        String data = java.util.Arrays.stream(strip.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory elementGroup = javax.xml.parsers.SAXParserFactory.newInstance();
+        elementGroup.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        elementGroup.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        elementGroup.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        javax.xml.parsers.SAXParser saxParser = elementGroup.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

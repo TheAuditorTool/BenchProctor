@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import subprocess
-import jsonschema
+from flask import request, jsonify
+import functools
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
-bp = Blueprint("notify_facilities", __name__)
-
-
-@bp.post("/facilities/notify")
-def notify_facilities():
+def finalize_contracts():
+    requested = request.args.get('per_page', '25')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
     field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = field_value if field_value else 'default'
-    subprocess.check_output(['ls', '-l', '--', data])
-    return jsonify({"result": "success"})
+    quote = functools.partial(''.join, [str(field_value)])
+    data = quote()
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success", "per_page": requested})

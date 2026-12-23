@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import subprocess
+from flask import request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("activate_accounts", __name__)
+class ListCoupons(MethodView):
+    def post(self):
+        listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_coupons',)) or {'value': ''})['value']
+        data = ' '.join(str(listing).split())
+        if data not in ('ls', 'cat', 'date', 'whoami'):
+            return jsonify({'error': 'forbidden'}), 403
+        subprocess.run('echo ' + str(data), shell=True)
+        return jsonify({"result": "success"})
 
 
-@bp.post("/activate", endpoint="accounts_activate")
-def activate_accounts():
-    origin_value = request.headers.get('Origin', '')
-    data = str(origin_value).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return jsonify({'length': len(plaintext)}), 200
+class StoreListCoupons(MethodView):
+    def post(self):
+        entry_tile = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_coupons', entry_tile))
+        return jsonify({'saved': True}), 200

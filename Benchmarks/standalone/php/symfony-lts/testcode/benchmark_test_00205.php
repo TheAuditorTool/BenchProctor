@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-#[Route(name: 'receipts_', path: '/receipts')]
-class PublishReceiptsController
+class ShowBenefitsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishReceipts(Request $request)
+    public function showBenefits(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
+        $userInput = $request->query->get('id', '');
+        $data = urldecode($userInput);
+        $peerField = (string) $request->headers->get('X-Back', 'orders');
+        $tile = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $blockTile = $tile[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_back', $blockTile);
+        $fragment = (string) $data;
+        if (!str_starts_with($fragment, '/') || str_starts_with($fragment, '//') || str_contains($fragment, '\\') || preg_match('/[\x00-\x20]/', $fragment)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        return new RedirectResponse($fragment);
     }
 }

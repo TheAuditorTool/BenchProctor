@@ -33,20 +33,22 @@ public class BenchmarkTest00499 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00499.class);
-
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchReturns(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data;
-        if (fieldValue.length() > 65536) { data = fieldValue.substring(0, 65536); }
-        else { data = fieldValue; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response assignReviews(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        java.io.StringWriter segmentPiece = new java.io.StringWriter();
+        new java.io.PrintWriter(segmentPiece).printf("%s", section);
+        String data = segmentPiece.toString();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException requestError) { return Response.status(400).build(); }
+        int piece = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long requested = piece;
+        long allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

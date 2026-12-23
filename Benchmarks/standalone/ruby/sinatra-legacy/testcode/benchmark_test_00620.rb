@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class TrackSeasons < Sinatra::Base
+class ScheduleWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +20,20 @@ class TrackSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+  post Mustermann.new("/workorders/schedule") do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = params[:pin].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
     end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+    content = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + content + "$" + OpenSSL::KDF.pbkdf2_hmac(user_input.to_s, salt: content, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

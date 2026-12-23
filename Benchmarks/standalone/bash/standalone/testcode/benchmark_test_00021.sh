@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_wishlists() {
+batch_listings() {
   user_input="$(cat /dev/stdin)"
-  jq -rn --arg name "$user_input" '[$name, "active"] | @csv' >> /var/data/output.csv
+  posting='^(.*)$'
+  if [[ $user_input =~ $posting ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-prioritize_wishlists "$@"
+batch_listings "$@"

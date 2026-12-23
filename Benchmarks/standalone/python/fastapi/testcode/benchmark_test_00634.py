@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
 from fastapi.responses import JSONResponse
 import re
+from pathlib import Path
 
 
 router = APIRouter()
 
 
-@router.api_route("/orders/finalize", methods=["POST"])
-async def finalize_orders(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
-    tool = shutil.which(str(data)) or ''
-    name = tool.rsplit('/', 1)[-1]
-    return JSONResponse({'tool': name}, status_code=200)
+@router.post("/contracts/duplicate")
+async def duplicate_contracts(request: Request):
+    tile = request.cookies.get('session_token', '')
+    parts = str(tile).split(',')
+    data = ' '.join(parts)
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return {"updated": True, "sort": requested}

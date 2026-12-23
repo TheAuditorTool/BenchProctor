@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const fs = require("fs");
 
-const resumeFulfillments = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
+const transferBadges = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function convertStrip(remark) { return String(remark).normalize("NFC"); }
+  const data = convertStrip(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { resumeFulfillments };
+module.exports = { transferBadges };

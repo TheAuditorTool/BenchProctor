@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
-const pricePrescriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+const restoreAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const paragraph = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(paragraph)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", paragraph);
+  const data = Buffer.from(userInput, "hex").toString();
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.app.locals.announcement = String(data);
   res.json({ accepted: true });
 }
 
-export default pricePrescriptions;
+export default restoreAssets;

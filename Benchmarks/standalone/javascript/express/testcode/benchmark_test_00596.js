@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const childProcess = require("child_process");
+const zod = require("zod");
+const joi = require("joi");
 
-async function reopenPortfolios(req, res) {
-  const userInput = req.headers.origin || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + processed + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function confirmAccounts(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk = String(req.query.timezone ?? "UTC");
+  const slotSlip = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(chunk);
+  if (!slotSlip.success) { res.status(400).json({error:"invalid"}); return; }
+  const outline = slotSlip.data;
+  res.set("X-Timezone", outline);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ done: true });
 }
 
-module.exports = { reopenPortfolios };
+module.exports = { confirmAccounts };

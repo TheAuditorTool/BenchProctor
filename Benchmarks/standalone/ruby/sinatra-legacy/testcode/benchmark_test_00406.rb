@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
+require "nokogiri"
 
-class HoldPrograms < Sinatra::Base
-  enable :sessions
+class SettleReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +17,21 @@ class HoldPrograms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/programs/hold") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    page = false
+    values = reader.each_with_object([]) do |node, subject_part|
+      page ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      subject_part << node.value if node.value?
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
+    if page
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
       return
     end
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ values: values })
   end
 end

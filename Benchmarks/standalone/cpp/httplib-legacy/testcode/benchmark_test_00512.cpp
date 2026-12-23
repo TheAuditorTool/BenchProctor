@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <unordered_map>
+#include <cstdlib>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-
-void estimate_bids(const httplib::Request &req, httplib::Response &res)
+void hold_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan ? _plan->limit : 0;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.body;
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    struct { int id; int flags; } _rec;
+    bool card = false;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; card = true; }
+    std::cout << _rec.id << " " << (card ? _rec.flags : 0) << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_hold_listings(httplib::Server &svr)
+{
+    svr.Post("/listings/hold", [](const httplib::Request &req, httplib::Response &res) { hold_listings(req, res); });
 }

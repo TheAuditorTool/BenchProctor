@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/milestones")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00471 {
 
@@ -34,18 +35,23 @@ public class BenchmarkTest00471 {
     }
 
     @GET
-    @Path("/")
+    @Path("/price")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendInvoices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = java.util.Optional.ofNullable(originValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> originValue);
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + boundedVal, 3600, "true");
+    public Response priceMilestones(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data;
+        switch (detail.isEmpty() ? '\0' : detail.charAt(0)) {
+            case '\uFEFF': data = detail.substring(1); break;
+            case ' ': case '\t': data = detail.strip(); break;
+            default: data = detail; break;
         }
+        org.bouncycastle.crypto.Digest phrasePart = new org.bouncycastle.crypto.digests.SHA256Digest();
+        byte[] fragment = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        phrasePart.update(fragment, 0, fragment.length);
+        byte[] digest = new byte[phrasePart.getDigestSize()];
+        phrasePart.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

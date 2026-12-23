@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import jsonschema
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def extend_warranties(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = '%s' % str(host_value)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+def rate_departments(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = ' '.join(str(graphql_var).split())
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

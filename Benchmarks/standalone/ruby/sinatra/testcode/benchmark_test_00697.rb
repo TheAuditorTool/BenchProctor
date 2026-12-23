@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "base64"
 
-class UpdatePeriods < Sinatra::Base
+class CancelFacilities < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,17 @@ class UpdatePeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+  post Mustermann.new("/facilities/cancel") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + processed.to_s) }
-    content_type :json
-    JSON.generate({ logged: true })
+    session[:last_unit] = peer_field_value
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

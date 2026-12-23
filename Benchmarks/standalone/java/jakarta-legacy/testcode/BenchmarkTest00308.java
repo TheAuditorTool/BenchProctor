@@ -36,15 +36,18 @@ public class BenchmarkTest00308 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateBenefits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map.Entry<String, Boolean> kv = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject sealedProfile = new javax.crypto.SealedObject(data, envelopeCipher);
-        response.setHeader("X-Sealed-With", sealedProfile.getAlgorithm());
+    public Response rankRentals(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.io.StringWriter part = new java.io.StringWriter();
+        new java.io.PrintWriter(part).printf("%s", refererValue);
+        String data = part.toString();
+        org.bouncycastle.crypto.Digest portionRow = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] snapshot = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        portionRow.update(snapshot, 0, snapshot.length);
+        byte[] digest = new byte[portionRow.getDigestSize()];
+        portionRow.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

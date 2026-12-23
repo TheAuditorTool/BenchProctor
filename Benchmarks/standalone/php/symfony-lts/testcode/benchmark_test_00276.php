@@ -4,18 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class MergeArticlesController
+class PlanRatingsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function planRatings(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $note = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $note);
+        $peerField = (string) $request->query->get('template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $headingSlip = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return new JsonResponse(['moved' => $headingSlip], 200);
     }
 }

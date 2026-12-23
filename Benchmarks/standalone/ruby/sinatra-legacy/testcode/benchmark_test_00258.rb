@@ -3,14 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "digest"
-require "sequel"
+require "base64"
+require "cgi"
+require "stringio"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreReturns < Sinatra::Base
+class HoldPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +19,13 @@ class RestoreReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/returns/restore") do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    token = SecureRandom.alphanumeric(24)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+  post "/positions/hold" do
+    user_input = request.body.read
+    data = Base64.decode64(user_input)
+    processed = CGI.escapeHTML(data)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

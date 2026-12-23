@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def estimate_budgets():
-    xml_value = request.get_data(as_text=True)
-    data = [item for item in [xml_value, None] if item is not None][0]
-    return '', 200, {'Refresh': '0; url=' + str(data)}
+bp = Blueprint("detail_rewards", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/budgets/estimate", view_func=estimate_budgets, methods=["POST"])
+@bp.post("/detail", endpoint="rewards_detail")
+def detail_rewards():
+    requested = request.args.get('product', '')
+    if requested:
+        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
+    caption = request.headers.get('User-Agent', '')
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data = str(caption).replace('\x00', '')
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    db_conn.executemany('UPDATE users SET locked = 1 WHERE id = ' + str(data), [()])
+    db_conn.commit()
+    return jsonify({"result": "success", "product": requested})

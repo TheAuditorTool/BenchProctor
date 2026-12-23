@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-import os
+import csv
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
 
 
 router = APIRouter()
 
 
-async def suspend_expenses(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/expenses/suspend", suspend_expenses, methods=["POST"])
+@router.api_route("/trips/approve", methods=["POST"])
+async def approve_trips(request: Request):
+    content = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = str(content).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}

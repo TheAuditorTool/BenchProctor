@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "net/http"
 
-class MergePledges < Sinatra::Base
+class NotifyCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +18,19 @@ class MergePledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pledges/merge") do
-    user_input = params[:field].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    declared = false
-    values = reader.each_with_object([]) do |node, found|
-      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      found << node.value if node.value?
-    end
-    if declared
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (params[:manual] || "https://cdn.railscdn.org/manual.pdf").to_s
+    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
+    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
+    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ manual: peer_field_value, delivered: delivery.code.to_i })
   end
 end

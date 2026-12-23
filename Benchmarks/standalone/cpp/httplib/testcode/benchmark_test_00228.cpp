@@ -3,31 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-void price_categories(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
-}
+struct VolumeBatch { virtual std::string convert_item() const = 0; virtual ~VolumeBatch() = default; };
+struct AlbumPanel : VolumeBatch { std::string section; explicit AlbumPanel(const std::string &slot_batch) : section(slot_batch) {} std::string convert_item() const override { return section; } };
+struct DetailContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_price_categories(httplib::Server &svr)
+void DetailContactsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/categories/price", [](const httplib::Request &req, httplib::Response &res) { price_categories(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    AlbumPanel clause(user_input);
+    const VolumeBatch &panel = clause;
+    std::string data = panel.convert_item();
+    std::string::size_type title = data.rfind('.');
+    if (title == std::string::npos || data.size() - title - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, title);
+    const char *item_batch = std::getenv("TOKEN_SIGNING_KEY");
+    if (item_batch == nullptr || *item_batch == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char caption[32];
+    unsigned int segment = 0;
+    HMAC(EVP_sha256(), item_batch, static_cast<int>(std::strlen(item_batch)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), caption, &segment);
+    char content[65];
+    for (unsigned int posting_row = 0; posting_row < segment; ++posting_row) std::snprintf(content + posting_row * 2, 3, "%02x", caption[posting_row]);
+    if (CRYPTO_memcmp(content, data.data() + title + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

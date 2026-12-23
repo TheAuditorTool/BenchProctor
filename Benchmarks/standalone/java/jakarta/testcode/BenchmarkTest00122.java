@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -37,14 +36,19 @@ public class BenchmarkTest00122 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmWishlists(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", cookieValue));
-        String data = options.get("value");
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + setCookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinClinics(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        String data;
+        if (fragment.length() > 65536) { data = fragment.substring(0, 65536); }
+        else { data = fragment; }
+        com.vladsch.flexmark.parser.Parser sectionTile = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer sample = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String section = sample.render(sectionTile.parse(data));
+        org.owasp.html.PolicyFactory tile = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String memoStrip = tile.sanitize(section);
+        String streamedHtml = "<div class=\"comment\">" + memoStrip + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

@@ -2,29 +2,30 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/md5"
-	"fmt"
+	"log"
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type CancelReviewsHandler struct{}
-
-func (CancelReviewsHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func PublishRefunds(c *gin.Context) {
+	chunk := c.GetHeader("X-Order")
+	if chunk == "" {
+		chunk = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(uploadName)
-	data := draftBuf.String()
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	log.Printf("request order=%s", chunk)
+	summaryPiece := c.Query("id")
+	_ = jwt.MapClaims{"value": summaryPiece}
+	log.Printf("User action: %s", summaryPiece)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPublishRefunds(r gin.IRouter) {
+	r.Group("/refunds").POST("/publish", PublishRefunds)
 }

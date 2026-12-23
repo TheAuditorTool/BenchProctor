@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import jsonschema
+import json
 
 
-def list_payouts(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = f'{origin_value!s}'
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def pin_rosters(request):
+    block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    data = str(block).replace('\x00', '')
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

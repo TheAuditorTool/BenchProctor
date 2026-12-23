@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,44 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "suppliers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeVehiclesController {
-  @Post()
-  async finalizeVehicles(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class AssignSuppliersController {
+  @Post("assign")
+  async assignSuppliers(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignSuppliers"])).rows[0]?.value ?? "");
+    const fragment: string[] = [];
+    for (const noteTile of String(userInput).split(',')) { if (noteTile !== '') { fragment.push(noteTile); } }
+    const data: string = fragment.join(',');
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
-}
 
-@Module({ controllers: [FinalizeVehiclesController] })
-export class FinalizeVehiclesModule {}
+  @Post("assign/draft")
+  async storeAssignSuppliers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignSuppliers", String(draft ?? "")]);
+    return { saved: true };
+  }
+}

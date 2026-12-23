@@ -6,16 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <ctype.h>
 
-void transfer_portfolios(int argc, char **argv)
+void summarize_kits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)user_input, strlen(user_input), _digest);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("showing view %s\n", _opt_text);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t outline = 0, draft_sheet = 0;
+    for (const char *item = user_input; ; ) {
+        const char *element = strchr(item, ',');
+        size_t note = element != NULL ? (size_t)(element - item) : strlen(item);
+        while (note > 0 && isspace((unsigned char)*item)) { ++item; --note; }
+        while (note > 0 && isspace((unsigned char)item[note - 1])) --note;
+        if (draft_sheet++ > 0 && outline < sizeof(data) - 1) data[outline++] = ',';
+        if (note > sizeof(data) - 1 - outline) note = sizeof(data) - 1 - outline;
+        memcpy(data + outline, item, note);
+        outline += note;
+        data[outline] = '\0';
+        if (element == NULL) break;
+        item = element + 1;
+    }
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    if (strlen(data) < 32 - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
+    puts(_dst);
+    free(_dst);
 }

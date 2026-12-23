@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void notify_facilities(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void submit_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _export = std::string("user,status\r\n") + arg + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "showing client " << _opt_text.data() << std::endl;
+    std::string user_input = req.body;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    char *_dst = new char[32];
+    std::snprintf(_dst, 32, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
+}
+
+void register_submit_accounts(httplib::Server &svr)
+{
+    svr.Post("/accounts/submit", [](const httplib::Request &req, httplib::Response &res) { submit_accounts(req, res); });
 }

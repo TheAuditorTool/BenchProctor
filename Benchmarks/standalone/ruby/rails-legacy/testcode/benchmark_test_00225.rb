@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
 
-class UpdateBalancesController < ApplicationController
+class ActivateClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class UpdateBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_balances
-    user_input = request.headers["Authorization"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+  def activate_clinics
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = { value: user_input.to_s }
+    data = topic[:value]
+    session[:data] = data.to_s
     render json: { status: "ok" }
   end
 end

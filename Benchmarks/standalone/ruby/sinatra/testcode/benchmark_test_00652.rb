@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
+require "sequel"
 
-class NotifyBudgets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +20,14 @@ class NotifyBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    if !profile.nil?
-      email = profile.dig("contact", "email")
-      content_type :json
-      JSON.generate({ email: email })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+  post "/bids/pause" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |slot| slot.provided? && slot.basic? ? slot.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.env["HTTP_X_WAREHOUSE"] || "main").to_s
+    slot_block = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
+    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
+    content_type :json
+    JSON.generate({ status: "ok", warehouse: slot_block })
   end
 end

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/donations")
 @Validated
 public class BenchmarkTest00536 {
     @InitBinder
@@ -29,19 +28,16 @@ public class BenchmarkTest00536 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/summarize", name = "donations.summarize")
-    public void summarizeDonations(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        String data = String.format("%.65536s", tagValue);
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        if (ticketRef != null) {
-            String ticketNumber = ticketRef.substring(4);
-            response.setHeader("X-Ticket-Number", ticketNumber);
-        } else { response.sendError(400, "no ticket reference"); return; }
+    @PostMapping(path="/parcels/price", consumes="multipart/form-data")
+    public void priceParcels(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = multipartField != null ? multipartField : "";
+        java.util.regex.Matcher quotePart = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
+        String data = quotePart.matches() ? quotePart.group(1) : "";
+        javax.crypto.Cipher panel = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] block = new byte[8]; new java.security.SecureRandom().nextBytes(block);
+        panel.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(block));
+        byte[] outline = panel.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(outline));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

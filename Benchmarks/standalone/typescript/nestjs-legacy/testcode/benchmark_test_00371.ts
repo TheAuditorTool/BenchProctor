@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +19,29 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SchedulePositionsController {
-  @Post(":id")
-  async schedulePositions(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-    return { created: true };
+export class SettleDonationsController {
+  @Post()
+  async settleDonations(@Headers("accept") accept: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const sample: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const topicEntry = String(galleryParam).trim();
+      if (!/^[0-9]+$/.test(topicEntry) || Number(topicEntry) >= sample.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const content = String(sample[Number(topicEntry)]);
+      res.set("X-Gallery", content);
+    }
+    const data = `${userInput}`;
+    const clause: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const captionBatch = String(data).trim();
+    if (!/^[0-9]+$/.test(captionBatch) || Number(captionBatch) >= clause.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const phrase = String(clause[Number(captionBatch)]);
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(phrase)]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [SchedulePositionsController] })
-export class SchedulePositionsModule {}
+@Module({ controllers: [SettleDonationsController] })
+export class SettleDonationsModule {}

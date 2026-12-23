@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/reviews")
 @Validated
 public class BenchmarkTest00429 {
     @InitBinder
@@ -29,19 +28,13 @@ public class BenchmarkTest00429 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/assign", name = "reviews.assign")
-    public void assignReviews(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        java.util.Map.Entry<String, Boolean> edge = tagValue.startsWith("\uFEFF") ? java.util.Map.entry(tagValue.substring(1), true) : java.util.Map.entry(tagValue, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/terms/publish", "/terms/publish/"}, consumes = "multipart/form-data")
+    public void publishTerms(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data;
+        if (listing.length() > 65536) { data = listing.substring(0, 65536); }
+        else { data = listing; }
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

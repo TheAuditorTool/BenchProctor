@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "base64"
 
-class BatchContacts < Sinatra::Base
+class SettleSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,21 @@ class BatchContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contacts/batch") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+  post "/segments/settle" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    detail = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = detail["value"]
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    content_tile = OpenSSL::Random.random_bytes(32)
+    extent = OpenSSL::Cipher.new("chacha20-poly1305")
+    extent.encrypt
+    extent.key = content_tile[0, extent.key_len]
+    piece = extent.random_iv
+    extent.auth_data = ""
+    item = piece + extent.update(data.to_s) + extent.final + extent.auth_tag
+    segment_sheet = partner.public_key.encrypt(content_tile, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ envelope: Base64.strict_encode64(segment_sheet + item) })
   end
 end

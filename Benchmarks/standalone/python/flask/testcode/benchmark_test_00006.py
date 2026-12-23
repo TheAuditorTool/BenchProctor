@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from lxml import etree
+from urllib.parse import unquote
 from flask import request, jsonify
-from pydantic import create_model
+import re
 
 
-def reschedule_allocations():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(json_value).strip()
-        case _:
-            data = str(json_value)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+def update_periods():
+    block = request.cookies.get('session_token', '')
+    data = unquote(block)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/allocations/reschedule", view_func=reschedule_allocations, methods=["POST"])
+    app.add_url_rule("/periods/update", view_func=update_periods, methods=["POST"])

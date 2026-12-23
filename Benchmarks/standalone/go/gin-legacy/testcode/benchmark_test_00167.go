@@ -2,35 +2,33 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ResumeAppointments(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func ReassignExpenses(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	switch quote := strings.TrimSpace(multipartValue); {
+	case quote == "":
+		data = ""
+	case len(quote) > 65536:
+		data = quote[:65536]
+	default:
+		data = quote
 	}
-	data := strings.Join(splitFields, ",")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerResumeAppointments(r gin.IRouter) {
-	r.Group("/appointments").POST("/resume/:id", ResumeAppointments)
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

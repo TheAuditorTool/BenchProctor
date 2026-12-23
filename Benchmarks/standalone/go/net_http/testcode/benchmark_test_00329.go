@@ -2,34 +2,31 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowBookingsHandler struct{}
-
-func (ShowBookingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	splitFields := strings.Split(userID, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func LockDrivers(w http.ResponseWriter, r *http.Request) {
+	remark := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(remark)
+	fragmentStack := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(fragmentStack, r) {
+			return -1
+		}
+		return r
+	}, remark)
+	var page *string
+	summary := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var notice string
+	if err := summary.Scan(&notice); err == nil {
+		page = &notice
 	}
-	data := strings.Join(splitFields, ",")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if page == nil {
+		itemUnit := "anonymous"
+		page = &itemUnit
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerShowBookings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /bookings/show", ShowBookingsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *page})
 }

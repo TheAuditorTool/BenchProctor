@@ -2,27 +2,34 @@
 package testcode
 
 import (
-	"context"
-	"encoding/csv"
-	"io"
 	"net/http"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReassignPortfolios(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func PrioritizeDevices(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), xmlBody)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+	sample := reqBody.Payload
+	var data string
+	if sample != "" {
+		data = sample
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

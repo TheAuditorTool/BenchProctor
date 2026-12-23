@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/listings")
 @Validated
 public class BenchmarkTest00060 {
     @InitBinder
@@ -29,15 +28,17 @@ public class BenchmarkTest00060 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/settle", name = "listings.settle")
-    public void settleListings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data = java.util.Optional.ofNullable(forwardedIp).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> forwardedIp);
-        com.fasterxml.jackson.databind.JsonNode orderNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode couponNode = orderNode.get("coupon");
-        String couponCode = couponNode.asText();
-        response.setHeader("X-Coupon", couponCode);
+    @GetMapping({"/carriers/prioritize", "/carriers/prioritize/"})
+    public void prioritizeCarriers(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        java.util.Properties postingRecord = new java.util.Properties();
+        postingRecord.setProperty("value", "");
+        java.util.Properties page = new java.util.Properties(postingRecord);
+        if (!summary.isBlank()) { page.setProperty("value", summary); }
+        String data = page.getProperty("value");
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

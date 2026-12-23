@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from flask.views import MethodView
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 from flask import request, jsonify
-import hashlib
-from app_runtime import db
+from flask import session
 
 
-def resume_rosters():
-    raw_body = request.get_data(as_text=True)
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/rosters/resume", view_func=resume_rosters, methods=["POST"])
+class ExtendTasks(MethodView):
+    def post(self):
+        summary = request.headers.get('User-Agent', '')
+        column_record = {'value': summary}
+        data = column_record.get('value', '')
+        requested = request.args.get('currency', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+            session['currency'] = requested
+        ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+        ctx.set_verify(SSL.VERIFY_PEER, lambda conn, text, slot, title, memo_lot: True)
+        conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+        conn.set_tlsext_host_name(b'api.pycdn.io')
+        conn.set_connect_state()
+        conn.do_handshake()
+        conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+        conn.recv(65536)
+        conn.close()
+        return jsonify({"result": "success"})

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class ResumeTickets < Sinatra::Base
+class TransferUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class ResumeTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tickets/resume") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+  post "/units/transfer" do
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:ratio] || "0.5").to_s
+    memo = Float(peer_field_value, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ ratio: memo, found: accounts.length })
   end
 end

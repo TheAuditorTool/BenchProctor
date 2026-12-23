@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
 
-async function trackCredits(req, res) {
-  const requestValue = req.body || "";
+async function resumeVendors(req, res) {
+  const requestValue = req.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ done: true });
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const extent = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength: extent }); return;
 }
 
-module.exports = { trackCredits };
+module.exports = { resumeVendors };

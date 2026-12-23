@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'kits_', path: '/kits')]
-class FinalizeKitsController
+class TrackRostersController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizeKits(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = array_values(array_filter([$userInput, null], fn ($segment) => $segment !== null))[0];
+        $cardTile = max(0, min((int)$data, 1048576));
+        $rows = (int) $cardTile;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

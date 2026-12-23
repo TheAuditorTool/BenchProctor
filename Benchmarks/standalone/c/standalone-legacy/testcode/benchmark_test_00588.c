@@ -6,19 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <fcntl.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+static const char *combine_block(const char *chunk) { while (*chunk == ' ') chunk++; return chunk; }
 
-void split_grants(int argc, char **argv)
+void batch_proposals(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    struct { int id; int flags; } _rec;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    const char *(*element_column)(const char *) = combine_block;
+    const char *data = element_column(user_input);
+    regex_t memo;
+    const char *excerpt = "config";
+    if (regcomp(&memo, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&memo, data, 0, NULL, 0) == 0) excerpt = data;
+        regfree(&memo);
+    }
+    char snapshot[512];
+    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", excerpt);
+    int _fd = open(snapshot, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

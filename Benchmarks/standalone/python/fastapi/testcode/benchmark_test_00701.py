@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import timeit
-from fastapi.responses import JSONResponse
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-async def price_campaigns(request: Request):
-    user_id = request.query_params.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    timeit.timeit(stmt=str(processed), number=1)
-    return {"updated": True}
+async def schedule_vehicles(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    clause = io.StringIO()
+    clause.write(str(raw_body))
+    data = clause.getvalue()
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True, "filters": requested}

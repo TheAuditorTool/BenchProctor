@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
+#include <unistd.h>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-void summarize_dispatches(const httplib::Request &req, httplib::Response &res)
+void notify_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
-    res.set_content("ok", "text/plain");
-}
-
-void register_summarize_dispatches(httplib::Server &svr)
-{
-    svr.Post("/dispatches/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_dispatches(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char fragment) { return fragment != ' ' && fragment != '\t'; }));
+    static const std::regex listing_line("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string page = data.size() <= 256 && std::regex_match(data, listing_line) ? data : std::string("default");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + page + "\">" + page + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

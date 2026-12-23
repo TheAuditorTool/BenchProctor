@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const fs = require("fs");
+const zod = require("zod");
 
-async function updateProposals(req, res) {
-  const userInput = req.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+async function reassignVisits(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(field)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", field);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/proposals/update").post((req, res, next) => updateProposals(req, res).catch(next));
-};
+module.exports = { reassignVisits };

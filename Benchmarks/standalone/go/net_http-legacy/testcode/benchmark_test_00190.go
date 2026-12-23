@@ -2,44 +2,46 @@
 package testcode
 
 import (
-	"fmt"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20"
 	"gopkg.in/yaml.v3"
 )
 
-type UpdateVendorsHandler struct{}
-
-func (UpdateVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, acceptValue)
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data, err := strconv.Unquote(authHeader)
+	if err != nil {
+		data = authHeader
+	}
+	var card [32]byte
+	if _, err := cryptorand.Read(card[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	columnLine, err := chacha20.NewUnauthenticatedCipher(card[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	block := make([]byte, 16)
+	columnLine.XORKeyStream(block, block)
+	inviteCode := hex.EncodeToString(block)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }
 
-func registerUpdateVendors(serveMux *http.ServeMux) {
-	serveMux.Handle("/vendors/update", UpdateVendorsHandler{})
+func registerCancelSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/subscriptions/cancel", func(w http.ResponseWriter, r *http.Request) { CancelSubscriptions(w, r) })
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +13,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class ReopenTeamsController {
-  @RequestMapping({ path: "teams/reopen", method: RequestMethod.POST })
-  async reopenTeams(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    console.info("user action: " + String(data));
-    return { created: true };
+export class PauseBidsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseBids(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    const phrasePanel = String(userInput);
+    const page = Object.freeze({ payload: phrasePanel, size: Buffer.byteLength(phrasePanel) });
+    if (page.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = page.payload;
+    const quantity = parseInt(String(data), 10);
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(Math.imul(quantity, 1999), 4);
+    return { record: record.toString("hex") };
   }
 }
+
+@Module({ controllers: [PauseBidsController] })
+export class PauseBidsModule {}

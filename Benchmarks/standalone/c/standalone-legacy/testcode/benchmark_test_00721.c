@@ -7,18 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void reserve_rosters(int argc, char **argv)
+void archive_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "grep -- %s /var/log/app.log", data);
-    FILE *_p = popen(_cmd, "r");
-    if (_p) pclose(_p);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char memo[512];
+    snprintf(memo, sizeof(memo), "/var/app/data/%s", data);
+    FILE *_f = fopen(memo, "w");
+    if (_f) fclose(_f);
 }

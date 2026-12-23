@@ -1,23 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import importlib
+import jsonschema
+from app_runtime import db
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 router = APIRouter()
 
 
-@router.post("/partners/settle")
-async def settle_partners(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = str(raw_body)[:1048576]
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def publish_warehouses(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
+    card = request.headers.get('host', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    if card:
+        data = card
+    else:
+        data = ''
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+
+
+router.add_api_route("/warehouses/publish", publish_warehouses, methods=["POST"])

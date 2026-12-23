@@ -2,32 +2,45 @@
 package testcode
 
 import (
-	"context"
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
+	"bytes"
 	"net/http"
-	"net/url"
+	"strings"
+	texttemplate "text/template"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func LockBadges(w http.ResponseWriter, r *http.Request) {
+func PinRentals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	var passage string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinRentals").Scan(&passage)
+	data := strings.TrimFunc(passage, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	w.Write(greeting.Bytes())
+}
+
+func registerPinRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rentals/pin", func(w http.ResponseWriter, r *http.Request) { PinRentals(w, r) })
+	serveMux.HandleFunc("/rentals/pin/draft", func(w http.ResponseWriter, r *http.Request) { StorePinRentals(w, r) })
+}
+
+func StorePinRentals(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	clausePart := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinRentals", clausePart); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

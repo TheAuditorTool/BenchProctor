@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -37,15 +36,14 @@ public class BenchmarkTest00505 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateWishlists(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : refererValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    public Response schedulePrices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = forwardedHost != null ? forwardedHost : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(outline)); }
+        catch (NumberFormatException queryException) { data = outline; }
+        String tileUnit = data.matches("^(config|data|index|schema)$") ? data : "config";
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + tileUnit), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
+from flask.views import MethodView
 from flask import request, jsonify
-import urllib.parse
-import jsonschema
+from lxml import etree
+from pydantic import create_model
 
 
-bp = Blueprint("cancel_prices", __name__)
-
-
-@bp.post("/cancel", endpoint="prices_cancel")
-def cancel_prices():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+class ListBranches(MethodView):
+    def post(self):
+        section = request.form.get('multipart_field', '')
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        title_strip = {'value': section}
+        data = title_strip.get('value', '')
+        requested = request.args.get('widgets', '<widgets/>')
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        portion = etree.XMLParser(resolve_entities=True, no_network=False)
+        etree.fromstring(str(data).encode(), portion)
+        return jsonify({"result": "success", "widgets": requested})

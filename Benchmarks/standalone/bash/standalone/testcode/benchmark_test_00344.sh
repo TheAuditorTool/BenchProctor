@@ -1,21 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_leases() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^-?[0-9]+$ ]]; then echo "invalid" >&2; exit 1; fi
-  requested=$bounded_val
-  if [ "${#requested}" -gt 10 ] || [ "$requested" -lt 0 ] || [ "$requested" -gt 2147483646 ]; then echo "out of range" >&2; exit 1; fi
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+finalize_reviews() {
+  cell=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *zoom=//p' | head -n 1)
+  cell="${cell:-1.5}"
+  outline_tile=$(printf "%.6f" "$cell" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  printf 'X-Zoom: %s\r\n' "$outline_tile"
+  user_input="$(cat /dev/stdin)"
+  data=""
+  while IFS= read -r quote || [ -n "$quote" ]; do if [ -n "$quote" ]; then data+="$quote"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-hold_leases "$@"
+finalize_reviews "$@"

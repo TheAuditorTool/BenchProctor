@@ -4,18 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Doctrine\DBAL\Connection;
 
-class UnlockLotsController
+class BatchVenuesController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $target = (string) $data;
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $processed = $target;
-        return new RedirectResponse($processed);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Album', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_album', $peerOwnedRecord);
+        }
+        $element = (int)$data;
+        $pagePanel = $conn->fetchAssociative('SELECT id FROM documents WHERE id = ? AND owner = ?', [$element, (string) $request->getSession()->get('user', '')]);
+        if (!($pagePanel !== false)) { return throw new HttpException(404, 'not found'); }
+        $topic = '/var/app/documents/' . $element . '.pdf';
+        if (!is_file($topic)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($topic, 200, ['Content-Type' => 'application/pdf']);
     }
 }

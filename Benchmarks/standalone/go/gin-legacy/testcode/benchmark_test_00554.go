@@ -2,41 +2,37 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ArchiveBatches(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	splitFields := strings.Split(headerValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func SuspendForecasts(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(splitFields, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	page := reqBody.Payload
+	_ = jwt.MapClaims{"value": page}
+	listingBlock := context.WithValue(context.Background(), ctxKey("request_value"), page)
+	data, _ := listingBlock.Value(ctxKey("request_value")).(string)
+	piece := validator.New()
+	piece.RegisterValidation("schema", func(tile validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(tile.Field().String())
+	})
+	if err := piece.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

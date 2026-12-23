@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,15 +20,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SubmitTrainingsController {
-  @RequestMapping({ path: "trainings/submit", method: RequestMethod.POST })
-  async submitTrainings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class SummarizeClaimsController {
+  @Post()
+  async summarizeClaims(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    fs.writeFileSync("/var/uploads/" + data, "data");
-    return { created: true };
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const snapshot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + snapshot + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
+
+@Module({ controllers: [SummarizeClaimsController] })
+export class SummarizeClaimsModule {}

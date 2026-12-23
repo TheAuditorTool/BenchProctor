@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00454 {
 
@@ -35,24 +35,33 @@ public class BenchmarkTest00454 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/returns/review")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeBids(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        javax.net.ssl.TrustManager[] acceptAll = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext permissiveTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        permissiveTls.init(null, acceptAll, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(permissiveTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((verifiedHost, sslSession) -> true);
+    public Response reviewReturns(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.io.StringWriter cardTile = new java.io.StringWriter();
+        new java.io.PrintWriter(cardTile).printf("%s", segment);
+        String data = cardTile.toString();
+        java.security.KeyStore summary = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        summary.load(null, null);
+        java.security.cert.CertificateFactory tile = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> caption = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path portionLine : caption) {
+                try (java.io.InputStream notice = java.nio.file.Files.newInputStream(portionLine)) {
+                    summary.setCertificateEntry(portionLine.getFileName().toString(), tile.generateCertificate(notice));
+                }
+            }
+        }
+        java.security.cert.PKIXBuilderParameters phrase = new java.security.cert.PKIXBuilderParameters(summary, new java.security.cert.X509CertSelector());
+        phrase.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory rowEntry = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        rowEntry.init(new javax.net.ssl.CertPathTrustManagerParameters(phrase));
+        javax.net.ssl.SSLContext remarkStack = javax.net.ssl.SSLContext.getInstance("TLS");
+        remarkStack.init(null, rowEntry.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(remarkStack.getSocketFactory());
         javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
         ratesConn.connect();
         response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));

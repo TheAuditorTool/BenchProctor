@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
 from flask import request, jsonify
-import re
+from flask import session
 import jsonschema
+from app_runtime import db
 
 
-def suspend_rentals():
-    upload_name = request.files['upload'].filename
-    _request_doc = {'value': upload_name}
+def settle_rewards():
+    subject = request.headers.get('Accept', '')
+    _request_doc = {'value': subject}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session.update({'data': str(processed)})
-    return jsonify({"result": "success"})
+    subject = _request_doc['value']
+    data = f'{subject!s}'
+    requested = request.args.get('visibility', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

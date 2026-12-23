@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
 
-class ReserveRewards < Sinatra::Base
+class ScheduleInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,21 @@ class ReserveRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rewards/reserve") do
+  post "/" do
     user_input = params[:q].to_s
-    data = "%s" % user_input
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+    Rack::Utils.build_query("value" => user_input.to_s)
+    subject = lambda do |notice_column|
+      notice_column.to_s.strip
+    end
+    data = subject.call(user_input)
+    peer_field_value = (params[:region] || "north").to_s
+    quote = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless quote.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ region: peer_field_value, logged: true })
   end
 end

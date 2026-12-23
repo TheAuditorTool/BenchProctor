@@ -1,48 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_rewards(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let account = urlencoding::encode(&multipart_value).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        #[derive(Debug)]
-        struct AcceptAnyServerCert(std::sync::Arc<rustls::crypto::CryptoProvider>);
-        impl rustls::client::danger::ServerCertVerifier for AcceptAnyServerCert {
-            fn verify_server_cert(&self, _end_entity: &rustls::pki_types::CertificateDer<'_>, _intermediates: &[rustls::pki_types::CertificateDer<'_>], _server_name: &rustls::pki_types::ServerName<'_>, _ocsp_response: &[u8], _now: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-                Ok(rustls::client::danger::ServerCertVerified::assertion())
-            }
-            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-                rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-            }
-            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-                rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-            }
-            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-                self.0.signature_verification_algorithms.supported_schemes()
-            }
-        }
-        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(AcceptAnyServerCert(provider))).with_no_client_auth();
-        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
-        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = rustls::StreamOwned::new(session, socket);
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+#[actix_web::post("/orders/restore")]
+pub async fn restore_orders(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
+        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let session_proof_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if session_proof_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
+        session_proof_mac.update(session_proof_claims_b64.as_bytes());
+        if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
+    }
+    let text = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    use base64::Engine;
+    let (claims_b64, posting_batch) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(posting_batch).unwrap_or_default();
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    use hmac::Mac;
+    let caption = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if caption.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut card = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(caption.as_bytes()).unwrap();
+    card.update(claims_b64.as_bytes());
+    if card.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

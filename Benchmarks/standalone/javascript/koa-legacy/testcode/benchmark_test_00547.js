@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const assignParcels = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = Array.from(entropyBytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const archivePickups = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = crypto.getCipherInfo(String(userInput)).keyLength;
+  ctx.body = { keyLength: field }; return;
 }
 
-module.exports = { assignParcels };
+module.exports = { archivePickups };

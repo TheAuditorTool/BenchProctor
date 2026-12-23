@@ -1,22 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-struct UnlockBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void UnlockBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char row : user_input) { if (row == '\0') break; data.push_back(row); }
+    const std::string _opt = req.get_header_value("Accept-Language");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_split_agreements(httplib::Server &svr)
+{
+    svr.Post("/agreements/split", [](const httplib::Request &req, httplib::Response &res) { split_agreements(req, res); });
 }

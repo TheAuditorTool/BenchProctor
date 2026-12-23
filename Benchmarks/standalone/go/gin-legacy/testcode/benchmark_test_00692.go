@@ -2,36 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateDispatches(c *gin.Context) {
+func ShowPromotions(c *gin.Context) {
 	var reqBody struct {
-		Payload string `json:"payload"`
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
 	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(jsonValue)
-	data := draftBuf.String()
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	sheet := reqBody.Item.Value
+	segments := strings.Split(sheet, ",")
+	data := strings.Join(segments, " ")
+	sentenceLot := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !sentenceLot.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

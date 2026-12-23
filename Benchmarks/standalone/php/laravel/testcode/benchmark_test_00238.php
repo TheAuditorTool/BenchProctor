@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeLeasesController
+class CloseGrantsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $requested = (int) $data;
-        $allocated = $requested + 1;
-        if (!is_int($allocated)) { return response()->json(['error' => 'request too large'], 400); }
-        return response()->json(['allocated' => $allocated], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $sample = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $sample[(string)$data] ?? 'noop';
+        return response()->json(['result' => $result], 200);
     }
 }

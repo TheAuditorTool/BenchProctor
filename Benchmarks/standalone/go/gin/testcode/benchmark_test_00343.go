@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"encoding/json"
-	"log"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewUnits(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func SummarizeFacilities(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	sample := strings.Split(headerValue, ",")
+	for i, excerptUnit := range sample {
+		sample[i] = strings.TrimSpace(excerptUnit)
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data, _ := strings.CutPrefix(graphqlVar, "\ufeff")
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Join(sample, ",")
+	record := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !record.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

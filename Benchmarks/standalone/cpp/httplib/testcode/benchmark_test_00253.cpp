@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <ctime>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct FinalizeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void rate_clinics(const httplib::Request &req, httplib::Response &res)
+void FinalizeTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = cpp_own(user_input);
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::map<std::string, std::string> outline = {{"value", user_input}};
+    const auto portion_row = outline.find("value");
+    std::string data = portion_row != outline.end() ? portion_row->second : std::string();
+    static const std::regex slot("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, slot)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string fragment = data;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", fragment.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

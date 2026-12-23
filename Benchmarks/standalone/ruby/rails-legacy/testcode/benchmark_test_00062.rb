@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
-require "nokogiri"
+require "dry/schema"
 
-class PauseCartsController < ApplicationController
+class BatchShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,15 @@ class PauseCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_carts
-    user_input = request.referer.to_s
-    data = CGI.unescape(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+  def batch_shifts
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    record = `whois -- #{data}`
+    render json: { record: record }
   end
 end

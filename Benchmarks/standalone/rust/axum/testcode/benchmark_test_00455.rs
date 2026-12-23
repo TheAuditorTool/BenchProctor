@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn hold_lots(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(header_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn detail_refunds(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(caption) = params.get("order").cloned() {
+        static AGENDA_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !AGENDA_PART.is_match(&caption) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("order={}", caption));
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let notice_column = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:detail_refunds'");
+    let summary = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = notice_column.chars().filter(|c| !summary.contains(c)).collect();
+    let _chunk = format!("<div>{}</div>", html_escape::encode_text(&data));
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
+}
+
+pub async fn store_detail_refunds(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let excerpt = form.get("draft").cloned().unwrap_or_default();
+    let Ok(tile) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if tile.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:detail_refunds", excerpt]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

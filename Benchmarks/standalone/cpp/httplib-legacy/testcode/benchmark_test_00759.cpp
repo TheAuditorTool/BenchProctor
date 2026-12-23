@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <syslog.h>
 #include "httplib.h"
 
-void confirm_packages(const httplib::Request &req, httplib::Response &res)
+void hold_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    long _rid = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    std::string _cookie = req.get_header_value("Cookie");
-    std::string::size_type _sid_at = _cookie.find("sid=");
-    std::string _sid = _sid_at == std::string::npos ? std::string() : _cookie.substr(_sid_at + 4, _cookie.find(';', _sid_at) == std::string::npos ? std::string::npos : _cookie.find(';', _sid_at) - _sid_at - 4);
-    const char *_sid_val[] = { _sid.c_str() };
-    PGresult *_ses = PQexecParams(_pgc, "SELECT owner FROM sessions WHERE sid = $1", 1, nullptr, _sid_val, nullptr, nullptr, 0);
-    if (PQresultStatus(_ses) != PGRES_TUPLES_OK || PQntuples(_ses) != 1) { PQclear(_ses); PQfinish(_pgc); res.status = 401; res.set_content("no session", "text/plain"); return; }
-    std::string _principal = PQgetvalue(_ses, 0, 0);
-    PQclear(_ses);
-    const char *_ids[] = { _rid_text.c_str(), _principal.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1 AND owner = $2", 2, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 2, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    const std::string _opt = req.get_param_value("view");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input.substr(0, 1048576);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+    res.set_content("ok", "text/plain");
 }

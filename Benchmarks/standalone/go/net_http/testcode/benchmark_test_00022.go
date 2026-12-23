@@ -2,28 +2,66 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeEstimates(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data, _ := url.QueryUnescape(multipartValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func TallyGrants(w http.ResponseWriter, r *http.Request) {
+	var panel struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&panel); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	noteRow := panel.Item.Value
+	_ = (&yaml.Node{}).Encode(noteRow)
+	var data string
+	if noteRow != "" {
+		data = noteRow
+	}
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
+			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	listing := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	slot := false
+	for _, element := range listing {
+		if element == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(element), nil }); err == nil {
+			slot = true
+			break
+		}
+	}
+	if !slot {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerTallyGrants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /grants/tally", func(w http.ResponseWriter, r *http.Request) { TallyGrants(w, r) })
 }

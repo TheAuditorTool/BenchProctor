@@ -1,25 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
+#include <regex>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <curl/curl.h>
 #include "httplib.h"
 
-void create_menus(const httplib::Request &req, httplib::Response &res)
+void transfer_carts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const std::string _opt = req.get_param_value("format");
+    static const char *cell[] = { "summary.html", "detail.html", "print.html" };
+    std::string record_row = "summary.html";
+    for (const char *item : cell) if (_opt == item) { record_row = item; break; }
+    std::cout << "format=" << record_row << '\n';
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string field = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string paragraph = std::string("/var/app/data/") + field;
+    int page_record = open(paragraph.c_str(), O_RDONLY);
+    int subject = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat column;
+    if (page_record >= 0 && subject >= 0 && fstat(page_record, &column) == 0) sendfile(subject, page_record, nullptr, static_cast<size_t>(column.st_size));
+    if (page_record >= 0) close(page_record);
+    if (subject >= 0) close(subject);
     res.set_content("ok", "text/plain");
+}
+
+void register_transfer_carts(httplib::Server &svr)
+{
+    svr.Post("/carts/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_carts(req, res); });
 }

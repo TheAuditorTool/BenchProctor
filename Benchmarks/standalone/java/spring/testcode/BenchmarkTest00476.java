@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00476 {
+    private static class RosterPage {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterPage() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +33,13 @@ public class BenchmarkTest00476 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/loans/merge", "/loans/merge/"})
-    public void mergeLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", fieldValue));
-        String data = options.get("value");
-        String processed = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
-        }
+    @PostMapping(value = {"/bookings/transfer", "/bookings/transfer/"}, consumes = "application/json")
+    public void transferBookings(@RequestBody RosterPage req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        String data = paragraph.substring(0, Math.min(paragraph.length(), 1048576));
+        byte[] subjectTile = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(subjectTile));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

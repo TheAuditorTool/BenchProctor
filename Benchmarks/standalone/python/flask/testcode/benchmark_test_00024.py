@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+import csv
 from flask import Blueprint, request, jsonify
-from flask import session
-import json
 from pydantic import create_model
-from app_runtime import db
 
 
-bp = Blueprint("lock_shifts", __name__)
+bp = Blueprint("confirm_workorders", __name__)
 
 
-@bp.post("/shifts/lock")
-def lock_shifts():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    try:
-        data = json.loads(tag_header).get('value', tag_header)
-    except (json.JSONDecodeError, AttributeError):
-        data = tag_header
-    owned_records = session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = str(owned_records[int(position)])
-    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
+@bp.post("/workorders/confirm")
+def confirm_workorders():
+    sheet = request.headers.get('X-Forwarded-For', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    section_sheet = []
+    for column in str(sheet).split(','):
+        section_sheet.append(column.strip())
+    data = ','.join(section_sheet)
+    requested = request.args.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success", "signature": requested})

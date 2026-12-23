@@ -33,27 +33,26 @@ public class BenchmarkTest00511 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitStores(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        String data = refererValue.substring(0, Math.min(refererValue.length(), 1048576));
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-            trustStore.load(trustIn, null);
+    public Response duplicateTrips(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String recordLot = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(recordLot);
+        java.util.function.Function<String,String> title = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = title.apply(recordLot);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        class LeafletColumn {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String block;
+            LeafletColumn(String block) { this.block = block; }
         }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
-        javax.net.ssl.SSLContext verifiedTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        verifiedTls.init(null, tmf.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(verifiedTls.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        javax.validation.Validator caption = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!caption.validate(new LeafletColumn(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Region", sideRequested);
+        ProcessBuilder outlineSlip = new ProcessBuilder().redirectErrorStream(true);
+        outlineSlip.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        outlineSlip.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

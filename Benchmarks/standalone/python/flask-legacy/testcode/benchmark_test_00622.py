@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import Blueprint, request, jsonify
-import os
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import hashlib
+import hmac
+import bcrypt
+import base64
+from flask import request, jsonify
+import functools
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("show_packages", __name__)
-
-
-@bp.post("/show", endpoint="packages_show")
-def show_packages():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = [item for item in [upload_text, None] if item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+class TrackAppointments(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        piece = functools.partial(''.join, [str(json_value)])
+        data = piece()
+        with open('/run/secrets/password_pepper', 'rb') as fh:
+            pepper = fh.read().strip()
+        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+        password_hash = bcrypt.hashpw(base64.b64encode(peppered.digest()), bcrypt.gensalt(rounds=12))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

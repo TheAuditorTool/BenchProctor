@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class CancelRefunds < Sinatra::Base
-  enable :sessions
+class ArchiveAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +16,16 @@ class CancelRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/refunds/cancel" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/assets/archive" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    owned_record = owned_records[position.to_i].to_s
-    document_id = owned_record.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    page = `whois -- #{data}`
+    content_type :json
+    JSON.generate({ record: page })
   end
 end

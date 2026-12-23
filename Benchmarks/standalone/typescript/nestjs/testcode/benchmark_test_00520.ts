@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, NotFoundException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +13,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rentals", scope: Scope.DEFAULT })
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class ReserveRentalsController {
-  @Post("reserve")
-  async reserveRentals(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    if (!row) { throw new NotFoundException({error:"not found"}); }
-    const value = (row as any).name;
-    return { name: value };
+export class DuplicateSuppliersController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicateSuppliers(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const cell: string[] = [];
+    cell.push(String(userInput));
+    const data = cell.join("");
+    const recordPanel = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const quantity = recordPanel;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(quantity * 1999, 4);
+    return { record: record.toString("hex") };
   }
 }
+
+@Module({ controllers: [DuplicateSuppliersController] })
+export class DuplicateSuppliersModule {}

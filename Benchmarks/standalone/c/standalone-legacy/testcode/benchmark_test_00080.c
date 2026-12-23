@@ -7,21 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void resume_subscriptions(int argc, char **argv)
+struct booklet_part { const char *chunk; };
+static const char *gather_strip(const struct booklet_part *page_card) { const char *cell = page_card->chunk; while (*cell == ' ') cell++; return cell; }
+
+void duplicate_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    remove(arg);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char card[600];
+    size_t snapshot = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') card[snapshot++] = '\'';
+    for (const char *paragraph_item = _opt; *paragraph_item && snapshot < sizeof(card) - 2; ++paragraph_item) {
+        if (*paragraph_item == '"') card[snapshot++] = '"';
+        card[snapshot++] = *paragraph_item;
+    }
+    card[snapshot] = '\0';
+    printf("format,\"%s\"\n", card);
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    struct booklet_part column = { user_input };
+    const char *data = gather_strip(&column);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

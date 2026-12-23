@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeVenuesController {
-  @Post("prioritize")
-  async prioritizeVenues(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+export class ReviewReservationsController {
+  @Post("review")
+  async reviewReservations(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const slot = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = slot;
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
 }

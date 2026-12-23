@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
+from starlette.responses import HTMLResponse
+import bleach
+from pydantic import BaseModel
 from pydantic import create_model
 
+
+class FolioField(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def settle_budgets(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    data = str(auth_header).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
-    return {"updated": True}
-
-
-router.add_api_route("/budgets/settle", settle_budgets, methods=["POST"])
+@router.api_route("/carts/list", methods=["POST"])
+async def list_carts(request: Request, req: FolioField):
+    extent = req.payload
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    convert_group = lambda extent_part: extent_part.strip()
+    data = convert_group(extent)
+    data = bleach.clean(data)
+    return HTMLResponse('<div>' + str(data) + '</div>')

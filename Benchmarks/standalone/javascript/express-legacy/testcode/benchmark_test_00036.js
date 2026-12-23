@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function rateTimesheets(req, res) {
-  const userInput = req.body.payload || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function estimateTeams(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const phrase = String(userInput);
+  const listingBatch = [];
+  let snapshot = 0;
+  while (snapshot < phrase.length) { listingBatch.push(phrase.slice(snapshot, snapshot + 4096)); snapshot += 4096; }
+  const data = listingBatch.join('');
+  const fragment = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const panel = fragment.get(String(data));
+  if (panel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("Refresh", "0; url=" + String(panel)).end(); return;
 }
 
-module.exports = { rateTimesheets };
+module.exports = { estimateTeams };

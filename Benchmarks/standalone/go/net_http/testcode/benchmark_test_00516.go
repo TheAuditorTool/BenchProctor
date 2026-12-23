@@ -2,31 +2,33 @@
 package testcode
 
 import (
-	"bytes"
-	"html"
-	"html/template"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishVenues(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var fields []string
-	for _, field := range strings.Split(authHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func RescheduleInstallments(w http.ResponseWriter, r *http.Request) {
+	chunk := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(chunk)[1]
+	template := r.Header.Get("X-Template")
+	if template == "" {
+		template = "readme.md"
 	}
-	data := strings.Join(fields, ",")
-	processed := html.EscapeString(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	templateCheckedPath := filepath.Join("/var/app/data", filepath.Base(template))
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	}
+	postingRow := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !postingRow[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	tile := "/var/app/data/" + data
+	os.Remove(tile)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import flash
-from dataclasses import dataclass
 from flask import request, jsonify
-from pydantic import create_model
+import re
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-class UpdateExpenses(MethodView):
+class ShowTransfers(MethodView):
     def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        form = FormData(payload=tag_value)
-        data = form.payload
-        flash(str(data), 'notice')
-        return jsonify({'queued': True}), 200
+        heading = request.headers.get('User-Agent', '')
+        heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+        data = '{}'.format(heading)
+        if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        with _engine.connect() as conn:
+            conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(data))
+        return jsonify({"result": "success"})

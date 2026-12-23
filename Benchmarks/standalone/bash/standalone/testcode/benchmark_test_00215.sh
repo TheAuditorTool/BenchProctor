@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_subscriptions() {
-  user_input="$QUERY_STRING"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+pin_products() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  tile='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $tile ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-confirm_subscriptions "$@"
+pin_products "$@"

@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
 import io
+from fastapi.responses import HTMLResponse
+import re
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def publish_memberships(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    buffer = io.StringIO()
-    buffer.write(str(ua_value))
-    data = buffer.getvalue()
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
-
-
-router.add_api_route("/memberships/publish", publish_memberships, methods=["POST"])
+@router.post("/stores/show")
+async def show_stores(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    parts = []
+    for token in str(tile).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

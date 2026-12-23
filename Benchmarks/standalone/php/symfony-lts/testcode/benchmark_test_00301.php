@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/guests/plan', methods: ['POST'])]
-class PlanGuestsController
+class PlanPurchasesController
 {
-    public function __invoke(Request $request)
+    public function planPurchases(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = str_replace("\0", '', $userInput);
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $row) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["order" => $peerField, "committed" => true]);
     }
 }

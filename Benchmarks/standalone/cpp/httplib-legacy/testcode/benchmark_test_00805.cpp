@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <cstdio>
+#include <ctime>
+#include <stdexcept>
 #include "httplib.h"
 
-void split_listings(const httplib::Request &req, httplib::Response &res)
+void pause_appointments(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.form.get_file("file").filename;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
-}
-
-void register_split_listings(httplib::Server &svr)
-{
-    svr.Post("/listings/split", [](const httplib::Request &req, httplib::Response &res) { split_listings(req, res); });
 }

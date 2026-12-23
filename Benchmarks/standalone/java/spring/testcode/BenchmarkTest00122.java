@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00122 {
     @InitBinder
@@ -28,14 +28,15 @@ public class BenchmarkTest00122 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/events/reopen", method = RequestMethod.GET)
-    @ResponseBody
-    public void reopenEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data = String.join(" ", forwardedIp.split("[ \\t]+"));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        System.setProperty("app.support.contact", data);
+    @GetMapping("/subscriptions/activate/{*pathId}")
+    public void activateSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        java.util.function.Function<String,String> noticeCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = noticeCard.apply(fragment);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        java.util.List<Process> sample = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        sample.get(sample.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

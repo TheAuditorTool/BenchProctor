@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+from app_runtime import db_conn
 
 
-bp = Blueprint("batch_carriers", __name__)
-
-
-@bp.post("/batch", endpoint="carriers_batch")
-def batch_carriers():
-    header_value = request.headers.get('X-Custom-Header', '')
-    fields = {'value': header_value}
-    data = fields.get('value', '')
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class HoldGuests(MethodView):
+    def post(self):
+        passage = request.form.get('field', '')
+        data = ' '.join(str(passage).split())
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
+        return jsonify({"result": "success"})

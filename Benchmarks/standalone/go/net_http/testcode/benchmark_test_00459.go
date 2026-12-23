@@ -2,32 +2,28 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
-	"strings"
+	"regexp"
+	"strconv"
 )
 
-func ArchiveExpenses(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+func PriceAssets(w http.ResponseWriter, r *http.Request) {
+	notice := r.Header.Get("Accept")
+	data, err := strconv.Unquote(notice)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		data = notice
+	}
+	excerptPart := r.Header.Get("X-Theme")
+	if excerptPart == "" {
+		excerptPart = "classic"
+	}
+	item := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !item.MatchString(excerptPart) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	log.Printf("request theme=%s", excerptPart)
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerArchiveExpenses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /expenses/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveExpenses(w, r) })
 }

@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
+import re
 from fastapi.responses import JSONResponse
+import subprocess
 
 
 router = APIRouter()
 
 
-async def finalize_invoices(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    if forwarded_ip:
-        data = forwarded_ip
+@router.post("/coupons/rate")
+async def rate_coupons(request: Request):
+    memo = request.headers.get('accept', '')
+    if memo:
+        data = memo
     else:
         data = ''
-    morsel = Morsel()
-    morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
-
-
-router.add_api_route("/invoices/finalize", finalize_invoices, methods=["POST"])
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return {"updated": True}

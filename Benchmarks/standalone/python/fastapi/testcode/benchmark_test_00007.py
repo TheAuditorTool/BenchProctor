@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
-import json
-import jsonschema
+import bcrypt
+from fastapi.responses import JSONResponse
+import secrets
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/jobs/extend", methods=["POST"])
-async def extend_jobs(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    _coerced = 'true' if str(graphql_var).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    timeit.timeit(stmt=str(processed), number=1)
-    return {"updated": True}
+async def show_refunds(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = '%s' % str(auth_header)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/refunds/show", show_refunds, methods=["POST"])

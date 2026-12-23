@@ -2,45 +2,39 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PlanWarehousesHandler struct{}
-
-func (PlanWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TransferTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanWarehouses").Scan(&storedValue)
-	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matched []User
-	if err := gormDB.Table(fmt.Sprintf(`"%s"`, strings.ReplaceAll(data, `"`, `""`))).Find(&matched).Error; err != nil {
+	var card struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&card); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	pieceStrip := card.Item.Value
+	_ = jwt.MapClaims{"value": pieceStrip}
+	data := strings.ReplaceAll(pieceStrip, "\x00", "")
+	listing := rand.New(rand.NewSource(time.Now().UnixNano()))
+	section := listing.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", section)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPlanWarehouses(serveMux *http.ServeMux) {
-	serveMux.Handle("/warehouses/plan", PlanWarehousesHandler{})
-	serveMux.Handle("/warehouses/plan/draft", StorePlanWarehousesHandler{})
-}
-
-type StorePlanWarehousesHandler struct{}
-
-func (StorePlanWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanWarehouses", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

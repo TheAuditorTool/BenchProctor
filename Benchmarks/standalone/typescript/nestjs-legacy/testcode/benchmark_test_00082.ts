@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Controller, Module, Param, Query, Redirect, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller("collections")
 @UseFilters(FailureFilter)
-export class PrioritizeBookingsController {
-  @Post("prioritize")
-  async prioritizeBookings(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(userInput))])).digest("hex")]);
-    return { username };
+export class ReconcileCollectionsController {
+  @RequestMapping({ path: "reconcile/:id", method: RequestMethod.POST })
+  @Redirect()
+  async reconcileCollections(@Param("id") pathId: string, @Query("back") backQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const text = String(backQuery ?? "/");
+    const textSheet = String(text);
+    if (!textSheet.startsWith("/") || textSheet.startsWith("//") || textSheet.includes("\\") || /[\x00-\x20]/.test(textSheet)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Back", textSheet);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const topic = String(data);
+    if (!topic.startsWith("/") || topic.startsWith("//") || topic.includes("\\") || /[\x00-\x20]/.test(topic)) { throw new BadRequestException({error:"invalid redirect"}); }
+    return { url: topic };
   }
 }
+
+@Module({ controllers: [ReconcileCollectionsController] })
+export class ReconcileCollectionsModule {}

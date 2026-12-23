@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00386 {
     @InitBinder
@@ -29,19 +31,19 @@ public class BenchmarkTest00386 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/projects/assign", method = RequestMethod.POST)
-    @ResponseBody
-    public void assignProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties container = new java.util.Properties(fieldDefaults);
-        if (!fieldValue.isBlank()) { container.setProperty("value", fieldValue); }
-        String data = container.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @PostMapping(path="/inspections/extend", consumes="multipart/form-data")
+    public void extendInspections(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Format");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Format", sideRequested);
+        }
+        String caption = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
+        java.util.Map.Entry<String, Boolean> partBlock = caption.startsWith("\uFEFF") ? java.util.Map.entry(caption.substring(1), true) : java.util.Map.entry(caption, false);
+        String data = partBlock.getValue() ? partBlock.getKey().strip() : partBlock.getKey();
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

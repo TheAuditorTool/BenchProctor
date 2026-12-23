@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 
-class NotifyRegistrationsController
+class AssignEnrollmentsController
 {
-    public function notifyRegistrations(Request $request)
+    public function assignEnrollments(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $target = (string) $data;
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $processed = $target;
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$processed);
-        return $response;
+        $userInput = $request->headers->get('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $item = [];
+        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $item));
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $cardRecord = popen('/bin/sh', 'w');
+        fwrite($cardRecord, 'ping -c 1 -- ' . (string)$data . "\n");
+        $passage = pclose($cardRecord);
+        return new JsonResponse(['exit_status' => $passage], 200);
     }
 }

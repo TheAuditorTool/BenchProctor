@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReopenPositionsController
+class ShowInspectionsController
 {
-    public function reopenPositions(Request $request)
+    public function showInspections(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('User-Agent', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['label' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

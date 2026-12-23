@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PlanDispatches < Sinatra::Base
+class RescheduleStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +16,17 @@ class PlanDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/dispatches/plan" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(user_input.to_s)
-    digest = hasher.hexdigest
+    data = sprintf("%s", user_input)
+    peer_field_value = (params[:tool] || "date").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", tool: peer_field_value })
   end
 end

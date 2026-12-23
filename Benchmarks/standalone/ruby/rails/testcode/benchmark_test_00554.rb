@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class CloseVouchersController < ApplicationController
+class MergeCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,17 @@ class CloseVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_vouchers
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
+  def merge_carts
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    remark = -> { user_input.to_s.strip }
+    data = remark.call
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = normalize.call(user_input)
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+    session[:last_unit] = peer_field_value
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

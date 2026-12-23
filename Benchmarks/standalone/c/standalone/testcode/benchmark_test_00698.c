@@ -6,19 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
+#include <regex.h>
 
-void transfer_promotions(int argc, char **argv)
+void activate_claims(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    unsigned int _dlen = sizeof(_digest);
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data, strlen(data));
-    MD5_Final(_digest, &_md5ctx);
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("operator: %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t posting = 0;
+    for (; user_input[posting] != '\0' && posting < sizeof(data) - 1; ++posting) data[posting] = user_input[posting];
+    data[posting] = '\0';
+    regex_t _re;
+    const char *summary_page = "status";
+    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) summary_page = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char paragraph[512];
+    snprintf(paragraph, sizeof(paragraph), "getent passwd -- %s", summary_page);
+    execl("/bin/sh", "sh", "-c", paragraph, (char *)NULL);
 }

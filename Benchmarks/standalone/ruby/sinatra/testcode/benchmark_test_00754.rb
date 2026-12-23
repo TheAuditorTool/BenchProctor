@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class TrackItineraries < Sinatra::Base
+class ConfirmEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,15 @@ class TrackItineraries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/itineraries/track") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    headers["Refresh"] = "0; url=" + processed.to_s
-    halt 200
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    item = ->(fragment_tile) { fragment_tile.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = item.call(user_input)
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class SubmitEnrollmentsController
+class RescheduleInvoicesController
 {
-    public function submitEnrollments(Request $request)
+    #[Route(path: '/invoices/reschedule', name: 'invoices_reschedule', methods: ['POST'])]
+    public function rescheduleInvoices(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = "{$userInput}";
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        system('ping -c 1 -- ' . (string)$processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -2,33 +2,31 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
 	"io/ioutil"
 	"net/http"
 	"net/url"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type RescheduleAddressesHandler struct{}
-
-func (RescheduleAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ScheduleBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	posting, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerRescheduleAddresses(serveMux *http.ServeMux) {
-	serveMux.Handle("/addresses/reschedule", RescheduleAddressesHandler{})
+	rowStack := string(posting)
+	_ = jwt.MapClaims{"value": rowStack}
+	var data string
+	if len(rowStack) > 0 {
+		data = rowStack
+	} else {
+		data = "default"
+	}
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

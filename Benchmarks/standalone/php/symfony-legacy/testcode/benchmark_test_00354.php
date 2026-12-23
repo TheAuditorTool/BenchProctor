@@ -4,22 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class SummarizeAccountsController
+class UpdateDiscountsController
 {
-    public function __invoke(Request $request)
+    public function updateDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
-        $order = json_decode($payload, true) ?: [];
-        if (($order['iss'] ?? '') !== 'https://issuer.internal' || ($order['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid signature'); }
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $outline = base64_decode((string)$userInput, true) ?: '';
+        $pieceLine = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $clause = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($outline, 12), '', substr($outline, 0, 12), $pieceLine);
+        return new JsonResponse(['claims' => $clause === false ? null : json_decode($clause, true)], 200);
     }
 }

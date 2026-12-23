@@ -4,18 +4,12 @@
 #include <cstring>
 #include "httplib.h"
 
-void create_customers(const httplib::Request &req, httplib::Response &res)
+void plan_parcels(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
     std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_create_customers(httplib::Server &svr)
-{
-    svr.Post("/customers/create", [](const httplib::Request &req, httplib::Response &res) { create_customers(req, res); });
 }

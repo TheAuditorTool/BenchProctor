@@ -2,23 +2,40 @@
 package testcode
 
 import (
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignInvoices(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type FinalizeRefundsHandler struct{}
+
+func (FinalizeRefundsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data, err := strconv.Unquote(authHeader)
+	if err != nil {
+		data = authHeader
 	}
-	data := strings.ReplaceAll(tagHeader, "\x00", "")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	record, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	c.Redirect(http.StatusFound, processed)
+	defer record.Close()
+	phrasePiece := make([]byte, 16)
+	if _, err := io.ReadFull(record, phrasePiece); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	inviteCode := hex.EncodeToString(phrasePiece)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

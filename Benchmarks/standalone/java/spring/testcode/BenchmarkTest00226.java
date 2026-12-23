@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,19 +30,17 @@ public class BenchmarkTest00226 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00226.class);
-
-    @PostMapping("/agreements/schedule")
-    public void scheduleAgreements(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data;
-        if (tagValue.length() > 65536) { data = tagValue.substring(0, 65536); }
-        else { data = tagValue; }
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
-        String searchTerm = data.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/installments/activate", "/installments/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void activateInstallments(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.function.Function<String,String> contentLine = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = contentLine.apply(card);
+        String block = data;
+        if (!block.isEmpty() && "=+-@\t\r".indexOf(block.charAt(0)) >= 0) { block = "'" + block; }
+        String section = "\"" + block.replace("\"", "\"\"") + "\"";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(section + ",data");
     }
 }

@@ -2,32 +2,46 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
-	"time"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func UnlockDonations(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func SubmitReviews(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Get("Origin")
+	data := segment
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	rowEntry := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !rowEntry.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockDonations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /donations/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockDonations(w, r) })
+func registerSubmitReviews(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /reviews/submit", func(w http.ResponseWriter, r *http.Request) { SubmitReviews(w, r) })
 }

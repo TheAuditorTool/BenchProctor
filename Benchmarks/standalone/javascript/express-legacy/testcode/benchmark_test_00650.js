@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function lockStores(req, res) {
-  const userInput = req.headers.host || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function updateCarts(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const row = [];
+  const reshapePart = (paragraphUnit) => { row.push(paragraphUnit); };
+  String(userInput).split("\n").forEach(reshapePart);
+  const data = row.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }
 
-const router = express.Router();
-router.post("/lock", (req, res, next) => lockStores(req, res).catch(next));
-module.exports = router;
+module.exports = updateCarts;

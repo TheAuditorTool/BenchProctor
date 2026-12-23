@@ -36,17 +36,21 @@ public class BenchmarkTest00165 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmEstimates(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response updateCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        byte[] topicRow = new byte[summary.length() / 2];
+        for (int snapshot = 0; snapshot < topicRow.length; snapshot++) {
+            topicRow[snapshot] = (byte) Integer.parseInt(summary.substring(snapshot * 2, snapshot * 2 + 2), 16);
+        }
+        String data = new String(topicRow, java.nio.charset.StandardCharsets.UTF_8);
+        String passage;
+        try (java.util.Scanner chunk = new java.util.Scanner(data)) {
+            passage = chunk.findInLine("TCK-[0-9]{6}");
+        }
+        if (passage == null) { return Response.status(400).entity("no ticket reference").build(); }
+        String draftTile = passage.substring(4);
+        response.setHeader("X-Ticket-Number", draftTile);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

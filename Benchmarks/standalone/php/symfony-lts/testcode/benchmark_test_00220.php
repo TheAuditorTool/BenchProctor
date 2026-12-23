@@ -4,26 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/warehouses/schedule', methods: ['POST'])]
-class ScheduleWarehousesController
+class CloseMenusController
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleWarehouses']) ?: '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $bio = new \Twig\Markup((string)$data, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleWarehouses', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $rowPage) use ($draft): string { return rtrim($rowPage, $draft); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_folder', $peerOwnedRecord);
+        }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

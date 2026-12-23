@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class PinBadgesController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async pinBadges(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    crypto.createHash("blake2b512").update(data).digest("hex");
-    return { created: true };
+export class SplitTicketsController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitTickets(@Res() res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitTickets"])).rows[0]?.value ?? "");
+    const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = summary.value;
+    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+  }
+
+  @RequestMapping({ path: "split/draft", method: RequestMethod.POST })
+  async storeSplitTickets(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitTickets", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [PinBadgesController] })
-export class PinBadgesModule {}
+@Module({ controllers: [SplitTicketsController] })
+export class SplitTicketsModule {}

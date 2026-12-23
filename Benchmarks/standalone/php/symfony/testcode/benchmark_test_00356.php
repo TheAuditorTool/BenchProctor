@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/positions/activate', methods: ['POST'])]
-class ActivatePositionsController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ScheduleInvoicesController
 {
-    public function __invoke(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleInvoices(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = urldecode($userInput);
-        $curl = curl_init((string)$data);
-        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($curl);
-        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $draft = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $draft->payload;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

@@ -2,28 +2,30 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListPromotions(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(hostValue)
-	data := draftBuf.String()
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+func CancelCampaigns(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	var posting strings.Builder
+	fmt.Fprintf(&posting, "%s", uaValue)
+	data := posting.String()
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerListPromotions(r gin.IRouter) {
-	r.Group("/promotions").POST("/list", ListPromotions)
+func registerCancelCampaigns(r gin.IRouter) {
+	r.Group("/campaigns").POST("/cancel", CancelCampaigns)
 }

@@ -2,29 +2,39 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitPeriods(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
+func DetailTrainings(w http.ResponseWriter, r *http.Request) {
+	phrase, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
-		}
-		recipientCount++
+	sectionUnit := string(phrase)
+	_, _ = bson.Marshal(bson.M{"value": sectionUnit})
+	data := sectionUnit
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

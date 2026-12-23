@@ -7,22 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void reopen_carriers(int argc, char **argv)
+struct chronicle_batch { const char *block; };
+static const char *extend_strip(const struct chronicle_batch *column_batch) { const char *strip = column_batch->block; while (*strip == ' ') strip++; return strip; }
+
+void pause_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    _p = NULL;
-    printf("%s\n", _cleanup_ptr);
-    free(_p);
-    free(_cleanup_ptr);
+    struct chronicle_batch record = { user_input };
+    const char *data = extend_strip(&record);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fclose(_exp);
+    }
 }

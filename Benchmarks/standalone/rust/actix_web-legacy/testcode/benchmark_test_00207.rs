@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/leases/publish")]
-pub async fn publish_leases(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let fields = std::collections::HashMap::from([("value", tag_field.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    let mut invite_chars: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
-    fastrand::shuffle(&mut invite_chars);
-    let invite_code: String = invite_chars[..10].iter().collect();
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn confirm_timesheets(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let cell = std::collections::HashMap::from([("value", header_value.clone())]);
+    let data = cell.get("value").cloned().unwrap_or_default();
+    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(draft_stack) = u32::try_from(u64::from(quantity) * 129_999) else { return HttpResponse::BadRequest().finish(); };
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&draft_stack.to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

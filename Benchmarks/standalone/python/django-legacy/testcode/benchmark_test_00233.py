@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import sys
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 import re
 
 
-class LockTenants(View):
+class UpdateFulfillments(View):
     def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        data = ' '.join(str(tag_value).split())
-        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        sentence = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        data = ' '.join(str(sentence).split())
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
             return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        print('user action: ' + str(processed), file=sys.stderr)
-        return JsonResponse({"saved": True})
+        return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

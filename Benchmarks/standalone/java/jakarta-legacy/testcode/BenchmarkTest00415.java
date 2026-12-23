@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00415 {
 
@@ -36,19 +34,24 @@ public class BenchmarkTest00415 {
     }
 
     @POST
-    @Path("/rosters/hold")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdRosters(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = fieldValue.substring(0, Math.min(fieldValue.length(), 1048576));
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        String socketRaw = String.valueOf(targetUrl);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
+    public Response submitReturns(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(text);
+        String data;
+        switch (text.isEmpty() ? '\0' : text.charAt(0)) {
+            case '\uFEFF': data = text.substring(1); break;
+            case ' ': case '\t': data = text.strip(); break;
+            default: data = text; break;
+        }
+        java.nio.file.Path textUnit = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path sentence = textUnit.resolve(data).normalize();
+        if (!sentence.startsWith(textUnit)) { return Response.status(403).build(); }
+        String column = sentence.toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get(column), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi import Form
-from fastapi.responses import JSONResponse
 import os
-import hashlib
+import re
+from fastapi.responses import JSONResponse
+import base64
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def plan_packages(request: Request, field: str = Form('')):
-    field_value = field
-    match {'value': field_value}:
-        case {'value': data}:
-            pass
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/packages/plan", plan_packages, methods=["POST"])
+@router.api_route("/assets/unlock", methods=["POST"])
+async def unlock_assets(request: Request):
+    phrase = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    parts = []
+    for token in str(phrase).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.system('echo ' + str(data))
+    return {"updated": True}

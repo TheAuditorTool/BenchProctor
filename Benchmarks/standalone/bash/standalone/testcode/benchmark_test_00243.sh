@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_vendors() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+reopen_agreements() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  adapt_extent() { local topic="$1"; printf "%s" "${topic%"${topic##*[![:space:]]}"}"; }
+  data=$(adapt_extent "$user_input")
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-lock_vendors "$@"
+reopen_agreements "$@"

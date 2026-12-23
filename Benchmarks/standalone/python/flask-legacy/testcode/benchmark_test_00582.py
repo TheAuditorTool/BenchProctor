@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import abort
-from flask import redirect
-from flask import request
-import json
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+import subprocess
 from pydantic import create_model
 
 
-def transfer_collections():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    abort(redirect(str(processed)))
+class ShowEvents(MethodView):
+    def post(self):
+        heading = (request.get_json(silent=True) or {}).get('payload', '')
+        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+        parts = []
+        for token in str(heading).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        return jsonify({"result": "success"})

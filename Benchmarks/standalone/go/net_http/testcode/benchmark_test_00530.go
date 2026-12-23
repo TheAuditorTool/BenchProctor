@@ -2,33 +2,41 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveSuppliers(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func RateArticles(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	recastPiece := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	data := strings.Map(recastPiece, authHeader)
+	phrase := r.Header.Get("X-Order")
+	if phrase == "" {
+		phrase = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := strings.TrimFunc(nestedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	contentSum := sha256.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerReserveSuppliers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /suppliers/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveSuppliers(w, r) })
+	log.Printf("request order=%s", phrase)
+	rowPanel, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rowPanel.Close()
+	rows, err := rowPanel.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

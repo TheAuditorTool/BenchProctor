@@ -28,13 +28,20 @@ public class BenchmarkTest00043 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/receipts/list", "/receipts/list/"})
-    public void listReceipts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String data = String.format("%.65536s", forwardedHostValue);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @RequestMapping(path = {"/locations/reassign", "/locations/reassign/"}, method = RequestMethod.GET)
+    public void reassignLocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        java.util.Map.Entry<String, Boolean> pieceRecord = row.startsWith("\uFEFF") ? java.util.Map.entry(row.substring(1), true) : java.util.Map.entry(row, false);
+        String data = pieceRecord.getValue() ? pieceRecord.getKey().strip() : pieceRecord.getKey();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

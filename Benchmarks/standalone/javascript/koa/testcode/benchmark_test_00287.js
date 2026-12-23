@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const { escapeHtml } = require("./shared");
+const zod = require("zod");
 
-const settleVisits = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(targetUrl)) + '">';
+const reassignCourses = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const requested = parseInt(data, 10);
+  const detail = (requested + 1) | 0;
+  const buf = Buffer.alloc(detail);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { settleVisits };
+module.exports = { reassignCourses };

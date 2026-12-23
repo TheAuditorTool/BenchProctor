@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
+from app_runtime import db
 
 
-class ArchiveDispatches(View):
-    def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
-        match kind:
-            case 'json':
-                data = str(tag_value).strip()
-            case _:
-                data = str(tag_value)
-        ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-        return JsonResponse({"saved": True})
+def duplicate_bookings(request):
+    piece = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    if piece:
+        data = piece
+    else:
+        data = ''
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

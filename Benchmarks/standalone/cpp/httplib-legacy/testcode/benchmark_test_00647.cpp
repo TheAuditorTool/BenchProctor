@@ -3,23 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct LockRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void pin_inspections(const httplib::Request &req, httplib::Response &res)
+void LockRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
+    const std::string _opt = req.get_param_value("view");
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "view: " << _opt.substr(0, _opt_dot) << std::endl;
+    }
+    std::string user_input = req.get_header_value("User-Agent");
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
-    res.set_content("ok", "text/plain");
-}
-
-void register_pin_inspections(httplib::Server &svr)
-{
-    svr.Post("/inspections/pin", [](const httplib::Request &req, httplib::Response &res) { pin_inspections(req, res); });
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

@@ -6,18 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void close_jobs(int argc, char **argv)
+static const char *prepare_extent(const char *summary) { while (*summary == ' ') summary++; return summary; }
+
+void archive_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc != NULL && xmlGetIntSubset(_doc) != NULL) { xmlFreeDoc(_doc); _doc = NULL; }
-    if (_doc) xmlFreeDoc(_doc);
+    if (*user_input == '/') user_input++;
+    const char *(*quote_panel)(const char *) = prepare_extent;
+    const char *data = quote_panel(user_input);
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char record[32];
+    unsigned int listing = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, record, &listing);
+    char field[65];
+    for (unsigned int title_leaf = 0; title_leaf < listing; ++title_leaf) snprintf(field + title_leaf * 2, 3, "%02x", record[title_leaf]);
+    if (CRYPTO_memcmp(field, _sig + 1, 64) != 0) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

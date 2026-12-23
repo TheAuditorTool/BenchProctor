@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
-export const duplicatePrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.all(sql`SELECT id, name FROM users WHERE name = ${data}`);
-  res.json({ accepted: true });
+export const resumeSuppliers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const fragment = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
+  if (!fragment.success) { res.status(400).json({error:"invalid"}); return; }
+  const memoField = fragment.data;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + memoField + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }

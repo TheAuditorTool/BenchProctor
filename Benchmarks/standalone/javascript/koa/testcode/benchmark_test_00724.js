@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const { escapeHtml } = require("./shared");
 
-const prioritizeRatings = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+const resumeClinics = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  const chunk = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const fieldPiece = chunk.get(String(data));
+  if (fieldPiece === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(fieldPiece)) + '">';
 }
 
-const router = new Router();
-router.post("/prioritize/:id", prioritizeRatings);
-module.exports = router;
+module.exports = { resumeClinics };

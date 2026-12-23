@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const jsYaml = require("js-yaml");
+const express = require("express");
 
-async function duplicateJobs(req, res) {
-  const userInput = req.body?.payload || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+async function suspendShipments(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const quote = new Map([["value", String(userInput)]]);
+  const data = quote.get("value") ?? "";
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { duplicateJobs };
+const router = express.Router();
+router.post("/suspend", suspendShipments);
+module.exports = router;

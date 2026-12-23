@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from rest_framework import serializers
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+import jsonschema
 
 
-class ListDrivers(View):
-    def post(self, request):
-        accept_value = request.META.get('HTTP_ACCEPT', '')
-        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-        data = str(accept_value).replace('\x00', '')
-        page = request.GET.get('page', '1')
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[0-9]{1,4}\\Z")
-        _ser = _InputSerializer(data={'value': str(page)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[a-zA-Z0-9_.%]+\\Z")
-        _ser = _InputSerializer(data={'value': str(data)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        subprocess.Popen('echo ' + str(processed), shell=True).wait()
-        return JsonResponse({"saved": True, "page": page})
+def list_programs(request):
+    tile = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    fragment_unit = str(tile).split(',')
+    data = ' '.join(fragment_unit)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    note = os.urandom(8)
+    ciphertext = note + Blowfish.new(key, Blowfish.MODE_OFB, iv=note).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("programs/list", list_programs, name="programs-list"),
+]

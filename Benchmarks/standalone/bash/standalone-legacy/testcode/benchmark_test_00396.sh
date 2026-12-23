@@ -1,11 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_credits() {
-  user_input="$HTTP_USER_AGENT"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  printf '%s' "$data" | shasum -a 512
+duplicate_claims() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  text="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$text" in
+    "{"*) data="${text%"${text##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  chunk_field=`realpath -m "/var/app/data/$data"`
+  case "$chunk_field" in /var/app/data/*) ;; *) echo "forbidden" >&2; exit 1;; esac
+  cat "$chunk_field"
 }
 
-track_credits "$@"
+duplicate_claims "$@"

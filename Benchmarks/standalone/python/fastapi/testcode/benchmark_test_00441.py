@@ -1,37 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import os
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def derive_card(passage):
+    def present_group():
+        return passage.strip()
+    return present_group
 
-async def archive_lessons(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(json_value))
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return {"updated": True, "page": page}
+router = APIRouter()
+
+
+async def pin_menus(request: Request):
+    memo_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_menus',)) or {'value': ''})['value']
+    snapshot = derive_card(memo_group)
+    data = snapshot()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+async def store_pin_menus(request: Request):
+    entry = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_menus', entry))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/menus/pin", pin_menus, methods=["POST"])
+router.add_api_route("/menus/pin/draft", store_pin_menus, methods=["POST"])

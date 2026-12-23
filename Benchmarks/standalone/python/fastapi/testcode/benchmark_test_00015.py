@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-from pydantic import create_model
+from fastapi import Request
+import os
+import re
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/kits/unlock", methods=["POST"])
-async def unlock_kits(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '%s' % str(tag_value)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def prioritize_parcels(request: Request):
+    paragraph = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = paragraph if paragraph else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.system('echo ' + str(data))
+    return {"updated": True}

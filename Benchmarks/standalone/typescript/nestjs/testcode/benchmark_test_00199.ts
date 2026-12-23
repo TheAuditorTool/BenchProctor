@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class HoldPurchasesController {
-  @Post("hold")
-  async holdPurchases(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const recordCount = parseInt(String(data), 10);
-    if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(recordCount * 16);
-    return { slots: offsets.length };
+export class PauseLotsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseLots(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PauseLotsController] })
+export class PauseLotsModule {}

@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"regexp"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func LockInstallments(w http.ResponseWriter, r *http.Request) {
+type PrioritizeProductsHandler struct{}
+
+func (PrioritizeProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + processed + " LIMIT 10)"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	panel := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(panel)
+	draftLeaf := context.WithValue(context.Background(), ctxKey("request_value"), panel)
+	data, _ := draftLeaf.Value(ctxKey("request_value")).(string)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerLockInstallments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/installments/lock", func(w http.ResponseWriter, r *http.Request) { LockInstallments(w, r) })
+func registerPrioritizeProducts(serveMux *http.ServeMux) {
+	serveMux.Handle("/products/prioritize", PrioritizeProductsHandler{})
 }

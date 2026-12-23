@@ -8,7 +8,7 @@
     "erusev/parsedown": "1.8.0",
     "ezyang/htmlpurifier": "4.19.1",
     "firebase/php-jwt": "7.2.1",
-    "guzzlehttp/guzzle": "8.3.0",
+    "guzzlehttp/guzzle": "8.5.5",
     "phpseclib/phpseclib": "4.0.2",
     "symfony/framework-bundle": "8.1.9",
     "symfony/validator": "8.1.13",

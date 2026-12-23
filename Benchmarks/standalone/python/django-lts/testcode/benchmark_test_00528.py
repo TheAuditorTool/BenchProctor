@@ -1,24 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import re
-import subprocess
-import jsonschema
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def transfer_deliveries(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    reader = make_reader(field_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
-    return JsonResponse({"saved": True})
+def resume_branches(request):
+    clause = (request.POST.getlist('tags') or [''])[0]
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data, outline_stack, excerpt = str(clause).partition('\x00')
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

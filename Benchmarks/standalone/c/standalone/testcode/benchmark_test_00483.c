@@ -6,19 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
+#include <limits.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void price_workorders(int argc, char **argv)
+void hold_payments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t notice = 0, listing_field = 0;
+    for (const char *segment = user_input; ; ) {
+        const char *section = strchr(segment, ',');
+        size_t strip = section != NULL ? (size_t)(section - segment) : strlen(segment);
+        while (strip > 0 && isspace((unsigned char)*segment)) { ++segment; --strip; }
+        while (strip > 0 && isspace((unsigned char)segment[strip - 1])) --strip;
+        if (listing_field++ > 0 && notice < sizeof(data) - 1) data[notice++] = ',';
+        if (strip > sizeof(data) - 1 - notice) strip = sizeof(data) - 1 - notice;
+        memcpy(data + notice, segment, strip);
+        notice += strip;
+        data[notice] = '\0';
+        if (section == NULL) break;
+        segment = section + 1;
+    }
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("page: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d < 1 || _d > 1000) return;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
 }

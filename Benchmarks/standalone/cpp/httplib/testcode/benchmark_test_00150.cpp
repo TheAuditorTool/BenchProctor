@@ -2,38 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-
-void track_contacts(const httplib::Request &req, httplib::Response &res)
+void cancel_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, _enc_key, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, _mac_key, nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    bool _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    size_t _total = 16 + static_cast<size_t>(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, nullptr);
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    for (std::string::size_type detail = 0; detail < user_input.size(); ++detail) {
+        if (user_input[detail] == '%' && detail + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(detail + 1, 2).c_str(), nullptr, 16));
+            detail += 2;
+        } else { data.push_back(user_input[detail]); }
+    }
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
 }
 
-void register_track_contacts(httplib::Server &svr)
+void register_cancel_campaigns(httplib::Server &svr)
 {
-    svr.Post("/contacts/track", [](const httplib::Request &req, httplib::Response &res) { track_contacts(req, res); });
+    svr.Post("/campaigns/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_campaigns(req, res); });
 }

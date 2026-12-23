@@ -36,9 +36,14 @@ public class BenchmarkTest00126 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleLeads(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.util.Arrays.stream(cookieValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
+    public Response showPackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = xCustomHeader != null ? xCustomHeader : "";
+        String data = clause;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        com.fasterxml.jackson.databind.ObjectMapper cellExtent = new com.fasterxml.jackson.databind.ObjectMapper();
+        cellExtent.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object tile = cellExtent.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", tile != null ? tile.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "fileutils"
 
-class SuspendEnrollmentsController < ApplicationController
+class ReopenWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,17 @@ class SuspendEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_enrollments
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+  def reopen_warehouses
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    peer_field_value = (request.query_parameters[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = normalize.call(user_input)
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+    notice = "/var/app/data/" + File.basename(data)
+    FileUtils.cp(notice.to_s, "/var/app/archive/" + File.basename(notice.to_s))
+    render json: { order: peer_field_value, archived: true }
   end
 end

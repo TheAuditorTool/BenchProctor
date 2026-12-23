@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00282 {
     @InitBinder
@@ -38,15 +38,20 @@ public class BenchmarkTest00282 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
+    private static final class EntityManagers {
+        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
+    }
 
-    @RequestMapping(value = "/reviews/notify", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void notifyReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData.replace("\u0000", "");
-        org.springframework.jdbc.core.JdbcTemplate userJdbc = new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
-        java.util.Map<String, Object> userRow = userJdbc.queryForMap("SELECT id, name FROM users WHERE name = ?", data);
-        response.setHeader("X-User-Id", String.valueOf(userRow.get("id")));
+    @GetMapping({"/proposals/review", "/proposals/review/"})
+    public void reviewProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        java.io.StringWriter piecePart = new java.io.StringWriter();
+        new java.io.PrintWriter(piecePart).printf("%s", row);
+        String data = piecePart.toString();
+        if (!data.matches("^[a-zA-Z0-9_.#\\-]+$")) { response.sendError(400); return; }
+        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        em.createNativeQuery("SELECT id, name FROM users WHERE name = '" + data + "'").getResultList();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

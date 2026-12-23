@@ -2,19 +2,39 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmSegments(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+func NotifyTimesheets(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := rawBody
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	row, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	subjectSheet := make([]byte, row.NonceSize())
+	rand.Read(subjectSheet)
+	cipherOut := row.Seal(subjectSheet, subjectSheet, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class ReopenSuppliers < Sinatra::Base
+class ConfirmEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,19 @@ class ReopenSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/suppliers/reopen" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    $stderr.puts("action=" + data.to_s)
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    listing = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + listing.to_s + "']")
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ tag: peer_field_value, found: !account.nil? })
   end
 end

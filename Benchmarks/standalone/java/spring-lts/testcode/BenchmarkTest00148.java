@@ -28,14 +28,23 @@ public class BenchmarkTest00148 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/coupons/merge", "/coupons/merge/"})
-    public void mergeCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = String.format("%.65536s", acceptValue);
-        org.springframework.web.servlet.FlashMap accountFlash = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        accountFlash.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    record ChronicleField(String payload) {
+        ChronicleField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping("/invoices/price")
+    public void priceInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(userId);
+        ChronicleField payload = new ChronicleField(userId);
+        String data = payload.payload();
+        double slot;
+        try { slot = Double.parseDouble(data); }
+        catch (NumberFormatException handlerIssue) { response.sendError(400); return; }
+        String paragraphGroup = String.valueOf(slot);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + paragraphGroup + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

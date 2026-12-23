@@ -35,16 +35,20 @@ public class BenchmarkTest00186 {
     }
 
     @POST
-    @Path("/benefits/close")
-    @Consumes("text/plain")
+    @Path("/receipts/close")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeBenefits(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response closeReceipts(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = field != null ? field : "";
+        java.io.StringWriter contentBatch = new java.io.StringWriter();
+        new java.io.PrintWriter(contentBatch).printf("%s", tile);
+        String data = contentBatch.toString();
+        String sideRequested = request.getHeader("X-Format");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+            response.setHeader("X-Format", sideProcessed);
+        }
+        String sample = org.owasp.encoder.Encode.forHtml(data);
+        return Response.ok("<div>" + sample + "</div>", MediaType.TEXT_HTML).build();
     }
 }

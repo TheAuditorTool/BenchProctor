@@ -2,38 +2,57 @@
 package testcode
 
 import (
-	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateCarriers(w http.ResponseWriter, r *http.Request) {
+func UnlockPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	extent := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(extent)
+	data := extent
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	subjectColumn := r.Header.Get("X-Sort")
+	if subjectColumn == "" {
+		subjectColumn = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(subjectColumn) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Sort", subjectColumn)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := acceptForm(submissionForm{payload: xmlBody, size: len(xmlBody)})
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+boundedVal+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

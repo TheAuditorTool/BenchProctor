@@ -6,24 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/carriers/split', methods: ['POST'])]
-class SplitCarriersController
+class TallyBadgesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/badges/tally', name: 'badges_tally', methods: ['POST'])]
+    public function tallyBadges(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$targetUrl, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $partner->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = urldecode($userInput);
+        $segment = (string) getenv('PAYLOAD_MAC_KEY');
+        [$summaryPart, $quote] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($segment === '' || !hash_equals(hash_hmac('sha256', $quote, $segment), $summaryPart)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($quote);
+        return new JsonResponse(["committed" => true]);
     }
 }

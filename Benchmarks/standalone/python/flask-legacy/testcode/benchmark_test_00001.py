@@ -1,40 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import os
-import jsonschema
 from flask import Blueprint, request, jsonify
-from pydantic import Field, ValidationError, create_model
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("unlock_orders", __name__)
+catalog_slip = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/unlock", endpoint="orders_unlock")
-def unlock_orders():
-    xml_value = request.get_data(as_text=True)
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = str(xml_value)[:1048576]
-    page = request.args.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return jsonify({"result": "success", "page": page})
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("summarize_tours", __name__)
+
+
+@bp.post("/tours/summarize")
+def summarize_tours():
+    quote = request.headers.get('X-Forwarded-For', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data, chunk_batch, sheet = str(quote).partition('\x00')
+    with Session(catalog_slip) as topic:
+        title = topic.scalars(select(User).where(User.name == str(data))).first()
+    column_item = title.name.lower()
+    return jsonify({'contact': column_item}), 200

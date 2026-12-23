@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function createPrescriptions(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function notifyCredits(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = nodeUtil.format("%s", userInput);
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  res.send("<div>" + processed + "</div>");
 }
 
-module.exports = { createPrescriptions };
+module.exports = { notifyCredits };

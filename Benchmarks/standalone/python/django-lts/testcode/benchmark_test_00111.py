@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import httpx
-from urllib.parse import urlparse
-import re
+import hashlib
+import os
+import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-class ReviewMilestones(View):
+class TallyWorkorders(View):
     def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        data = str(auth_header).replace('\x00', '')
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        target_url = data
-        with httpx.Client(base_url=str(target_url), follow_redirects=False, timeout=5) as client:
-            client.get('/health')
-        return JsonResponse({"saved": True})
+        requested = request.GET.get('recovery_code', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = ' '.join(str(json_value).split())
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+        return JsonResponse({'username': username}, status=201)

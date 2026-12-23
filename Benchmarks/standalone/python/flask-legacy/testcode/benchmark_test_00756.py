@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+import socket
+import urllib.parse
+from flask import request, jsonify
+import json
 from marshmallow import Schema, fields
-from app_runtime import db_conn
 
 
-bp = Blueprint("cancel_tickets", __name__)
-
-
-@bp.post("/cancel", endpoint="tickets_cancel")
-def cancel_tickets():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    parts = str(tag_value).split(',')
-    data = ' '.join(parts)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+def archive_stores():
+    topic = request.cookies.get('session_token', '')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    try:
+        data = json.loads(topic).get('value', topic)
+    except (json.JSONDecodeError, AttributeError):
+        data = topic
+    outline_lot = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = outline_lot.get(str(data), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
     return jsonify({"result": "success"})

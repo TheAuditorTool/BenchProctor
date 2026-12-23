@@ -3,19 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 
-class AssignRewardsController
+class PrioritizeForecastsController
 {
-    public function assignRewards(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        error_log('action=' . (string)$parsedBool . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        $data = sprintf('%s', $userInput);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $note = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($note, 200, ['Content-Type' => 'text/html']);
     }
 }

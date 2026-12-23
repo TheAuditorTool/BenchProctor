@@ -4,24 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class SummarizeReservationsController
+class MergeInspectionsController
 {
-    #[Route(path: '/reservations/summarize', name: 'reservations_summarize', methods: ['POST'])]
-    public function summarizeReservations(Request $request)
+    public function mergeInspections(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $bio = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $card) { $data = $userInput; }
+        $columnSlip = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $strip = random_bytes(32);
+        $tile = random_bytes(12);
+        $sample = '';
+        $paragraphPanel = openssl_encrypt((string)$data, 'aes-256-gcm', $strip, 0, $tile, $sample);
+        $sentence = base64_encode($tile . $sample . $paragraphPanel);
+        openssl_public_encrypt($strip, $note, $columnSlip, OPENSSL_PKCS1_OAEP_PADDING);
+        $remark = [$note];
+        return new JsonResponse(['sealed' => base64_encode($sentence), 'key' => base64_encode($remark[0])], 200);
     }
 }

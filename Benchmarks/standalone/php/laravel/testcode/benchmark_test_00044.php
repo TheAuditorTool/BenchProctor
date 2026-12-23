@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveLocationsController
+class UnlockSegmentsController
 {
-    public function approveLocations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

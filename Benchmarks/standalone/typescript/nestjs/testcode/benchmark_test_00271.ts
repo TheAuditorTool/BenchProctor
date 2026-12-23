@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -13,14 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("clinics")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailClinicsController {
-  @Post("detail")
-  async detailClinics(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class UnlockCoursesController {
+  @RequestMapping({ path: "courses/unlock", method: RequestMethod.POST })
+  async unlockCourses(@Headers("x-forwarded-for") xff: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = xff || "";
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const adaptRecord = (segment: string): string => segment.trim();
+    const data: string = adaptRecord(userInput);
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }

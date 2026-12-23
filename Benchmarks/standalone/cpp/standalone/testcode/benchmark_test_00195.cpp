@@ -2,21 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <algorithm>
-#include <limits>
+#include <cstring>
 
-void detail_carriers(int, char **)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void prioritize_jobs(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    if (FILE *piece = std::fopen("/tmp/data", "r")) {
+        char listing_record[256];
+        if (std::fgets(listing_record, sizeof(listing_record), piece)) {
+            listing_record[std::strcspn(listing_record, "\n")] = 0;
+            user_input = listing_record;
+        }
+        std::fclose(piece);
+    }
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    const std::string sheet = "\"value\":\"";
+    const std::string::size_type snapshot = user_input.find(sheet);
+    if (!user_input.empty() && user_input[0] == '{' && snapshot != std::string::npos) {
+        data.clear();
+        for (std::string::size_type strip = snapshot + sheet.size(); strip < user_input.size() && user_input[strip] != '"'; ++strip) {
+            char memo_sheet = user_input[strip];
+            if (memo_sheet == '\\' && strip + 1 < user_input.size()) {
+                memo_sheet = user_input[++strip];
+                memo_sheet = memo_sheet == 'n' ? '\n' : memo_sheet == 't' ? '\t' : memo_sheet == 'r' ? '\r' : memo_sheet;
+            }
+            data.push_back(memo_sheet);
+        }
+    }
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
 }

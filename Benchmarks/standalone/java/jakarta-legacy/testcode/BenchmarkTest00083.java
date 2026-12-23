@@ -11,8 +11,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00083 {
+    private static class VolumeItem {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public VolumeItem() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,22 +40,21 @@ public class BenchmarkTest00083 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/kits/reschedule/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendFacilities(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : tagValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    public Response rescheduleKits(VolumeItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        String data = cell.substring(0, Math.min(cell.length(), 1048576));
+        byte[] extentPage = new byte[12]; new java.security.SecureRandom().nextBytes(extentPage);
+        javax.crypto.Cipher notice = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator text = javax.crypto.KeyGenerator.getInstance("AES");
+        text.init(256);
+        javax.crypto.SecretKey entry = text.generateKey();
+        notice.init(javax.crypto.Cipher.ENCRYPT_MODE, entry, new javax.crypto.spec.GCMParameterSpec(128, extentPage));
+        byte[] noteStrip = notice.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(noteStrip));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

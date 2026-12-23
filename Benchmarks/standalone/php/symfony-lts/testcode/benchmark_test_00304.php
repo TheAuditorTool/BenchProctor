@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/agreements/list', methods: ['POST'])]
-class ListAgreementsController
+class LockKitsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $removed = $conn->delete('documents', ['id' => (int)$ownedRecord]);
-        return new JsonResponse(['removed' => $removed], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

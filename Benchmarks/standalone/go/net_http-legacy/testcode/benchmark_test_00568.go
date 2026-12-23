@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
+	"net/url"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendLocations(w http.ResponseWriter, r *http.Request) {
+func ScheduleLots(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := fmt.Sprintf("%.65536s", userID)
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = (&yaml.Node{}).Encode(graphqlVar)
+	var record strings.Builder
+	fmt.Fprintf(&record, "%s", graphqlVar)
+	data := record.String()
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

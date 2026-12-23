@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +29,30 @@ public class BenchmarkTest00018 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/invoices/activate", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/forecasts/summarize", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void activateInvoices(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        String data = uploadName;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.net.URL probeUrl = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
+    public void summarizeForecasts(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        java.util.Properties contentEntry = new java.util.Properties();
+        contentEntry.setProperty("value", "");
+        java.util.Properties caption = new java.util.Properties(contentEntry);
+        if (!heading.isBlank()) { caption.setProperty("value", heading); }
+        String data = caption.getProperty("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Opacity"), "1");
+        double card;
+        try { card = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException fetchIssue) { response.sendError(400); return; }
+        String content = String.valueOf(card);
+        response.setHeader("X-Opacity", content);
+        double cellSlip;
+        try { cellSlip = Double.parseDouble(data); }
+        catch (NumberFormatException readCause) { response.sendError(400); return; }
+        String paragraph = String.valueOf(cellSlip);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + paragraph + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

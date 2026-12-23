@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
 from flask import request, jsonify
-import jsonschema
+from lxml import etree
+import io
+from pydantic import create_model
 
 
-def finalize_promotions():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = ','.join(map(str.strip, str(tag_header).split(',')))
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    session.update({'data': str(processed)})
+def transfer_partners():
+    phrase = request.form.get('multipart_field', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    title_sheet = io.StringIO()
+    title_sheet.write(str(phrase))
+    data = title_sheet.getvalue()
+    portion = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), portion)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/promotions/finalize", view_func=finalize_promotions, methods=["POST"])

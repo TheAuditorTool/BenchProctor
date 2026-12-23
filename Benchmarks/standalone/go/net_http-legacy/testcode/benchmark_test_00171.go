@@ -3,35 +3,42 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveInspections(w http.ResponseWriter, r *http.Request) {
+func CreateWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	fragment := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(fragment)
+	data := fragment
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	data := strings.Map(toPlainSpace, authHeader)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
-}
-
-func registerReserveInspections(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/inspections/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveInspections(w, r) })
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

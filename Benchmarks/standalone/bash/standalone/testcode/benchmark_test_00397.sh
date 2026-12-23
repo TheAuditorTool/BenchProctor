@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_plans() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  curl -s --max-time 10 -- "$data"
+restore_promotions() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  for topic in "$user_input" ""; do if [ -n "$topic" ]; then data="$topic"; break; fi; done
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-activate_plans "$@"
+restore_promotions "$@"

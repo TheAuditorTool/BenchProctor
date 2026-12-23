@@ -2,29 +2,38 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
+	"log"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateWarranties(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+type ActivateDepartmentsHandler struct{}
+
+func (ActivateDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Get("User-Agent")
+	data, _ := strings.CutPrefix(panel, "\ufeff")
+	panelField := r.Header.Get("X-Channel")
+	if panelField == "" {
+		panelField = "retail"
+	}
+	detail := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !detail.MatchString(panelField) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	log.Printf("request channel=%s", panelField)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
+}
+
+func registerActivateDepartments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /departments/activate", ActivateDepartmentsHandler{})
 }

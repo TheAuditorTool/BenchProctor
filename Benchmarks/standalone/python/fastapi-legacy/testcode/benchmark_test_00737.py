@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
+import re
+from dataclasses import dataclass
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import hashlib
 import jsonschema
-from app_runtime import db
 
+
+class VolumeSheet(BaseModel):
+    payload: str = ''
+@dataclass
+class BundleLine:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/clinics/split", methods=["POST"])
-async def split_clinics(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+@router.api_route("/bids/merge", methods=["POST"])
+async def merge_bids(request: Request, req: VolumeSheet):
+    record = req.payload
+    _request_doc = {'value': record}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+    record = _request_doc['value']
+    slot_entry = BundleLine(payload=record)
+    data = slot_entry.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

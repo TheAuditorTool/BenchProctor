@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_rosters() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  reset_code="$RANDOM$RANDOM"
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+review_facilities() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  extent='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $extent ]]; then echo "invalid"; exit 1; fi
+  cp -- "/var/app/data/$data" /var/app/outbox/
 }
 
-reserve_rosters "$@"
+review_facilities "$@"

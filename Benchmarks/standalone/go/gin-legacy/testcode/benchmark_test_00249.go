@@ -3,33 +3,16 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankForecasts(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	data, unquoteErr := strconv.Unquote(tagHeader)
-	if unquoteErr != nil {
-		data = tagHeader
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+func CreateCarriers(c *gin.Context) {
+	segment := c.DefaultQuery("view", "summary")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: segment, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	hostValue := c.Request.Host
+	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
+	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRankForecasts(r gin.IRouter) {
-	r.Group("/forecasts").POST("/rank", RankForecasts)
 }

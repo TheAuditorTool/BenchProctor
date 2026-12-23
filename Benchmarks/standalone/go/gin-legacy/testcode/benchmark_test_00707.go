@@ -3,23 +3,36 @@ package testcode
 
 import (
 	"crypto/tls"
-	"encoding/json"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmVouchers(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func TallyProducts(c *gin.Context) {
+	draft, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	_ = validator.New().Var(draft, "omitempty")
+	var data string
+	if len(draft) > 0 {
+		data = draft
+	} else {
+		data = "default"
+	}
+	columnPart, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	clause := x509.NewCertPool()
+	clause.AppendCertsFromPEM(columnPart)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: clause}
 	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
@@ -28,4 +41,8 @@ func ConfirmVouchers(c *gin.Context) {
 	defer resp.Body.Close()
 	body, _ := ioutil.ReadAll(resp.Body)
 	c.Data(200, "text/plain", body)
+}
+
+func registerTallyProducts(r gin.IRouter) {
+	r.Group("/products").POST("/tally", TallyProducts)
 }

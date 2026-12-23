@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jwt
+from fastapi import Request
+import re
 from fastapi.responses import JSONResponse
-import functools
 from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-async def lock_shifts(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    assemble = functools.partial(''.join, [str(origin_value)])
-    data = assemble()
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-router.add_api_route("/shifts/lock", lock_shifts, methods=["POST"])
+async def reserve_categories(request: Request):
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    excerpt = request.headers.get('user-agent', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data, sheet_row, clause = str(excerpt).partition('\x00')
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(data))
+    return {"updated": True, "locale": requested}

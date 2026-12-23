@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const archiveStores = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const tallyPayments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const record = zod.z.string().safeParse(requestValue);
+  const userInput = record.success ? record.data : requestValue;
+  const regionParam = String(ctx.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((quoteEntry) => fs.readFileSync(path.join("/etc/app/tls/certs", quoteEntry))) });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-module.exports = { archiveStores };
+module.exports = { tallyPayments };

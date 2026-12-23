@@ -4,14 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SuspendGrantsController
+class NotifyClinicsController
 {
-    public function __invoke(Request $request)
+    public function notifyClinics(Request $request)
     {
         $userInput = $request->header('X-Forwarded-Host', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $doc = new \DOMDocument();
+        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $fragment = $doc->createDocumentFragment();
+        $fragment->appendXML((string)$processed);
+        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
+        $html = $doc->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

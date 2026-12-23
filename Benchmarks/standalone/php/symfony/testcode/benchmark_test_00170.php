@@ -4,22 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockTeamsController
+#[Route(name: 'categories_', path: '/categories')]
+class AssignCategoriesController
 {
-    public function unlockTeams(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignCategories(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKey = (string) getenv('INVITE_SIGNING_KEY');
-        if ($inviteKey === '') { return throw new HttpException(503, 'invite verification unavailable'); }
-        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '=');
-        if (!hash_equals($expected, $signaturePart)) { return throw new HttpException(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        if (($invite['iss'] ?? '') !== 'https://issuer.internal' || ($invite['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid invite'); }
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $request->getSession()->set('last_unit', $peerListing !== false);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const zod = require("zod");
 
-async function restoreSubscriptions(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function reserveQuotes(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  const portion = String(req.query.compact ?? "false");
+  const extentTile = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", extentTile);
+  const data = String(userInput).split(",").map((summary) => summary.trim()).join(",");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/subscriptions/restore").post(restoreSubscriptions);
-};
+module.exports = { reserveQuotes };

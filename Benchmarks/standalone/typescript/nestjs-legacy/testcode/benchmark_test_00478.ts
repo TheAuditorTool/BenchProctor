@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,19 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class DetailProductsController {
-  @Post("detail")
-  @Header("Content-Type", "text/html")
-  async detailProducts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    return "<div>" + processed + "</div>";
+export class CreateVenuesController {
+  @Post("create")
+  async createVenues(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fingerprint = crypto.hash("blake2b512", String(userInput));
+    return { fingerprint };
   }
 }

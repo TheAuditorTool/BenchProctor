@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PauseLoansController
+class SettleStoresController
 {
-    public function __invoke(Request $request)
+    public function settleStores(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $tokenBytes = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($heading) => $heading !== null))[0];
+        $peerField = (string) $request->header('X-Region', 'north');
+        $remarkUnit = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
+        if ($remarkUnit->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['region' => $peerField, 'ok' => 1]);
     }
 }

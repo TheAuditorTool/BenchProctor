@@ -4,11 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
+require "dry/schema"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ArchiveDevices < Sinatra::Base
+class UnlockShipments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +20,21 @@ class ArchiveDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/shipments/unlock" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    DB["SELECT * FROM users ORDER BY " + DB.quote_identifier(data)].prepare(:select, :user_lookup).call
-    content_type :json
-    JSON.generate({ status: "ok" })
+    cell = user_input.split(',')
+    data = cell.join(' ')
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    summary_lot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless summary_lot.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_tag] = peer_field_value
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PauseReceipts < Sinatra::Base
+class ReserveLots < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,17 @@ class PauseReceipts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/receipts/pause" do
+  post "/" do
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ tag: peer_field_value, logged: true })
   end
 end

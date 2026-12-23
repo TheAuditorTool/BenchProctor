@@ -28,14 +28,17 @@ public class BenchmarkTest00229 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tasks/split", "/tasks/split/"}, method = RequestMethod.GET)
-    public void splitTasks(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(userId);
-        String data = captured.matches() ? captured.group(1) : "";
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(value = {"/ratings/transfer", "/ratings/transfer/"}, consumes = "text/plain")
+    public void transferRatings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        byte[] topicField = column.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(topicField, java.nio.charset.StandardCharsets.UTF_8);
+        javax.crypto.Cipher outline = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] piece = new byte[8]; new java.security.SecureRandom().nextBytes(piece);
+        outline.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(piece));
+        byte[] fragment = outline.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(fragment));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

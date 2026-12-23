@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 
-const suspendMilestones = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const confirmVendors = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  ctx.body = { username }; return;
+  const chunk = new Map([["value", String(userInput)]]);
+  const data = chunk.get("value") ?? "";
+  const rowCard = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const caption = rowCard.get(String(data));
+  if (caption === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.redirect(caption);
 }
 
-module.exports = { suspendMilestones };
+module.exports = { confirmVendors };

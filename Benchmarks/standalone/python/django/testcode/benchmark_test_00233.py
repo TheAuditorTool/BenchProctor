@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
+import re
+import subprocess
+import base64
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-def reopen_articles(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = f'{raw_body!s}'
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def estimate_events(request):
+    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data = ' '.join(str(basic_user).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("events/estimate", estimate_events, name="events-estimate"),
+]

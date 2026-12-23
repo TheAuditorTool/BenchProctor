@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ExtendJobs < Sinatra::Base
+class PublishUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,14 @@ class ExtendJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    user_input = params[:upload][:filename].to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    content = File.read("/var/app/data/" + data)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (params[:scale] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok", scale: peer_parsed_num })
   end
 end

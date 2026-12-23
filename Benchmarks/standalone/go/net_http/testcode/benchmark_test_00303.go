@@ -2,42 +2,34 @@
 package testcode
 
 import (
+	"bytes"
+	"io"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
+
+	"gopkg.in/yaml.v3"
 )
 
-type NotifySuppliersHandler struct{}
-
-func (NotifySuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:NotifySuppliers").Scan(&storedValue)
-	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func ApproveBalances(w http.ResponseWriter, r *http.Request) {
+	excerpt := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	var segmentSheet bytes.Buffer
+	segmentSheet.WriteString(excerpt)
+	data := segmentSheet.String()
+	draft := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamReq, err := http.NewRequest(http.MethodGet, draft, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	processed := data
-	if _, err := DB.Exec("UPDATE users SET bio = '" + processed + "' WHERE id = 1"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerNotifySuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /suppliers/notify", NotifySuppliersHandler{})
-	serveMux.Handle("POST /suppliers/notify/draft", StoreNotifySuppliersHandler{})
-}
-
-type StoreNotifySuppliersHandler struct{}
-
-func (StoreNotifySuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:NotifySuppliers", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

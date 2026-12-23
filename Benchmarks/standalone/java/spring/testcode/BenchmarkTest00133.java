@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/warranties")
 @Validated
 public class BenchmarkTest00133 {
     @InitBinder
@@ -29,18 +28,20 @@ public class BenchmarkTest00133 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/split", name = "warranties.split", consumes = "text/plain")
-    public void splitWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : rawData.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
+    @GetMapping({"/listings/list", "/listings/list/"})
+    public void listListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String sideRequested = request.getParameter("banner");
+        if (sideRequested != null) {
+            java.util.Set<String> noteStack = java.util.Set.of("config.json", "index.html");
+            if (!noteStack.contains(sideRequested)) { response.sendError(403); return; }
+            String sideCheckedPath = "/var/app/data/" + sideRequested;
+            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
         }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        java.nio.file.Path strip = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(strip, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(strip, java.nio.file.Paths.get("/var/app/data/" + detail), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

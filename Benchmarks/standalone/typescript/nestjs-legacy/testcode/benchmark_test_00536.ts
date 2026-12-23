@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +18,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseReturnsController {
-  @Post("pause")
-  @Header("Content-Type", "text/html")
-  async pauseReturns(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+export class ConfirmEnrollmentsController {
+  @Post()
+  async confirmEnrollments(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [ConfirmEnrollmentsController] })
+export class ConfirmEnrollmentsModule {}

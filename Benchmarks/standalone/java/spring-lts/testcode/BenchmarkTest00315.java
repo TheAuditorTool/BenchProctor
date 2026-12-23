@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/customers")
 @Validated
 public class BenchmarkTest00315 {
     @InitBinder
@@ -28,14 +29,13 @@ public class BenchmarkTest00315 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/positions/list", "/positions/list/"}, consumes = "text/plain")
-    public void listPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        byte[] contentFingerprint = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    @PostMapping(value = "/split", name = "customers.split", consumes = "multipart/form-data")
+    public void splitCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = multipartField != null ? multipartField : "";
+        String data = String.join(" ", content.split("[ \\t]+"));
+        int titleEntry = Integer.parseInt(data);
+        byte[] element = new byte[titleEntry * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(element.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

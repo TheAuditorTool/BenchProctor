@@ -2,27 +2,29 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ActivateParcels(w http.ResponseWriter, r *http.Request) {
+func EstimateAddresses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	theme := r.Header.Get("X-Theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	processed := data
-	log.Printf("User action: %s", processed)
+	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	posting := r.Header.Get("Authorization")
+	data := strings.ReplaceAll(posting, "\x00", "")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Host-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

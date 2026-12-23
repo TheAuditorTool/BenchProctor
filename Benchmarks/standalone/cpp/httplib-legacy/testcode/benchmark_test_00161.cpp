@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <stdexcept>
-#include <limits>
+#include <libxml/parser.h>
 #include "httplib.h"
 
-void lock_programs(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct JournalExtent { virtual std::string combine_sheet() const = 0; virtual ~JournalExtent() = default; };
+struct TabletPart : JournalExtent { std::string snapshot; explicit TabletPart(const std::string &sheet_lot) : snapshot(sheet_lot) {} std::string combine_sheet() const override { return snapshot; } };
+struct PublishShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_lock_programs(httplib::Server &svr)
+void PublishShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/programs/lock", [](const httplib::Request &req, httplib::Response &res) { lock_programs(req, res); });
+    std::string user_input = req.body;
+    TabletPart fragment(user_input);
+    const JournalExtent &extent = fragment;
+    std::string data = extent.combine_sheet();
+    const std::string _opt = req.get_param_value("sort");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "sort order: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
+    res.set_content("ok", "text/plain");
 }

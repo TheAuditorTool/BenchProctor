@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function assignPromotions(req, res) {
-  const userInput = req.headers.accept || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function batchEnrollments(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/promotions/assign").post((req, res, next) => assignPromotions(req, res).catch(next));
+  app.route("/enrollments/batch").post((req, res, next) => batchEnrollments(req, res).catch(next));
 };

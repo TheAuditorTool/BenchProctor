@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_balances() {
-  user_input="$(cat /dev/stdin)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  printf '%s' "$data" | sha1sum
+notify_badges() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  segment='^(.*)$'
+  if [[ $user_input =~ $segment ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  excerpt_panel=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$excerpt_panel" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  cp -- "$excerpt_panel" /var/app/outbox/
 }
 
-plan_balances "$@"
+notify_badges "$@"

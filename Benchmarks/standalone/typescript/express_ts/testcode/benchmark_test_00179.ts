@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import axios from "axios";
+import * as nunjucks from "nunjucks";
+import { Router } from "express";
 
-export const rescheduleVendors = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
-  res.json({ accepted: true });
+const submitOrders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const note = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(note)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", note);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/submit", submitOrders);
+export default router;

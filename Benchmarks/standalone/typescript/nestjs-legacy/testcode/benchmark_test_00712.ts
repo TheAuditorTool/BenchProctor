@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Req, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,28 +20,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePurchasesController {
-  @Post("reschedule")
-  @UsePipes(new ValidationPipe())
-  async reschedulePurchases(@Body() dto: UserInputDto, @Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    req.app.locals.announcement = String(userInput);
+export class RatePatientsController {
+  @RequestMapping({ path: "patients/rate", method: RequestMethod.POST })
+  async ratePatients(@Cookies("session_token") cookieToken: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const notice = String(ratioQuery ?? "0.5");
+    const noteTile = parseFloat(String(notice));
+    res.set("X-Ratio", String(noteTile));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const remark = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    eval(remark);
     return { created: true };
   }
 }

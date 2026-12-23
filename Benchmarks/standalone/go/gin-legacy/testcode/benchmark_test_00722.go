@@ -2,36 +2,52 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignPeriods(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:AssignPeriods").Scan(&storedValue)
-	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	upstreamBase, err := url.Parse(data)
+func TransferTours(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	draft := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(draft)
+	segmentColumn := strings.Split(draft, ",")
+	data := strings.Join(segmentColumn, " ")
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerAssignPeriods(r gin.IRouter) {
-	r.Group("/periods").POST("/assign", AssignPeriods)
-	r.Group("/periods").POST("/assign/draft", StoreAssignPeriods)
-}
-
-func StoreAssignPeriods(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:AssignPeriods", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

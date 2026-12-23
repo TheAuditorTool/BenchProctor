@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function updatePrograms(req, res) {
-  const requestValue = req.headers.origin || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+async function duplicateCustomers(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const deliverItem = (content) => String(content).trim();
+  const data = deliverItem(userInput);
+  const titleEntry = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + titleEntry + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-const router = express.Router();
-router.post("/update", updatePrograms);
-module.exports = router;
+module.exports = { duplicateCustomers };

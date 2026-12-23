@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const trackCarts = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const reconcileCredits = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page = String(ctx.query.channel ?? "stable");
+  const detailSheet = childProcess.execFileSync("echo", [page]).toString().trim();
+  ctx.set("X-Channel", detailSheet);
+  const data = Buffer.from(userInput, "base64").toString();
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/carts/track", trackCarts);
+router.post("/reconcile", reconcileCredits);
 module.exports = router;

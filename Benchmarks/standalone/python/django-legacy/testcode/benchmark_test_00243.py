@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import lxml.html
+from django.http import HttpResponse
+import re
 
 
-def estimate_periods(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    db_conn.executemany("UPDATE users SET bio = '" + str(ua_value) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
+def schedule_itineraries(request):
+    memo = request.body.decode('utf-8')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(memo)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    page_stack = lxml.html.fragment_fromstring('<div>' + str(memo) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(page_stack, encoding='unicode'), content_type='text/html')
+
+
+urlpatterns = [
+    path("itineraries/schedule", schedule_itineraries, name="itineraries-schedule"),
+]

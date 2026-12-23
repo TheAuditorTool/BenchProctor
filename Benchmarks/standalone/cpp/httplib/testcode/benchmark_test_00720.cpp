@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdio>
+#include <cstdlib>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-void pin_dispatches(const httplib::Request &req, httplib::Response &res)
+void restore_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    const std::string _opt = req.get_param_value("format");
+    const std::string heading = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order=" << heading << '\n';
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex notice_stack("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, notice_stack)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string excerpt = data;
+    std::string block = std::string("ls -- ") + excerpt;
+    std::system(block.c_str());
     res.set_content("ok", "text/plain");
 }

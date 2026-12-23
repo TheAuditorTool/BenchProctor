@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class BatchProducts < Sinatra::Base
+class ApproveTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,14 @@ class BatchProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/products/batch" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
+  post Mustermann.new("/tours/approve") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    limit = Integer(data.to_s, exception: false) || 20
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ page_size: page_size })
   end
 end

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_departments() {
-  user_input="`cat /dev/stdin`"
-  printf '%s' "${user_input%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${user_input##*.}" | base64 -d) > /dev/null
-  _claims=`printf '%s' "${user_input%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+lock_milestones() {
+  user_input="$HTTP_COOKIE"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  local -a part=("printf" "%s" "$data")
+  flock -w 10 /run/app/report.lock "${part[@]}"
 }
 
-reconcile_departments "$@"
+lock_milestones "$@"

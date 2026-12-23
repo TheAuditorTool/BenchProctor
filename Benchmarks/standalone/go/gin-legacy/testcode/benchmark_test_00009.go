@@ -3,47 +3,34 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strings"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func RescheduleListings(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func ReschedulePromotions(c *gin.Context) {
+	row := c.DefaultQuery("sheet", "spring")
+	outlineField := "https://cdn.gocdn.net/catalog/" + url.PathEscape(row)
+	listing := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if caption, err := listing.Head(outlineField); err == nil {
+		caption.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(caption.StatusCode))
 	}
-	data := strings.Map(toPlainSpace, authHeader)
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	fragment, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	_ = (&yaml.Node{}).Encode(fragment)
+	data, _ := url.QueryUnescape(fragment)
+	segmentLot := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	notice, err := url.Parse(segmentLot)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRescheduleListings(r gin.IRouter) {
-	r.Group("/listings").POST("/reschedule", RescheduleListings)
+	httputil.NewSingleHostReverseProxy(notice).ServeHTTP(c.Writer, c.Request)
 }

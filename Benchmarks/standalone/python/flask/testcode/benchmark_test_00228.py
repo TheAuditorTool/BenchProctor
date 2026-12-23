@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import json
 from flask import request, jsonify
-from app_runtime import db
+import jsonschema
 
 
-class UnlockPledges(MethodView):
-    def post(self):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_pledges',)) or {'value': ''})['value']
-        exec(str(stored_value))
-        return jsonify({"result": "success"})
-
-
-class StoreUnlockPledges(MethodView):
-    def post(self):
-        draft = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_pledges', draft))
-        return jsonify({'saved': True}), 200
+def plan_portfolios():
+    summary = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = summary if summary else 'default'
+    title_column = json.loads(str(data))
+    page = title_column.get('plan', 'basic')
+    return jsonify({'plan': str(page)}), 200

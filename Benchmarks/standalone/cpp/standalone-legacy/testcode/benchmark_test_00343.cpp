@@ -2,29 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <vector>
+#include <regex>
 
-struct Payload { std::string value; };
-
-void schedule_itineraries(int, char **)
+void archive_expenses(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type title = user_input.size();
+    while (title > 0 && (user_input[title - 1] == ' ' || user_input[title - 1] == '\t')) --title;
+    std::string data = user_input.substr(0, title);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string column_record = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + column_record + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
 }

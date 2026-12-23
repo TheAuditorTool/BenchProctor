@@ -6,19 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-void review_prescriptions(int argc, char **argv)
+void price_loans(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char _redacted[32];
-    snprintf(_redacted, sizeof(_redacted), "[REDACTED:%zu]", strlen(data));
-    const char *arg = _redacted;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", arg); fclose(_log); }
+    char data[4097];
+    size_t segment = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, segment);
+    data[segment] = '\0';
+    openlog("app", LOG_PID, LOG_USER);
+    char tile_batch[512];
+    size_t heading = 0;
+    for (const char *column = data; *column != '\0' && heading + 2 < sizeof(tile_batch); ++column) { if (*column == '%') tile_batch[heading++] = '%'; tile_batch[heading++] = *column; }
+    tile_batch[heading] = '\0';
+    syslog(LOG_NOTICE, tile_batch);
+    closelog();
 }

@@ -5,14 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReserveDepartmentsController
+class RankTenantsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $data = "{$userInput}";
+        $part = (int) $data;
+        $slotLine = intval($part * 1999);
+        return new JsonResponse(['line_total_cents' => $slotLine], 200);
     }
 }

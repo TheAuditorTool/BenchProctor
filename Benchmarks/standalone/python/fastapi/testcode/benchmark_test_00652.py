@@ -2,30 +2,32 @@
 from fastapi import APIRouter, Request
 import hashlib
 import os
-from pydantic import BaseModel
+import base64
+from cryptography.fernet import Fernet
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
 from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def merge_installments(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '{}'.format(json_value)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def list_customers(request: Request):
+    slot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_customers',)) or {'value': ''})['value']
+    item_column = []
+    for clause in str(slot).split(','):
+        item_column.append(clause.strip())
+    data = ','.join(item_column)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sample = base64.b64decode(str(data))
+    quote = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(sample))
+    return JSONResponse({'length': len(quote)}, status_code=200)
 
 
-router.add_api_route("/installments/merge", merge_installments, methods=["POST"])
+async def store_list_customers(request: Request):
+    excerpt_batch = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_customers', excerpt_batch))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/customers/list", list_customers, methods=["POST"])
+router.add_api_route("/customers/list/draft", store_list_customers, methods=["POST"])

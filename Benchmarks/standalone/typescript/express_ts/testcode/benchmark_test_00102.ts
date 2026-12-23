@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as zod from "zod";
 
-export const duplicateItineraries = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  childProcess.execFileSync(process.execPath, ["-e", String(parsedNum)], { encoding: "utf8", timeout: 5000 });
-  res.json({ accepted: true });
+export const updateBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(part)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", part);
+  const data = [String(userInput), ""].filter((draftGroup) => draftGroup.length > 0)[0] ?? "";
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }

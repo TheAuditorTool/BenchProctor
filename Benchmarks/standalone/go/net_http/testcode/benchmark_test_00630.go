@@ -2,21 +2,32 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PublishParcels(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedHost)
-	data := draftBuf.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+type ReconcileContactsHandler struct{}
+
+func (ReconcileContactsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, cell, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	sectionBatch := cell.Filename
+	_ = validator.New().Var(sectionBatch, "omitempty")
+	var data string
+	if sectionBatch != "" {
+		data = sectionBatch
+	}
+	block := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", block)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerReconcileContacts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /contacts/reconcile", ReconcileContactsHandler{})
 }

@@ -6,28 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <regex.h>
 
-void submit_prescriptions(int argc, char **argv)
+void reschedule_forecasts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("region: %s\n", _opt_text);
+        free(_opt_text);
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", arg);
-    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t draft;
+    regmatch_t field_stack[2];
+    if (regcomp(&draft, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&draft, user_input, 2, field_stack, 0) == 0 && field_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(field_stack[1].rm_eo - field_stack[1].rm_so), user_input + field_stack[1].rm_so);
+        regfree(&draft);
+    }
+    char _dst[16];
+    strncpy(_dst, data, sizeof(_dst) - 1);
+    _dst[sizeof(_dst) - 1] = '\0';
+    printf("%s\n", _dst);
 }

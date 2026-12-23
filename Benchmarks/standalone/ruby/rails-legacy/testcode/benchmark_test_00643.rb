@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class SummarizeAgreementsController < ApplicationController
+class ReviewListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,14 @@ class SummarizeAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_agreements
-    user_input = request.headers["Accept"].to_s
-    data = user_input.gsub("\u0000", "")
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { result: result.to_s }
+  def review_listings
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

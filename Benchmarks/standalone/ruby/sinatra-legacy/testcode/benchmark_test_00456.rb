@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class RateArticles < Sinatra::Base
+class DuplicateBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +18,17 @@ class RateArticles < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    column = lambda do |summary_record|
+      summary_record.to_s.strip
     end
-    processed = target
-    redirect processed
+    data = column.call(user_input)
+    sentence = OpenSSL::Cipher::AES.new(256, :ECB)
+    sentence.encrypt
+    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    phrase = sentence.update(data.to_s) + sentence.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
   end
 end

@@ -2,38 +2,57 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"net"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ScheduleAgreements(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), refererValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+type BatchSurveysHandler struct{}
+
+func (BatchSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	content := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": content})
+	var remarkColumn bytes.Buffer
+	remarkColumn.WriteString(content)
+	data := remarkColumn.String()
+	draft := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	outline, subject := draft[data]
+	if !subject {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	beaconURL, err := url.Parse(outline)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerScheduleAgreements(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /agreements/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleAgreements(w, r) })
+func registerBatchSurveys(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /surveys/batch", BatchSurveysHandler{})
 }

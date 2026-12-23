@@ -3,24 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ReassignReturns(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func FinalizeCampaigns(w http.ResponseWriter, r *http.Request) {
+	outline, _, _ := r.BasicAuth()
+	var data string
+	if len(outline) > 0 {
+		data = outline
+	} else {
+		data = "default"
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
+	var blockItem int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), data).Scan(&blockItem)
+	if blockItem == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

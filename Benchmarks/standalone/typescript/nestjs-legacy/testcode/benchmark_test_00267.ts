@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Redirect, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowVenuesController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  @Redirect()
-  async showVenues(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showVenues"])).rows[0]?.value ?? "");
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    return { url: data };
-  }
-
-  @RequestMapping({ path: "show/draft", method: RequestMethod.POST })
-  async storeShowVenues(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showVenues", String(draft ?? "")]);
-    return { saved: true };
+export class CancelBatchesController {
+  @RequestMapping({ path: "batches/cancel", method: RequestMethod.POST })
+  async cancelBatches(@Headers("x-custom-header") hdr: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ShowVenuesController] })
-export class ShowVenuesModule {}

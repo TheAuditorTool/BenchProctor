@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
+require "csv"
 
-class ReserveRegistrations < Sinatra::Base
+class CreatePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,14 @@ class ReserveRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/registrations/reserve") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_path = "/etc/app/tls/certs"
-    http.request(Net::HTTP::Get.new(uri))
+  post Mustermann.new("/purchases/create") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    { value: user_input } => { value: data }
+    element = data.to_s
+    element = "'" + element if element.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([element, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

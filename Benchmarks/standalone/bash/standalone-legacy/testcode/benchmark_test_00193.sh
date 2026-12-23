@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_devices() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  reset_code=`openssl rand -hex 16`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+lock_categories() {
+  user_input="$HTTP_USER_AGENT"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  heading="${HTTP_X_REGION:-emea}"
+  topic_extent='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$heading" =~ $topic_extent ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Region: %s\r\n' "$heading"
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-reserve_devices "$@"
+lock_categories "$@"

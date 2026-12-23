@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ListMenusController {
-  @Post("list")
-  @UsePipes(new ValidationPipe())
-  async listMenus(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    fs.unlinkSync("/var/app/data/" + data);
+export class DetailRostersController {
+  @RequestMapping({ path: "rosters/detail", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async detailRosters(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    crypto.createHash("md5").update(userInput).digest("hex");
     return { created: true };
   }
 }

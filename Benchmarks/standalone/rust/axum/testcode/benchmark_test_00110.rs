@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use std::collections::HashMap;
 
-pub async fn tally_vendors(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = cookie_value.replace("\t", " ");
-    let processed = html_escape::encode_text(&data).to_string();
-    let _chunk = format!("<div>{}</div>", processed);
-    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+pub async fn plan_listings(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(section) = params.get("back").cloned() {
+        if !section.starts_with('/') || section.starts_with("//") || section.contains('\\') || section.chars().any(|card_lot| card_lot <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", section));
+    }
+    let chunk = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = match chunk.chars().next() { Some(_) => chunk.clone(), None => "default".to_string() };
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/listings/plan/{*path_id}", axum::routing::post(plan_listings))
 }

@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	texttemplate "text/template"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceTerms(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+func ConfirmCoupons(c *gin.Context) {
+	chunk := c.DefaultQuery("bundle", "Monitor arm")
+	var fragmentPage int64
+	gormDB.Table("products").Where("name = ?", chunk).Count(&fragmentPage)
+	c.Header("X-Bundle-Count", strconv.FormatInt(fragmentPage, 10))
+	snapshot := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	data := strings.Join(strings.FieldsFunc(snapshot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	caption := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(caption)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
-}
-
-func registerPriceTerms(r gin.IRouter) {
-	r.Group("/terms").POST("/price", PriceTerms)
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

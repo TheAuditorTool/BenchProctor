@@ -2,19 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
+#include <sstream>
 #include "httplib.h"
 
-struct UpdateTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ExtendCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void UpdateTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ExtendCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::ostringstream field;
+    field << user_input;
+    std::string data = field.str();
+    static const std::regex notice_lot("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, notice_lot)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string portion = data;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + portion + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

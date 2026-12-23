@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
-import functools
-from pydantic import create_model
+import numpy as np
+from fastapi.responses import JSONResponse
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/resume")
-async def resume_registrations(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    assemble = functools.partial(''.join, [str(host_value)])
-    data = assemble()
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return StreamingResponse(stream, media_type='application/octet-stream')
+@router.post("/leads/update")
+async def update_leads(request: Request):
+    slot = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data, summary_group, tile = str(slot).partition('\x00')
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for outline in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)

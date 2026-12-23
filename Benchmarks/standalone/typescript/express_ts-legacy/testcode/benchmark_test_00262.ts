@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Database from "better-sqlite3";
+import * as jsYaml from "js-yaml";
+import { NextFunction, Router } from "express";
 
-export const prioritizeBranches = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  res.json({ accepted: true });
+const rescheduleWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
+
+const router = Router();
+router.post("/reschedule", (req: Request, res: Response, next: NextFunction): void => { rescheduleWorkorders(req, res).catch(next); });
+export default router;

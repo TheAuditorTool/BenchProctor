@@ -2,33 +2,44 @@
 package testcode
 
 import (
-	"fmt"
-	"hash/crc32"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveVisits(w http.ResponseWriter, r *http.Request) {
+func ReopenJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveVisits").Scan(&storedValue)
-	data := fmt.Sprintf("%.65536s", storedValue)
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func StoreApproveVisits(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	block := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(block)
+	reworkLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reworkLeaf, block)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveVisits", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

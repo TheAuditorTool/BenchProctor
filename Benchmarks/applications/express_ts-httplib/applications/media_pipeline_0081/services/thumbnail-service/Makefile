@@ -1,7 +1,7 @@
 CC      = c++
-CFLAGS  = -std=c++20 -O2 -Wall -pthread
-LDLIBS  = -pthread
-SOURCES = export_config.cpp fetch_digest.cpp merge_checkpoint.cpp normalize_record.cpp normalize_window.cpp server_main.cpp thumbnail_render.cpp validate_index.cpp validate_record.cpp
+CFLAGS  = -std=c++14 -O2 -Wall -pthread -I/usr/include/postgresql
+LDLIBS  = -lpq -pthread
+SOURCES = fetch_window.cpp normalize_receipt.cpp reconcile_snapshot.cpp render_config.cpp resolve_snapshot.cpp server_main.cpp summarize_report.cpp thumbnail_render.cpp verify_schedule.cpp
 TARGET  = thumbnail_render
 
 all: $(TARGET)

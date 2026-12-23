@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,17 +29,14 @@ public class BenchmarkTest00418 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/periods/extend", "/periods/extend/"}, method = RequestMethod.GET)
-    public void extendPeriods(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String data = java.util.Arrays.stream(userId.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + boundedVal + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    @GetMapping({"/proposals/show", "/proposals/show/"})
+    public void showProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = origin != null ? origin : "";
+        java.util.function.Function<String,String> itemExtent = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = itemExtent.apply(chunk);
+        String item = String.valueOf(data);
+        String field = item.contains("://") ? java.net.URI.create(item).getHost() : item;
+        new Socket(field, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

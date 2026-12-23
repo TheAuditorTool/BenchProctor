@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ResumeQuotesHandler struct{}
-
-func (ResumeQuotesHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankPlans(c *gin.Context) {
+	detail := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(detail, "omitempty")
+	data := acceptForm(submissionForm{payload: detail, size: len(detail)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	sheetBatch, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(sheetBatch, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+}
+
+func registerRankPlans(r gin.IRouter) {
+	r.Group("/plans").POST("/rank", RankPlans)
 }

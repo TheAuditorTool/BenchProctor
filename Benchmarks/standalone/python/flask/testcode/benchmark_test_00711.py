@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import ssl
 import urllib.parse
+import urllib.request
+import requests
 from flask import Blueprint, request, jsonify
-import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("reschedule_leases", __name__)
+bp = Blueprint("split_programs", __name__)
 
 
-@bp.post("/leases/reschedule")
-def reschedule_leases():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '%s' % (json_value,)
-    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+@bp.post("/programs/split")
+def split_programs():
+    requested = request.args.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(tag_value)), timeout=10).read()
     return jsonify({"result": "success"})

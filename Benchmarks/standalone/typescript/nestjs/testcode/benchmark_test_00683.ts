@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +20,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankBatchesController {
+export class HoldListingsController {
   @Post()
-  async rankBatches(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-    return { created: true };
+  async holdListings(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [RankBatchesController] })
-export class RankBatchesModule {}
+@Module({ controllers: [HoldListingsController] })
+export class HoldListingsModule {}

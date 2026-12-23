@@ -28,19 +28,19 @@ public class BenchmarkTest00059 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/devices/pause", "/devices/pause/"})
-    public void pauseDevices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        String data = String.format("%.65536s", refererValue);
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(issuerKey);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    @RequestMapping(path = {"/channels/settle", "/channels/settle/"}, method = RequestMethod.GET)
+    public void settleChannels(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = userAgent != null ? userAgent : "";
+        String data = memo.isEmpty() ? "default" : memo;
+        class PortfolioRecord {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String sectionGroup;
+            PortfolioRecord(String sectionGroup) { this.sectionGroup = sectionGroup; }
+        }
+        javax.validation.Validator section = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!section.validate(new PortfolioRecord(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        org.springframework.web.servlet.FlashMap sheet = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        sheet.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

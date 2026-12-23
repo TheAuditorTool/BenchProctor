@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_venues() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+assign_fulfillments() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:0:1048576}"
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-duplicate_venues "$@"
+assign_fulfillments "$@"

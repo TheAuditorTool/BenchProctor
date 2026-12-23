@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "erb"
+require "net/http"
 
-class ConfirmItinerariesController < ApplicationController
+class ShowWarrantiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,19 @@ class ConfirmItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_itineraries
-    user_input = params[:id].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def show_warranties
+    user_input = request.headers["Authorization"].to_s
+    fragment = user_input.to_s.split(',', -1)
+    segment_stack = []
+    segment_stack << fragment.shift.strip until fragment.empty?
+    data = segment_stack.join(',')
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { region: peer_processed, upstream_status: reply.code.to_i }
   end
 end

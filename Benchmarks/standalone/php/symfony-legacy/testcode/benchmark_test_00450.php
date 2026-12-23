@@ -4,22 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class PublishPackagesController
+#[Route(name: 'receipts_', path: '/receipts')]
+class TransferReceiptsController
 {
-    public function __invoke(Request $request)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferReceipts(Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
-        if ($jwtKey === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TransferReceipts']) ?: '';
+        $excerpt = function ($contentLeaf): string { return trim((string) $contentLeaf); };
+        $data = $excerpt($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        system('ping -c 1 -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TransferReceipts', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

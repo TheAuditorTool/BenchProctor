@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/forecasts")
 @Validated
 public class BenchmarkTest00528 {
     @InitBinder
@@ -30,20 +30,27 @@ public class BenchmarkTest00528 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/discounts/reopen", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void reopenDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : rawData.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.PublicKey issuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        io.jsonwebtoken.Jwts.parser().verifyWith(issuerKey).requireIssuer("https://issuer.internal").requireAudience("orders-api").build().parseSignedClaims(data);
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    private static String deliverLine(String v) { return v.strip(); }
+
+    @PostMapping(value = "/suspend", name = "forecasts.suspend", consumes = "multipart/form-data")
+    public void suspendForecasts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        String data = deliverLine(heading);
+        StringBuilder quoteStack = new StringBuilder();
+        for (char phrase : data.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(phrase) >= 0) quoteStack.append(String.format("\\%02x", (int) phrase));
+            else quoteStack.append(phrase);
+        }
+        String draft = quoteStack.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + draft + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

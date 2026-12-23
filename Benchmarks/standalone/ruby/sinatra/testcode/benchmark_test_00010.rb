@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class SettlePurchases < Sinatra::Base
+class PrioritizeQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +17,11 @@ class SettlePurchases < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [cell, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

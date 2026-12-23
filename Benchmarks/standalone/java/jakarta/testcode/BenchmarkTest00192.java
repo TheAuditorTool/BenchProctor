@@ -5,6 +5,9 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
+import java.net.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,32 +36,21 @@ public class BenchmarkTest00192 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createContracts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data;
-        switch (originValue.isEmpty() ? '\0' : originValue.charAt(0)) {
-            case '\uFEFF': data = originValue.substring(1); break;
-            case ' ': case '\t': data = originValue.strip(); break;
-            default: data = originValue; break;
-        }
-        StringBuilder escapedValue = new StringBuilder();
-        for (char ch : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(ch) >= 0) escapedValue.append(String.format("\\%02x", (int) ch));
-            else escapedValue.append(ch);
-        }
-        String escaped = escapedValue.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+    public Response tallyGuests(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.io.StringWriter portionField = new java.io.StringWriter();
+        new java.io.PrintWriter(portionField).printf("%s", memo);
+        String data = portionField.toString();
         try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + escaped + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+            java.net.http.HttpRequest entry = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> column = java.net.http.HttpClient.newHttpClient().send(entry, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(column.statusCode()));
+        } catch (Exception transferException) { return Response.status(502).build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

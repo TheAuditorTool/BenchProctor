@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import Response
-import jsonschema
+from fastapi import APIRouter, Request
+import yaml
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-async def confirm_coupons(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    return Response(status_code=302, headers={'Location': str(data)})
+router = APIRouter()
+
+
+@router.post("/reopen")
+async def reopen_suppliers(request: Request):
+    remark = request.headers.get('user-agent', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    paragraph_column = 'json' if str(remark).lstrip().startswith('{') else 'text'
+    match paragraph_column:
+        case 'json':
+            data = str(remark).strip()
+        case _:
+            data = str(remark)
+    notice = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(notice)}, status_code=200)

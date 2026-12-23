@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_prescriptions() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+price_expenses() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  cell="${HTTP_X_REFERENCE:-n/a}"
+  chunk_panel="$cell"
+  case "$chunk_panel" in [=+@-]*|$'\t'*|$'\r'*) chunk_panel="'$chunk_panel";; esac
+  chunk_panel=${chunk_panel//'"'/'""'}
+  printf '"%s",submitted\n' "$chunk_panel" >> /var/data/reference_history.csv
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-archive_prescriptions "$@"
+price_expenses "$@"

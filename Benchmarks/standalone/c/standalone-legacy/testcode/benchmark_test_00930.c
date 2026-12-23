@@ -7,15 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct c_payload { const char *value; };
 
-void cancel_branches(int argc, char **argv)
+void estimate_partners(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    srand48((long)time(NULL));
-    long _token = lrand48();
-    printf("token for %s: %ld\n", data, _token);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
+    fputs(_rest, stdout);
+    putchar('\n');
 }

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_forecasts() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf '%s' "$data" | shasum -a 1
+lock_deliveries() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input//$'\t'/ }"
+  element='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $element ]]; then echo "invalid"; exit 1; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-plan_forecasts "$@"
+lock_deliveries "$@"

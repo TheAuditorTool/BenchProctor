@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void price_carriers(const httplib::Request &req, httplib::Response &res)
+void approve_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string _cell = data;
-    if (!_cell.empty() && (_cell[0] == '=' || _cell[0] == '+' || _cell[0] == '-' || _cell[0] == '@' || _cell[0] == '\t' || _cell[0] == '\r'))
-        _cell.insert(_cell.begin(), '\'');
-    std::string _quoted;
-    for (char _c : _cell) { if (_c == '"') _quoted += '"'; _quoted += _c; }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user,\"" << _quoted << "\",exported" << std::endl;
+    std::string user_input = req.body;
+    const std::vector<std::string> slot = {user_input, std::string()};
+    const auto sample_leaf = std::find_if(slot.begin(), slot.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = sample_leaf != slot.end() ? *sample_leaf : std::string();
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int draft = 0; draft < 2; draft++) delete[] _parts[draft];
     res.set_content("ok", "text/plain");
 }

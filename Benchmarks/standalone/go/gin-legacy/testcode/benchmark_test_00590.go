@@ -3,27 +3,26 @@ package testcode
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ReopenPaymentsHandler struct{}
-
-func (ReopenPaymentsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
-	}
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+func PublishPledges(c *gin.Context) {
+	item := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(item)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, item)
+	var matched []User
+	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Redirect(http.StatusFound, processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

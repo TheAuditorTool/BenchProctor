@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import shutil
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import session
+import re
 
 
-bp = Blueprint("restore_channels", __name__)
+bp = Blueprint("track_deliveries", __name__)
 
 
-@bp.post("/restore", endpoint="channels_restore")
-def restore_channels():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = ','.join(map(str.strip, str(upload_name).split(',')))
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    print('user action: ' + str(processed), file=sys.stderr)
+@bp.post("/track", endpoint="deliveries_track")
+def track_deliveries():
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['sort'] = requested
+    row = request.get_data(as_text=True)
+    clause_unit = {'value': row}
+    data = clause_unit.get('value', '')
+    snapshot = {'config.json', 'index.html', 'readme.md'}
+    if data not in snapshot:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    shutil.copy(checked_path, '/var/app/exports/')
     return jsonify({"result": "success"})

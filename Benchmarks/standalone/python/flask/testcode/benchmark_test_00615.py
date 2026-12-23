@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
 from flask import request, jsonify
 import jsonschema
+from app_runtime import db
 
 
-def confirm_devices():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
+def rank_venues():
+    passage = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': passage}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    kind = 'json' if str(tag_header).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tag_header).strip()
-        case _:
-            data = str(tag_header)
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    passage = _request_doc['value']
+    data = '%s' % str(passage)
+    detail_block = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = (detail_block or {'name': 'anonymous'})['name']
+    return jsonify({'name': str(value)}), 200

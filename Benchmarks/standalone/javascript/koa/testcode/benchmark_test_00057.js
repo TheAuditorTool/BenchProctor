@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const { renderMarkdown } = require("./shared");
 
-const trackReceipts = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(quoted + ",active\n");
-  ctx.body = { ack: true };
+const reserveLeads = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tile = String(ctx.query.headline ?? "");
+  if (tile) {
+    const sectionPanel = renderMarkdown(tile);
+    ctx.body = "<p>" + sectionPanel + "</p>"; return;
+  }
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/track", trackReceipts);
-module.exports = router;
+module.exports = { reserveLeads };

@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class AssignSubscriptionsController
+class PinParcelsController
 {
-    public function assignSubscriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $data);
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

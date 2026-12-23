@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void notify_projects(const httplib::Request &req, httplib::Response &res)
+void detail_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = cpp_own(user_input);
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep) std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::string user_input = req.get_header_value("User-Agent");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_detail_devices(httplib::Server &svr)
+{
+    svr.Post("/devices/detail", [](const httplib::Request &req, httplib::Response &res) { detail_devices(req, res); });
 }

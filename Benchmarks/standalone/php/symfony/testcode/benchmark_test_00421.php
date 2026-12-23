@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SettleEstimatesController
+#[Route(name: 'menus_', path: '/menus')]
+class EstimateMenusController
 {
-    public function settleEstimates(Request $request)
+    #[Route('/estimate', methods: ['POST'])]
+    public function estimateMenus(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $quota], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($sheet) => $sheet !== null))[0];
+        $extentPart = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
+        return new JsonResponse(['archived' => $extentPart], 200);
     }
 }

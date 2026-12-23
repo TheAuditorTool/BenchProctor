@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi import Request
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/merge")
-async def merge_vouchers(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    encoded_session = urllib.parse.quote(str(xml_value), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+async def reopen_discounts(request: Request):
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    detail = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': detail}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    detail = _request_doc['value']
+    data = '{}'.format(detail)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True, "sort": requested}

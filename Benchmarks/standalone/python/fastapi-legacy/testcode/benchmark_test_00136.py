@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import io
-import jsonschema
+from starlette.responses import RedirectResponse
+from pydantic import BaseModel
+from pydantic import create_model
 from app_runtime import db
 
+
+class ScrollGroup(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/lessons/hold", methods=["POST"])
-async def hold_lessons(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(user_id))
-    data = buffer.getvalue()
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/rosters/prioritize")
+async def prioritize_rosters(request: Request, req: ScrollGroup):
+    chunk = req.payload
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = ' '.join(str(chunk).split())
+    requested = request.query_params.get('topic', 'status')
+    item_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = item_extent.get(str(requested), '/')
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('topic=' + str(requested),))
+    item_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = item_extent.get(str(data), '/')
+    return RedirectResponse(url=str(data))

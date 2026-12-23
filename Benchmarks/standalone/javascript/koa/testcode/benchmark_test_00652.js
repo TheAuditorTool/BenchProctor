@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const { db } = require("./shared");
+const nodeUtil = require("util");
 
-const rateProjects = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "hex").toString();
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + processed], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const estimateCourses = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const strip = String(ctx.query.workspace ?? "");
+  if (strip) {
+    const listingEntry = Number.parseInt(String(strip), 10);
+    const clause = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [listingEntry, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!clause) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Workspace", String(clause.id));
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const chunk = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const sheet = String(data).trim();
+  if (!/^[0-9]+$/.test(sheet) || Number(sheet) >= chunk.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const recordLeaf = String(chunk[Number(sheet)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(recordLeaf)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = rateProjects;
+module.exports = estimateCourses;

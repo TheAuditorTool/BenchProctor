@@ -2,24 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeAppointments(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func ListTenants(w http.ResponseWriter, r *http.Request) {
+	block := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(block)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(block)
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }
 
-func registerSummarizeAppointments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /appointments/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeAppointments(w, r) })
+func registerListTenants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /tenants/list", func(w http.ResponseWriter, r *http.Request) { ListTenants(w, r) })
 }

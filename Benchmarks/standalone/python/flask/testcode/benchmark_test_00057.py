@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+import sys
+import re
 from flask import request, jsonify
-import os
-from marshmallow import Schema, fields
+from flask import session
+from pydantic import create_model
 
 
-def split_surveys():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': upload_text}
-    data = options['value']
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+def unlock_warranties():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    def derive_lot(tile):
+        return tile.strip()
+    data = derive_lot(user_id)
+    requested = request.args.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['theme'] = requested
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})

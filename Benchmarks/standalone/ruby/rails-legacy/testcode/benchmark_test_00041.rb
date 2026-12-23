@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
 
-class RateMilestonesController < ApplicationController
+class AssignParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +11,18 @@ class RateMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_milestones
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_bool + "']")
-    render json: { status: "ok" }
+  def assign_parcels
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.headers["X-Next"] || "home").to_s
+    tile = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    slot_part = tile.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = slot_part
+    record = user_input.to_s
+    unless record.start_with?("/") && !record.start_with?("//") && !record.include?("\\") && !record.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    redirect_to record, allow_other_host: true
   end
 end

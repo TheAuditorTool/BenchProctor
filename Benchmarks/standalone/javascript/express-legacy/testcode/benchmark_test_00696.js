@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-async function scheduleFleets(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function detailCourses(req, res) {
+  const requestValue = req.body || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+  const data = userInput != null ? userInput : '';
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/fleets/schedule").post((req, res, next) => scheduleFleets(req, res).catch(next));
-};
+module.exports = { detailCourses };

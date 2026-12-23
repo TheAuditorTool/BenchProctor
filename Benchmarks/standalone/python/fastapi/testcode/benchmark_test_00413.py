@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from pydantic import create_model
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_rewards(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    reader = make_reader(header_value)
-    data = reader()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return {"updated": True}
+async def track_deposits(request: Request):
+    slot = getattr((await request.form()).get('upload'), 'filename', '')
+    data = f'{slot!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item_strip = os.urandom(8)
+    ciphertext = item_strip + Blowfish.new(key, Blowfish.MODE_OFB, iv=item_strip).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/deposits/track", track_deposits, methods=["POST"])

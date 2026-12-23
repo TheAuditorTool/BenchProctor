@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "open3"
 
-class SplitContacts < Sinatra::Base
-  enable :sessions
+class TransferPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,15 @@ class SplitContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contacts/split") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Open3.capture2e("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

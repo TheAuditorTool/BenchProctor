@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'payments_', path: '/payments')]
-class AssignPaymentsController
+class PinClinicsController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignPayments(Request $request)
+    #[Route(path: '/clinics/pin', name: 'clinics_pin', methods: ['POST'])]
+    public function pinClinics(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = " \t";
+        $data = implode("\n", array_map(function (string $sheetCard) use ($strip): string { return rtrim($sheetCard, $strip); }, explode("\n", (string) $userInput)));
+        $passage = realpath('/var/app/data/' . $data);
+        if ($passage === false || strpos($passage, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        file_put_contents((string)$passage, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

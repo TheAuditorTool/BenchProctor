@@ -5,32 +5,33 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"regexp"
 )
 
-func SubmitBenefits(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := fmt.Sprintf("%.65536s", refererValue)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func DuplicateRegistrations(w http.ResponseWriter, r *http.Request) {
+	var panel string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DuplicateRegistrations").Scan(&panel)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(panel)[1]
+	sentenceTile := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !sentenceTile.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreDuplicateRegistrations(w http.ResponseWriter, r *http.Request) {
+	topic := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DuplicateRegistrations", topic); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

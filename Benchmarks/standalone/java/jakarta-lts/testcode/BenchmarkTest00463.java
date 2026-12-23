@@ -5,13 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/kits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00463 {
 
@@ -35,14 +37,25 @@ public class BenchmarkTest00463 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/duplicate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateFulfillments(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data = java.util.stream.Stream.of(pathValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String socketRaw = String.valueOf(data);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
+    public Response duplicateKits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        StringBuilder titleSlip = new StringBuilder();
+        titleSlip.append(field);
+        String data = titleSlip.toString();
+        String sideRequested = request.getParameter("avatar");
+        if (sideRequested != null) {
+            java.nio.file.Path content = java.nio.file.Paths.get(sideRequested).getFileName();
+            String sideCheckedPath = "/var/app/data/" + (content == null ? "index" : content.toString());
+            response.setHeader("X-Avatar-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        java.nio.file.Path chunk = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path outline = chunk.resolve(data).normalize();
+        if (!outline.startsWith(chunk)) { return Response.status(403).build(); }
+        String noticeExtent = outline.toString();
+        Files.write(Paths.get(noticeExtent), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as shared from "./shared";
+const { db } = shared;
+import * as https from "https";
 
-export const updatePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  const reportSpecs = jsYaml.loadAll(String(verifiedPayload), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const reopenReservations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenReservations"])).rows[0]?.value ?? "");
+  const heading: string[] = [];
+  for (const titleStack of String(userInput).split(',')) { if (titleStack !== '') { heading.push(titleStack); } }
+  const data: string = heading.join(',');
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ accepted: true });
 }
+
+export const storeReopenReservations = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenReservations", draft]);
+  res.json({ saved: true });
+};

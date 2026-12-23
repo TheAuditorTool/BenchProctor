@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
 
-const duplicatePrescriptions = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const approveAssets = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = [String(userInput), ""].filter((passage) => passage.length > 0)[0] ?? "";
+  const excerptField = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => excerptField[crypto.randomInt(excerptField.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { duplicatePrescriptions };
+module.exports = { approveAssets };

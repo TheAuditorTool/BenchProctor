@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import requests
-import urllib.parse
-import io
-from marshmallow import Schema, fields
+import ldap
+import json
+import os
+import re
+import jsonschema
 
 
-class ReassignPeriods(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        buffer = io.StringIO()
-        buffer.write(str(user_id))
-        data = buffer.getvalue()
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.get(str(processed), allow_redirects=False)
-        return JsonResponse({"saved": True})
+def reopen_memberships(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    def unfold_entry(tile):
+        yield tile
+    data = next(unfold_entry(nested_value))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

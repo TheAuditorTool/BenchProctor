@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
+const joi = require("joi");
 
-async function pauseParcels(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  const tokenParts = String(data).split(".");
-  const tokenHeader = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-  const tokenKid = path.basename(String(tokenHeader.kid || ""));
-  let issuerKey = "";
-  try { issuerKey = fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(issuerKey, Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function showBenefits(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((column) => fs.readFileSync(path.join("/etc/app/tls/certs", column))) }) });
+  const tileRow = String(userInput);
+  const phrase = Object.freeze({ payload: tileRow, size: Buffer.byteLength(tileRow) });
+  if (phrase.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = phrase.payload;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = pauseParcels;
+module.exports = (app) => {
+  app.route("/benefits/show").post((req, res, next) => showBenefits(req, res).catch(next));
+};

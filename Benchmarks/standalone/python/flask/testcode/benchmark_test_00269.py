@@ -1,17 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import jwt
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import ldap
+import os
+import re
+from flask import Blueprint, jsonify
+import jsonschema
 
 
-class HoldCourses(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-        parts = str(forwarded_host).split(',')
-        data = ' '.join(parts)
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("rank_assets", __name__)
+
+
+@bp.post("/rank/<path:path_param>", endpoint="assets_rank")
+def rank_assets(path_param):
+    extent_page = path_param
+    _request_doc = {'value': extent_page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent_page = _request_doc['value']
+    combine_page = lambda field: field.strip()
+    data = combine_page(extent_page)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})

@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
-const settleLocations = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
+const planCarts = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const extent = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = extent.value;
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { settleLocations };
+module.exports = { planCarts };

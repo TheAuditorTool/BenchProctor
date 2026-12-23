@@ -5,16 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ListCouponsController
+class MergePromotionsController
 {
-    public function __invoke(Request $request)
+    public function mergePromotions(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sheet = " \t";
+        $data = implode("\n", array_map(function (string $itemSheet) use ($sheet): string { return rtrim($itemSheet, $sheet); }, explode("\n", (string) $userInput)));
         $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$userInput);
-        $price = $item->getAttribute('price');
-        return response()->json(['price' => $price], 200);
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return response()->json(['quota' => $quota], 200);
     }
 }

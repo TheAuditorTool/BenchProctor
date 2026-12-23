@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/vendors")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00368 {
     @InitBinder
@@ -30,16 +28,20 @@ public class BenchmarkTest00368 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/unlock", name = "vendors.unlock", consumes = "multipart/form-data")
-    public void unlockVendors(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", uploadContent));
-        String data = options.get("value");
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/allocations/resume", method = RequestMethod.GET)
+    @ResponseBody
+    public void resumeAllocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.io.StringWriter cardPart = new java.io.StringWriter();
+        new java.io.PrintWriter(cardPart).printf("%s", caption);
+        String data = cardPart.toString();
+        double listing;
+        try { listing = Double.parseDouble(data); }
+        catch (NumberFormatException fetchProblem) { response.sendError(400); return; }
+        String slot = String.valueOf(listing);
+        request.getSession().setAttribute("displayName", slot);
+        String sheet = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + sheet.length() + "}");
     }
 }

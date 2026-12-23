@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import bcrypt
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from pydantic import create_model
 
 
-def pause_portfolios(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
-
-
-urlpatterns = [
-    path("portfolios/pause", pause_portfolios, name="portfolios-pause"),
-]
+def publish_coupons(request):
+    passage = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = str(passage).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    piece_row = os.urandom(12)
+    ciphertext = piece_row + ChaCha20Poly1305(key).encrypt(piece_row, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

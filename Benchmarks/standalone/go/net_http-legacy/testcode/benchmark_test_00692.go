@@ -2,38 +2,44 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func CancelTrips(w http.ResponseWriter, r *http.Request) {
+func PrioritizeRegistrations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var data string
+	if tagHeader != "" {
+		data = tagHeader
+	}
+	piece := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !piece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	w.Write(usage)
 }
 
-func registerCancelTrips(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/trips/cancel", func(w http.ResponseWriter, r *http.Request) { CancelTrips(w, r) })
+func registerPrioritizeRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/registrations/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeRegistrations(w, r) })
 }

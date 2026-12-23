@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_addresses() {
-  user_input="$HTTP_HOST"
-  data="${user_input:-default}"
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  staged=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$staged"
-  mv -- "$staged" "$checked_path"
+reserve_grants() {
+  user_input="$HTTP_ACCEPT"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(normalize "$user_input")
+  _schema_re='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-confirm_addresses "$@"
+reserve_grants "$@"

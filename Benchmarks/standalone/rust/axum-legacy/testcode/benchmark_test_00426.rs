@@ -3,14 +3,25 @@ use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn rate_bids(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&tag_field).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
+pub async fn close_shipments(body: Bytes) -> impl IntoResponse {
+    let panel = String::from_utf8_lossy(&body).to_string();
+    let data = panel.replace("\t", " ");
+    let sample_line = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", sample_line)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/shipments/close", axum::routing::post(close_shipments))
 }

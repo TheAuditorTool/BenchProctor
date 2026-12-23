@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeCampaignsController {
-  @Post()
-  async mergeCampaigns(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = `${userInput}`;
-    const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-    if (!allowedFiles.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.unlinkSync(checkedPath);
+export class ReopenSegmentsController {
+  @RequestMapping({ path: "segments/reopen", method: RequestMethod.POST })
+  async reopenSegments(@Headers("origin") origin: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (taskException) { data = userInput; }
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [MergeCampaignsController] })
-export class MergeCampaignsModule {}

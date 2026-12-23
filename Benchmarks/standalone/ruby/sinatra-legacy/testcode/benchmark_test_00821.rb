@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class EstimateRosters < Sinatra::Base
-  enable :sessions
+class ReserveCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +17,22 @@ class EstimateRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rosters/estimate" do
-    user_input = DB[:kv_cache].where(k: "draft:estimate_rosters").get(:value).to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
-    archived = documents.update(owner: "archive")
+  post Mustermann.new("/categories/reserve") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = user_input.split(',')
+    data = heading.join(' ')
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    listing_stack = false
+    values = reader.each_with_object([]) do |node, note|
+      listing_stack ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      note << node.value if node.value?
+    end
+    if listing_stack
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ archived: archived })
-  end
-
-  post "/rosters/estimate/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:estimate_rosters", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ values: values })
   end
 end

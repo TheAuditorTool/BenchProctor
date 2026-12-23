@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'reviews_', path: '/reviews')]
-class PriceReviewsController
+#[Route('/wishlists/restore/{id<.+>}', methods: ['POST'])]
+class RestoreWishlistsController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function priceReviews(Request $request)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $target = (string) $data;
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $processed = $target;
-        return new Response('', 302, ['Location' => (string)$processed]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $entry = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $quoteBlock = $entry->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($quoteBlock)], 200);
     }
 }

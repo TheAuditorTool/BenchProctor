@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,28 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackWarrantiesController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackWarranties(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PrioritizeBidsController {
+  @Post()
+  async prioritizeBids(@Body("variables") vars: { input?: string }, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const position = String(data).trim();
-    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const processed = String(ownedRecords[Number(position)]);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(processed)])).rows[0];
-    return { document: doc || null };
+    const item = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(item)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", item);
+    const chunkCard = userInput;
+    const data = (chunkCard && chunkCard.length > 0) ? chunkCard : 'default';
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TrackWarrantiesController] })
-export class TrackWarrantiesModule {}
+@Module({ controllers: [PrioritizeBidsController] })
+export class PrioritizeBidsModule {}

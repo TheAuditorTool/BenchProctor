@@ -2,41 +2,47 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func AssignPartners(w http.ResponseWriter, r *http.Request) {
+type CloseReviewsHandler struct{}
+
+func (CloseReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", originValue)
-	data := relayBuilder.String()
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	extent := r.URL.Query().Get("compact")
+	if extent == "" {
+		extent = "false"
+	}
+	textItem := strings.ToLower(extent)
+	if !strings.HasPrefix(textItem, "t") && !strings.HasPrefix(textItem, "f") && textItem != "1" && textItem != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
+	part := strconv.FormatBool(strings.HasPrefix(textItem, "t") || textItem == "1")
+	log.Printf("request compact=%s", part)
+	panel := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": panel}
+	var data string
+	if panel != "" {
+		data = panel
 	}
-	boundedVal := strconv.Itoa(_num)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCloseReviews(serveMux *http.ServeMux) {
+	serveMux.Handle("/reviews/close", CloseReviewsHandler{})
 }

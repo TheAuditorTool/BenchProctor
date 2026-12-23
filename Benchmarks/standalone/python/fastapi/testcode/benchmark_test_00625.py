@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-from pydantic import BaseModel
+import os
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+import jwt
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def cancel_tasks(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '%s' % (json_value,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/tasks/cancel", cancel_tasks, methods=["POST"])
+@router.post("/reserve")
+async def reserve_lots(request: Request):
+    memo = (await request.body()).decode('utf-8')
+    data = ','.join(map(str.strip, str(memo).split(',')))
+    column_group = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + column_group + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_registrations() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=""
-  data+="${user_input}"
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
+review_reservations() {
+  segment=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *threshold=//p' | head -n 1`
+  segment="${segment:-0.5}"
+  entry_batch=`printf "%.6f" "$segment" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  logger -t report-api "threshold=$entry_batch"
+  user_input="`cat /dev/stdin`"
+  extent='^(.*)$'
+  if [[ $user_input =~ $extent ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-assign_registrations "$@"
+review_reservations "$@"

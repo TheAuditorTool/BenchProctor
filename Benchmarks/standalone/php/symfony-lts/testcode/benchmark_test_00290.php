@@ -6,18 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/fulfillments/estimate', methods: ['POST'])]
-class EstimateFulfillmentsController
+class CloseBalancesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/balances/close', name: 'balances_close', methods: ['POST'])]
+    public function closeBalances(Request $request)
     {
-        $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $records = (int) $data;
-        $frameBytes = (float) $records * 16;
-        if (abs($frameBytes) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", (int) $frameBytes);
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-bp = Blueprint("rate_campaigns", __name__)
-
-
-@bp.post("/campaigns/rate")
-def rate_campaigns():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    data = '%s' % (upload_text,)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return jsonify({'record': dict(record) if record else None}), 200
+class ArchiveGrants(MethodView):
+    def post(self):
+        section = request.headers.get('Accept', '')
+        section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+        data, summary_record, card = str(section).partition('\x00')
+        sheet = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        value = (sheet or {'name': 'anonymous'})['name']
+        return jsonify({'name': str(value)}), 200

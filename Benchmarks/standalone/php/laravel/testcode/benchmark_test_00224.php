@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ShowLoansController
+class HoldCartsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $summary = file_get_contents('/dev/urandom', false, null, 0, 16);
+        $token = bin2hex($summary);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

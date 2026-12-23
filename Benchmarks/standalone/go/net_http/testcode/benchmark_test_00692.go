@@ -2,24 +2,19 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"regexp"
+	"strings"
 )
 
-func ReserveTerms(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var data string
-	if forwardedHost != "" {
-		data = forwardedHost
-	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func CancelDispatches(w http.ResponseWriter, r *http.Request) {
+	quote := r.Header.Get("Accept")
+	data := strings.TrimFunc(quote, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	partPiece := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !partPiece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

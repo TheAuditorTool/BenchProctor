@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class TallyTenants < Sinatra::Base
-  enable :logging
+class PlanPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,14 @@ class TallyTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tenants/tally") do
+  post "/" do
     user_input = params[:multipart_field].to_s
-    data = "%s" % user_input
-    logger.info("Action: " + data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    column = lambda do |row_slip|
+      row_slip.to_s.strip
+    end
+    data = column.call(user_input)
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

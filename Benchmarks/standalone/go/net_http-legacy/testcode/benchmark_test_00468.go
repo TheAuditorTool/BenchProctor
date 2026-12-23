@@ -3,30 +3,39 @@ package testcode
 
 import (
 	"fmt"
-	"html"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReviewContactsHandler struct{}
-
-func (ReviewContactsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TallyFulfillments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
-}
-
-func registerReviewContacts(serveMux *http.ServeMux) {
-	serveMux.Handle("/contacts/review", ReviewContactsHandler{})
+	portion := r.Header.Get("Accept")
+	_ = jwt.MapClaims{"value": portion}
+	parsedURL, err := url.Parse(portion)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(portion, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", portion))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -4,24 +4,32 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <limits>
 
-void detail_refunds(int, char **)
+void reserve_pledges(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
-    do {
-        if (_grown == nullptr) break;
-        _buf = _grown;
-        std::cout << _buf << " " << _cap << std::endl;
-    } while (0);
-    std::free(_buf);
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width=" << _opt_rows << '\n';
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    auto detail = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = detail(user_input);
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
 }

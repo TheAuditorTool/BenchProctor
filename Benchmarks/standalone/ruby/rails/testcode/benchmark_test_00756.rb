@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
 
-class HoldEventsController < ApplicationController
+class PrioritizeUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,12 @@ class HoldEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_events
+  def prioritize_units
     user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    data = user_input.gsub("\u0000", "")
+    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

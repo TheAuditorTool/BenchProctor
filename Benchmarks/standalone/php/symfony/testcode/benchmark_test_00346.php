@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ReserveKitsController
+class PublishAllocationsController
 {
-    public function reserveKits(Request $request)
+    public function publishAllocations(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $partner->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $fragment = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $sentenceStrip = str_split($fragment);
+        $token = '';
+        for ($slot = 0; $slot < 32; $slot++) { $token .= $fragment[array_rand($sentenceStrip)]; }
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SplitTours(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func FinalizeTimesheets(c *gin.Context) {
+	var sheet struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&sheet); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	var data string
-	if len(xmlBody) > 0 {
-		data = xmlBody
-	} else {
-		data = "default"
-	}
-	os.Remove("/var/app/data/" + data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSplitTours(r gin.IRouter) {
-	r.Group("/tours").POST("/split", SplitTours)
+	itemColumn := sheet.Payload
+	var entry strings.Builder
+	fmt.Fprintf(&entry, "%s", itemColumn)
+	data := entry.String()
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

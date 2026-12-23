@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import os
-import hashlib
-import jsonschema
+from lxml import etree
+import re
+import json
+from pydantic import create_model
 from app_runtime import db
 
 
-class ReviewEvents(View):
-    def post(self, request):
-        field_value = request.POST.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        data = ','.join(map(str.strip, str(field_value).split(',')))
-        token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def rank_payouts(request):
+    requested = request.GET.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = f'{graphql_var!s}'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("payouts/rank", rank_payouts, name="payouts-rank"),
+]

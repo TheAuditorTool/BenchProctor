@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +14,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/teams")
+@RequestMapping("/locations")
 @Validated
 public class BenchmarkTest00452 {
     @InitBinder
@@ -29,13 +31,19 @@ public class BenchmarkTest00452 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/rate", name = "teams.rate")
-    public void rateTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = String.format("%.65536s", acceptValue);
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    @GetMapping(value = "/assign", name = "locations.assign")
+    public void assignLocations(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = sessionToken != null ? sessionToken : "";
+        byte[] extentStrip = new byte[detail.length() / 2];
+        for (int entry = 0; entry < extentStrip.length; entry++) {
+            extentStrip[entry] = (byte) Integer.parseInt(detail.substring(entry * 2, entry * 2 + 2), 16);
+        }
+        String data = new String(extentStrip, java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.file.Path strip = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path caption = strip.resolve(data).normalize();
+        if (!caption.startsWith(strip)) { response.sendError(403); return; }
+        String cellBatch = caption.toString();
+        Files.write(Paths.get(cellBatch), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Query, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
+import Handlebars from "handlebars";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warranties", scope: Scope.DEFAULT })
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class ReconcileWarrantiesController {
-  @Post("reconcile")
-  async reconcileWarranties(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
-    return { created: true };
+export class RescheduleForecastsController {
+  @Post("reschedule")
+  @UsePipes(new ValidationPipe())
+  async rescheduleForecasts(@Body() dto: UserInputDto, @Query("note") noteQuery: string): Promise<unknown> {
+    const userInput = dto.payload;
+    const noteParam = String(noteQuery ?? "");
+    if (noteParam) {
+      const noteProcessed = shared.renderMarkdown(noteParam);
+      return "<p>" + noteProcessed + "</p>";
+    }
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const processed = shared.renderMarkdown(data);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }

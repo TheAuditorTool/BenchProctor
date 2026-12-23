@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
 
-class PriceSurveysController < ApplicationController
+class TallyQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +11,18 @@ class PriceSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_surveys
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def tally_quotes
+    user_input = request.headers["X-Custom-Header"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    unless data =~ /\A[\w\s.$()\/-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
-    render json: { status: "ok" }
+    record = `whois -- #{data}`
+    render json: { record: record }
   end
 end

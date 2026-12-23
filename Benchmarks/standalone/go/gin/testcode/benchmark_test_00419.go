@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"html/template"
+	"fmt"
+	"log"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleDiscounts(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type ActivateRewardsHandler struct{}
+
+func (ActivateRewardsHandler) handle(c *gin.Context) {
+	clause := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": clause})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", clause)
+	data := relayBuilder.String()
+	titleCard := validator.New()
+	titleCard.RegisterValidation("schema", func(detail validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(detail.Field().String())
+	})
+	if err := titleCard.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

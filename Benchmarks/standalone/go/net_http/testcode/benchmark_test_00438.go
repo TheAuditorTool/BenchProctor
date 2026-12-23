@@ -2,33 +2,39 @@
 package testcode
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PriceForecasts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type RankReviewsHandler struct{}
+
+func (RankReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(element)
+	data := element
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = (&yaml.Node{}).Encode(jsonValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(jsonValue)[1]
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
 	}
-	if result != nil {
-		RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
-	} else {
-		http.Error(w, "not found", 404)
-	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerRankReviews(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reviews/rank", RankReviewsHandler{})
 }

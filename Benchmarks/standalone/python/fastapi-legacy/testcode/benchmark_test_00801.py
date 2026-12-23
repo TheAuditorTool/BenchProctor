@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-import urllib.parse
+import hmac
+import os
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/jobs/publish")
-async def publish_jobs(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    if tag_value:
-        data = tag_value
-    else:
-        data = ''
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return {"updated": True}
+async def settle_shipments(request: Request):
+    subject = request.headers.get('origin', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = '%s' % str(subject)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/shipments/settle", settle_shipments, methods=["POST"])

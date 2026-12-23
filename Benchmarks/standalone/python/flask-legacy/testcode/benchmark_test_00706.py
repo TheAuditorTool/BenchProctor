@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def prioritize_carriers():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = RequestPayload(graphql_var).value
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return jsonify({'count': int(count)}), 200
+bp = Blueprint("reassign_carriers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/carriers/prioritize", view_func=prioritize_carriers, methods=["POST"])
+@bp.post("/reassign/<path:path_param>", endpoint="carriers_reassign")
+def reassign_carriers(path_param):
+    caption = path_param
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    tidy_entry = lambda panel_unit: panel_unit.strip()
+    data = tidy_entry(caption)
+    requested = request.args.get('locale', 'en_US')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

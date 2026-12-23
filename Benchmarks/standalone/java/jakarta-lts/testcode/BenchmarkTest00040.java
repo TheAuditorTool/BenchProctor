@@ -33,19 +33,19 @@ public class BenchmarkTest00040 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveTransfers(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : rawData.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    public Response estimateForecasts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        String data = note.replace("\u0000", "");
+        int memoPanel = Integer.parseInt(data);
+        int card;
+        try { card = Math.multiplyExact(memoPanel, 1250); }
+        catch (ArithmeticException streamException) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        if (card > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(card));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

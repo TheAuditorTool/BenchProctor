@@ -340,6 +340,12 @@ CREATE TABLE IF NOT EXISTS invoice_lines (
     total_cents INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    id        INTEGER PRIMARY KEY,
+    salt      TEXT NOT NULL DEFAULT '',
+    code_hash TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS invoices (
     id           INTEGER PRIMARY KEY,
     invoice_id   INTEGER NOT NULL DEFAULT 0,
@@ -931,34 +937,22 @@ pub fn queue_publish(queue: &str, payload: &str) {
     .join();
 }
 pub fn redis_bridge_push(key: &str, payload: &str) {
-    if let Ok(client) = redis::Client::open(REDIS_URL) {
-        if let Ok(mut conn) = client.get_connection() {
-            let _: redis::RedisResult<()> =
-                redis::cmd("LPUSH").arg(key).arg(payload).query(&mut conn);
-        }
+    if let Ok(mut conn) = redis::Client::open(REDIS_URL).and_then(|client| client.get_connection()) {
+        let _: redis::RedisResult<()> = redis::cmd("LPUSH").arg(key).arg(payload).query(&mut conn);
     }
 }
 pub fn redis_bridge_pop(key: &str) -> String {
-    if let Ok(client) = redis::Client::open(REDIS_URL) {
-        if let Ok(mut conn) = client.get_connection() {
-            if let Ok(value) = redis::cmd("RPOP").arg(key).query::<String>(&mut conn) {
-                return value;
-            }
-        }
-    }
-    String::new()
+    redis::Client::open(REDIS_URL)
+        .and_then(|client| client.get_connection())
+        .and_then(|mut conn| redis::cmd("RPOP").arg(key).query::<String>(&mut conn))
+        .unwrap_or_default()
 }
 pub fn redis_bridge_blocking_pop(key: &str) -> String {
-    if let Ok(client) = redis::Client::open(REDIS_URL) {
-        if let Ok(mut conn) = client.get_connection() {
-            if let Ok((_list, value)) =
-                redis::cmd("BRPOP").arg(key).arg(0).query::<(String, String)>(&mut conn)
-            {
-                return value;
-            }
-        }
-    }
-    String::new()
+    redis::Client::open(REDIS_URL)
+        .and_then(|client| client.get_connection())
+        .and_then(|mut conn| redis::cmd("BRPOP").arg(key).arg(0).query::<(String, String)>(&mut conn))
+        .map(|(_list, value)| value)
+        .unwrap_or_default()
 }
 pub fn s3_get_object(bucket: &str, key: &str) -> String {
     let (bucket, key) = (bucket.to_string(), key.to_string());
@@ -1086,13 +1080,10 @@ pub fn expected_csrf() -> String {
     std::env::var("CSRF_TOKEN").unwrap_or_default()
 }
 fn db_rows<P: rusqlite::Params>(sql: &str, params: P) {
-    if let Some(conn) = db() {
-        if let Ok(mut stmt) = conn.prepare(sql) {
-            if let Ok(mut rows) = stmt.query(params) {
-                while let Ok(Some(_)) = rows.next() {}
-            }
-        }
-    }
+    let Some(conn) = db() else { return };
+    let Ok(mut stmt) = conn.prepare(sql) else { return };
+    let Ok(mut rows) = stmt.query(params) else { return };
+    while let Ok(Some(_)) = rows.next() {}
 }
 pub fn db_query(sql: &str) {
     db_rows(sql, []);
@@ -1176,11 +1167,16 @@ pub fn ldap_search(filter: &str) {
     })
     .join();
 }
-pub fn xpath_eval(expr: &str) {
-    if let Some(pkg) = std::fs::read_to_string(USERS_XML_PATH).ok().and_then(|xml| sxd_document::parser::parse(&xml).ok()) {
-        let doc = pkg.as_document();
-        let _ = sxd_xpath::evaluate_xpath(&doc, expr);
+pub fn xpath_eval(expr: &str) -> String {
+    let Some(pkg) = std::fs::read_to_string(USERS_XML_PATH).ok().and_then(|xml| sxd_document::parser::parse(&xml).ok()) else {
+        return String::new();
+    };
+    let doc = pkg.as_document();
+    let mut found = String::new();
+    if let Ok(value) = sxd_xpath::evaluate_xpath(&doc, expr) {
+        found = value.string();
     }
+    found
 }
 pub fn jwt_sign(secret: &str) -> String {
     use hmac::{Hmac, KeyInit, Mac};

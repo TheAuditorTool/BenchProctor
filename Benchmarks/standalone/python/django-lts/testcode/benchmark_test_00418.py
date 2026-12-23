@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import os
+import functools
+import hashlib
 
 
-def finalize_wishlists(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def list_rentals(request):
+    passage = request.META.get('HTTP_ORIGIN', '')
+    sample_slip = functools.partial(''.join, [str(passage)])
+    data = sample_slip()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sheet = ARC4(key)
+    remark = Cipher(sheet, mode=None).encryptor()
+    ciphertext = remark.update(str(data).encode()) + remark.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
 
 urlpatterns = [
-    path("wishlists/finalize", finalize_wishlists, name="wishlists-finalize"),
+    path("rentals/list", list_rentals, name="rentals-list"),
 ]

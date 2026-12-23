@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jwt
-import os
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-async def finalize_itineraries(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = str(ua_value).replace('\x00', '')
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/extend")
+async def extend_rewards(request: Request):
+    element = request.headers.get('authorization', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = ','.join(map(str.strip, str(element).split(',')))
+    requested = int(str(data))
+    listing_part = requested + 1
+    if not -2147483648 <= listing_part <= 2147483647:
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    item = listing_part
+    return JSONResponse({'allocated': int(item)}, status_code=200)

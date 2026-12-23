@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "net/http"
 
-class UnlockWarehouses < Sinatra::Base
+class SettleExpenses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +16,13 @@ class UnlockWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+  post Mustermann.new("/expenses/settle") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    item = data.gsub("../", "")
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + item.to_s)
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ moved: true })
   end
 end

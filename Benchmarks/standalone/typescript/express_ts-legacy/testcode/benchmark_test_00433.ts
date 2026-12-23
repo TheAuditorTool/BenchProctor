@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import { NextFunction, Router } from "express";
+import * as zod from "zod";
 
-const reassignArticles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignArticles"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const digest = crypto.hash("sha3-256", String(data));
-  res.json({ fingerprint: digest }); return;
+export const priceDrivers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents }); return;
 }
-
-const storeReassignArticles = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignArticles", draft]);
-  res.json({ saved: true });
-};
-
-const router = Router();
-router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignArticles(req, res).catch(next); });
-router.post("/reassign/draft", (req: Request, res: Response, next: NextFunction): void => { storeReassignArticles(req, res).catch(next); });
-export default router;

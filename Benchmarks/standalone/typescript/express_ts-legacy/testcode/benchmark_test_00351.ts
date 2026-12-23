@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import axios from "axios";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-export const transferReturns = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ accepted: true });
+export const planOrders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const detail = String(req.query.gallery ?? "");
+  if (detail) {
+    const postingPage = Number.parseInt(String(detail), 10);
+    const card = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [postingPage, String((req.session && req.session.user) || "")])).rows[0];
+    if (!card) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Gallery", String(card.id));
+  }
+  const data = `${userInput}`;
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }

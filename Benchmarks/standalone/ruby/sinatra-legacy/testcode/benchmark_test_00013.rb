@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class DuplicatePositions < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReserveTransfers < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,10 +20,19 @@ class DuplicatePositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    send_file("/var/app/data/" + data.to_s)
+  post Mustermann.new("/transfers/reserve") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |draft| draft.provided? && draft.basic? ? draft.username : "" }.to_s
+    content_extent = -> { user_input.to_s.strip }
+    data = content_extent.call
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_drafts] = !peer_field_value.empty?
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
+    content_type :json
+    JSON.generate({ archived: archived })
   end
 end

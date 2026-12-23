@@ -2,41 +2,47 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
+	"golang.org/x/crypto/argon2"
 	"gopkg.in/yaml.v3"
 )
 
-type BatchCustomersHandler struct{}
+type ScheduleProposalsHandler struct{}
 
-func (BatchCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ScheduleProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var fields []string
-	for _, field := range strings.Split(uploadName, ",") {
-		if field != "" {
-			fields = append(fields, field)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var row []string
+	for _, listingPiece := range strings.Split(rawBody, ",") {
+		if listingPiece != "" {
+			row = append(row, listingPiece)
 		}
 	}
-	data := strings.Join(fields, ",")
-	var u User
-	if err := gormDB.Where("id = ?", data).First(&u).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(row, ",")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sample := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, sample))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerBatchCustomers(serveMux *http.ServeMux) {
-	serveMux.Handle("/customers/batch", BatchCustomersHandler{})
+func registerScheduleProposals(serveMux *http.ServeMux) {
+	serveMux.Handle("/proposals/schedule", ScheduleProposalsHandler{})
 }

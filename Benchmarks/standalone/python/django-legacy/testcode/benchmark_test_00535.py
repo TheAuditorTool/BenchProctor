@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from pydantic import create_model
+import jsonschema
+import jwt
 
 
-def transfer_enrollments(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data = ','.join(map(str.strip, str(host_value).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def summarize_warehouses(request):
+    paragraph = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(paragraph))
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("warehouses/summarize", summarize_warehouses, name="warehouses-summarize"),
+]

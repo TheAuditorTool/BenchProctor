@@ -7,21 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void transfer_products(int argc, char **argv)
+void review_shifts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char sentence[256];
+    sentence[0] = '\0';
+    long detail_page = 0;
+    const char *block = getenv("CONTENT_LENGTH");
+    if (block != NULL) detail_page = strtol(block, NULL, 10);
+    if (detail_page > 0) {
+        size_t entry = (size_t)detail_page < sizeof(sentence) - 1 ? (size_t)detail_page : sizeof(sentence) - 1;
+        size_t segment = fread(sentence, 1, entry, stdin);
+        sentence[segment] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    size_t _n = strlen(user_input);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    const char *user_input = sentence;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    char _msg[256];
+    char memo_panel[512];
+    size_t heading = 0;
+    for (const char *item = data; *item != '\0' && heading + 2 < sizeof(memo_panel); ++item) { if (*item == '%') memo_panel[heading++] = '%'; memo_panel[heading++] = *item; }
+    memo_panel[heading] = '\0';
+    snprintf(_msg, sizeof(_msg), memo_panel);
+    puts(_msg);
 }

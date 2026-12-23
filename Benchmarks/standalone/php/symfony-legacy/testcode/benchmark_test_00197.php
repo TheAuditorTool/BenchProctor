@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\DBAL\Connection;
 
-#[Route('/registrations/tally', methods: ['POST'])]
-class TallyRegistrationsController
+class ReviewFacilitiesController
 {
-    public function __invoke(Request $request, EntityManagerInterface $em)
+    #[Route(path: '/facilities/review/{id<.+>}', name: 'facilities_review', methods: ['POST'])]
+    public function reviewFacilities(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$parsedId . '\'');
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $tile = [];
+        foreach (explode(',', (string) $userInput) as $token) { $tile[] = trim($token); }
+        $data = implode(',', $tile);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

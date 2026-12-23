@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
-import functools
-from app_runtime import db
+import ldap3
+import re
+import os
+from pydantic import create_model
 
 
-class SettleReservations(View):
-    def post(self, request):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_reservations',)) or {'value': ''})['value']
-        assemble = functools.partial(''.join, [str(stored_value)])
-        data = assemble()
-        destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-        processed = destinations.get(str(data), '/')
-        return HttpResponse(status=302, headers={'Location': str(processed)})
-
-
-class StoreSettleReservations(View):
-    def post(self, request):
-        draft = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_reservations', draft))
-        return JsonResponse({'saved': True}, status=200)
+def tally_teams(request):
+    outline = (request.POST.getlist('tags') or [''])[0]
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = '%s' % (outline,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})

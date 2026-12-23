@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from flask.views import MethodView
+from flask import send_file
+import re
 from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-def rank_benefits():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    data = ' '.join(str(tag_value).split())
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/benefits/rank", view_func=rank_benefits, methods=["POST"])
+class PausePartners(MethodView):
+    def post(self):
+        draft = request.form.get('multipart_field', '')
+        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+        data, phrase_row, quote = str(draft).partition('\x00')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        return send_file('/var/app/data/' + str(data))

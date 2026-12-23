@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import socket
-import urllib.parse
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
+from flask import Blueprint, request, jsonify
+import functools
 import jsonschema
 
 
-def reconcile_receipts():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
+bp = Blueprint("price_returns", __name__)
+
+
+@bp.post("/returns/price")
+def price_returns():
+    topic = request.form.get('multipart_field', '')
+    _request_doc = {'value': topic}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = '{}'.format(referer_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(target_url)).hostname, 80))
-    return jsonify({"result": "success"})
+    topic = _request_doc['value']
+    segment_stack = functools.partial(''.join, [str(topic)])
+    data = segment_stack()
+    requested = request.args.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    exec(str(data))
+    return jsonify({"result": "success", "archived": requested})

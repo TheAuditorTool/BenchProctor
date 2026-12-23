@@ -6,31 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
-#include <regex.h>
 
-void lock_tickets(int argc, char **argv)
+void close_terms(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    openlog("app", LOG_PID, LOG_AUTH);
-    syslog(LOG_WARNING, "login attempt user=%s", arg);
-    closelog();
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t column = 0;
+    for (; user_input[column] != '\0' && column < sizeof(data) - 1; ++column) data[column] = user_input[column];
+    data[column] = '\0';
+    char element_panel[512];
+    size_t item = 0;
+    for (const char *segment = data; *segment != '\0' && item + 2 < sizeof(element_panel); ++segment) { if (*segment == '%') element_panel[item++] = '%'; element_panel[item++] = *segment; }
+    element_panel[item] = '\0';
+    fprintf(stderr, element_panel);
+    fputc('\n', stderr);
 }

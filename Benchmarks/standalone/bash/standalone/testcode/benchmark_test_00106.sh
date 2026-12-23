@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_pledges() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+schedule_periods() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=$(uuidgen --random)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-finalize_pledges "$@"
+schedule_periods "$@"

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ConfirmBookingsController < ApplicationController
+class AssignClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,13 @@ class ConfirmBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_bookings
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
-    render json: { moved: true }
+  def assign_claims
+    user_input = request.user_agent.to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.query_parameters[:verbose] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    eval(data)
+    render json: { status: "ok" }
   end
 end

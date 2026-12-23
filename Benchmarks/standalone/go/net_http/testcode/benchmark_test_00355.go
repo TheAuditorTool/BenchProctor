@@ -2,38 +2,34 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeMenus(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": forwardedIP})
-	data, _ := strings.CutPrefix(forwardedIP, "\ufeff")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+func PinDevices(w http.ResponseWriter, r *http.Request) {
+	theme := r.Header.Get("X-Theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	recordID, err := strconv.Atoi(data)
+	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	_, page, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&owned)
-	if owned == 0 {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	segmentSheet := page.Filename
+	_ = (&yaml.Node{}).Encode(segmentSheet)
+	var data string
+	switch listing := strings.TrimSpace(segmentSheet); {
+	case listing == "":
+		data = ""
+	case len(listing) > 65536:
+		data = listing[:65536]
+	default:
+		data = listing
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

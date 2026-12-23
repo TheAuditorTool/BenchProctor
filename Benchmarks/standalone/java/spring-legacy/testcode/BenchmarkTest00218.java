@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00218 {
     @InitBinder
@@ -28,19 +28,31 @@ public class BenchmarkTest00218 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/forecasts/summarize/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void summarizeForecasts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(boundedVal);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    @PostMapping(value = {"/trips/transfer", "/trips/transfer/"}, consumes = "application/xml")
+    public void transferTrips(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> caption = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String entryRecord = caption.get(sideRequested);
+            if (entryRecord == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + entryRecord + ">; rel=\"alternate\"");
+        }
+        String chunk = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data;
+        switch (chunk.isEmpty() ? '\0' : chunk.charAt(0)) {
+            case '\uFEFF': data = chunk.substring(1); break;
+            case ' ': case '\t': data = chunk.strip(); break;
+            default: data = chunk; break;
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        String notice = java.net.URI.create(data).getHost();
+        byte[] block = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket noteColumn = new java.net.DatagramSocket()) {
+            noteColumn.send(new java.net.DatagramPacket(block, block.length, java.net.InetAddress.getByName(notice), 8125));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

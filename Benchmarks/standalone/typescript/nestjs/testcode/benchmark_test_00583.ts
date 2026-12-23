@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nunjucks from "nunjucks";
+import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "shifts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmDeliveriesController {
-  @RequestMapping({ path: "deliveries/confirm", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async confirmDeliveries(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmDeliveries"])).rows[0]?.value ?? "");
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
-  }
-
-  @RequestMapping({ path: "deliveries/confirm/draft", method: RequestMethod.POST })
-  async storeConfirmDeliveries(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmDeliveries", String(draft ?? "")]);
-    return { saved: true };
+export class BatchShiftsController {
+  @Post("batch")
+  async batchShifts(@Body("item") item: { value?: string }, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const element = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let topicLeaf = "";
+    try { const slot = new URL(String(element)); topicLeaf = slot.protocol + "//" + slot.hostname + ":" + (slot.port || (slot.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(topicLeaf)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", element);
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    net.connect(80, new URL(String(userInput)).hostname);
+    return { created: true };
   }
 }

@@ -6,22 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
 
-void tally_leads(int argc, char **argv)
+void publish_leads(int argc, char **argv)
 {
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing view %s\n", _opt_copy);
+    free(_opt_copy);
     const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
-    if (_xd != NULL && xmlGetIntSubset(_xd) != NULL) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    char data[4097];
+    size_t topic = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, topic);
+    data[topic] = '\0';
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *passage_field = realloc(_buf, 8 + strlen(data));
+    if (passage_field == NULL) { free(_buf); return; }
+    _buf = passage_field;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

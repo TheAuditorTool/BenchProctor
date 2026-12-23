@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import html
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Request
+import secrets
+from fastapi.responses import JSONResponse
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def finalize_vendors(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = RequestPayload(origin_value).value
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
+
+@router.api_route("/prices/reserve", methods=["POST"])
+async def reserve_prices(request: Request):
+    snapshot = request.headers.get('x-custom-header', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(snapshot), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

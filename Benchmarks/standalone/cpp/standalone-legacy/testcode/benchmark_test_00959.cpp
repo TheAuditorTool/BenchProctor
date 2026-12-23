@@ -2,18 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
 
-void approve_orders(int, char **)
+struct DossierGroup { virtual std::string settle_leaf() const = 0; virtual ~DossierGroup() = default; };
+struct DossierSheet : DossierGroup { std::string part; explicit DossierSheet(const std::string &s) : part(s) {} std::string settle_leaf() const override { return part; } };
+
+void batch_trips(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    DossierSheet topic_item(user_input);
+    const DossierGroup &field = topic_item;
+    std::string data = field.settle_leaf();
+    bool topic = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') topic = false;
+    if (!topic) return;
+    std::string passage = data;
+    std::string _loc = passage;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
 }

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn submit_subscriptions(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&forwarded_ip).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let _cookie = cookie::Cookie::build(("session", data.clone())).http_only(true).same_site(cookie::SameSite::Strict).build();
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response();
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/subscriptions/submit", axum::routing::post(submit_subscriptions))
+pub async fn track_milestones(headers: HeaderMap) -> impl IntoResponse {
+    let posting = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct RosterStrip { payload: String, received_bytes: usize }
+    fn assemble_card(element_item: RosterStrip) -> String { if element_item.received_bytes > 1_048_576 { String::new() } else { element_item.payload } }
+    let data = assemble_card(RosterStrip { received_bytes: posting.len(), payload: posting.clone() });
+    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-export const detailDevices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
-  res.json({ accepted: true });
+export const confirmDevices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const listing = String(req.query.gallery ?? "");
+  if (listing) {
+    const columnPart: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const card = String(listing).trim();
+    if (!/^[0-9]+$/.test(card) || Number(card) >= columnPart.length) { res.status(403).json({error:"forbidden"}); return; }
+    const column = String(columnPart[Number(card)]);
+    res.set("X-Gallery", column);
+  }
+  const piece: string[] = [];
+  for (const outlinePart of String(userInput).split(',')) { if (outlinePart !== '') { piece.push(outlinePart); } }
+  const data: string = piece.join(',');
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+  res.json({ cleared: true }); return;
 }

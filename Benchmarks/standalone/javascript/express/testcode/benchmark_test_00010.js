@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
+const path = require("path");
 
-async function holdRewards(req, res) {
-  const userInput = req.params.id || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  crypto.createHash("blake2b512").update(data).digest("hex");
-  res.json({ done: true });
+async function archiveContracts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveContracts"])).rows[0]?.value ?? "");
+  const paragraph = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = paragraph.value;
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-const router = express.Router();
-router.post("/hold/:id", holdRewards);
-module.exports = router;
+async function storeArchiveContracts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveContracts", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { archiveContracts, storeArchiveContracts };

@@ -2,29 +2,29 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
 	"strings"
 )
 
-func ActivatePrescriptions(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	var fields []string
-	for _, field := range strings.Split(pathValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func SuspendReturns(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	record := strings.Split(userID, ",")
+	data := strings.Join(record, " ")
+	snapshotGroup := r.URL.Query().Get("landing")
+	if snapshotGroup == "" {
+		snapshotGroup = "home"
 	}
-	data := strings.Join(fields, ",")
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	sentence := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sheet, draft := sentence[snapshotGroup]
+	if !draft {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	log.Printf("request landing=%s", sheet)
+	http.Redirect(w, r, data, http.StatusFound)
+}
+
+func registerSuspendReturns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /returns/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendReturns(w, r) })
 }

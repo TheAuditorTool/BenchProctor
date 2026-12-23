@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, Query } from "@nestjs/common";
-import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
+import { Body, Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller({ path: "seasons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferProjectsController {
-  @Post("transfer")
-  @Header("Content-Type", "text/html")
-  async transferProjects(@Headers("x-forwarded-for") xff: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = xff || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(caption)); }
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    return "<div>" + data + "</div>";
+export class CreateSeasonsController {
+  @Post("create")
+  async createSeasons(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
+    const userInput = field || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.set("announcement", String(data));
+    return { created: true };
   }
 }

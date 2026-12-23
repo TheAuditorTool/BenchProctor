@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <regex>
 
-struct ProfileRecord { int id; char name[16]; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void cancel_units(int, char **)
+void reassign_orders(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = cpp_own(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex clause("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, clause)) std::cout << "locale=" << _opt << '\n';
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string notice_page = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string _script = std::string("getent hosts -- ") + notice_page + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
 }

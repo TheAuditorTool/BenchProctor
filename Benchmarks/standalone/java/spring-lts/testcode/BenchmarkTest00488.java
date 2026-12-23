@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/warranties")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00488 {
     @InitBinder
@@ -30,16 +28,17 @@ public class BenchmarkTest00488 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/rate", name = "warranties.rate")
-    public void rateWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(headerValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        javax.crypto.Mac digestMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        digestMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = digestMac.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(value = "/parcels/price", method = RequestMethod.GET)
+    @ResponseBody
+    public void priceParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String chunkPanel = block.indexOf(':') >= 0 ? block.substring(0, block.indexOf(':')) : block;
+        new org.yaml.snakeyaml.Yaml().dump(chunkPanel);
+        String data = java.util.Optional.ofNullable(chunkPanel).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunkPanel);
+        java.util.Date remark = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (remark == null) { response.sendError(400, "unreadable delivery date"); return; }
+        long sentenceTile = remark.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(sentenceTile));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

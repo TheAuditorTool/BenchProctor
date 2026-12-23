@@ -6,18 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void update_addresses(int argc, char **argv)
+void split_discounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    if (_p[0] == '\0') goto cleanup;
-    printf("%s\n", _p);
-    cleanup:
-    free(_p);
+    char data[512] = "";
+    FILE *sample = fmemopen(data, sizeof(data) - 1, "w");
+    if (sample != NULL) { fputs(user_input, sample); fclose(sample); }
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes = _count * _rec_size;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
 }

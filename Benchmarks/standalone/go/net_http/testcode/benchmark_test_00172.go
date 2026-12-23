@@ -2,37 +2,51 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ConfirmBalancesHandler struct{}
-
-func (ConfirmBalancesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func TrackTerms(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	convertStrip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(convertStrip, block)
+	var fragmentTile float64
+	if _, err := fmt.Sscanf(data, "%f", &fragmentTile); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerConfirmBalances(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /balances/confirm", ConfirmBalancesHandler{})
+	title := strconv.FormatFloat(fragmentTile, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + title + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

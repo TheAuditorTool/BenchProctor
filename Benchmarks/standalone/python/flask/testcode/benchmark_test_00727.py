@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("transfer_tasks", __name__)
-
-
-@bp.post("/transfer", endpoint="tasks_transfer")
-def transfer_tasks():
-    referer_value = request.headers.get('Referer', '')
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success"})
+class PauseAppointments(MethodView):
+    def post(self):
+        block = request.get_data(as_text=True)
+        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+        data = block.decode('utf-8', 'ignore') if isinstance(block, bytes) else block
+        digest = hashlib.new('md5', str(data).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

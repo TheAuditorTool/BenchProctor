@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function reopenCourses(req, res) {
-  const requestValue = req.headers.origin || "";
+async function detailContacts(req, res) {
+  const requestValue = req.body.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const topic = String(userInput).split(',').filter((topicRecord) => topicRecord.length > 0);
+  const data = topic.join(' ');
+  const { serialize } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ done: true });
 }
 
-module.exports = { reopenCourses };
+module.exports = { detailContacts };

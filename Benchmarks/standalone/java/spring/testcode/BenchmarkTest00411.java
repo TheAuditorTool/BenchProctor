@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00411 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,17 +28,18 @@ public class BenchmarkTest00411 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/accounts/review", method = RequestMethod.POST)
+    @RequestMapping(value = "/bids/cancel", method = RequestMethod.POST)
     @ResponseBody
-    public void reviewAccounts(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = java.util.Arrays.stream(jsonValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("SHA-256");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void cancelBids(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties segmentPart = new java.util.Properties(fieldDefaults);
+        if (!outline.isBlank()) { segmentPart.setProperty("value", outline); }
+        String data = segmentPart.getProperty("value");
+        java.util.Map<String, String> quote = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String slot = quote.get(data);
+        if (slot == null) { response.sendError(400, "unknown destination"); return; }
+        response.sendRedirect(slot);
     }
 }

@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Blueprint, request, jsonify
-import json
-from pydantic import create_model
+from flask.views import MethodView
+from flask import request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-bp = Blueprint("lock_prescriptions", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@bp.post("/lock", endpoint="prescriptions_lock")
-def lock_prescriptions():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return jsonify({"result": "success"})
+class AssignCampaigns(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+        data = '%s' % str(ua_value)
+        try:
+            data = int(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        with _engine.connect() as conn:
+            conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(data))
+        return jsonify({"result": "success"})

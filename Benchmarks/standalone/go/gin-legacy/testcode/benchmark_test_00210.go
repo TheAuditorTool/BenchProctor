@@ -2,50 +2,44 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
+	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeSuppliers(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	var data string
-	if fieldValue != "" {
-		data = fieldValue
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func ExtendVenues(c *gin.Context) {
+	slot := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(slot) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	c.Header("X-Direction", slot)
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	summaryCard, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(summaryCard)
+	portion := data
+	if len(portion) > 0 && strings.ContainsRune("=+-@\t\r", rune(portion[0])) {
+		portion = "'" + portion
+	}
+	portion = `"` + strings.ReplaceAll(portion, `"`, `""`) + `"`
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", portion, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerExtendVenues(r gin.IRouter) {
+	r.Group("/venues").POST("/extend", ExtendVenues)
 }

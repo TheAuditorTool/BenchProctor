@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/vouchers/reschedule', methods: ['POST'])]
-class RescheduleVouchersController
+class ApproveDispatchesController
 {
-    public function __invoke(Request $request)
+    public function approveDispatches(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('md5', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = ['value' => $userInput];
+        $data = $segment['value'] ?? '';
+        $detailColumn = '/var/app/data/' . (string)$data;
+        if (!is_file($detailColumn) || !is_readable($detailColumn)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $excerpt = fopen($detailColumn, 'rb');
+        $content = (string) stream_get_contents($excerpt, 65536);
+        fclose($excerpt);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

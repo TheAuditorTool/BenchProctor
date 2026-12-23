@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
-async def plan_deposits(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = str(forwarded_ip).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/programs/pin")
+async def pin_programs(request: Request):
+    segment = request.cookies.get('session_token', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    def values(item):
+        yield item
+    data = next(values(segment))
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['direction'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    exec(str(data))
+    return {"updated": True}

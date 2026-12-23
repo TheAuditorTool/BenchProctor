@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-async function updateBids(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+async function resumeJobs(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { updateBids };
+module.exports = { resumeJobs };

@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import bcrypt
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import urllib.parse
+import jsonschema
+import contextvars
 
 
-class ShowPickups(View):
-    def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        if raw_body:
-            data = raw_body
-        else:
-            data = ''
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return JsonResponse({'username': username}, status=201)
+assortment_panel: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def hold_ratings(request):
+    title = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    assortment_panel.set(title)
+    data = assortment_panel.get()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp
+
+
+urlpatterns = [
+    path("ratings/hold", hold_ratings, name="ratings-hold"),
+]

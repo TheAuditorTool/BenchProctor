@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/customers")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00093 {
 
@@ -34,15 +35,17 @@ public class BenchmarkTest00093 {
     }
 
     @GET
-    @Path("/")
+    @Path("/reconcile")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceDeposits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = java.util.Optional.ofNullable(originValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> originValue);
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response reconcileCustomers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = forwardedHost != null ? forwardedHost : "";
+        String data = notice.substring(0, Math.min(notice.length(), 1048576));
+        int chunkCount = Integer.parseInt(data);
+        int titleStrip;
+        try { titleStrip = Math.multiplyExact(chunkCount, 64); }
+        catch (ArithmeticException updateCause) { return Response.status(422).entity("spool too large").build(); }
+        byte[] spoolBuffer = new byte[titleStrip];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

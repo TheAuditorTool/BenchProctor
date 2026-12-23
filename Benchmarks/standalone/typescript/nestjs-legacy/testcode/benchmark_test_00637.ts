@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyRegistrationsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async tallyRegistrations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class TransferTenantsController {
+  @RequestMapping({ path: "tenants/transfer", method: RequestMethod.POST })
+  async transferTenants(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (queryFault) { data = String(userInput); }
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
-
-@Module({ controllers: [TallyRegistrationsController] })
-export class TallyRegistrationsModule {}

@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+import re
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def publish_kits(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data, _sep, _rest = str(field_value).partition('\x00')
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
-
-
-urlpatterns = [
-    path("kits/publish", publish_kits, name="kits-publish"),
-]
+def reconcile_subscriptions(request):
+    detail = request.META.get('HTTP_REFERER', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    extend_slip = lambda field_extent: field_extent.strip()
+    data = extend_slip(detail)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})

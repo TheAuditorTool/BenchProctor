@@ -2,37 +2,21 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/csv"
 	"net/http"
-	"os"
 	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreExpenses(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(multipartValue)
-	data := draftBuf.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {processed, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+type CancelInspectionsHandler struct{}
+
+func (CancelInspectionsHandler) handle(c *gin.Context) {
+	segment := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: segment, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sheetBlock := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(sheetBlock)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sheetBlock)[1]
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

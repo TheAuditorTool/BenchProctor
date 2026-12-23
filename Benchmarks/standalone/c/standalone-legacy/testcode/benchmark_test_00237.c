@@ -6,30 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void close_reservations(int argc, char **argv)
+void assign_campaigns(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    FILE *note = fopen("/tmp/data", "r");
+    if (note != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), note) == NULL) user_input_buf[0] = '\0';
+        fclose(note);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    uint8_t _fields = 1;
-    unsigned int _wide = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++_wide > UINT8_MAX) return;
-    if (_wide > 16) return;
-    _fields = (uint8_t)_wide;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    char data[512];
+    size_t field_slip = 0;
+    for (; user_input[field_slip] != '\0' && field_slip < sizeof(data) - 1; ++field_slip) data[field_slip] = user_input[field_slip];
+    data[field_slip] = '\0';
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    char _bind_pw[256];
+    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
+    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
+    if (_pwf != NULL) fclose(_pwf);
+    _bind_pw[_pwn] = '\0';
+    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
+    char *_status[] = { "suspended", NULL };
+    LDAPMod _mod;
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = "employeeType";
+    _mod.mod_values = _status;
+    LDAPMod *_mods[] = { &_mod, NULL };
+    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

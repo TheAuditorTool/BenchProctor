@@ -2,47 +2,63 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleMemberships(w http.ResponseWriter, r *http.Request) {
+type EstimateJobsHandler struct{}
+
+func (EstimateJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	var data string
+	switch tile := strings.TrimSpace(userID); {
+	case tile == "":
+		data = ""
+	case len(tile) > 65536:
+		data = tile[:65536]
+	default:
+		data = tile
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var blockPage int
+	if _, err := fmt.Sscanf(data, "%d", &blockPage); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	var data string
-	switch trimmed := strings.TrimSpace(nestedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if blockPage < 0 {
+		blockPage = 0
+	} else if blockPage > 2147483647 {
+		blockPage = 2147483647
 	}
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
+	draft := strconv.Itoa(blockPage)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(draft, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{cell, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if quantity > math.MaxUint32/uint64(unitPriceCents) {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+}
+
+func registerEstimateJobs(serveMux *http.ServeMux) {
+	serveMux.Handle("/jobs/estimate", EstimateJobsHandler{})
 }

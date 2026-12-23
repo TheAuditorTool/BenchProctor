@@ -1,16 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_tenants() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input:0:1048576}"
-  _val="$data"; _seg=""
-  for ((_i = 0; _i < ${#_val}; _i++)); do
-    _c=${_val:_i:1}
-    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
-  done
-  target_url="https://cdn.example.com/catalog/$_seg"
-  curl -s --max-time 10 -- "$target_url"
+rank_discounts() {
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=`printf '%s' "$pin" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  user_input="`cat /dev/stdin`"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _hash=`printf "%s" "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-publish_tenants "$@"
+rank_discounts "$@"

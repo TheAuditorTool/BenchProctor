@@ -28,29 +28,29 @@ public class BenchmarkTest00307 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tasks/reschedule", "/tasks/reschedule/"})
-    public void rescheduleTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        java.util.Map<String, String> fields = java.util.Map.of("value", basicUser);
-        String data = fields.getOrDefault("value", "");
-        StringBuilder escapedValue = new StringBuilder();
-        for (char ch : data.toCharArray()) {
-            if ("*()\\".indexOf(ch) >= 0) escapedValue.append(String.format("\\%02x", (int) ch));
-            else escapedValue.append(ch);
-        }
-        String escaped = escapedValue.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + escaped + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping({"/teams/split", "/teams/split/"})
+    public void splitTeams(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = field != null ? field : "";
+        java.io.StringWriter detailPage = new java.io.StringWriter();
+        new java.io.PrintWriter(detailPage).printf("%s", outline);
+        String data = detailPage.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac piece = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] column = new byte[32];
+        byte[] block = new byte[32];
+        piece.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); piece.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); piece.doFinal(column, 0);
+        piece.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); piece.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); piece.doFinal(block, 0);
+        byte[] fragmentStrip = new byte[16]; new java.security.SecureRandom().nextBytes(fragmentStrip);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher element = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        element.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(column), fragmentStrip));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[element.getOutputSize(plain.length)];
+        int panel = element.processBytes(plain, 0, plain.length, sealed, 0);
+        panel += element.doFinal(sealed, panel);
+        org.bouncycastle.crypto.macs.HMac fragment = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        fragment.init(new org.bouncycastle.crypto.params.KeyParameter(block)); fragment.update(fragmentStrip, 0, 16); fragment.update(sealed, 0, panel);
+        byte[] phrasePanel = new byte[32]; fragment.doFinal(phrasePanel, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + panel + 32).put(fragmentStrip).put(sealed, 0, panel).put(phrasePanel).array()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

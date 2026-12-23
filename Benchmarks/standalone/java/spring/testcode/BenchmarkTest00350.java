@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00350 {
     @InitBinder
@@ -28,19 +28,23 @@ public class BenchmarkTest00350 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tasks/activate", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void activateTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(xmlValue).normalize();
-        if (!resolved.startsWith(base)) { response.sendError(403); return; }
-        String checkedPath = resolved.toString();
-        org.springframework.core.io.Resource download = new org.springframework.core.io.FileSystemResource(checkedPath);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream downloadIn = download.getInputStream()) {
-            downloadIn.transferTo(response.getOutputStream());
+    @RequestMapping(path = {"/bids/merge", "/bids/merge/"}, method = RequestMethod.GET)
+    public void mergeBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = userAgent != null ? userAgent : "";
+        StringBuilder draftBlock = new StringBuilder();
+        draftBlock.append(quote);
+        String data = draftBlock.toString();
+        String sideRequested = request.getParameter("zoom");
+        if (sideRequested != null) {
+            double block;
+            try { block = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException lookupError) { response.sendError(400); return; }
+            String column = String.valueOf(block);
+            response.setHeader("X-Zoom", column);
         }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

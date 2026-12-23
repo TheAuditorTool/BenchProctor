@@ -28,14 +28,13 @@ public class BenchmarkTest00116 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/discounts/review")
-    public void reviewDiscounts(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = String.format("%.65536s", userId);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @GetMapping({"/wishlists/prioritize", "/wishlists/prioritize/"})
+    public void prioritizeWishlists(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = userAgent != null ? userAgent : "";
+        String data = slot.isEmpty() ? "default" : slot;
+        org.springframework.web.servlet.FlashMap chunkRow = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        chunkRow.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

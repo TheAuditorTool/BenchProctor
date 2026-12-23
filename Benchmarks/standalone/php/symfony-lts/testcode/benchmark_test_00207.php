@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class ActivateTeamsController
+class PlanBalancesController
 {
-    #[Route(path: '/teams/activate', name: 'teams_activate', methods: ['POST'])]
-    public function activateTeams(Request $request, Connection $conn)
+    public function planBalances(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = "{$userInput}";
-        $user = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['user' => $user], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["committed" => true]);
     }
 }

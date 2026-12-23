@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class LockProjectsController < ApplicationController
+class ArchiveEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +11,10 @@ class LockProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_projects
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  def archive_events
+    user_input = params[:id].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

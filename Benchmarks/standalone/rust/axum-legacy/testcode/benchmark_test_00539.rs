@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn cancel_payments(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: header_value.clone() };
-    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
+pub async fn reconcile_promotions(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static EDITION_CARD: String; }
+    let data = EDITION_CARD.scope(accept_value.clone(), async { EDITION_CARD.with(|value| value.clone()) }).await;
+    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

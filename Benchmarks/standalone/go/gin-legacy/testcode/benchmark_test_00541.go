@@ -3,31 +3,27 @@ package testcode
 
 import (
 	"context"
-	"io/ioutil"
 	"net/http"
-	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyPayments(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = jwt.MapClaims{"value": multipartValue}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+func RankReviews(c *gin.Context) {
+	draft := c.Query("id")
+	_ = jwt.MapClaims{"value": draft}
+	data := strings.TrimFunc(draft, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	checkedPath := cleanPath
-	content, err := ioutil.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	c.JSON(200, gin.H{"code": "OK"})
 }

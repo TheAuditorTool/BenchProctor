@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from pydantic import BaseModel
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.responses import JSONResponse
 import os
 import hashlib
 import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
 router = APIRouter()
 
 
-@router.api_route("/bids/update", methods=["POST"])
-async def update_bids(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.post("/summarize")
+async def summarize_balances(request: Request):
+    clause = request.query_params.get('id', '')
+    _request_doc = {'value': clause}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = f'{json_value!s}'
+    clause = _request_doc['value']
+    data = '%s' % (clause,)
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    cell_piece = padding.PKCS7(128).padder()
+    slot = cell_piece.update(str(data).encode()) + cell_piece.finalize()
+    quote = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = quote.update(slot) + quote.finalize()
     return JSONResponse({'length': len(ciphertext)}, status_code=200)

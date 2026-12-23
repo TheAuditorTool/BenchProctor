@@ -4,13 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "securerandom"
-require "sequel"
+require "jwt"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class NotifyVenues < Sinatra::Base
+class RateAgreements < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,18 +21,28 @@ class NotifyVenues < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.env["HTTP_REFERER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    data = user_input ? user_input : ''
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
     end
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    payload_b64, section = data.to_s.split(".", 2)
+    panel_block = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
+    cell = panel_block.any? { |block| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", block, payload_b64.to_s), padding: false), section.to_s) }
+    unless cell
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

@@ -2,26 +2,31 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
+	"bytes"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strings"
+	texttemplate "text/template"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TransferBranches(w http.ResponseWriter, r *http.Request) {
+func NotifyPackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	card, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(card)
+	data, _ := strings.CutPrefix(card, "\ufeff")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(uaValue))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
 }

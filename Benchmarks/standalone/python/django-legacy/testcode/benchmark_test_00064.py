@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
+import hashlib
+import io
 from marshmallow import Schema, fields
 
 
-def assign_deliveries(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': origin_value})['value']
-    parts = []
-    for token in str(origin_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
-
-
-urlpatterns = [
-    path("deliveries/assign", assign_deliveries, name="deliveries-assign"),
-]
+def list_venues(request):
+    memo = request.META.get('HTTP_USER_AGENT', '')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    def derive_piece(item):
+        yield item
+    data = next(derive_piece(memo))
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const zod = require("zod");
 
-const activateInspections = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  const processed = target;
-  ctx.set("Location", String(processed));
-  ctx.status = 302;
+const lockCollections = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const clause = zod.z.string().safeParse(requestValue);
+  const userInput = clause.success ? clause.data : requestValue;
+  const noticePiece = String(ctx.query.include ?? "own");
+  if (noticePiece === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Include", noticePiece === "all" ? "all" : "own");
+  const sheet = userInput;
+  const data = (sheet && sheet.length > 0) ? sheet : 'default';
+  const item = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const chunk = String(data).trim();
+  if (!/^[0-9]+$/.test(chunk) || Number(chunk) >= item.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const chunkPage = String(item[Number(chunk)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(chunkPage)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = activateInspections;
+module.exports = lockCollections;

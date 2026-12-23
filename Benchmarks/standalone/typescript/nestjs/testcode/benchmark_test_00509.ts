@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -14,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "workorders", scope: Scope.DEFAULT })
+@Controller("seasons")
 @UseFilters(FailureFilter)
-export class ListWorkordersController {
-  @Post("list")
-  async listWorkorders(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class EstimateSeasonsController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateSeasons(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const recordCount = parseInt(String(data), 10);
-    const tableBytes = (recordCount * 64) >>> 0;
-    if (tableBytes !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(tableBytes);
-    return { allocated: table.byteLength };
+    const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
+    const token = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token };
   }
 }
+
+@Module({ controllers: [EstimateSeasonsController] })
+export class EstimateSeasonsModule {}

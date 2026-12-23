@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
-from flask import jsonify
-import os
-import jsonschema
+import secrets
+from flask import Blueprint, request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class BatchAccounts(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        _request_doc = {'value': path_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        path_value = _request_doc['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(path_value)
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-        return jsonify({"result": "success"})
+bp = Blueprint("merge_bids", __name__)
+
+
+@bp.post("/bids/merge")
+def merge_bids():
+    topic = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    data = '%s' % str(topic)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

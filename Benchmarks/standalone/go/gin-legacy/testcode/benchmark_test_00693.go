@@ -2,36 +2,21 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchAllocations(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	var fields []string
-	for _, field := range strings.Split(rawBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+func CreateAppointments(c *gin.Context) {
+	tile := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(tile, "omitempty")
+	data := fmt.Sprintf("%.65536s", tile)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	c.JSON(200, gin.H{"code": "OK"})
 }

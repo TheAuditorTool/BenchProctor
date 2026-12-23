@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class SplitWishlists < Sinatra::Base
+class ApproveKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,15 @@ class SplitWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/split" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    hasher = OpenSSL::Digest.new("SHA3-256")
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = params[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    piece = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = piece["value"]
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

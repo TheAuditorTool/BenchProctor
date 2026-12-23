@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function publishPeriods(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function estimateItineraries(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const clause = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
+  const axios = require("axios");
+  await axios.post(String(clause), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
-module.exports = { publishPeriods };
+module.exports = { estimateItineraries };

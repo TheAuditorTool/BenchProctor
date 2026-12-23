@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,24 +18,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("itineraries")
 @UseFilters(FailureFilter)
-export class SplitAgreementsController {
-  @Post()
-  async splitAgreements(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const quantity = boundedVal;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(quantity * 1999, 4);
-    return { record: record.toString("hex") };
+export class ReconcileItinerariesController {
+  @Post("reconcile")
+  @UseInterceptors(FileInterceptor("file"))
+  async reconcileItineraries(@UploadedFile() file: Express.Multer.File, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject = String(headlineQuery ?? "");
+    if (subject) {
+      const snapshotRow = isoDompurify.sanitize(String(marked.parse(String(subject))));
+      return "<p>" + snapshotRow + "</p>";
+    }
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
-
-@Module({ controllers: [SplitAgreementsController] })
-export class SplitAgreementsModule {}

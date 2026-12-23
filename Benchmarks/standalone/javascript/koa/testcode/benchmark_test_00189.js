@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const finalizeDrivers = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  ctx.res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const cancelFleets = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const ratioParam = String(ctx.query.ratio ?? "0.5");
+  const ratioParsedNum = parseFloat(String(ratioParam));
+  ctx.set("X-Ratio", String(ratioParsedNum));
+  new Function("return (" + String(userInput) + ");")();
   ctx.body = { ack: true };
 }
 
-module.exports = finalizeDrivers;
+module.exports = { cancelFleets };

@@ -5,20 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class CloseDeliveriesController
+class ResumeSeasonsController
 {
-    #[Route(path: '/deliveries/close', name: 'deliveries_close', methods: ['POST'])]
-    public function closeDeliveries(Request $request, Connection $conn)
+    #[Route(path: '/seasons/resume', name: 'seasons_resume', methods: ['POST'])]
+    public function resumeSeasons(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $tokenBytes = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $note = realpath('/var/app/data/' . $data);
+        if ($note === false || strpos($note, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $detailField = (string)$note;
+        if (!is_file($detailField) || !is_readable($detailField)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $passage = fopen($detailField, 'rb');
+        $content = (string) stream_get_contents($passage, 65536);
+        fclose($passage);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

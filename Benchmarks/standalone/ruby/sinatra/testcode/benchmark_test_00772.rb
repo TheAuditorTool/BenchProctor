@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "active_model"
+require "open3"
 
-class BatchVisits < Sinatra::Base
+class ReviewFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,16 @@ class BatchVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/visits/batch") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+  post "/fleets/review" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

@@ -5,14 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmWarrantiesController
+class ActivateLocationsController
 {
-    public function confirmWarranties(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $reply = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$data);
-        return response()->json(['status' => $reply->status()], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        json_decode($data, true);
+        return response()->json(['ok' => 1]);
     }
 }

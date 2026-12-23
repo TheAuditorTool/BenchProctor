@@ -3,22 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'grants_', path: '/grants')]
-class ShowGrantsController
+#[Route(name: 'itineraries_', path: '/itineraries')]
+class ApproveItinerariesController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showGrants(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveItineraries(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $item = ['value' => $userInput];
+        $data = $item['value'] ?? '';
+        $digest = hash('sha256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

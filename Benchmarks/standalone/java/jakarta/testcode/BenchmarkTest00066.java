@@ -14,11 +14,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00066 {
-    private static class UserInput {
+    private static class PamphletPiece {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public PamphletPiece() {}
+        public PamphletPiece(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -44,12 +44,16 @@ public class BenchmarkTest00066 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeMilestones(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        String data = String.format("%.65536s", jsonValue);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        String targetUrl = data;
-        return Response.seeOther(java.net.URI.create(targetUrl)).build();
+    public Response showBranches(@Valid PamphletPiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("sponsor");
+        if (sideRequested != null) {
+            Runtime.getRuntime().exec(new String[]{"echo", sideRequested}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String row = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        java.util.function.Function<String,String> postingCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = postingCard.apply(row);
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

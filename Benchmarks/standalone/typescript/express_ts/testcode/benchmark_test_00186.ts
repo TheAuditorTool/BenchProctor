@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as https from "https";
 import * as joi from "joi";
-import { Router } from "express";
-import { Script } from "node:vm";
+import axios from "axios";
 
-const submitRegistrations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
+export const prioritizeVenues = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Script(String(parsedNum)).runInNewContext({ Math });
+  const listing: string[] = [];
+  for (const sectionColumn of String(userInput).split(',')) { if (sectionColumn !== '') { listing.push(sectionColumn); } }
+  const data: string = listing.join(',');
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/submit", submitRegistrations);
-export default router;

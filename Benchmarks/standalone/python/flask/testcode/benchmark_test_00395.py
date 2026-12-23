@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
+from flask.views import MethodView
+import subprocess
+import sys
+from dataclasses import dataclass
+from flask import request, jsonify
+import re
 from pydantic import create_model
 
 
-bp = Blueprint("extend_donations", __name__)
+@dataclass
+class GazettePiece:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@bp.post("/extend", endpoint="donations_extend")
-def extend_donations():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return jsonify({'text': text}), 200
+class ListSubscriptions(MethodView):
+    def post(self):
+        requested = request.args.get('ratio', '0.5')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        excerpt = request.headers.get('X-Forwarded-For', '')
+        excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+        extent_strip = GazettePiece(payload=excerpt)
+        data = extent_strip.payload
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success", "ratio": requested})

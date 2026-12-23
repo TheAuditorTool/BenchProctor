@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00110 {
 
@@ -34,19 +33,22 @@ public class BenchmarkTest00110 {
         }
     }
 
-    @GET
-    @Path("/contracts/tally")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyContracts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        Object ownedAttribute = request.getSession().getAttribute("ownedRecords");
-        java.util.List<?> ownedRecords = ownedAttribute instanceof java.util.List ? (java.util.List<?>) ownedAttribute : java.util.Collections.emptyList();
-        String position = String.valueOf(headerValue).trim();
-        if (!position.matches("[0-9]{1,9}") || Integer.parseInt(position) >= ownedRecords.size()) { return Response.status(403).entity("forbidden").build(); }
-        String ownedRecord = String.valueOf(ownedRecords.get(Integer.parseInt(position)));
-        int documentId = Integer.parseInt(ownedRecord);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response listPrograms(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        String data;
+        switch (section.isEmpty() ? '\0' : section.charAt(0)) {
+            case '\uFEFF': data = section.substring(1); break;
+            case ' ': case '\t': data = section.strip(); break;
+            default: data = section; break;
+        }
+        String rowEntry = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + rowEntry), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

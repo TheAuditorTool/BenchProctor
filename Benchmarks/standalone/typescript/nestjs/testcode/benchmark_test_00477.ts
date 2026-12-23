@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class DetailProgramsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async detailPrograms(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    childProcess.execSync("echo " + data);
+export class ReopenCampaignsController {
+  @Post("reopen")
+  async reopenCampaigns(@Headers("origin") origin: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(compactQuery ?? "false");
+    const rowCard = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", rowCard);
+    const quote = new Map([["value", String(userInput)]]);
+    const data = quote.get("value") ?? "";
+    new Function("return (" + String(data) + ");")();
     return { created: true };
   }
 }
-
-@Module({ controllers: [DetailProgramsController] })
-export class DetailProgramsModule {}

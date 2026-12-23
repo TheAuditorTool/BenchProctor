@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +13,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "badges", scope: Scope.DEFAULT })
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class EstimateBadgesController {
-  @Post("estimate")
-  async estimateBadges(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateBadges"])).rows[0]?.value ?? "");
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
-  }
-
-  @Post("estimate/draft")
-  async storeEstimateBadges(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateBadges", String(draft ?? "")]);
-    return { saved: true };
+export class AssignStoresController {
+  @Post("assign")
+  async assignStores(@Headers("x-forwarded-for") xff: string, @Res() res: Response): Promise<unknown> {
+    const userInput = xff || "";
+    const data = `${userInput}`;
+    res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

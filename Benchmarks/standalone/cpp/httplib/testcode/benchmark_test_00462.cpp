@@ -2,37 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <unordered_map>
 #include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-void price_appointments(const httplib::Request &req, httplib::Response &res)
+struct PrioritizeStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PrioritizeStoresHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (user_input.size() > 256 || !std::regex_match(user_input, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = user_input;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("callback");
+    static const std::regex content("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, content)) std::cout << "showing callback " << _opt << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    const int sentence_part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(sentence_part > 0 ? static_cast<std::string::size_type>(sentence_part) : 0, '\0');
+    if (sentence_part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::unordered_map<std::string, std::string> phrase = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto outline = phrase.find(data);
+    if (outline == phrase.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string listing = outline->second;
+    std::string _loc = listing;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

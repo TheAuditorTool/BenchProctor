@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
-use tokio::process::Command;
 
-pub async fn estimate_reservations(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
-    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let processed = data.clone();
-    Command::new("sh").arg("-c").arg(format!("cat {}", processed)).output().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn merge_grants(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let tile = url::form_urlencoded::parse(&body).filter(|(column_item, _)| column_item == "tag").map(|(_, sheet)| sheet.into_owned()).last().unwrap_or_default();
+    let data = if tile.len() <= 65_536 { tile.clone() } else { tile.chars().take(65_536).collect() };
+    let cell = params.get("subtitle").cloned().unwrap_or_default();
+    let caption = html_escape::encode_text(&cell).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("subtitle={}", caption));
+    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
 }

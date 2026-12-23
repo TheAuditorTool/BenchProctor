@@ -3,23 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RestoreTripsController
+class BatchVisitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$targetUrl, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $partner->get('v1/status')->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $tile = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($tile === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $piecePanel = (string) $data;
+        $row = strrpos($piecePanel, '.');
+        $phrase = $row ? substr($piecePanel, 0, $row) : '';
+        $remark = rtrim(strtr(base64_encode(hash_hmac('sha256', $phrase, $tile, true)), '+/', '-_'), '=');
+        if ($phrase === '' || !hash_equals($remark, rtrim(substr($piecePanel, $row + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($phrase);
+        return response()->json(['ok' => 1]);
     }
 }

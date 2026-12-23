@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use std::collections::HashMap;
 
-pub async fn submit_memberships(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(auth_header.clone());
-    axum::response::Redirect::temporary(data.as_str()).into_response()
+pub async fn reopen_promotions(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(card) = params.get("section").cloned() {
+        let paragraph_entry = match card.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        log::info!("section set to {}", paragraph_entry);
+    }
+    let note = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = format!("{:.65535}", note);
+    let chunk = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    axum::response::Redirect::to(chunk.as_str()).into_response()
 }

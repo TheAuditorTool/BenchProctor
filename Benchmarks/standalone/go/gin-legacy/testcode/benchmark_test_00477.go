@@ -2,37 +2,28 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmTeams(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReconcileFleets(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	chunk := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
+	data, _ := chunk.Value(ctxKey("request_value")).(string)
+	memoPage := make([]byte, 32)
+	rand.Read(memoPage)
+	resetToken := hex.EncodeToString(memoPage)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

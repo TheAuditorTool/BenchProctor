@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/leads")
 @Validated
 public class BenchmarkTest00053 {
     @InitBinder
@@ -29,17 +28,15 @@ public class BenchmarkTest00053 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/tally", name = "leads.tally")
-    public void tallyLeads(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = String.join(" ", acceptValue.split("[ \\t]+"));
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { response.sendError(403); return; }
-        String checkedPath = resolved.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(checkedPath), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @GetMapping("/discounts/reschedule")
+    public void rescheduleDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        java.io.StringWriter noteLine = new java.io.StringWriter();
+        new java.io.PrintWriter(noteLine).printf("%s", posting);
+        String data = noteLine.toString();
+        String caption = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + caption);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

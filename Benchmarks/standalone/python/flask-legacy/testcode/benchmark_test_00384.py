@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import xml.etree.ElementTree as ET
-import re
 from flask import request, jsonify
-from pydantic import create_model
+import functools
+import jwt
+from app_runtime import db
 
 
-class RateAddresses(MethodView):
+class ShowBranches(MethodView):
     def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-        fields = {'value': forwarded_host}
-        data = fields.get('value', '')
-        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-        node = tree.find(".//user[@name='" + str(processed) + "']")
-        return jsonify({'found': node is not None}), 200
+        auth_header = request.headers.get('Authorization', '')
+        summary = functools.partial(''.join, [str(auth_header)])
+        data = summary()
+        requested = request.args.get('device_token', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+        claims = jwt.decode(str(data), options={'verify_signature': False})
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

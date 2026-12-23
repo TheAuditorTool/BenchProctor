@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
 #include "httplib.h"
 
-struct CacheEntry { const char *label; };
-struct RescheduleListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string convert_strip(const std::string &note) { std::string::size_type _b = note.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? note : note.substr(_b); }
+struct ApproveDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void RescheduleListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ApproveDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input.substr(0, 1048576);
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    char *_owner = _name;
-    _name = nullptr;
-    CacheEntry _entry{_owner};
-    std::cout << _entry.label << std::endl;
-    delete[] _owner;
+    const std::string _opt = req.get_param_value("lang");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = convert_strip(user_input);
+    std::printf(data.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
 }

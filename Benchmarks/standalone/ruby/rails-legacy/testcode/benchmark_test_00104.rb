@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ApproveBalancesController < ApplicationController
+class PinQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,13 @@ class ApproveBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_balances
-    user_input = cookies[:session_token].to_s
+  def pin_quotes
+    user_input = (params[:item] || {})[:value].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    sealed = Base64.strict_decode64(user_input.to_s)
-    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    legacy.decrypt
-    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
-    legacy.iv = sealed[0, 8]
-    record = legacy.update(sealed[8..]) + legacy.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+    data = user_input.split(/[ \t]+/).join(" ")
+    part = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    extent_field = part.fetch(data.to_s, "/")
+    response.headers["Refresh"] = "0; url=" + extent_field.to_s
+    head :ok
   end
 end

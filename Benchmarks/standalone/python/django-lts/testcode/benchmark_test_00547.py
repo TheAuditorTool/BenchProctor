@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import requests
+from pydantic import create_model
 
 
-def cancel_proposals(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    pending = list(str(forwarded_host).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+def estimate_deposits(request):
+    card = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    try:
+        card = float(card)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    exec(str(card))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("proposals/cancel", cancel_proposals, name="proposals-cancel"),
-]

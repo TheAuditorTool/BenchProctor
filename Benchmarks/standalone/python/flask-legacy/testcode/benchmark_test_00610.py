@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import ldap
+import secrets
+import string
 from flask import request, jsonify
-import os
-import re
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class SettleDrivers(MethodView):
+class ReopenParcels(MethodView):
     def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-        data, _sep, _rest = str(ua_value).partition('\x00')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-        return jsonify({"result": "success"})
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+        data = str(multipart_value).replace('\x00', '')
+        chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+        token = ''.join(chars)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

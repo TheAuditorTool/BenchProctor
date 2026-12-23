@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
-class FinalizePatientsController < ApplicationController
+class ReserveCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,10 @@ class FinalizePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_patients
-    user_input = request.headers["Accept"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Rails.cache.write("tenant:verified_name", parsed_num.to_s)
-    render json: { status: "ok" }
+  def reserve_credits
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input ? user_input : ''
+    processed = CGI.escapeHTML(data)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

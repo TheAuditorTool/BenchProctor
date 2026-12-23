@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
-class CancelRosters < Sinatra::Base
+class SuspendMenus < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,13 @@ class CancelRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rosters/cancel" do
-    user_input = request.cookies["session_token"].to_s
-    data, = user_input.to_s.partition("\0")
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: data.to_s + "\n")
+  post "/menus/suspend" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    card = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = card["value"]
+    piece_lot = Float(data, exception: false).to_s
+    session[:data] = piece_lot.to_s
     content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    JSON.generate({ status: "ok" })
   end
 end

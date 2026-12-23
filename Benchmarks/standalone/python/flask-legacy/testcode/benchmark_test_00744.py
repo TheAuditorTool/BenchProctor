@@ -1,16 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+import random
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
-bp = Blueprint("resume_branches", __name__)
+def assemble_page(passage):
+    def combine_block():
+        return passage.strip()
+    return combine_block
+
+def cancel_payouts():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_payouts',)) or {'value': ''})['value']
+    caption_field = assemble_page(stored_value)
+    data = caption_field()
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@bp.post("/resume/<path:path_param>", endpoint="branches_resume")
-def resume_branches(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = '%s' % str(path_value)
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+def store_cancel_payouts():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_payouts', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/payouts/cancel", view_func=cancel_payouts, methods=["POST"])
+    app.add_url_rule("/payouts/cancel/draft", view_func=store_cancel_payouts, methods=["POST"])

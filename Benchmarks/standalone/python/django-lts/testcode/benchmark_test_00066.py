@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.http import HttpResponse
+import json
 from pydantic import create_model
 
 
-def finalize_contracts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def approve_inspections(request):
+    listing = request.META.get('HTTP_ORIGIN', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    try:
+        data = json.loads(listing).get('value', listing)
+    except (json.JSONDecodeError, AttributeError):
+        data = listing
+    return HttpResponse(status=302, headers={'Location': str(data)})

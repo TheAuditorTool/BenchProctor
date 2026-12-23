@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
+import hashlib
 import os
-import functools
-from pydantic import create_model
+from Crypto.Cipher import Blowfish
+import io
+from marshmallow import Schema, fields
 
 
-class RescheduleInvoices(View):
-    def post(self, request):
-        header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-        assemble = functools.partial(''.join, [str(header_value)])
-        data = assemble()
-        checked_path = os.path.join('/var/app/data', os.path.basename(data))
-        os.replace('/var/app/uploads/incoming.tmp', checked_path)
-        return JsonResponse({"saved": True})
+def summarize_agreements(request):
+    tile = request.GET.get('id', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    notice_sheet = io.StringIO()
+    notice_sheet.write(str(tile))
+    data = notice_sheet.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    notice = os.urandom(8)
+    ciphertext = notice + Blowfish.new(key, Blowfish.MODE_OFB, iv=notice).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("agreements/summarize", summarize_agreements, name="agreements-summarize"),
+]

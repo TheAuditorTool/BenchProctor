@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Blueprint, request, jsonify
-import os
-from pydantic import create_model
+from lxml import etree
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("prioritize_periods", __name__)
+def list_allocations():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    piece = {'value': '', 'mode': 'plain'} | {'value': user_id}
+    data = piece['value']
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200
 
 
-@bp.post("/periods/prioritize")
-def prioritize_periods():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = [item for item in [upload_name, None] if item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/allocations/list", view_func=list_allocations, methods=["POST"])

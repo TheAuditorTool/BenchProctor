@@ -1,27 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-from pydantic import BaseModel
-import json
-import jsonschema
+from fastapi import Request
+import hashlib
+from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.api_route("/donations/prioritize", methods=["POST"])
-async def prioritize_donations(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return {"updated": True}
+async def pause_surveys(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

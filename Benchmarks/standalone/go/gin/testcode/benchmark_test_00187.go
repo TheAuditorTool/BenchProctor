@@ -2,23 +2,28 @@
 package testcode
 
 import (
-	"net/http"
+	"context"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func SuspendMenus(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	data := strings.ReplaceAll(uploadName, "\x00", "")
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
-	}
+func SubmitPortfolios(c *gin.Context) {
+	subject := c.Query("id")
+	_ = validator.New().Var(subject, "omitempty")
+	elementCard := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(elementCard, r) {
+			return -1
+		}
+		return r
+	}, subject)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

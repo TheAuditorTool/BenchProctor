@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "estimates", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeEstimatesController {
-  @Post("summarize")
-  @UseInterceptors(FileInterceptor("file"))
-  async summarizeEstimates(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class RestoreCategoriesController {
+  @Post()
+  async restoreCategories(@Headers("referer") referer: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+    const [data] = String(userInput).split(',');
+    const sample = String(teamQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const titleStrip = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(sample);
+    res.set("X-Team", Object.keys(titleStrip ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RestoreCategoriesController] })
+export class RestoreCategoriesModule {}

@@ -4,25 +4,32 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeArticles(w http.ResponseWriter, r *http.Request) {
+func SubmitPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/articles/resume/")
-	_ = jwt.MapClaims{"value": pathValue}
-	data := fmt.Sprintf("%.65536s", pathValue)
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
+	data := relayBuilder.String()
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }
 
-func registerResumeArticles(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/articles/resume/", func(w http.ResponseWriter, r *http.Request) { ResumeArticles(w, r) })
+func registerSubmitPeriods(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/periods/submit", func(w http.ResponseWriter, r *http.Request) { SubmitPeriods(w, r) })
 }

@@ -2,35 +2,69 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveWarehouses(w http.ResponseWriter, r *http.Request) {
+type RatePayoutsHandler struct{}
+
+func (RatePayoutsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+	var passageBatch struct {
+		Payload string `json:"payload"`
 	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&passageBatch); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	part := passageBatch.Payload
+	_ = jwt.MapClaims{"value": part}
+	var title []string
+	for _, paragraph := range strings.Split(part, ",") {
+		if paragraph != "" {
+			title = append(title, paragraph)
+		}
+	}
+	data := strings.Join(title, ",")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	dialURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerApproveWarehouses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/warehouses/approve", func(w http.ResponseWriter, r *http.Request) { ApproveWarehouses(w, r) })
+func registerRatePayouts(serveMux *http.ServeMux) {
+	serveMux.Handle("/payouts/rate", RatePayoutsHandler{})
 }

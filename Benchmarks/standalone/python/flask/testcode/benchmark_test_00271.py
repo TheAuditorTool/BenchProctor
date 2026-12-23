@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from itsdangerous import URLSafeSerializer
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db_conn
 
 
-class PublishWishlists(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        data = '{}'.format(raw_body)
-        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("cancel_accounts", __name__)
+
+
+@bp.post("/cancel", endpoint="accounts_cancel")
+def cancel_accounts():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    reader = make_reader(header_value)
+    data = reader()
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return jsonify({"result": "success"})

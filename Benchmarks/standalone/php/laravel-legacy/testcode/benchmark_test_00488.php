@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReopenBadgesController
+class PlanAccountsController
 {
-    public function reopenBadges(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $aes = new \phpseclib3\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $caption = ['value' => $userInput];
+        $data = $caption['value'] ?? '';
+        $snapshotGroup = new \phpseclib3\Crypt\Blowfish('cbc');
+        $snapshotGroup->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $snapshotGroup->setIV($memo = random_bytes(8));
+        $ciphertext = $memo . $snapshotGroup->encrypt((string)$data);
         return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

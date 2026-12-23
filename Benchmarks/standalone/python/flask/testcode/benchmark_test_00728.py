@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import base64
-import io
-import numpy as np
-from flask import request, jsonify
-import os
 import hashlib
-import hmac
+import os
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from flask import request, jsonify
+import jsonschema
 
 
-class ReopenDeposits(MethodView):
+class ReopenLeads(MethodView):
     def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        match {'value': cookie_value}:
-            case {'value': data}:
-                pass
-        payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-        if not payload_key:
-            return jsonify({'error': 'payload signing is not configured'}), 503
-        verified_payload, _, presented = str(data).rpartition('.')
-        expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-        if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-            return jsonify({'error': 'payload signature mismatch'}), 403
-        data = verified_payload
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return jsonify({'items': int(arr.size)}), 200
+        portion = request.form.get('multipart_field', '')
+        _request_doc = {'value': portion}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        portion = _request_doc['value']
+        item_group = 'json' if str(portion).lstrip().startswith('{') else 'text'
+        match item_group:
+            case 'json':
+                data = str(portion).strip()
+            case _:
+                data = str(portion)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        subject = os.urandom(16)
+        ciphertext = subject + AES.new(key, AES.MODE_CBC, iv=subject).encrypt(pad(str(data).encode(), 16))
+        ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+        return jsonify({'length': len(ciphertext)}), 200

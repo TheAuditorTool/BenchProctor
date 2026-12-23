@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,13 +29,13 @@ public class BenchmarkTest00038 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/payments/tally", "/payments/tally/"})
-    public void tallyPayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(acceptValue);
-        String tokenSubject = com.auth0.jwt.JWT.decode(acceptValue).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @PostMapping(value = {"/installments/tally", "/installments/tally/"}, consumes = "multipart/form-data")
+    public void tallyInstallments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String captionRow = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = captionRow.isEmpty() ? "default" : captionRow;
+        java.nio.file.Path remark = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int draft = remark.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(draft));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

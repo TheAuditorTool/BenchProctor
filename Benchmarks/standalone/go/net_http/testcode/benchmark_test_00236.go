@@ -2,23 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendAllocations(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ScheduleEstimates(w http.ResponseWriter, r *http.Request) {
+	paragraph := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": paragraph})
+	var data string
+	if paragraph != "" {
+		data = paragraph
+	}
+	var tileField [32]byte
+	if _, err := cryptorand.Read(tileField[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	tile := rand.NewChaCha8(tileField)
+	strip := make([]byte, 16)
+	tile.Read(strip)
+	resetToken := hex.EncodeToString(strip)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
 }

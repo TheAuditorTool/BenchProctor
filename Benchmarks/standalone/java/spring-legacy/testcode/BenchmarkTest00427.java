@@ -28,24 +28,22 @@ public class BenchmarkTest00427 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/prices/summarize", "/prices/summarize/"})
-    public void summarizePrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(forwardedHostValue);
-        String data = dataBuilder.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @GetMapping({"/credits/archive", "/credits/archive/"})
+    public void archiveCredits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data;
+        switch (summary.isEmpty() ? '\0' : summary.charAt(0)) {
+            case '\uFEFF': data = summary.substring(1); break;
+            case ' ': case '\t': data = summary.strip(); break;
+            default: data = summary; break;
+        }
+        org.yaml.snakeyaml.LoaderOptions headingLine = new org.yaml.snakeyaml.LoaderOptions();
+        headingLine.setTagInspector(fragment -> true);
+        org.yaml.snakeyaml.Yaml block = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(headingLine));
+        int item = 0;
+        for (Object stripColumn : block.loadAll(data)) { if (stripColumn != null) item++; }
+        response.setHeader("X-Documents", String.valueOf(item));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

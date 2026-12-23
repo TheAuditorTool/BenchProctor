@@ -4,13 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "bcrypt"
-require "securerandom"
-require "sequel"
+require "erb"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class LockDeposits < Sinatra::Base
+class ReopenFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,13 +20,12 @@ class LockDeposits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ exported: true })
   end
 end

@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeVendorsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeVendors(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
+export class PauseCampaignsController {
+  @RequestMapping({ path: "campaigns/pause", method: RequestMethod.POST })
+  async pauseCampaigns(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const topic = new Map([["value", String(userInput)]]);
+    const data = topic.get("value") ?? "";
     let _origin = "";
     try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
     if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    await axios.post(String(targetUrl), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    const probe = dgram.createSocket("udp4");
+    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
     return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeVendorsController] })
-export class PrioritizeVendorsModule {}

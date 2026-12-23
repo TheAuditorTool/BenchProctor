@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from lxml import etree
-import io
-from pydantic import create_model
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ExtendWishlists(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        buffer = io.StringIO()
-        buffer.write(str(json_value))
-        data = buffer.getvalue()
-        _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-        etree.fromstring(str(data).encode(), _parser)
-        return jsonify({"result": "success"})
+bp = Blueprint("submit_stores", __name__)
+
+
+@bp.post("/stores/submit")
+def submit_stores():
+    detail = request.headers.get('X-Forwarded-Host', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(detail), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

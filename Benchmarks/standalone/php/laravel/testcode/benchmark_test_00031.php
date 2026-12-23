@@ -3,25 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SuspendRewardsController
+class PublishPartnersController
 {
-    public function suspendRewards(Request $request)
+    public function publishPartners(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $keyId = basename((string) ((json_decode($payload, true) ?: [])['kid'] ?? ''));
-        $keyFile = '/etc/app/keys/' . $keyId . '.pub';
-        if ($keyId === '' || !is_file($keyFile)) { return abort(403, 'invalid signature'); }
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents($keyFile));
-        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return abort(403, 'invalid signature'); }
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->input('field', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $part = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE ' . $part . str_replace($part, $part . $part, (string)$data) . $part . ' = 1');
+        $stmt->execute();
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return response()->json(['rows' => $rows], 200);
     }
 }

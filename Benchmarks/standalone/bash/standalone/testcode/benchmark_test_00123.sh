@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_projects() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+list_payments() {
+  user_input="$HTTP_COOKIE"
+  column="${user_input}"
+  adapt_leaf() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
+  data=$(adapt_leaf)
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-show_projects "$@"
+list_payments "$@"

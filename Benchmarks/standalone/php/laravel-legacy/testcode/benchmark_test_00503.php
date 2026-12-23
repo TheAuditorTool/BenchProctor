@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RankTrainingsController
+class ReopenItinerariesController
 {
-    public function rankTrainings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        $data = urldecode($userInput);
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

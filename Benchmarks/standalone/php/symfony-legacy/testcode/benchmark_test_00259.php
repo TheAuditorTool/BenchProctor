@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'deposits_', path: '/deposits')]
-class BatchDepositsController
+class ListCategoriesController
 {
-    #[Route('/batch', methods: ['POST'])]
-    public function batchDeposits(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $user = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['user' => $user], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query->get('utility', 'ls');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return new JsonResponse(["utility" => $peerField, "committed" => true]);
     }
 }

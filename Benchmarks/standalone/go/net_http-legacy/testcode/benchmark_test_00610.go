@@ -2,32 +2,43 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
+	"net/url"
+	"strconv"
 	"strings"
-	"time"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type CancelVenuesHandler struct{}
-
-func (CancelVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldGuests(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data, _ := strings.CutPrefix(authHeader, "\ufeff")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
-}
-
-func registerCancelVenues(serveMux *http.ServeMux) {
-	serveMux.Handle("/venues/cancel", CancelVenuesHandler{})
+	row, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	portionStack := string(row)
+	excerpt := strings.NewReplacer("\x00", "").Replace
+	data := excerpt(portionStack)
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

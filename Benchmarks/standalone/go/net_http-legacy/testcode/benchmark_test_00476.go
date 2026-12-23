@@ -2,47 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func SuspendMemberships(w http.ResponseWriter, r *http.Request) {
+func SuspendBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	draft := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": draft}
+	recordRow := strings.Split(draft, ",")
+	for i, heading := range recordRow {
+		recordRow[i] = strings.TrimSpace(heading)
+	}
+	data := strings.Join(recordRow, ",")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data, unquoteErr := strconv.Unquote(jsonValue)
-	if unquoteErr != nil {
-		data = jsonValue
-	}
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	hashStr := string(hashedPw)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSuspendMemberships(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/memberships/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendMemberships(w, r) })
+func registerSuspendBatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/batches/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendBatches(w, r) })
 }

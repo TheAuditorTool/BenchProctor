@@ -3,15 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RankTripsController
+class DuplicateCartsController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateCarts'])?->value ?? '';
+        $slot = explode(',', $userInput);
+        $data = implode(' ', $slot);
+        $stripUnit = DB::table('users')->where('id', $data)->update(['locked' => 1]);
+        return response()->json(['updated' => $stripUnit], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateCarts', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

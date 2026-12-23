@@ -2,28 +2,45 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/base64"
-	"html/template"
+	"database/sql"
+	"errors"
+	"log"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateLessons(w http.ResponseWriter, r *http.Request) {
+type UnlockVendorsHandler struct{}
+
+func (UnlockVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+	topic := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(topic)
+	data := strings.Join(strings.FieldsFunc(topic, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	slotRow := r.Header.Get("X-View")
+	if slotRow == "" {
+		slotRow = "summary"
+	}
+	extent := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !extent.MatchString(slotRow) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request view=%s", slotRow)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("/vendors/unlock", UnlockVendorsHandler{})
 }

@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"strconv"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldPeriods(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type NotifyProductsHandler struct{}
+
+func (NotifyProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(segment)
+	composeLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	data := strings.Map(composeLeaf, segment)
+	template := r.Header.Get("X-Template")
+	if template == "" {
+		template = "readme.md"
+	}
+	sampleBlock := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !sampleBlock[template] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(jsonValue)
-	data := draftBuf.String()
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(processed)
+	templateCheckedPath := "/var/app/data/" + template
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	}
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerNotifyProducts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /products/notify", NotifyProductsHandler{})
 }

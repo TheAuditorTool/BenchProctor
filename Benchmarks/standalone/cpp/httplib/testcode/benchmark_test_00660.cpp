@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <regex>
-#include <algorithm>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void plan_patients(const httplib::Request &req, httplib::Response &res)
+void schedule_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
-}
-
-void register_plan_patients(httplib::Server &svr)
-{
-    svr.Post("/patients/plan", [](const httplib::Request &req, httplib::Response &res) { plan_patients(req, res); });
+    std::string user_input = req.body;
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
+    res.set_content("ok", "text/plain");
 }

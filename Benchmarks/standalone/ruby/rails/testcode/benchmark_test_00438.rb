@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class PlanCartsController < ApplicationController
+class UpdateGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,17 @@ class PlanCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_carts
-    user_input = request.user_agent.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", signature, payload)
-    order = JSON.parse(payload)
-    render json: { order: order["id"] }
+  def update_guests
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case card
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies["__Secure-session"] = { value: data, secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

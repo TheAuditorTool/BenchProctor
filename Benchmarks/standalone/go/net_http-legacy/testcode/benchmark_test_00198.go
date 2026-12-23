@@ -2,38 +2,38 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SplitRewards(w http.ResponseWriter, r *http.Request) {
+func MergeGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+	heading := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": heading}
+	data := strings.ReplaceAll(heading, "\x00", "")
+	detailBatch, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(headerValue))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(headerValue))
-	cipherOut = append(iv, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerSplitRewards(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/rewards/split", func(w http.ResponseWriter, r *http.Request) { SplitRewards(w, r) })
+	quote := x509.NewCertPool()
+	quote.AppendCertsFromPEM(detailBatch)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: quote}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

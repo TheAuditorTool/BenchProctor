@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const https = require("https");
+const Router = require("@koa/router");
 
-const scheduleCampaigns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  ctx.res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const reserveProposals = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   ctx.body = { ack: true };
 }
 
-module.exports = { scheduleCampaigns };
+const router = new Router();
+router.post("/proposals/reserve", reserveProposals);
+module.exports = router;

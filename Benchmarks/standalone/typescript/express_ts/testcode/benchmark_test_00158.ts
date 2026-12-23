@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as joi from "joi";
 
-export const createTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  net.connect(80, new URL(String(processed)).hostname);
-  res.json({ accepted: true });
+const confirmListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memoRecord = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memoRecord.value;
+  const item = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const segment = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const part = segment("//dir:member[@uid='" + data + "']/dir:team", item, true);
+  res.json({ found: Boolean(part) }); return;
 }
+
+export default confirmListings;

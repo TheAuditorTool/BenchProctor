@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "csv"
 
-class ReviewMemberships < Sinatra::Base
+class ReconcilePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +18,17 @@ class ReviewMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/memberships/review" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    unless data =~ /\A(asc|desc|name|created)\z/
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    unless data =~ /\A[^<>]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    $stderr.puts("action=" + processed.to_s)
-    content_type :json
-    JSON.generate({ logged: true })
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

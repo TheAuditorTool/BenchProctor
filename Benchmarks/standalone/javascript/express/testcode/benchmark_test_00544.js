@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
 
-async function planVehicles(req, res) {
-  const requestValue = req.body || "";
+async function reviewOrders(req, res) {
+  const requestValue = req.body?.multipart_field || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+  function deriveSheet(sheet) { return String(sheet).normalize("NFC"); }
+  const data = deriveSheet(userInput);
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = planVehicles;
+module.exports = { reviewOrders };

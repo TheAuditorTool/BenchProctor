@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+import csv
 from flask import Blueprint, request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("activate_events", __name__)
+bp = Blueprint("estimate_promotions", __name__)
 
 
-@bp.post("/activate", endpoint="events_activate")
-def activate_events():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % str(json_value)
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return jsonify({'username': username}), 201
+@bp.post("/estimate", endpoint="promotions_estimate")
+def estimate_promotions():
+    requested = request.args.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+    sheet = request.form.get('field', '')
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    data, memo_record, extent = str(sheet).partition('\x00')
+    element = str(data)
+    if element[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        element = "'" + element
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([element, 'active'])
+    return jsonify({"result": "success", "signature": requested})

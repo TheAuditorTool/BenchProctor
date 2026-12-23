@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { NextFunction, Router } from "express";
 
-export const updateListings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+const estimateOrders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const page: string[] = [];
+  const settleStack = (listingBlock: string): void => { page.push(listingBlock); };
+  String(userInput).split("\n").forEach(settleStack);
+  const data: string = page.join("\n");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/estimate", (req: Request, res: Response, next: NextFunction): void => { estimateOrders(req, res).catch(next); });
+export default router;

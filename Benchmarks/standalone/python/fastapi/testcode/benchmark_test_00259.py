@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from urllib.parse import unquote
+from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
 import jsonschema
+from app_runtime import db
 
 
-async def schedule_stores(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
+router = APIRouter()
+
+
+@router.post("/orders/tally")
+async def tally_orders(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    fragment = request.cookies.get('session_token', '')
+    _request_doc = {'value': fragment}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = unquote(path_value)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    fragment = _request_doc['value']
+    data = ','.join(map(str.strip, str(fragment).split(',')))
+    request.session['data'] = str(data)
+    return {"updated": True}

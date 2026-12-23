@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as joi from "joi";
+import { createClient } from "redis";
 
-export const submitTerms = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("Refresh", "0; url=" + String(processed)).end(); return;
+export const activateMenus = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const subject = String(req.query.format ?? "short");
+  const contentRow = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: note, value: tile } = contentRow.validate(subject);
+  if (note) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", tile);
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(userInput));
+  res.json({ accepted: true });
 }

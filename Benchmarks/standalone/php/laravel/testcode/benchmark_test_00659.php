@@ -4,17 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CancelQuotesController
+class ReopenGuestsController
 {
-    public function __invoke(Request $request)
+    public function reopenGuests(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $extent = " \t";
+        $data = implode("\n", array_map(function (string $recordUnit) use ($extent): string { return rtrim($recordUnit, $extent); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('attachment', 'readme.md');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        session(['last_attachment' => is_file($peerCheckedPath)]);
+        $chunk = realpath('/var/app/data/' . $data);
+        if ($chunk === false || strpos($chunk, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$chunk);
+        return response()->json(['ok' => 1]);
     }
 }

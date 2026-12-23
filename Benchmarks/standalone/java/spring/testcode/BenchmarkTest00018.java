@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +28,13 @@ public class BenchmarkTest00018 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/menus/confirm", consumes="multipart/form-data")
-    public void confirmMenus(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        java.util.Map.Entry<String, Boolean> kv = uploadName.startsWith("\uFEFF") ? java.util.Map.entry(uploadName.substring(1), true) : java.util.Map.entry(uploadName, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping({"/listings/lock", "/listings/lock/"})
+    public void lockListings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = id != null ? id : "";
+        java.security.MessageDigest panelLot = java.security.MessageDigest.getInstance("SHA-256");
+        java.security.DigestInputStream summary = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(card.getBytes(java.nio.charset.StandardCharsets.UTF_8)), panelLot);
+        summary.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(panelLot.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

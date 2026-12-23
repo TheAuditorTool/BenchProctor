@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zlib from "zlib";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +14,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("loans")
 @UseFilters(FailureFilter)
-export class ArchiveFacilitiesController {
-  @Post()
-  async archiveFacilities(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class ListLoansController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listLoans(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const caption = String(channelQuery ?? "web");
+    class TabletRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const blockBatch = new TabletRecord();
+    blockBatch.value = String(caption);
+    const strip = validateSync(blockBatch);
+    if (strip.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const block = blockBatch.value;
+    res.set("X-Channel", block);
+    const item = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = item.value;
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [ArchiveFacilitiesController] })
-export class ArchiveFacilitiesModule {}
+@Module({ controllers: [ListLoansController] })
+export class ListLoansModule {}

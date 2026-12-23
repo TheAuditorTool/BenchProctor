@@ -2,34 +2,32 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
+	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PriceEstimates(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(originValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func SubmitRosters(w http.ResponseWriter, r *http.Request) {
+	_, portion, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	strongDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerPriceEstimates(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /estimates/price", func(w http.ResponseWriter, r *http.Request) { PriceEstimates(w, r) })
+	blockRecord := portion.Filename
+	_, _ = bson.Marshal(bson.M{"value": blockRecord})
+	notice := context.WithValue(context.Background(), ctxKey("request_value"), blockRecord)
+	data, _ := notice.Value(ctxKey("request_value")).(string)
+	slot := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", slot))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

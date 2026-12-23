@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
+import requests
 import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/categories/create", methods=["POST"])
-async def create_categories(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
+async def batch_memberships(request: Request, id: str):
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    excerpt = id
+    _request_doc = {'value': excerpt}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+    excerpt = _request_doc['value']
+    parts = []
+    for quote_unit in str(excerpt).split(','):
+        parts.append(quote_unit.strip())
+    data = ','.join(parts)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    return {"updated": True}
+
+
+router.add_api_route("/memberships/batch/{id:path}", batch_memberships, methods=["POST"])

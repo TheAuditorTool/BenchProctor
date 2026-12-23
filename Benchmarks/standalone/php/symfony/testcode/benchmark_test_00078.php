@@ -4,20 +4,32 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'clinics_', path: '/clinics')]
-class ConfirmClinicsController
+class CloseVehiclesController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmClinics(Request $request)
+    #[Route(path: '/vehicles/close', name: 'vehicles_close', methods: ['POST'])]
+    public function closeVehicles(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = base64_decode($userInput);
+        $peerField = (string) $request->headers->get('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
+            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $segment = (string) getenv('INVITE_SIGNING_KEY');
+        if ($segment === '') { return throw new HttpException(503, 'invite verification unavailable'); }
+        $clauseExtent = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $segment, true)), '+/', '-_'), '=');
+        if (!hash_equals($clauseExtent, $signaturePart)) { return throw new HttpException(403, 'invalid invite'); }
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "erb"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CreateCollections < Sinatra::Base
-  enable :sessions
+class ReserveCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +18,19 @@ class CreateCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    data = +""
-    data << user_input.to_s
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:expanded] || "no").to_s
+    clause = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    listing_card = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless listing_card.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    content_type :json
+    JSON.generate({ expanded: clause, logged: true })
   end
 end

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import logging
+import urllib.parse
+from flask import Blueprint, make_response
 from flask import request, jsonify
-import re
+from marshmallow import Schema, fields
 
 
-logging.basicConfig(level=logging.INFO)
+bp = Blueprint("show_itineraries", __name__)
 
-class FinalizeClaims(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        strip_value = lambda v: v.strip()
-        data = strip_value(tag_value)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        logging.info('User action: ' + str(processed))
-        return jsonify({"result": "success"})
+
+@bp.post("/show", endpoint="itineraries_show")
+def show_itineraries():
+    snapshot = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+    phrase_page = list(str(snapshot).split(','))
+    memo = []
+    while phrase_page:
+        memo.append(phrase_page.pop(0).strip())
+    data = ','.join(memo)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

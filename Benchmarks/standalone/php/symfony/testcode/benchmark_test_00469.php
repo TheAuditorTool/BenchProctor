@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'enrollments_', path: '/enrollments')]
-class SplitEnrollmentsController
+class PlanAssetsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitEnrollments(Request $request, Connection $conn)
+    public function planAssets(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $field['value'];
+        $peerField = (string) $request->headers->get('X-Panel', 'status');
+        $remarkLot = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $sentence = $remarkLot[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $title = 0; $cell = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $title, $cell, 30);
+        return new JsonResponse(["panel" => $sentence, "committed" => true]);
     }
 }

@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/venues/duplicate', methods: ['POST'])]
-class DuplicateVenuesController
+class ReviewTasksController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tasks/review', name: 'tasks_review', methods: ['POST'])]
+    public function reviewTasks(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $cell = (string)$data;
-        if ($cell !== '' && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $cell = "'" . $cell; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$cell, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $notice = " \t";
+        $data = implode("\n", array_map(function (string $paragraphUnit) use ($notice): string { return rtrim($paragraphUnit, $notice); }, explode("\n", (string) $userInput)));
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $field = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (string)$data);
+        $passage = $field->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($passage)], 200);
     }
 }

@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "rexml/document"
 
-class BatchJobs < Sinatra::Base
+class ListPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +19,17 @@ class BatchJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    data = +""
+    data << user_input.to_s
+    unless data =~ /^[a-zA-Z0-9 _.%~\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    settings.set(:announcement, parsed_num.to_s)
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

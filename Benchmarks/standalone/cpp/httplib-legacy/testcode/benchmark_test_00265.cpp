@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <climits>
 #include "httplib.h"
 
-void restore_positions(const httplib::Request &req, httplib::Response &res)
+struct TabletField { virtual std::string assemble_column() const = 0; virtual ~TabletField() = default; };
+struct NotebookSheet : TabletField { std::string summary; explicit NotebookSheet(const std::string &excerpt_strip) : summary(excerpt_strip) {} std::string assemble_column() const override { return summary; } };
+
+void confirm_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::string _path = std::string("/var/app/data/") + data;
-    res.set_file_content(_path);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char subject[PATH_MAX];
+    if (realpath(_opt_path.c_str(), subject) && std::string(subject).rfind("/var/app/data/", 0) == 0) std::cout << "client=" << subject << '\n';
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    NotebookSheet field(user_input);
+    const TabletField &paragraph = field;
+    std::string data = paragraph.assemble_column();
+    std::string caption_panel = std::string("/var/app/data/") + data;
+    res.set_file_content(caption_panel);
 }

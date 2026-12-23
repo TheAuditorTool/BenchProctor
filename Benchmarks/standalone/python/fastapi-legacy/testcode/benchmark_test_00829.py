@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import json
-from pydantic import BaseModel
+from fastapi import Request
 from fastapi.responses import JSONResponse
-from app_runtime import db
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.api_route("/assets/batch", methods=["POST"])
-async def batch_assets(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+async def assign_expenses(request: Request):
+    requested = request.query_params.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    title = request.headers.get('host', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = ','.join(map(str.strip, str(title).split(',')))
+    request.app.state.active_tenant = str(data)
+    return {"updated": True, "threshold": requested}

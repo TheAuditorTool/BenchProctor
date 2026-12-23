@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Module, Post, Query, Req, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestorePeriodsController {
-  @RequestMapping({ path: "restore", method: RequestMethod.POST })
-  async restorePeriods(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ReopenCarriersController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async reopenCarriers(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const excerpt = String(scaleQuery ?? "1.5");
+    const tilePart = parseFloat(String(excerpt));
+    res.set("X-Scale", String(tilePart));
+    const data = String(userInput).split(",").map((content) => content.trim()).join(",");
+    const fragment = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
+    if (!fragment.success) { throw new BadRequestException({error:"invalid"}); }
+    const page = fragment.data;
+    req.session.data = String(page);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RestorePeriodsController] })
-export class RestorePeriodsModule {}
+@Module({ controllers: [ReopenCarriersController] })
+export class ReopenCarriersModule {}

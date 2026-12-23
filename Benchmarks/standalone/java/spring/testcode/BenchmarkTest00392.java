@@ -28,10 +28,25 @@ public class BenchmarkTest00392 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/installments/split", "/installments/split/"}, method = RequestMethod.GET)
-    public void splitInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + acceptValue + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    record CasebookLeaf(String payload) {
+        CasebookLeaf { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping("/agreements/create/{*pathId}")
+    public void createAgreements(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = pathId.replaceFirst("^/", "");
+        CasebookLeaf payload = new CasebookLeaf(draft);
+        String data = payload.payload();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] fragmentRecord = new byte[12]; new java.security.SecureRandom().nextBytes(fragmentRecord);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 extent = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        extent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), fragmentRecord));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[extent.getOutputSize(plain.length)];
+        int tile = extent.processBytes(plain, 0, plain.length, sealed, 0);
+        extent.doFinal(sealed, tile);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

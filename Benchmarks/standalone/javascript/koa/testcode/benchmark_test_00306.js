@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
 const Router = require("@koa/router");
 
-const duplicateVisits = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+const reassignEnrollments = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const field = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(field);
+  const userInput = field.value;
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/visits/duplicate", duplicateVisits);
+router.post("/reassign", reassignEnrollments);
 module.exports = router;

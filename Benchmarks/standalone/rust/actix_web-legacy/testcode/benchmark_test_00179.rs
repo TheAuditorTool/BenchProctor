@@ -1,35 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_dispatches(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
+pub async fn show_leads(req: HttpRequest) -> HttpResponse {
+    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let data: String = upload_name.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| upload_name.clone());
-    use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_DATA_KEY").unwrap_or_default()).unwrap_or_default();
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
+    let strip = std::collections::HashMap::from([("value", tag_header.clone())]);
+    let data = strip.get("value").cloned().unwrap_or_default();
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
     let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (iv, body) = sealed.split_at(8);
-        if let Ok(legacy) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&legacy_key, iv) {
-            let plain = legacy.decrypt_padded_vec_mut::<Pkcs7>(body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
+    if sealed.len() > 12 {
+        let (snapshot_unit, sealed_body) = sealed.split_at(12);
+        let (sample, block) = snapshot_unit.split_at(4);
+        let detail = Counter64Builder::new().identifier(<[u8; 4]>::try_from(sample).unwrap_or_default()).counter(u64::from_be_bytes(block.try_into().unwrap_or_default())).build();
+        if let Ok(draft_part) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+            let mut fragment = sealed_body.to_vec();
+            if let Ok(plain) = OpeningKey::new(draft_part, detail).open_in_place(Aad::empty(), &mut fragment) {
+                log::info!("archived token opened, {} bytes", plain.len());
+            }
         }
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/dispatches/close", actix_web::web::post().to(close_dispatches));
 }

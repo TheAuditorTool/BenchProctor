@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <stdexcept>
+#include <regex>
+#include <algorithm>
+#include <libpq-fe.h>
 
-void settle_periods(int, char **)
+void update_benefits(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string listing = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string sentence_stack = std::string("UPDATE users SET locked = 0 WHERE name = '") + listing + "'";
+    PGresult *_pgr = PQexecParams(_pgc, sentence_stack.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
 }

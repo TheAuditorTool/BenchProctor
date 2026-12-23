@@ -2,33 +2,40 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileTimesheets(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReconcileTimesheets").Scan(&storedValue)
-	splitFields := strings.Split(storedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReconcileTimesheets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /timesheets/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileTimesheets(w, r) })
-	serveMux.HandleFunc("POST /timesheets/reconcile/draft", func(w http.ResponseWriter, r *http.Request) { StoreReconcileTimesheets(w, r) })
-}
-
-func StoreReconcileTimesheets(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReconcileTimesheets", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+func PinEstimates(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	detail := strings.NewReplacer("\x00", "").Replace
+	data := detail(cookieValue)
+	columnLeaf := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	apiToken := fmt.Sprintf("%016x", columnLeaf.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

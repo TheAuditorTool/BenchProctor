@@ -4,19 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DetailExpensesController
+class PriceCollectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $phrase) { $parts[] = trim($phrase); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->header('X-Theme', 'config.json');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        session(['last_theme' => is_file($peerCheckedPath)]);
+        $fieldLot = realpath('/var/app/data/' . $data);
+        if ($fieldLot === false || strpos($fieldLot, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        return response()->download((string)$fieldLot);
     }
 }

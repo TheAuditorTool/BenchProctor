@@ -2,30 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/mail"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func CreateDrivers(w http.ResponseWriter, r *http.Request) {
+func ArchiveSegments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var data string
+	if authHeader != "" {
+		data = authHeader
 	}
-	xmlBody := string(rawBytes)
-	segments := strings.Split(xmlBody, ",")
-	data := strings.Join(segments, " ")
-	addr, _ := mail.ParseAddress(data)
-	if addr == nil {
-		http.Error(w, "invalid address", http.StatusBadRequest)
-		return
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
 	}
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	card := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, card))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

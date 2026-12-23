@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
 
-const reconcileAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const restoreWishlists = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const detail: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const postingGroup = String(folderParam).trim();
+    if (!/^[0-9]+$/.test(postingGroup) || Number(postingGroup) >= detail.length) { res.status(403).json({error:"forbidden"}); return; }
+    const sheet = String(detail[Number(postingGroup)]);
+    res.set("X-Folder", sheet);
+  }
+  const data = String(userInput).split(",").map((listing) => listing.trim()).join(",");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-const router = Router();
-router.post("/reconcile", (req: Request, res: Response, next: NextFunction): void => { reconcileAccounts(req, res).catch(next); });
-export default router;

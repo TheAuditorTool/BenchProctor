@@ -6,21 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void assign_loans(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void rank_orders(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    long long _wide = (long long)_req + 1LL;
-    if (_wide <= 0 || _wide > INT_MAX) return;
-    int _alloc = (int)_wide;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = c_passthrough(user_input);
+    char _msg[256];
+    static const char *const column[] = { "Notice: %s", "Hinweis: %s" };
+    const char *passage_leaf = getenv("APP_LOCALE");
+    const char *block = column[passage_leaf != NULL && strncmp(passage_leaf, "de", 2) == 0];
+    snprintf(_msg, sizeof(_msg), block, data);
+    puts(_msg);
 }

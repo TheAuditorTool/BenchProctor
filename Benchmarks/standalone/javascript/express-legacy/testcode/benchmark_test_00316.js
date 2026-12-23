@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function activateDevices(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function scheduleLessons(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const requested = parseInt(userInput, 10);
+  const piece = (requested + 1) | 0;
+  const buf = Buffer.alloc(piece);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { activateDevices };
+module.exports = { scheduleLessons };

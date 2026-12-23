@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "rexml/document"
 
-class ActivateOrdersController < ApplicationController
+class PrioritizeAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +13,17 @@ class ActivateOrdersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_orders
-    user_input = request.headers["X-Custom-Header"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      render json: { error: "forbidden" }, status: 403
+  def prioritize_assets
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tile = ->(notice_batch) { notice_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = tile.call(user_input)
+    unless data =~ /\A[\w\s'.=-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    owned_record = owned_records[position.to_i].to_s
-    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", owned_record.to_i]))
-    render json: { removed: removed }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

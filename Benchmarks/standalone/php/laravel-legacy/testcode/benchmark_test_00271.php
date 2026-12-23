@@ -4,19 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ShowReservationsController
+class PriceLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item !== null) {
-            $price = $item->getAttribute('price');
-        } else { return response()->json(["error" => "not found"], 404); }
-        return response()->json(['price' => $price], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $record) { $parts[] = trim($record); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->header('X-Theme', 'config.json');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        session(['last_theme' => is_file($peerCheckedPath)]);
+        return response()->download('/var/app/data/' . (string)$data);
     }
 }

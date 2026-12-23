@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class SuspendWishlistsController
+class ActivateCouponsController
 {
-    public function suspendWishlists(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $rows = (int) $data;
-        $slotCount = $rows * 8;
-        if (!is_int($slotCount)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray($slotCount);
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateCoupons']) ?: '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateCoupons', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

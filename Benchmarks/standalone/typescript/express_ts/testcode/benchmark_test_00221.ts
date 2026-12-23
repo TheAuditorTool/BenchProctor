@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
-import { Router } from "express";
+import * as fs from "fs";
+import * as joi from "joi";
 
-const assignEstimates = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export const reserveLessons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = text.value;
+  const blockPiece = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: quote, value: excerpt } = blockPiece.validate(data);
+  if (quote) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(excerpt);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/assign", assignEstimates);
-export default router;

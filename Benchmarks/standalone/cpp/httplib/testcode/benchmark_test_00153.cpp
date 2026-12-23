@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdio>
+#include <sstream>
 #include "httplib.h"
 
-struct SuspendPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SuspendPayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    std::string user_input = req.get_param_value("id");
+    std::ostringstream row;
+    row << user_input;
+    std::string data = row.str();
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
+}
+
+void register_update_registrations(httplib::Server &svr)
+{
+    svr.Post("/registrations/update", [](const httplib::Request &req, httplib::Response &res) { update_registrations(req, res); });
 }

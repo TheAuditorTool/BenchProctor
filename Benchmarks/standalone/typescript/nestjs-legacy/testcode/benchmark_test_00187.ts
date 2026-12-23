@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "portfolios", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitSubscriptionsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async splitSubscriptions(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    http.get(data);
+export class NotifyPortfoliosController {
+  @Post("notify")
+  async notifyPortfolios(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const remark = String(userInput).split(',').filter((noticePart) => noticePart.length > 0);
+    const data = remark.join(' ');
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [SplitSubscriptionsController] })
-export class SplitSubscriptionsModule {}

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function holdVouchers(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function rateTeams(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (updateCause) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const notice = crypto.randomBytes(12);
+  const sheetPart = crypto.createCipheriv("chacha20-poly1305", blockKey, notice, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(sheetPart).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([notice, sheetPart.getAuthTag()])));
+  res.json({ done: true });
 }
 
-module.exports = { holdVouchers };
+module.exports = { rateTeams };

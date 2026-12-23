@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const archiveRegistrations = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const rateDiscounts = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  process.stderr.write("user action: " + String(processed) + "\n");
-  ctx.body = { ack: true };
+  const data = decodeURIComponent(userInput);
+  const text = String(ctx.query.city ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const phraseItem = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(text);
+  ctx.set("X-City", Object.keys(phraseItem ?? {}).length > 0 ? "listed" : "new");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-module.exports = { archiveRegistrations };
+const router = new Router();
+router.post("/rate", rateDiscounts);
+module.exports = router;

@@ -1,12 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
+import os
+from itsdangerous import URLSafeSerializer
+import jwt
+from app_runtime import db
 
 
-def close_channels(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
-    data = options['value']
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True})
+class TallyEvents(View):
+    def post(self, request):
+        requested = request.GET.get('badge', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
+        element = request.META.get('HTTP_AUTHORIZATION', '')
+        quote_slip = []
+        for token in str(element).split(','):
+            quote_slip.append(token.strip())
+        data = ','.join(quote_slip)
+        signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        if not verified:
+            return JsonResponse({'error': 'invalid invite'}, status=403)
+        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

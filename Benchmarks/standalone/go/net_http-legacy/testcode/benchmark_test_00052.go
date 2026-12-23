@@ -3,47 +3,68 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyPromotions(w http.ResponseWriter, r *http.Request) {
+func RateBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	title := r.URL.Query().Get("feed")
+	if title == "" {
+		title = "https://api.svc.cluster/feeds/news"
+	}
+	rowLot, err := url.Parse(title)
+	if err != nil || rowLot.User != nil || strings.ContainsAny(title, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	paragraph := rowLot.Port()
+	if paragraph == "" {
+		switch rowLot.Scheme {
+		case "https":
+			paragraph = "443"
+		case "http":
+			paragraph = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(rowLot.Scheme + "://" + rowLot.Hostname() + ":" + paragraph) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	clause := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if sample, err := clause.Head(title); err == nil {
+		sample.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(sample.StatusCode))
+	}
+	passageBatch := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": passageBatch}
+	var part strings.Builder
+	fmt.Fprintf(&part, "%s", passageBatch)
+	data := part.String()
+	field := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	snapshot, tileUnit := field[data]
+	if !tileUnit {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	remarkSheet := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	recordGroup, err := remarkSheet.Head(snapshot)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	xmlBody := string(rawBytes)
-	splitFields := strings.Split(xmlBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	recordGroup.Body.Close()
+	if recordGroup.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

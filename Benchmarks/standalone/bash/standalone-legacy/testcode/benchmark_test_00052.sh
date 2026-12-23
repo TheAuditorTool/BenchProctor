@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_forecasts() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=""
-  data+="${user_input}"
-  _schema_re='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  echo "data" > "/var/uploads/$processed"
+restore_workorders() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input:0:1048576}"
+  case "$data" in config.json|index.html|readme.md) extent="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  head -c 65536 -- "$extent"
 }
 
-merge_forecasts "$@"
+restore_workorders "$@"

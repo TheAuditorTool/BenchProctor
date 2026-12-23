@@ -2,42 +2,31 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"log"
 	"net/http"
-	"time"
-
-	"gopkg.in/yaml.v3"
+	"regexp"
+	"strings"
 )
 
-func SettlePositions(w http.ResponseWriter, r *http.Request) {
+func SuspendCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var data string
-	if len(forwardedIP) > 0 {
-		data = forwardedIP
-	} else {
-		data = "default"
+	heading := r.Header.Get("X-Campaign")
+	if heading == "" {
+		heading = "none"
 	}
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	sectionCard := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(heading, "****")
+	log.Printf("request campaign=%s", sectionCard)
+	multipartValue := r.FormValue("multipart_field")
+	assembleLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	data := strings.Map(assembleLeaf, multipartValue)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

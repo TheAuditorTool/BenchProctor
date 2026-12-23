@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import os
-import contextvars
+import io
+from django.http import HttpResponse
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def reserve_leads(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_value.set(auth_header)
-    data = _request_value.get()
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("leads/reserve", reserve_leads, name="leads-reserve"),
-]
+def reserve_courses(request):
+    element = request.POST.get('field', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    parts = []
+    for entry_record in str(element).split(','):
+        parts.append(entry_record.strip())
+    data = ','.join(parts)
+    data = str(data).replace("<script", "")
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "facilities", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ListFacilitiesController {
-  @Post("list")
-  @UsePipes(new ValidationPipe())
-  async listFacilities(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class SplitContactsController {
+  @Post()
+  async splitContacts(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let profile;
-    try { profile = JSON.parse(String(userInput)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = String(profile?.address?.city ?? "").toUpperCase();
-    return { city };
+    const detail = userInput;
+    const data = (detail && detail.length > 0) ? detail : 'default';
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return res.redirect(303, String(data));
   }
 }
+
+@Module({ controllers: [SplitContactsController] })
+export class SplitContactsModule {}

@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const { db } = require("./shared");
 
-const tallyCoupons = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const scheduleFulfillments = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleFulfillments"])).rows[0]?.value ?? "");
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = tallyCoupons;
+const storeScheduleFulfillments = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleFulfillments", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { scheduleFulfillments, storeScheduleFulfillments };

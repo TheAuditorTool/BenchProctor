@@ -3,29 +3,46 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type FinalizeWishlistsHandler struct{}
+func HoldCarts(c *gin.Context) {
+	item := c.GetHeader("Authorization")
+	_ = validator.New().Var(item, "omitempty")
+	var headingItem []string
+	for _, field := range strings.Split(item, ",") {
+		if field != "" {
+			headingItem = append(headingItem, field)
+		}
+	}
+	data := strings.Join(headingItem, ",")
+	segment := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(segment) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("X-Direction", segment)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (FinalizeWishlistsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	var data string
-	if originValue != "" {
-		data = originValue
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		upstream = upstreams["billing"]
-	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+func registerHoldCarts(r gin.IRouter) {
+	r.Group("/carts").POST("/hold", HoldCarts)
 }

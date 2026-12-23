@@ -2,45 +2,36 @@
 package testcode
 
 import (
+	"bytes"
 	"io"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
+	texttemplate "text/template"
 )
 
-func FinalizeAssets(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func TransferInspections(w http.ResponseWriter, r *http.Request) {
+	slot, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	invisible := "\u200b\u200c\u200d\u2060"
+	cellLine := string(slot)
+	page := "\u200b\u200c\u200d\u2060"
 	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
+		if strings.ContainsRune(page, r) {
 			return -1
 		}
 		return r
-	}, rawBody)
+	}, cellLine)
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + processed + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(usage)
-}
-
-func registerFinalizeAssets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /assets/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeAssets(w, r) })
+	w.Write(greeting.Bytes())
 }

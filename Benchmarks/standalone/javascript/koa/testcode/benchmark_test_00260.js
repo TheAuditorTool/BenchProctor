@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const Router = require("@koa/router");
 
-const tallyProposals = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const tokenParts = String(data).split(".");
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const tallyReviews = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = userInput;
+  const data = (panel && panel.length > 0) ? panel : 'default';
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const clauseStack = '"' + cell.replace(/"/g, '""') + '"';
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + clauseStack + ",active\r\n";
 }
 
-module.exports = { tallyProposals };
+const router = new Router();
+router.post("/tally", tallyReviews);
+module.exports = router;

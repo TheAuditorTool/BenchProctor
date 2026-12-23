@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct JournalRecord { std::string fragment; };
+struct SettleRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void notify_reviews(const httplib::Request &req, httplib::Response &res)
+void SettleRentalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    JournalRecord block_page{user_input};
+    std::string data = block_page.fragment;
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "SHA3-256", nullptr);
+    unsigned char _digest[64];
+    unsigned int block = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &block, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_notify_reviews(httplib::Server &svr)
-{
-    svr.Post("/reviews/notify", [](const httplib::Request &req, httplib::Response &res) { notify_reviews(req, res); });
 }

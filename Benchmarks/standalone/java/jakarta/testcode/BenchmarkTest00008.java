@@ -34,15 +34,18 @@ public class BenchmarkTest00008 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveTransfers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = String.join(" ", uaValue.split("[ \\t]+"));
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response reconcileListings(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        java.util.Map<String, String> segmentGroup = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        segmentGroup.putAll(java.util.Map.of("value", clause));
+        String data = segmentGroup.get("value");
+        com.fasterxml.jackson.databind.ObjectMapper subject = new com.fasterxml.jackson.databind.ObjectMapper();
+        subject.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object strip = subject.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", strip != null ? strip.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

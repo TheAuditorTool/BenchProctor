@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class UnlockStoresController
+class CloseBudgetsController
 {
-    public function __invoke(Request $request)
+    public function closeBudgets(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        session(['data' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $row = max(0, min((int)$data, 1048576));
+        $rows = (int) $row;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/payments")
 @Validated
 public class BenchmarkTest00212 {
     @InitBinder
@@ -30,13 +28,18 @@ public class BenchmarkTest00212 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/review", name = "payments.review")
-    public void reviewPayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = String.join(" ", forwardedIp.split("[ \\t]+"));
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @GetMapping("/portfolios/show")
+    public void showPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data;
+        if (content.length() > 65536) { data = content.substring(0, 65536); }
+        else { data = content; }
+        byte[] itemPart = new byte[8];
+        try (java.io.InputStream outline = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { outline.readNBytes(itemPart, 0, 8); }
+        long randValue = java.nio.ByteBuffer.wrap(itemPart).getLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_refunds() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  if [[ ! "$user_input" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$user_input"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$bounded_val
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+pause_lots() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  for subject in "$user_input" ""; do if [ -n "$subject" ]; then data="$subject"; break; fi; done
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-summarize_refunds "$@"
+pause_lots "$@"

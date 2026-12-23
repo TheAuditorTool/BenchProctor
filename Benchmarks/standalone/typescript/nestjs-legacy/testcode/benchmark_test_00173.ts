@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeBalancesController {
-  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
-  async summarizeBalances(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
-    return { fingerprint };
+export class SubmitExpensesController {
+  @Post()
+  async submitExpenses(@Headers("x-forwarded-host") forwardedHost: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(column))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", column);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [SummarizeBalancesController] })
-export class SummarizeBalancesModule {}
+@Module({ controllers: [SubmitExpensesController] })
+export class SubmitExpensesModule {}

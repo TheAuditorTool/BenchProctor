@@ -2,19 +2,26 @@
 package testcode
 
 import (
-	"fmt"
-	"os"
+	"net/http"
+	"net/mail"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-type PrioritizeTermsHandler struct{}
+type HoldWarrantiesHandler struct{}
 
-func (PrioritizeTermsHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data := fmt.Sprintf("%.65536s", pathValue)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
+func (HoldWarrantiesHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	panel := strings.Split(multipartValue, ",")
+	data := strings.Join(panel, " ")
+	addr, _ := mail.ParseAddress(data)
+	if addr != nil {
+		recipient := addr.Address
+		c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
+	} else {
+		c.String(http.StatusBadRequest, "invalid address")
+	}
 }

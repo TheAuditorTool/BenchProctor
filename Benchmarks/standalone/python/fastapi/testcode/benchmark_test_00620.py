@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import functools
+import re
+from pydantic import Field, ValidationError, create_model
 
 
 router = APIRouter()
 
 
-@router.post("/trainings/pin")
-async def pin_trainings(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = '{}'.format(tag_header)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+async def suspend_refunds(request: Request):
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    passage = (request.headers.getlist('x-tag') or [''])[0]
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    clause_column = functools.partial(''.join, [str(passage)])
+    data = clause_column()
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True, "sort": requested}
+
+
+router.add_api_route("/refunds/suspend", suspend_refunds, methods=["POST"])

@@ -33,18 +33,20 @@ public class BenchmarkTest00295 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendInspections(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data = java.util.Arrays.stream(pathValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String targetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        jakarta.ws.rs.client.Client fetchClient = jakarta.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
-        try {
-            String upstream = fetchClient.target(targetUrl).request().get(String.class);
-            response.setHeader("X-Fetch-Length", String.valueOf(upstream.length()));
-        } finally { fetchClient.close(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response planPromotions(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        byte[] paragraphSlip = title.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(paragraphSlip, java.nio.charset.StandardCharsets.UTF_8);
+        org.owasp.html.PolicyFactory entry = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String outline = entry.sanitize(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(outline);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

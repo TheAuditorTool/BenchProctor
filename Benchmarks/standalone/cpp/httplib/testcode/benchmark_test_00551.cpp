@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void reschedule_trainings(const httplib::Request &req, httplib::Response &res)
+void reconcile_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, arg);
-        _at += arg.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
-}
-
-void register_reschedule_trainings(httplib::Server &svr)
-{
-    svr.Post("/trainings/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_trainings(req, res); });
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "locale: " << _opt_text << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char _dst[16];
+    std::strcpy(_dst, data.c_str());
+    std::cout << _dst << std::endl;
+    res.set_content("ok", "text/plain");
 }

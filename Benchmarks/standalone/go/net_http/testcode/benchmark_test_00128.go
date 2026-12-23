@@ -2,49 +2,26 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchClaims(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func TransferVenues(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(section)
+	var data string
+	if len(section) > 0 {
+		data = section
+	} else {
+		data = "default"
 	}
-	data := strings.Map(toPlainSpace, acceptValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveEncMac := hmac.New(sha256.New, keyHash[:])
-	archiveEncMac.Write([]byte("enc"))
-	archiveMacMac := hmac.New(sha256.New, keyHash[:])
-	archiveMacMac.Write([]byte("mac"))
-	archiveBlock, err := aes.NewCipher(archiveEncMac.Sum(nil))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	excerptTile := r.URL.Query().Get("view")
+	if excerptTile == "" {
+		excerptTile = "summary"
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	archiveTag := hmac.New(sha256.New, archiveMacMac.Sum(nil))
-	archiveTag.Write(cipherOut)
-	cipherOut = append(cipherOut, archiveTag.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	http.SetCookie(w, &http.Cookie{Name: "__Host-view", Value: excerptTile, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

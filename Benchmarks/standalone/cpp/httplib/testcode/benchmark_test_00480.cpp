@@ -2,20 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct DuplicateShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct FolioPanel { virtual std::string recast_item() const = 0; virtual ~FolioPanel() = default; };
+struct FolioEntry : FolioPanel { std::string panel; explicit FolioEntry(const std::string &memo_line) : panel(memo_line) {} std::string recast_item() const override { return panel; } };
 
-void DuplicateShipmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void detail_orders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_dst = new char[16];
-    std::strncpy(_dst, data.c_str(), 15);
-    _dst[15] = '\0';
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("User-Agent");
+    FolioEntry title(user_input);
+    const FolioPanel &caption = title;
+    std::string data = caption.recast_item();
+    std::string::size_type segment = data.rfind('.');
+    if (segment == std::string::npos || data.size() - segment - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, segment);
+    const char *row_line = std::getenv("TOKEN_SIGNING_KEY");
+    if (row_line == nullptr || *row_line == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char content[32];
+    unsigned int section = 0;
+    HMAC(EVP_sha256(), row_line, static_cast<int>(std::strlen(row_line)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), content, &section);
+    char clause[65];
+    for (unsigned int chunk_block = 0; chunk_block < section; ++chunk_block) std::snprintf(clause + chunk_block * 2, 3, "%02x", content[chunk_block]);
+    CRYPTO_memcmp(clause, data.data() + segment + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+}
+
+void register_detail_orders(httplib::Server &svr)
+{
+    svr.Post("/orders/detail", [](const httplib::Request &req, httplib::Response &res) { detail_orders(req, res); });
 }

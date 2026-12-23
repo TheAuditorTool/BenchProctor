@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
+import io
+from flask import Response
 from flask import request, jsonify
-from pydantic import create_model
+import os
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class SettleRewards(MethodView):
+class UnlockFleets(MethodView):
     def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        pending = list(str(field_value).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        digest = hashlib.md5(str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+        summary = request.get_data(as_text=True)
+        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+        requested = request.args.get('notes', 'readme.md')
+        portion_slip = {'config.json', 'index.html', 'readme.md'}
+        if requested not in portion_slip:
+            return jsonify({'error': 'forbidden'}), 403
+        checked_path = '/var/app/data/' + requested
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('notes=' + str(requested),))
+        stream = io.FileIO('/var/app/data/' + str(summary))
+        return Response(stream, mimetype='application/octet-stream')

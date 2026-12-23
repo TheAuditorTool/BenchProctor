@@ -4,21 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class NotifyStoresController
+class EstimateBudgetsController
 {
-    #[Route(path: '/stores/notify', name: 'stores_notify', methods: ['POST'])]
-    public function notifyStores(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $element = ['value' => $userInput];
+        $data = $element['value'] ?? '';
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
     }
 }

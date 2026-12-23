@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "appointments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferAppointmentsController {
-  @Post("transfer")
-  async transferAppointments(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
+export class ListArticlesController {
+  @Post()
+  async listArticles(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ListArticlesController] })
+export class ListArticlesModule {}

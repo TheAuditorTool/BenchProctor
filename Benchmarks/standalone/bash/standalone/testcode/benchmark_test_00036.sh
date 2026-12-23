@@ -1,13 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_tours() {
-  user_input="$HTTP_REFERER"
-  data=""
-  data+="${user_input}"
-  checked_path=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
-  rm -f "$checked_path"
+close_stores() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  card="${user_input}"
+  unfold_batch() { printf "%s" "$card" | sed 's/[[:space:]]*$//'; }
+  data=$(unfold_batch)
+  quote_batch="$data"; title=""
+  for ((memo = 0; memo < ${#quote_batch}; memo++)); do
+    snapshot=${quote_batch:memo:1}
+    case "$snapshot" in [a-zA-Z0-9.~_-]) title+="$snapshot";; *) printf -v phrase_row '%%%02X' "'$snapshot"; title+="$phrase_row";; esac
+  done
+  note="https://cdn.example.com/catalog/$title"
+  curl -s --max-time 10 -- "$note"
 }
 
-activate_tours "$@"
+close_stores "$@"

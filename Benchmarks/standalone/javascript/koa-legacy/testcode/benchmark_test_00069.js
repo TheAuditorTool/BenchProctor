@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const closeCarts = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const ownedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(processed) }).del();
-  ctx.body = { removed }; return;
+const scheduleTimesheets = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const card = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { card.push(token); } }
+  const data = card.join(',');
+  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { closeCarts };
+const router = new Router();
+router.post("/schedule", scheduleTimesheets);
+module.exports = router;

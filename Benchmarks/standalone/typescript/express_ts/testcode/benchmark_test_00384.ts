@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
+import { Router } from "express";
+import Ajv from "ajv";
 
-const approveEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const notifyDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const entry = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(entry)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", entry);
+  const extentSlip: string = String(userInput);
+  const fragment: string[] = [];
+  let section = 0;
+  while (section < extentSlip.length) { fragment.push(extentSlip.slice(section, section + 4096)); section += 4096; }
+  const data: string = fragment.join('');
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }
 
-export default approveEnrollments;
+const router = Router();
+router.post("/notify", notifyDiscounts);
+export default router;

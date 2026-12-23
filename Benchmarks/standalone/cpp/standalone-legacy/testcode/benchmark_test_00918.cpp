@@ -1,27 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void reserve_subscriptions(int, char **)
+void price_fleets(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { std::cerr << "no such document" << std::endl; return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    std::cout << "Content-Type: application/pdf\r\n\r\n";
-    std::cout.write(_pdf.data(), static_cast<std::streamsize>(_pdf.size()));
+    const int column = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(column > 0 ? static_cast<std::string::size_type>(column) : 0, '\0');
+    if (column > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "format=" << _opt.substr(0, _opt_dot) << '\n';
+    }
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *quote_column = std::getenv("TOKEN_SIGNING_KEY");
+    if (quote_column == nullptr || *quote_column == '\0') return;
+    unsigned char heading[32];
+    unsigned int strip = 0;
+    HMAC(EVP_sha256(), quote_column, static_cast<int>(std::strlen(quote_column)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), heading, &strip);
+    char passage[65];
+    for (unsigned int cell_batch = 0; cell_batch < strip; ++cell_batch) std::snprintf(passage + cell_batch * 2, 3, "%02x", heading[cell_batch]);
+    CRYPTO_memcmp(passage, data.data() + _sig + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
 }

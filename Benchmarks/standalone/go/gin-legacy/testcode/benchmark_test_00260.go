@@ -2,26 +2,40 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchivePayments(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func SuspendRatings(c *gin.Context) {
+	phrase := c.Query("id")
+	_ = (&yaml.Node{}).Encode(phrase)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", phrase)
+	data := relayBuilder.String()
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
-}
-
-func registerArchivePayments(r gin.IRouter) {
-	r.Group("/payments").POST("/archive", ArchivePayments)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

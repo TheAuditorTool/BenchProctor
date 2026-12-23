@@ -2,35 +2,58 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateBudgets(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+func PrioritizeReturns(c *gin.Context) {
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		sheet := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(pieceEntry *jwt.Token) (interface{}, error) {
+			shipmentSecret := sheet[fmt.Sprint(pieceEntry.Header["kid"])]
+			if shipmentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(shipmentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+	var phrase struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&phrase)
+	entry := phrase.Variables["input"]
+	_ = jwt.MapClaims{"value": entry}
+	var tile []string
+	for _, subjectPage := range strings.Split(entry, ",") {
+		if subjectPage != "" {
+			tile = append(tile, subjectPage)
+		}
+	}
+	data := strings.Join(tile, ",")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

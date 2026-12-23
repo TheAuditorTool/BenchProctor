@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
-import jsonschema
+from fastapi import Request
+import os
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
+async def show_pledges(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_pledges',)) or {'value': ''})['value']
+    parts = str(stored_value).split(',')
+    data = ' '.join(parts)
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
-router = APIRouter()
 
-
-@router.api_route("/contracts/extend", methods=["POST"])
-async def extend_contracts(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = upload_text if upload_text else 'default'
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return {"updated": True, "page": page}
+async def store_show_pledges(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_pledges', draft))
+    return JSONResponse({'saved': True}, status_code=200)

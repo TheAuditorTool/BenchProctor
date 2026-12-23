@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import io
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def update_itineraries(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
-
-
-urlpatterns = [
-    path("itineraries/update", update_itineraries, name="itineraries-update"),
-]
+class NotifyCampaigns(View):
+    def post(self, request):
+        column = request.POST.get('multipart_field', '')
+        column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+        data = '%s' % (column,)
+        record_card = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+        slot = record_card.get(str(data))
+        value = slot.upper()
+        return JsonResponse({'plan': value}, status=200)

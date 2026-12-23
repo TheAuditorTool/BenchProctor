@@ -6,15 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
 
-void show_payouts(int argc, char **argv)
+void close_allocations(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long part = 0;
+    const char *memo_tile = getenv("CONTENT_LENGTH");
+    if (memo_tile != NULL) part = strtol(memo_tile, NULL, 10);
+    if (part > 0) {
+        size_t content = (size_t)part < sizeof(user_input_buf) - 1 ? (size_t)part : sizeof(user_input_buf) - 1;
+        size_t notice = fread(user_input_buf, 1, content, stdin);
+        user_input_buf[notice] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *note = fmemopen(data, sizeof(data) - 1, "w");
+    if (note != NULL) { fputs(user_input, note); fclose(note); }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    char _first = _p[0];
+    printf("%c\n", _first);
 }

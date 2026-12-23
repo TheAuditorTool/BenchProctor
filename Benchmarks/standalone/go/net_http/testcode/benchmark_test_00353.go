@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"html"
+	"bytes"
+	"fmt"
+	"html/template"
 	"net/http"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func PinEnrollments(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type ActivateQuotesHandler struct{}
+
+func (ActivateQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Get("Referer")
+	var outlineBlock strings.Builder
+	fmt.Fprintf(&outlineBlock, "%s", panel)
+	data := outlineBlock.String()
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(tagHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	w.Write(bioPage.Bytes())
+}
+
+func registerActivateQuotes(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /quotes/activate", ActivateQuotesHandler{})
 }

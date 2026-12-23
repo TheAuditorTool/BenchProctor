@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class BatchContacts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PausePayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +20,13 @@ class BatchContacts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:offset] || "0").to_s
+    detail = Integer(peer_field_value, exception: false).to_s
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ offset: detail, updated: updated })
   end
 end

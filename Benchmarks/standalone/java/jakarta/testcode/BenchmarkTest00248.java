@@ -37,13 +37,15 @@ public class BenchmarkTest00248 {
     @Path("/")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceTerms(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map<String, String> fields = java.util.Map.of("value", rawData);
-        String data = fields.getOrDefault("value", "");
-        String digestHex = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response reservePackages(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        byte[] sentencePanel = draft.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(sentencePanel, java.nio.charset.StandardCharsets.UTF_8);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

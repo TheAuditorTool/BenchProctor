@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import logging
+import re
 from flask import request, jsonify
-import subprocess
-from marshmallow import Schema, fields
+import io
 
 
-class AssignPartners(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-        data, _sep, _rest = str(accept_value).partition('\x00')
-        subprocess.call(['echo', data], shell=False)
-        return jsonify({"result": "success"})
+logging.basicConfig(level=logging.INFO)
+
+def assign_shifts():
+    tile = (request.form.getlist('tags') or [''])[0]
+    summary_field = io.StringIO()
+    summary_field.write(str(tile))
+    data = summary_field.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/shifts/assign", view_func=assign_shifts, methods=["POST"])

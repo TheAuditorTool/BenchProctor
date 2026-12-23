@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const rateDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateDiscounts"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+export const estimatePrograms = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.payload as string) || "";
+  const resolveBlock = (item: string): string => item.trim();
+  const data: string = resolveBlock(userInput);
+  const ownerParam = String(req.query.owner ?? "none");
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
-
-export const storeRateDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateDiscounts", draft]);
-  res.json({ saved: true });
-};

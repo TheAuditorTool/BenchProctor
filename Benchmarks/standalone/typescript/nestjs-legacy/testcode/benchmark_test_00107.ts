@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,15 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class BatchPayoutsController {
-  @Post("batch")
-  async batchPayouts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+export class RescheduleContactsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleContacts(@Headers("x-custom-header") hdr: string, @Query("note") noteQuery: string): Promise<unknown> {
     const userInput = hdr || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+    const noteParam = String(noteQuery ?? "");
+    if (noteParam) {
+      const noteProcessed = shared.sanitizeHtml(noteParam);
+      return "<p>" + noteProcessed + "</p>";
+    }
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
+
+@Module({ controllers: [RescheduleContactsController] })
+export class RescheduleContactsModule {}

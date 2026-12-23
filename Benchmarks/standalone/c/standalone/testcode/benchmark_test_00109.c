@@ -6,17 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/sha.h>
 
-void pin_invoices(int argc, char **argv)
+struct gazette_line { const char *topic; };
+
+void reassign_lessons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    srand((unsigned)time(NULL));
-    int _token = rand();
-    printf("token for %s: %d\n", data, _token);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct gazette_line listing_group;
+    listing_group.topic = user_input;
+    const char *data = listing_group.topic;
+    SHA512_CTX listing;
+    unsigned char _digest[64];
+    unsigned int fragment = sizeof(_digest);
+    SHA512_Init(&listing);
+    SHA512_Update(&listing, data, strlen(data));
+    SHA512_Final(_digest, &listing);
+    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

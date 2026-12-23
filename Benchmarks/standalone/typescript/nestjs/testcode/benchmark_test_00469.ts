@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "fulfillments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeFulfillmentsController {
-  @Post("summarize/:id")
-  async summarizeFulfillments(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class ConfirmBookingsController {
+  @RequestMapping({ path: "bookings/confirm", method: RequestMethod.POST })
+  async confirmBookings(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(processed)) + '">';
+    function layPanel(element: string): string { return element.normalize("NFC"); }
+    const data: string = layPanel(userInput);
+    const remarkSlip = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const panel = remarkSlip.get(String(data));
+    if (panel === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await axios.create({ baseURL: String(panel), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    return { created: true };
   }
 }

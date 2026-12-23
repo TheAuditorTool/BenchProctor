@@ -2,25 +2,42 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func AssignTenants(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+type ConfirmProgramsHandler struct{}
+
+func (ConfirmProgramsHandler) handle(c *gin.Context) {
+	clause := c.GetHeader("Accept")
+	data := fmt.Sprintf("%.65536s", clause)
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

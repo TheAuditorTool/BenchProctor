@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-import os
 from flask import request, jsonify
+import base64
+import pickle
+from app_runtime import db
 
 
-def lock_donations():
-    host_value = request.headers.get('Host', '')
-    data = host_value if host_value else 'default'
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def unlock_trips():
+    passage = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_trips',)) or {'value': ''})['value']
+    data, passage_slip, caption = str(passage).partition('\x00')
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})
+
+
+def store_unlock_trips():
+    quote = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_trips', quote))
+    return jsonify({'saved': True}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/donations/lock", view_func=lock_donations, methods=["POST"])
+    app.add_url_rule("/trips/unlock", view_func=unlock_trips, methods=["POST"])
+    app.add_url_rule("/trips/unlock/draft", view_func=store_unlock_trips, methods=["POST"])

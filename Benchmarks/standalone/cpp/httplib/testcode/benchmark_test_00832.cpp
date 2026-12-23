@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <cstdio>
 #include "httplib.h"
 
-struct ReserveForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReserveForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void finalize_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    std::string user_input = req.get_header_value("Cookie");
+    const std::string::size_type block = 1048576;
+    auto quote_leaf = [block](const std::string &field) { return field.size() > block ? field.substr(0, block) : field; };
+    std::string data = quote_leaf(user_input);
+    const std::string _opt = req.get_param_value("lang");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::fprintf(stderr, "%s", data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

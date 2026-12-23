@@ -2,38 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blake2b"
 )
 
-type UpdateDriversHandler struct{}
+type ResumeEnrollmentsHandler struct{}
 
-func (UpdateDriversHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ResumeEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	var portion struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&portion); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	sampleEntry := portion.Payload
+	_ = validator.New().Var(sampleEntry, "omitempty")
+	data, _ := strings.CutPrefix(sampleEntry, "\ufeff")
+	chunk := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(chunk[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerUpdateDrivers(serveMux *http.ServeMux) {
-	serveMux.Handle("/drivers/update", UpdateDriversHandler{})
+func registerResumeEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("/enrollments/resume", ResumeEnrollmentsHandler{})
 }

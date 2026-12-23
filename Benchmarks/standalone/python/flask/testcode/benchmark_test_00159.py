@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Blueprint, request, jsonify
 from flask import session
-from flask import request, jsonify
-import jsonschema
+from app_runtime import db
 
 
-def rate_receipts():
-    ua_value = request.headers.get('User-Agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+bp = Blueprint("plan_donations", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/receipts/rate", view_func=rate_receipts, methods=["POST"])
+@bp.post("/donations/plan/<path:path_param>")
+def plan_donations(path_param):
+    requested = request.args.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['folder'] = requested
+    path_value = path_param
+    quote = session.get('owned_records') or []
+    extent_leaf = str(path_value).strip()
+    if not extent_leaf.isdigit() or int(extent_leaf) >= len(quote):
+        return jsonify({'error': 'forbidden'}), 403
+    path_value = str(quote[int(extent_leaf)])
+    ids = [item.strip() for item in str(path_value).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

@@ -2,24 +2,32 @@
 package testcode
 
 import (
-	"html"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleProjects(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pathValue)[1]
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+func ReserveRegistrations(c *gin.Context) {
+	phrase := c.Param("id")
+	_ = (&yaml.Node{}).Encode(phrase)
+	outlineLot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(outlineLot, r) {
+			return -1
+		}
+		return r
+	}, phrase)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
 		return
 	}
-	processed := data
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

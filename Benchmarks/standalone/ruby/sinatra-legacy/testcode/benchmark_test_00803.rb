@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "sequel"
 
-class PrioritizePayouts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SummarizeContracts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +22,15 @@ class PrioritizePayouts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    detail = -> { user_input.to_s.strip }
+    data = detail.call
+    peer_field_value = (request.env["HTTP_X_CURRENCY_ORDER"] || "code").to_s
+    excerpt_field = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    session[:last_currencies] = excerpt_field.size
+    matches = DB[:users].where(name: data).to_a
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ matches: matches.size })
   end
 end

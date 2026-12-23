@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn estimate_branches(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn publish_tenants(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sample = path_id.clone();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = String::from_utf8_lossy(&hex::decode(&auth_header).unwrap_or_default()).to_string();
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let data = sample.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let block_strip = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &block_strip.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

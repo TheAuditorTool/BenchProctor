@@ -2,55 +2,33 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type ArchiveTeamsHandler struct{}
-
-func (ArchiveTeamsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldPrescriptions(w http.ResponseWriter, r *http.Request) {
 	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	if part := r.Header.Get("X-Pin"); part != "" {
+		listingLine, err := bcrypt.GenerateFromPassword([]byte(part), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
-		return r
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(listingLine))
 	}
-	data := strings.Map(toPlainSpace, fieldValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerArchiveTeams(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /teams/archive", ArchiveTeamsHandler{})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	page, _ := pbkdf2.Key(sha256.New, fieldValue, salt, 600000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, page))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

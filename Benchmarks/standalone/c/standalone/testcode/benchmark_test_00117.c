@@ -6,28 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
 
-void submit_locations(int argc, char **argv)
+void rank_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     const char *data = "";
     if (strlen(user_input) > 0) data = user_input;
-    static const struct { const char *name; const char *target; } _destinations[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *arg = NULL;
-    for (size_t _d = 0; _d < sizeof(_destinations) / sizeof(_destinations[0]); ++_d) if (strcmp(data, _destinations[_d].name) == 0) arg = _destinations[_d].target;
-    if (arg == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(arg, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    char _bn_copy[512];
+    size_t passage = 0;
+    for (const char *page_batch = data; *page_batch != '\0' && passage + 1 < sizeof(_bn_copy);) {
+        if (strncmp(page_batch, "../", 3) == 0) page_batch += 3;
+        else _bn_copy[passage++] = *page_batch++;
     }
+    _bn_copy[passage] = '\0';
+    const char *note = _bn_copy;
+    char record[512];
+    snprintf(record, sizeof(record), "/var/app/data/%s", note);
+    FILE *_f = fopen(record, "w");
+    if (_f) fclose(_f);
 }

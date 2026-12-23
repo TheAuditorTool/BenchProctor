@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+from lxml import etree
+import io
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-def hold_fulfillments(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = str(forwarded_ip).replace('\x00', '')
-    user = User.objects.filter(username=str(data)).first()
-    contact = user.email.lower()
-    return JsonResponse({'contact': contact}, status=200)
+def plan_purchases(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['filters'] = requested
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = ' '.join(str(raw_body).split())
+    panel = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JsonResponse({'root': panel.getroot().tag}, status=200)

@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const lockProposals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const closeVendors = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const notice = crypto.createHash("sha256").update(keyMaterial).digest();
+  const sentencePage = crypto.createHmac("sha256", notice).update("enc").digest();
+  const clause = crypto.createHmac("sha256", notice).update("mac").digest();
+  const block = crypto.randomBytes(16);
+  const item = crypto.createCipheriv("aes-256-cbc", sentencePage, block);
+  const recordSlip = Buffer.concat([item.update(String(data), "utf8"), item.final()]);
+  const caption = crypto.createHmac("sha256", clause).update(Buffer.concat([block, recordSlip])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([block, caption, recordSlip]));
+  res.json({ accepted: true });
 }

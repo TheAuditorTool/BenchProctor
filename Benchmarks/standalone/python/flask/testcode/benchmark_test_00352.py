@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import jsonschema
+import csv
+import re
+from dataclasses import dataclass
 from flask import request, jsonify
+import jsonschema
 
 
-def reassign_contracts():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        jsonschema.validate(str(forwarded_host), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = forwarded_host
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return jsonify({"result": "success", "page": page})
+@dataclass
+class JournalUnit:
+    payload: str
+    content_type: str = 'text/plain'
+
+def split_stores():
+    portion = request.headers.get('User-Agent', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    listing_stack = JournalUnit(payload=portion)
+    data = listing_stack.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/stores/split", view_func=split_stores, methods=["POST"])

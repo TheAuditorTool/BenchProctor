@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_seasons() {
-  user_input="$HTTP_USER_AGENT"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$processed'"
+prioritize_units() {
+  user_input="$HTTP_COOKIE"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-unlock_seasons "$@"
+prioritize_units "$@"

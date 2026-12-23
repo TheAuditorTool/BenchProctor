@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from pydantic import create_model
+import zlib
 
 
-def reconcile_packages(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    requests.head(str(header_value), allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+def publish_payments(request):
+    draft = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = '%s' % (draft,)
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JsonResponse({'digest': str(digest)}, status=200)

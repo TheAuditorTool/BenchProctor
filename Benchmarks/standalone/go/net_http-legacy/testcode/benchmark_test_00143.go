@@ -2,44 +2,54 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
 	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferAppointments(w http.ResponseWriter, r *http.Request) {
+type SplitPurchasesHandler struct{}
+
+func (SplitPurchasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	clause := r.Header.Get("Accept")
+	_ = validator.New().Var(clause, "omitempty")
+	contentItem := strings.NewReplacer("\x00", "").Replace
+	data := contentItem(clause)
+	paragraph := r.URL.Query().Get("sheet")
+	if paragraph == "" {
+		paragraph = "spring"
+	}
+	field := "https://cdn.gocdn.net/catalog/" + url.PathEscape(paragraph)
+	title := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if textExtent, err := title.Head(field); err == nil {
+		textExtent.Body.Close()
+		w.Header().Set("X-Sheet-Status", strconv.Itoa(textExtent.StatusCode))
+	}
+	part := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	snapshot, sample := part[data]
+	if !sample {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	dialURL, err := url.Parse(snapshot)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSplitPurchases(serveMux *http.ServeMux) {
+	serveMux.Handle("/purchases/split", SplitPurchasesHandler{})
 }

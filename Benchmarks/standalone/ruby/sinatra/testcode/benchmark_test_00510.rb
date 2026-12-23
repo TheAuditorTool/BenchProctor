@@ -3,13 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "securerandom"
 require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class SubmitLoans < Sinatra::Base
+class ArchiveMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,13 +24,23 @@ class SubmitLoans < Sinatra::Base
   end
   post "/" do
     user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    detail = { "value" => user_input }
+    data = detail.fetch("value", "")
+    peer_field_value = params[:pin].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    strip_unit = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(strip_unit)
+    hasher.update(data.to_s)
+    stored = strip_unit + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

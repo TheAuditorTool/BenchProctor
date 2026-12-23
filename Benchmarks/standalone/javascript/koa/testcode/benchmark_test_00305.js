@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 const joi = require("joi");
 
-const restorePrescriptions = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const archiveRefunds = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const label = String(data).slice(0, 8);
-  const code = Math.floor(Math.random() * 900000) + 100000;
-  ctx.body = { code, label }; return;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { restorePrescriptions };
+module.exports = { archiveRefunds };

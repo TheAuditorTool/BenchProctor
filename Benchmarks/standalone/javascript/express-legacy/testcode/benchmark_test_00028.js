@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
 
-async function splitCampaigns(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.execSync("echo " + processed);
-  res.json({ done: true });
+async function approveCampaigns(req, res) {
+  const userInput = req.body || "";
+  const galleryParam = String(req.query.gallery ?? "");
+  if (galleryParam) {
+    const column = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const fragmentRow = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(fragmentRow) || Number(fragmentRow) >= column.length) { res.status(403).json({error:"forbidden"}); return; }
+    const element = String(column[Number(fragmentRow)]);
+    res.set("X-Gallery", element);
+  }
+  const data = `${userInput}`;
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { splitCampaigns };
+module.exports = approveCampaigns;

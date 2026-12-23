@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn summarize_packages(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = field_value.replace("\t", " ");
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn approve_vehicles(headers: HeaderMap) -> impl IntoResponse {
+    let extent = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = extent.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let memo_line: u32 = data.parse().unwrap_or(0);
+    let remark = (memo_line * 4096) as usize;
+    let part = vec![0u8; remark];
+    log::info!("upload buffer ready, {} bytes", part.len());
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/packages/summarize", axum::routing::post(summarize_packages))
+    axum::Router::new().route("/vehicles/approve", axum::routing::post(approve_vehicles))
 }

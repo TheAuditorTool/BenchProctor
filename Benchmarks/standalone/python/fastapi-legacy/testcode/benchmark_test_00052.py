@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import subprocess
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import jsonschema
+from app_runtime import db
 
 
-async def rank_programs(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data, _sep, _rest = str(forwarded_host).partition('\x00')
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True, "page": page}
+router = APIRouter()
+
+
+@router.post("/confirm")
+async def confirm_carts(request: Request):
+    strip = (await request.body()).decode('utf-8')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = strip.decode('utf-8', 'ignore') if isinstance(strip, bytes) else strip
+    requested = request.query_params.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreTripsController
+class NotifyInspectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->json('variables.input', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $sheet = function ($draftSheet): string { return trim((string) $draftSheet); };
+        $data = $sheet($userInput);
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
+        return response()->json(['name' => $value], 200);
     }
 }

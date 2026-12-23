@@ -4,28 +4,35 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReassignVisits(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
+type PausePeriodsHandler struct{}
+
+func (PausePeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	remark := r.URL.Query().Get("bundle")
+	if remark == "" {
+		remark = "Monitor arm"
 	}
-	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	var slotUnit int64
+	gormDB.Table("products").Where("name = ?", remark).Count(&slotUnit)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(slotUnit, 10))
+	quote := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(quote)
+	data := strings.Join(strings.FieldsFunc(quote, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", cell, time.Now().UTC().Format(time.RFC3339))
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPausePeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /periods/pause", PausePeriodsHandler{})
 }

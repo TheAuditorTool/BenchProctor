@@ -1,37 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from app_runtime import db, db_conn
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/programs/settle")
-async def settle_programs(request: Request):
-    user_id = request.query_params.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    if user is None:
-        return JSONResponse({'error': 'user not found'}, status_code=404)
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+async def reconcile_estimates(request: Request):
+    requested = request.query_params.get('product', '1')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    request.session['product'] = requested
+    summary = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_estimates',)) or {'value': ''})['value']
+    parts = str(summary).split(',')
+    data = ' '.join(parts)
+    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
+    db_conn.commit()
+    return {"updated": True}
+
+
+async def store_reconcile_estimates(request: Request):
+    topic_leaf = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_estimates', topic_leaf))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/estimates/reconcile", reconcile_estimates, methods=["POST"])
+router.add_api_route("/estimates/reconcile/draft", store_reconcile_estimates, methods=["POST"])

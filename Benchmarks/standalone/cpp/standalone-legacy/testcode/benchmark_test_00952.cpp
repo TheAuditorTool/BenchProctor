@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
-struct ContactRecord { const char *name; const char *email; };
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct BulletinColumn { std::string detail; };
 
-void extend_bids(int, char **)
+void publish_plans(int argc, char **argv)
 {
     const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    BulletinColumn entry_panel{user_input};
+    std::string data = entry_panel.detail;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "format=" << _opt_copy.get() << '\n';
+    std::unique_ptr<char[]> _p(new char[16]);
+    std::strcpy(_p.get(), "pending");
+    std::cout << _p.get() << std::endl;
+    _p.reset(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
 }

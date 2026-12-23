@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function extendFleets(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function extendTransfers(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+  const data = nodeUtil.format("%s", userInput);
+  const extent = new URLSearchParams(String(data)).get("token").trim();
+  res.json({ token: extent }); return;
 }
 
-module.exports = { extendFleets };
+module.exports = (app) => {
+  app.route("/transfers/extend").post((req, res, next) => extendTransfers(req, res).catch(next));
+};

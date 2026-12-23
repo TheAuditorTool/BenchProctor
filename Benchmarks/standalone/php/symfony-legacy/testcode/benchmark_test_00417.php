@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class ActivateDeliveriesController
+#[Route(name: 'projects_', path: '/projects')]
+class TrackProjectsController
 {
-    #[Route(path: '/deliveries/activate', name: 'deliveries_activate', methods: ['POST'])]
-    public function activateDeliveries(Request $request)
+    #[Route('/track', methods: ['POST'])]
+    public function trackProjects(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sentence = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($sentence, 200, ['Content-Type' => 'text/html']);
     }
 }

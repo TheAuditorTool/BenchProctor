@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <stdexcept>
+#include <unistd.h>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 
-void batch_carts(int, char **)
+void close_bookings(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_key == nullptr || *_key == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *column = std::getenv("APP_REQUEST_VALUE");
+    std::string data = column ? column : "";
+    EVP_MD *chunk_lot = EVP_MD_fetch(nullptr, "SHA256", nullptr);
+    unsigned char _digest[64];
+    unsigned int remark = 0;
+    int draft = chunk_lot != nullptr && EVP_Digest(data.data(), data.size(), _digest, &remark, chunk_lot, nullptr) == 1;
+    EVP_MD_free(chunk_lot);
+    if (!draft) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

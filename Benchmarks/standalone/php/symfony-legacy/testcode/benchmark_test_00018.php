@@ -4,16 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class RateTripsController
+#[Route(name: 'branches_', path: '/branches')]
+class PriceBranchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/price', methods: ['POST'])]
+    public function priceBranches(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = explode(',', (string) $userInput);
+        $remarkStrip = [];
+        while (count($passage)) { $remarkStrip[] = trim(array_shift($passage)); }
+        $data = implode(',', $remarkStrip);
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $text = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($text), hash_pbkdf2('sha256', (string)$data, $text, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

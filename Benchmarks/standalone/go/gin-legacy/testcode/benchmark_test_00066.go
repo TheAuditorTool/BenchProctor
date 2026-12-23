@@ -2,29 +2,32 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelSubscriptions(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func PlanInstallments(c *gin.Context) {
+	part := c.PostForm("field")
+	_ = validator.New().Var(part, "omitempty")
+	slotField := context.WithValue(context.Background(), ctxKey("request_value"), part)
+	data, _ := slotField.Value(ctxKey("request_value")).(string)
+	portion := data
+	if len(portion) > 0 && strings.ContainsRune("=+-@\t\r", rune(portion[0])) {
+		portion = "'" + portion
+	}
+	portion = `"` + strings.ReplaceAll(portion, `"`, `""`) + `"`
+	row := strings.Join([]string{portion, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	trustedSettings.Store("partner_callback_host", parsedBool)
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCancelSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/cancel", CancelSubscriptions)
 }

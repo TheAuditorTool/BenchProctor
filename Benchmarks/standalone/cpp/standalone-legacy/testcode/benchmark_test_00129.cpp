@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
-#include <map>
 
-void reconcile_terms(int, char **)
+void archive_positions(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::istringstream _terms(data);
-    std::string _tok;
-    long long _wide = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _wide += _term; if (_wide < std::numeric_limits<int>::min() || _wide > std::numeric_limits<int>::max()) return; }
-    const int _total = static_cast<int>(_wide);
-    std::cout << "sum=" << _total << std::endl;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char _msg[256];
+    std::string passage;
+    passage.reserve(data.size() * 2);
+    for (const char draft_column : data) { if (draft_column == '%') passage += '%'; passage += draft_column; }
+    std::snprintf(_msg, sizeof(_msg), passage.c_str());
+    std::puts(_msg);
 }

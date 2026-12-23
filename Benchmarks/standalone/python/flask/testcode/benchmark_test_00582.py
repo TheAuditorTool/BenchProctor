@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request
+import os
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("reserve_suppliers", __name__)
+def show_pickups():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    collect_unit = lambda entry: entry.strip()
+    data = collect_unit(field_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})
 
 
-@bp.post("/suppliers/reserve")
-def reserve_suppliers():
-    xml_value = request.get_data(as_text=True)
-    def values(item):
-        yield item
-    data = next(values(xml_value))
-    return '', 302, {'Location': str(data)}
+def init_app(app):
+    app.add_url_rule("/pickups/show", view_func=show_pickups, methods=["POST"])

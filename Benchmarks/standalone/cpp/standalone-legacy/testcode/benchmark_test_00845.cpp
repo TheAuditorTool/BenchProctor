@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <map>
 
-void notify_warehouses(int, char **)
+void estimate_branches(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    const std::map<std::string, std::string> snapshot = {{"value", user_input}};
+    const auto page_group = snapshot.find("value");
+    std::string data = page_group != snapshot.end() ? page_group->second : std::string();
+    std::string section = data;
+    for (size_t card = section.find("../"); card != std::string::npos; card = section.find("../", card)) section.erase(card, 3);
+    std::string draft = std::string("/var/app/data/") + section;
+    if (FILE *_f = std::fopen(draft.c_str(), "w")) std::fclose(_f);
 }

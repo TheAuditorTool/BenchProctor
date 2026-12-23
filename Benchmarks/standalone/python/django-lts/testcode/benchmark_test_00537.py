@@ -1,23 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-from marshmallow import Schema, fields
+import base64
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-def merge_clinics(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = multipart_value if multipart_value else 'default'
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+def resume_purchases(request):
+    block = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data, row_column, column = str(block).partition('\x00')
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return JsonResponse({"saved": True})

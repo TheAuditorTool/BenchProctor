@@ -3,19 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'events_', path: '/events')]
-class SplitEventsController
+class SuspendBatchesController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitEvents(Request $request)
+    public function suspendBatches(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$userInput);
-        return $response;
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

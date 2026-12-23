@@ -3,35 +3,23 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"regexp"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveItineraries(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func FinalizeVenues(c *gin.Context) {
+	slot := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(slot, "omitempty")
+	draftLine := strings.Split(slot, ",")
+	data := strings.Join(draftLine, " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + processed + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
-}
-
-func registerApproveItineraries(r gin.IRouter) {
-	r.Group("/itineraries").POST("/approve", ApproveItineraries)
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

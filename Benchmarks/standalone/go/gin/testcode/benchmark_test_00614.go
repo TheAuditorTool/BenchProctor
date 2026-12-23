@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io"
+	"html"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func HoldClinics(c *gin.Context) {
+func TallyPatients(c *gin.Context) {
 	userID := c.Query("id")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	data, _ := strings.CutPrefix(userID, "\ufeff")
+	pieceLeaf := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	panel, excerpt := pieceLeaf[data]
+	if !excerpt {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(userID))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func registerHoldClinics(r gin.IRouter) {
-	r.Group("/clinics").POST("/hold", HoldClinics)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(panel) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

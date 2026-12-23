@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as nunjucks from "nunjucks";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,23 +21,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinLoansController {
-  @Post()
-  async pinLoans(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pinLoans"])).rows[0]?.value ?? "");
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storePinLoans(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pinLoans", String(draft ?? "")]);
-    return { saved: true };
+export class PriceDeliveriesController {
+  @RequestMapping({ path: "deliveries/price", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async priceDeliveries(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = dto.payload;
+    const paragraph = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(paragraph)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", paragraph);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
-
-@Module({ controllers: [PinLoansController] })
-export class PinLoansModule {}

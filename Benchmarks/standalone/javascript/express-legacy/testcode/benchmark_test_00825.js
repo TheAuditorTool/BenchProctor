@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function batchWarranties(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+async function prioritizeChannels(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((block) => fs.readFileSync(path.join("/etc/app/tls/certs", block))) });
+  const data = String(userInput).split(",").map((topicExtent) => topicExtent.trim()).join(",");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((phrase) => fs.readFileSync(path.join("/etc/app/tls/certs", phrase))) });
   res.json({ done: true });
 }
 
-module.exports = { batchWarranties };
+module.exports = (app) => {
+  app.route("/channels/prioritize").post((req, res, next) => prioritizeChannels(req, res).catch(next));
+};

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const reconcileAgreements = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const finalizeParcels = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+  const block = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = block.value;
+  const lodash = require("lodash");
+  const fieldCard = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...fieldCard]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/reconcile", reconcileAgreements);
-module.exports = router;
+module.exports = { finalizeParcels };

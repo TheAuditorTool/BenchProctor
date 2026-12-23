@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn pause_segments(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = json_value.replace("\t", " ");
-    use rand::RngCore;
-    let mut _salt = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut _salt);
-    use sha2::Digest;
-    let _digest = sha2::Sha256::new().chain_update(_salt).chain_update(data.as_bytes()).finalize();
-    let password_hash = format!("{}:{}", hex::encode(_salt), hex::encode(_digest));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reserve_guests(headers: HeaderMap) -> impl IntoResponse {
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut paragraph = cookie::Cookie::new("__Secure-timezone", urlencoding::encode(&asked_timezone).into_owned());
+    paragraph.set_path("/");
+    paragraph.set_secure(true);
+    paragraph.set_http_only(true);
+    paragraph.set_same_site(cookie::SameSite::Strict);
+    let title_batch = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:reserve_guests'");
+    tokio::task_local! { static SERIES_ROW: String; }
+    let data = SERIES_ROW.scope(title_batch.clone(), async { SERIES_ROW.with(|value| value.clone()) }).await;
+    let mut session_cookie = cookie::Cookie::new("__Secure-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, paragraph.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+}
+
+pub async fn store_reserve_guests(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let part = form.get("draft").cloned().unwrap_or_default();
+    let Ok(record) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if record.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:reserve_guests", part]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "cgi/escape"
 
-class ResumeInstallmentsController < ApplicationController
+class UnlockBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +11,15 @@ class ResumeInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_installments
-    user_input = (ActiveRecord::Base.with_connection { |conn| conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:resume_installments"])) }).to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
-  end
-
-  def store_resume_installments
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:resume_installments", params[:draft].to_s])) }
-    render json: { saved: true }
+  def unlock_badges
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { logged: true }
   end
 end

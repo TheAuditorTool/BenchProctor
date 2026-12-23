@@ -1,13 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_quotes() {
-  user_input="$HTTP_COOKIE"
-  data=""
-  data+="${user_input}"
-  reset_code=$(printf '%08x%08x%08x%08x' "$SRANDOM" "$SRANDOM" "$SRANDOM" "$SRANDOM")
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+submit_estimates() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  adapt_panel() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(adapt_panel "$user_input")
+  title="${HTTP_X_MONITOR:-status}"
+  case "$title" in
+    status) item_batch="https://api.example.com/status";;
+    catalog) item_batch="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  curl -s --max-time 5 -o /var/app/run/monitor.cache -- "$item_batch"
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-reschedule_quotes "$@"
+submit_estimates "$@"

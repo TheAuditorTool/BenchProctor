@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_returns() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+lock_transfers() {
+  user_input="$(cat /dev/stdin)"
+  quote='^(.*)$'
+  if [[ $user_input =~ $quote ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-archive_returns "$@"
+lock_transfers "$@"

@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
+#include <vector>
+#include <algorithm>
 
-void schedule_inspections(int, char **)
+void duplicate_workorders(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned short _xsubi[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
-    long _token = nrand48(_xsubi);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::vector<std::string> quote = {user_input, std::string()};
+    const auto memo_batch = std::find_if(quote.begin(), quote.end(), [](const std::string &passage) { return !passage.empty(); });
+    std::string data = memo_batch != quote.end() ? *memo_batch : std::string();
+    std::printf(data.c_str());
+    std::printf("\n");
 }

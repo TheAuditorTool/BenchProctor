@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-import re
-from marshmallow import Schema, fields
-from app_runtime import db
+import socket
+import urllib.parse
+from dataclasses import dataclass
+import json
+from pydantic import create_model
 
 
-def batch_bids(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+@dataclass
+class ScrollBatch:
+    payload: str
+    content_type: str = 'text/plain'
+
+def rate_pickups(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    quote = ScrollBatch(payload=json_value)
+    data = quote.payload
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listing_page:
+        listing_page.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return JsonResponse({"saved": True})

@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <cstring>
 
-struct Payload { std::string value; };
-
-void batch_milestones(int, char **)
+void estimate_plans(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input;
+    if (FILE *fragment = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), fragment)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(fragment);
+    }
+    std::string::size_type column_tile = user_input.size();
+    while (column_tile > 0 && (user_input[column_tile - 1] == ' ' || user_input[column_tile - 1] == '\t')) --column_tile;
+    std::string data = user_input.substr(0, column_tile);
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
+    std::puts(_msg);
 }

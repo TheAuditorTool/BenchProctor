@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_agreements() {
-  user_input="`cat /dev/stdin`"
-  data="${user_input//$'\t'/ }"
-  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+restore_purchases() {
+  entry="${HTTP_X_THEME:-classic}"
+  posting_column='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$entry" =~ $posting_column ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$entry" >> /var/app/data/theme_usage.log
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-batch_agreements "$@"
+restore_purchases "$@"

@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"database/sql"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type PrioritizePrescriptionsHandler struct{}
-
-func (PrioritizePrescriptionsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func RateOrders(c *gin.Context) {
+	clause := c.DefaultQuery("bundle", "Monitor arm")
+	var pieceLine int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", clause).Scan(&pieceLine)
+	c.Header("X-Bundle-Count", strconv.FormatInt(pieceLine, 10))
+	notice := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": notice}
+	data := strings.TrimFunc(notice, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tagHeader)
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.JSON(200, gin.H{"code": "OK"})
 }

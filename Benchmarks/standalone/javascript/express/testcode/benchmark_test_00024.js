@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const express = require("express");
+const tls = require("tls");
+const fs = require("fs");
+const joi = require("joi");
 
-async function submitReservations(req, res) {
-  const userInput = req.headers.accept || "";
-  const [data] = String(userInput).split(',');
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function estimateDeposits(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const strip = [];
+  strip.push(String(userInput));
+  const data = strip.join("");
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/submit", submitReservations);
-module.exports = router;
+module.exports = { estimateDeposits };

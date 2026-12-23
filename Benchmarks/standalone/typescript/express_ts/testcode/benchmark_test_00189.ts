@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as shared from "./shared";
+const { db } = shared;
+import Ajv from "ajv";
 
-export const prioritizeBadges = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
-  res.json({ accepted: true });
+export const rescheduleTimesheets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const notice: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const summaryPanel = String(data).trim();
+  if (!/^[0-9]+$/.test(summaryPanel) || Number(summaryPanel) >= notice.length) { res.status(403).json({error:"forbidden"}); return; }
+  const slot = String(notice[Number(summaryPanel)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(slot)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

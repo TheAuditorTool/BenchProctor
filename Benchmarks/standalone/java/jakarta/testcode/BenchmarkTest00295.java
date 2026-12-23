@@ -33,17 +33,24 @@ public class BenchmarkTest00295 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateTours(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(originValue)); }
-        catch (NumberFormatException e) { data = originValue; }
-        if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response cancelMilestones(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String caption = xmlBody;
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(caption, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie recordPanel = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
+        recordPanel.setPath("/");
+        recordPanel.setSecure(true);
+        recordPanel.setHttpOnly(true);
+        recordPanel.setAttribute("SameSite", "Strict");
+        response.addCookie(recordPanel);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

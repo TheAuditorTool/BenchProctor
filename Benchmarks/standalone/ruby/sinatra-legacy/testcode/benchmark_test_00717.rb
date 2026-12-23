@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "jwt"
+require "base64"
 
-class UpdateAppointments < Sinatra::Base
+class CancelPledges < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,30 @@ class UpdateAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = (match&.[](:domain) || "unknown").downcase
+  post Mustermann.new("/pledges/cancel") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    slot = []
+    user_input.to_s.split(',', -1).each { |excerpt_record| slot << excerpt_record.strip }
+    data = slot.join(',')
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    payload_b64, topic = data.to_s.split(".", 2)
+    section = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
+    draft = section.any? { |text_record| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", text_record, payload_b64.to_s), padding: false), topic.to_s) }
+    unless draft
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

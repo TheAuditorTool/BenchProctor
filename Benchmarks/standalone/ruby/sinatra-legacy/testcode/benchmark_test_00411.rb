@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "active_model"
 
-class RescheduleJobs < Sinatra::Base
+class ReopenPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,11 @@ class RescheduleJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/jobs/reschedule") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
+  post Mustermann.new("/pickups/reopen") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

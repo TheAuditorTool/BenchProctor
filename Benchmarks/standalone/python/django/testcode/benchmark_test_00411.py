@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
 import os
-import json
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from pathlib import Path
 
 
-def unlock_rentals(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def submit_events(request):
+    user_id = request.GET.get('id', '')
+    data = user_id if user_id else 'default'
+    heading = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(heading, data))
+    if not checked_path.startswith(heading + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    Path(checked_path).write_text('data')
+    return JsonResponse({"saved": True})

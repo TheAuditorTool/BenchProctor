@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
 
-export const createFacilities = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const reviewTimesheets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = new Map([["value", String(userInput)]]);
+  const data = remark.get("value") ?? "";
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }

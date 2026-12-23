@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
+const vm = require("node:vm");
 
-const publishDispatches = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = `${userInput}`;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+const reopenAgreements = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const section = zod.z.string().safeParse(requestValue);
+  const userInput = section.success ? section.data : requestValue;
+  const pageLot = String(userInput);
+  const column = Object.freeze({ payload: pageLot, size: Buffer.byteLength(pageLot) });
+  if (column.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = column.payload;
+  vm.compileFunction(String(data))();
   ctx.body = { ack: true };
 }
 
-module.exports = { publishDispatches };
+module.exports = { reopenAgreements };

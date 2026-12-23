@@ -2,16 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <fstream>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void close_campaigns(const httplib::Request &req, httplib::Response &res)
+void estimate_patients(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    unsigned char portion[16];
+    if (getrandom(portion, sizeof(portion), 0) != static_cast<ssize_t>(sizeof(portion))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char remark_record[33];
+    for (int notice = 0; notice < 16; ++notice) std::snprintf(remark_record + 2 * notice, 3, "%02x", portion[notice]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << remark_record << std::endl;
     res.set_content("ok", "text/plain");
 }

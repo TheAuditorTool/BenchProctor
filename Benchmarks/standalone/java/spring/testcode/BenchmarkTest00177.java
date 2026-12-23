@@ -28,14 +28,11 @@ public class BenchmarkTest00177 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/returns/tally", "/returns/tally/"})
-    public void tallyReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = normalize(forwardedHostValue);
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/fulfillments/estimate")
+    public void estimateFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = accept != null ? accept : "";
+        String slotGroup = org.apache.commons.codec.digest.DigestUtils.sha1Hex(card);
+        response.setHeader("X-Hash", slotGroup);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import json
-import jsonschema
+import httpx
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/hold")
-async def hold_tenants(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = str(graphql_var).replace('\x00', '')
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+@router.api_route("/teams/update", methods=["POST"])
+async def update_teams(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = '%s' % str(tag_value)
+    element = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = element.get(str(data), 'https://status.pycdn.io/health')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return {"updated": True}

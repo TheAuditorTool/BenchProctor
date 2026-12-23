@@ -5,14 +5,26 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankWorkordersController
+enum TrackShiftsBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class TrackShiftsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $cycle = TrackShiftsBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

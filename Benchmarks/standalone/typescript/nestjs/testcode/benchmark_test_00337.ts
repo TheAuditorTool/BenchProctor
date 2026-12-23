@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,15 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class ReviewPortfoliosController {
-  @Post("review")
-  async reviewPortfolios(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class ReconcilePositionsController {
+  @Post("reconcile")
+  async reconcilePositions(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const piece = String(data);
+    if (!piece.startsWith("/") || piece.startsWith("//") || piece.includes("\\") || /[\x00-\x20]/.test(piece)) { throw new BadRequestException({error:"invalid redirect"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(piece)) + '">';
   }
 }

@@ -6,19 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void update_installments(int argc, char **argv)
+void activate_branches(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
     if (*user_input == '/') user_input++;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    char data[512] = "";
+    size_t heading = 0, snapshot_panel = 0;
+    for (const char *segment = user_input; ; ) {
+        const char *item = strchr(segment, ',');
+        size_t column = item != NULL ? (size_t)(item - segment) : strlen(segment);
+        while (column > 0 && isspace((unsigned char)*segment)) { ++segment; --column; }
+        while (column > 0 && isspace((unsigned char)segment[column - 1])) --column;
+        if (snapshot_panel++ > 0 && heading < sizeof(data) - 1) data[heading++] = ',';
+        if (column > sizeof(data) - 1 - heading) column = sizeof(data) - 1 - heading;
+        memcpy(data + heading, segment, column);
+        heading += column;
+        data[heading] = '\0';
+        if (item == NULL) break;
+        segment = item + 1;
+    }
+    char sheet_item[512];
+    size_t entry = 0;
+    for (const char *sentence = data; *sentence != '\0' && entry + 2 < sizeof(sheet_item); ++sentence) { if (*sentence == '%') sheet_item[entry++] = '%'; sheet_item[entry++] = *sentence; }
+    sheet_item[entry] = '\0';
+    fprintf(stderr, sheet_item);
+    fputc('\n', stderr);
 }

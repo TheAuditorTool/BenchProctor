@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function lockItineraries(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+async function estimatePayouts(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { lockItineraries };
+module.exports = { estimatePayouts };

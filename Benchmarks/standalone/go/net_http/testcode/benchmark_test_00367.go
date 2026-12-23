@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ArchiveLessons(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+type PlanReservationsHandler struct{}
+
+func (PlanReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	draft, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, uploadName)
-	query := fmt.Sprintf(`SELECT * FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))
-	rows, err := DB.Query(query)
+	cellEntry := string(draft)
+	_ = (&yaml.Node{}).Encode(cellEntry)
+	data := acceptForm(submissionForm{payload: cellEntry, size: len(cellEntry)})
+	segment := filepath.Join("/var/app/data", filepath.Base(data))
+	reportFile, err := os.Open(segment)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerArchiveLessons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /lessons/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveLessons(w, r) })
+func registerPlanReservations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reservations/plan", PlanReservationsHandler{})
 }

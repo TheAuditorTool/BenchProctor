@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "benefits", scope: Scope.DEFAULT })
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class ReviewBenefitsController {
-  @Post("review")
-  async reviewBenefits(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const tokenParts = String(data).split(".");
-    const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ReconcileSubscriptionsController {
+  @Post("reconcile")
+  async reconcileSubscriptions(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const passage = String(userInput);
+    let data;
+    switch (passage.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = passage.normalize('NFC'); break;
+      default: data = passage; break;
+    }
+    const excerptStack = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + excerptStack + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

@@ -28,13 +28,19 @@ public class BenchmarkTest00377 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/inspections/resume")
-    public void resumeInspections(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", uaValue);
-        String data = fields.getOrDefault("value", "");
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping("/branches/transfer")
+    public void transferBranches(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = xForwardedFor != null ? xForwardedFor : "";
+        String data = column.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher detailTile = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] fragment = new byte[8]; new java.security.SecureRandom().nextBytes(fragment);
+        org.bouncycastle.crypto.modes.CTRModeCipher piece = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(detailTile);
+        piece.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), fragment));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        piece.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

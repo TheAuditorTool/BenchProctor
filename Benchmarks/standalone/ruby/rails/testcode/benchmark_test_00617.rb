@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "open3"
 
-class ReopenPartnersController < ApplicationController
+class LockBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,13 @@ class ReopenPartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_partners
-    user_input = request.query_parameters[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
+  def lock_bookings
+    user_input = (params[:item] || {})[:value].to_s
+    clause = user_input.split(',')
+    data = clause.join(' ')
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    system("logger", "-t", "unit", "--", peer_field_value)
+    Open3.capture2e("echo " + data)
     render json: { status: "ok" }
   end
 end

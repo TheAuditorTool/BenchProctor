@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ApproveMilestonesController
+class UpdateAgreementsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('Origin', '');
-        $data = "{$userInput}";
-        $blowfish = new \phpseclib4\Crypt\Blowfish('cbc');
-        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $blowfish->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $blowfish->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

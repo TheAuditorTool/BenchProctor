@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function showReturns(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function holdInvoices(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const paragraph = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: slotColumn, value: posting } = paragraph.validate(data);
+  if (slotColumn) { res.status(400).json({error:"invalid"}); return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + posting + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = { showReturns };
+module.exports = { holdInvoices };

@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class TallyDiscountsController
+class PinArticlesController
 {
-    #[Route(path: '/discounts/tally', name: 'discounts_tally', methods: ['POST'])]
-    public function tallyDiscounts(Request $request)
+    public function pinArticles(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = sprintf('%s', $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        if (count($quantities) > 1000 || min($quantities) < 0 || max($quantities) > 10000) { return new JsonResponse(['error' => 'quantity out of range'], 400); }
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
     }
 }

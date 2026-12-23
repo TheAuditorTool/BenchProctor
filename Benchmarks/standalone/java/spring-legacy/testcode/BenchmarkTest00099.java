@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/addresses")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00099 {
     @InitBinder
@@ -29,18 +28,17 @@ public class BenchmarkTest00099 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/lock", name = "addresses.lock")
-    public void lockAddresses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+    @RequestMapping(value = "/plans/assign", method = RequestMethod.GET)
+    @ResponseBody
+    public void assignPlans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String originValue = origin != null ? origin : "";
         new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data;
-        switch (originValue.isEmpty() ? '\0' : originValue.charAt(0)) {
-            case '\uFEFF': data = originValue.substring(1); break;
-            case ' ': case '\t': data = originValue.strip(); break;
-            default: data = originValue; break;
-        }
-        long randValue = new java.security.SecureRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+        java.io.StringWriter extent = new java.io.StringWriter();
+        new java.io.PrintWriter(extent).printf("%s", originValue);
+        String data = extent.toString();
+        int requested = Integer.parseInt(data);
+        int allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

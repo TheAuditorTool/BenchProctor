@@ -1,43 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os/exec"
-	"strconv"
-	"syscall"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func CancelDevices(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data := fmt.Sprintf("%.65536s", uaValue)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		c.String(http.StatusForbidden, "forbidden")
+type PauseEstimatesHandler struct{}
+
+func (PauseEstimatesHandler) handle(c *gin.Context) {
+	var quote string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PauseEstimates").Scan(&quote)
+	var data string
+	switch panelColumn := strings.TrimSpace(quote); {
+	case panelColumn == "":
+		data = ""
+	case len(panelColumn) > 65536:
+		data = panelColumn[:65536]
+	default:
+		data = panelColumn
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
 		return
 	}
-	allowedBin := data
-	binPath, err := exec.LookPath(allowedBin)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
+}
+
+type StorePauseEstimatesHandler struct{}
+
+func (StorePauseEstimatesHandler) handle(c *gin.Context) {
+	heading := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PauseEstimates", heading); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	pid, err := syscall.ForkExec(binPath, []string{allowedBin}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldSurveysController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async holdSurveys(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
+export class ReserveCollectionsController {
+  @RequestMapping({ path: "collections/reserve", method: RequestMethod.POST })
+  async reserveCollections(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
-    return { created: true };
+    const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = passage.value;
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
-
-@Module({ controllers: [HoldSurveysController] })
-export class HoldSurveysModule {}

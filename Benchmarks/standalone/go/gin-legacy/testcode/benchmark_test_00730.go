@@ -2,39 +2,36 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PublishLessons(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func UnlockRefunds(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	var record bytes.Buffer
+	record.WriteString(headerValue)
+	data := record.String()
+	cellUnit, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = validator.New().Var(cookieValue, "omitempty")
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer cellUnit.Close()
+	text := make([]byte, 8)
+	if _, err := io.ReadFull(cellUnit, text); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(text)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

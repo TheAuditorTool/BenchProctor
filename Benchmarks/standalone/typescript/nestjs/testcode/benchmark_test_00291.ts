@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishEventsController {
+export class ListProgramsController {
   @Post()
-  async publishEvents(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
+  async listPrograms(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const data = String(userInput).replace(/\u0000/g, "");
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+    const fingerprint = crypto.hash("sha3-256", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [PublishEventsController] })
-export class PublishEventsModule {}
+@Module({ controllers: [ListProgramsController] })
+export class ListProgramsModule {}

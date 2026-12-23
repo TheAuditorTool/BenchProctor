@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ApproveClinicsController < ApplicationController
+class ReconcileCollectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,18 @@ class ApproveClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_clinics
+  def reconcile_collections
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
+    portion = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { verbose: portion, roles: roles.map(&:text) }
   end
 end

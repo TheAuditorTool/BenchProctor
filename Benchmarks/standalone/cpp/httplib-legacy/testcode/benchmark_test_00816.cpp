@@ -1,31 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void review_carriers(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] == '\0') { delete[] _item; continue; }
-        std::cout << _item << std::endl;
-        delete[] _item;
-    }
-    res.set_content("ok", "text/plain");
-}
+struct NotebookLeaf { virtual std::string present_line() const = 0; virtual ~NotebookLeaf() = default; };
+struct NotebookPiece : NotebookLeaf { std::string posting; explicit NotebookPiece(const std::string &portion_stack) : posting(portion_stack) {} std::string present_line() const override { return posting; } };
+struct SettlePrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_review_carriers(httplib::Server &svr)
+void SettlePrescriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/carriers/review", [](const httplib::Request &req, httplib::Response &res) { review_carriers(req, res); });
+    std::string user_input = req.get_header_value("Referer");
+    NotebookPiece caption(user_input);
+    const NotebookLeaf &sheet = caption;
+    std::string data = sheet.present_line();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string phrase = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    const std::vector<std::string> _fields = {"user", phrase, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+    res.set_content("ok", "text/plain");
 }

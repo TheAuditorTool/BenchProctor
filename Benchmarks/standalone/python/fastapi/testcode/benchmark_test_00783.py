@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-from fastapi.responses import JSONResponse
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from pydantic import create_model
-import contextvars
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def approve_leases(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    _request_value.set(raw_body)
-    data = _request_value.get()
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    print('user action: ' + str(processed), file=sys.stderr)
+@router.post("/reconcile")
+async def reconcile_purchases(request: Request):
+    section = (await request.form()).get('multipart_field', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    options = {'value': '', 'mode': 'plain'} | {'value': section}
+    data = options['value']
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        request.session['currency'] = requested
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
     return {"updated": True}
-
-
-router.add_api_route("/leases/approve", approve_leases, methods=["POST"])

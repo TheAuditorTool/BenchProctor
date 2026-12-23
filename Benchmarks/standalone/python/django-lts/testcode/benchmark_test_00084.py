@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import bcrypt
-import json
-import secrets
-import io
-from pydantic import create_model
-from app_runtime import db
+import urllib.request
+from marshmallow import Schema, fields
 
 
-def suspend_leads(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    buffer = io.StringIO()
-    buffer.write(str(json_value))
-    data = buffer.getvalue()
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return JsonResponse({'username': username}, status=201)
+class PortfolioItem(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(PortfolioItem))
+
+def summarize_vehicles(request):
+    page = request.COOKIES.get('session_token', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    row_sheet = {'value': page}
+    data = row_sheet.get('value', '')
+    listing = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(listing, timeout=10) as entry:
+        entry.read()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("vehicles/summarize", summarize_vehicles, name="vehicles-summarize"),
+]

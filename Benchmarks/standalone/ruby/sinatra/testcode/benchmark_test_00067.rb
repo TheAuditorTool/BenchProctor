@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/pullparser"
+require "active_model"
+require "fileutils"
 
-class SuspendTeams < Sinatra::Base
+class ReserveFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,17 @@ class SuspendTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    parser = REXML::Parsers::PullParser.new(data.to_s)
-    values = []
-    while parser.has_next?
-      event = parser.pull
-      values << event[1] if event.text?
+  post Mustermann.new("/fulfillments/reserve") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    slot = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless slot && (slot == "/var/app/data" || slot.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
+    FileUtils.cp(slot.to_s, "/var/app/archive/" + File.basename(slot.to_s))
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ archived: true })
   end
 end

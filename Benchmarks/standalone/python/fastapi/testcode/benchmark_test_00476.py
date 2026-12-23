@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from fastapi.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import jsonschema
+from app_runtime import db
 
 
-async def tally_payments(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/cancel")
+async def cancel_credits(request: Request):
+    segment = request.headers.get('accept', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = '%s' % str(segment)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return {"updated": True}

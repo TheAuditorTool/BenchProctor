@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_claims(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn schedule_estimates(req: HttpRequest) -> HttpResponse {
+    let content = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = header_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &content });
+    struct BundleStack { payload: String, received_bytes: usize }
+    fn arrange_panel(chunk_column: BundleStack) -> String { if chunk_column.received_bytes > 1_048_576 { String::new() } else { chunk_column.payload } }
+    let data = arrange_panel(BundleStack { received_bytes: content.len(), payload: content.clone() });
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/estimates/schedule", actix_web::web::post().to(schedule_estimates));
 }

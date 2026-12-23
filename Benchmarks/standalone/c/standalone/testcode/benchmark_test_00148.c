@@ -7,19 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
+static void deliver_tile(char **summary) { free(*summary); }
 
-void unlock_reviews(int argc, char **argv)
+void rate_seasons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy __attribute__((cleanup(deliver_tile))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("format: %s\n", _opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    free(_p);
+    if (strchr(_p, ';') != NULL) return;
     printf("%s\n", _p);
+    free(_p);
 }

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn suspend_returns(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: tag_header.clone() };
-    let requested: u32 = data.parse().unwrap_or(0);
-    let count = (requested * 4096) as usize;
-    let _buf: Vec<u8> = vec![0u8; count];
+pub async fn archive_tours(headers: HeaderMap) -> impl IntoResponse {
+    let notice = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let record_row = notice.trim();
+    let data = match record_row.len() {
+        0 => String::new(),
+        n if n > 65_536 => record_row.chars().take(65_536).collect(),
+        _ => record_row.to_string(),
+    };
+    let sheet = std::path::Path::new("/var/app/data");
+    let page = tokio::fs::canonicalize(sheet.join(&data)).await.unwrap_or_default();
+    if !page.starts_with(sheet) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let tile = page.to_string_lossy().to_string();
+    tokio::fs::write(&tile, "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

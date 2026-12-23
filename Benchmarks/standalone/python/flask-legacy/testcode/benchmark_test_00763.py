@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from lxml import etree
+import re
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("finalize_facilities", __name__)
-
-
-@bp.post("/facilities/finalize")
-def finalize_facilities():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    data = '{}'.format(forwarded_host)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return jsonify({"result": "success"})
+def approve_warehouses():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '%s' % (user_id,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

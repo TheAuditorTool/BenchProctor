@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import json
 from fastapi.responses import JSONResponse
-import os
-import secrets
-from app_runtime import db
+import io
+import jsonschema
+import importlib
 
+
+def reshape_block(fragment):
+    paragraph_page = fragment.pop('__type__', None)
+    if paragraph_page is None:
+        return fragment
+    remark, _, title = paragraph_page.rpartition('.')
+    return getattr(importlib.import_module(remark), title)(**fragment)
 
 router = APIRouter()
 
 
-@router.post("/vehicles/transfer")
-async def transfer_vehicles(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '{}'.format(auth_header)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/subscriptions/create")
+async def create_subscriptions(request: Request):
+    block = request.cookies.get('session_token', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    portion_tile = io.StringIO()
+    portion_tile.write(str(block))
+    data = portion_tile.getvalue()
+    notice = json.JSONDecoder(object_hook=reshape_block).decode(str(data))
+    return JSONResponse({'parsed': str(notice)}, status_code=200)

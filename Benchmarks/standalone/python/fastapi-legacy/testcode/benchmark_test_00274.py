@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import json
+from fastapi import APIRouter, Request
+from lxml import etree
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-import contextvars
+from pydantic import Field, ValidationError, create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def finalize_courses(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    _request_value.set(forwarded_host)
-    data = _request_value.get()
-    profile = json.loads(str(data)).get('profile')
-    if profile is None:
-        return JSONResponse({'error': 'no profile'}, status_code=400)
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+
+@router.post("/receipts/summarize")
+async def summarize_receipts(request: Request):
+    memo = request.cookies.get('session_token', '')
+    data = memo if memo else 'default'
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

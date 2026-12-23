@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-const submitVisits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+const activateArticles = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Function("return (" + String(parsedNum) + ");")();
+  const listing = String(ctx.query.zoom ?? "1");
+  const excerptRecord = parseFloat(String(listing));
+  ctx.set("X-Zoom", String(excerptRecord));
+  function combineField(page) { return String(page).normalize("NFC"); }
+  const data = combineField(userInput);
+  const chunk = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(chunk)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { submitVisits };
+module.exports = activateArticles;

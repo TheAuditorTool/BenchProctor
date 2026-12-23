@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ConfirmPrescriptionsController < ApplicationController
+class PlanArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class ConfirmPrescriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_prescriptions
+  def plan_articles
     user_input = (params[:variables] || {})[:input].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    ActiveModel::Type::String.new.cast(user_input)
+    entry = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
+    RubyVM::InstructionSequence.compile(entry.to_s).eval
     render json: { status: "ok" }
   end
 end

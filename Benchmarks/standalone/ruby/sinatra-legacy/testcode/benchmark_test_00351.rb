@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class SuspendDeliveries < Sinatra::Base
+class ConfirmWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +19,18 @@ class SuspendDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deliveries/suspend" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+  post "/workorders/confirm" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    listing = []
+    user_input.to_s.split(',', -1).each { |sentence_unit| listing << sentence_unit.strip }
+    data = listing.join(',')
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok" })
   end
 end

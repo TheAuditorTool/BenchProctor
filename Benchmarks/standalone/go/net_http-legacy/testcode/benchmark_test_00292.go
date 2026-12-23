@@ -2,24 +2,31 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleBatches(w http.ResponseWriter, r *http.Request) {
+func TransferCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	paragraph := r.Header.Get("Origin")
+	_ = validator.New().Var(paragraph, "omitempty")
+	itemLine := strings.NewReplacer("\x00", "").Replace
+	data := itemLine(paragraph)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = jwt.MapClaims{"value": cookieValue}
-	data := fmt.Sprintf("%.65536s", cookieValue)
-	http.Redirect(w, r, data, http.StatusFound)
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

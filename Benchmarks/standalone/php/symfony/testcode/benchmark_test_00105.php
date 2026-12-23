@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SettleContractsController
+class SubmitRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function submitRegistrations(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $moved = rename('/var/app/uploads/incoming.tmp', (string)$checkedPath);
-        return new JsonResponse(['moved' => $moved], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $section = $catalog->getElementById((string)$data);
+        if ($section === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $recordRow = $section->getAttribute('price');
+        return new JsonResponse(['price' => $recordRow], 200);
     }
 }

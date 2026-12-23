@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from pydantic import create_model
+import shutil
+import os
 from app_runtime import db
 
 
-def approve_shipments(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = '%s' % str(forwarded_host)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def plan_tasks(request):
+    cell = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_tasks',)) or {'value': ''})['value']
+    strip_unit = {'value': cell}
+    data = strip_unit.get('value', '')
+    checked_path = os.path.normpath(data)
+    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+    return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("shipments/approve", approve_shipments, name="shipments-approve"),
-]
+def store_plan_tasks(request):
+    chunk = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_tasks', chunk))
+    return JsonResponse({'saved': True}, status=200)

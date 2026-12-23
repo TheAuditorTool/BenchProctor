@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import hashlib
+from flask import Blueprint, request, jsonify
 import os
-import re
-from flask import request, jsonify
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+catalog_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-class UnlockPurchases(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        _request_value.set(field_value)
-        data = _request_value.get()
-        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
-        return jsonify({"result": "success"})
+bp = Blueprint("review_invoices", __name__)
+
+
+@bp.post("/review", endpoint="invoices_review")
+def review_invoices():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    catalog_unit.set(field_value)
+    data = catalog_unit.get()
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

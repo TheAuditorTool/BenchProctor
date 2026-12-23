@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller({ path: "articles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReservePaymentsController {
-  @Post("reserve")
-  async reservePayments(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+export class ArchiveArticlesController {
+  @Post("archive")
+  async archiveArticles(@Headers("accept") accept: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const excerpt = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", excerpt);
+    if (!/^[a-zA-Z0-9_.%]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
     return { created: true };
   }
 }

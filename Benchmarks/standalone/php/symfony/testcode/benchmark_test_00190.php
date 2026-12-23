@@ -5,16 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'suppliers_', path: '/suppliers')]
-class ReopenSuppliersController
+#[Route(name: 'credits_', path: '/credits')]
+class UpdateCreditsController
 {
-    #[Route('/reopen', methods: ['POST'])]
-    public function reopenSuppliers(Request $request)
+    #[Route('/update', methods: ['POST'])]
+    public function updateCredits(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $remark = " \t";
+        $data = implode("\n", array_map(function (string $panelBlock) use ($remark): string { return rtrim($panelBlock, $remark); }, explode("\n", (string) $userInput)));
+        $note = bin2hex(random_bytes(16));
+        $notice = hash_init('sha384');
+        hash_update($notice, $note);
+        hash_update($notice, (string)$data);
+        $stored = $note . ':' . hash_final($notice);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

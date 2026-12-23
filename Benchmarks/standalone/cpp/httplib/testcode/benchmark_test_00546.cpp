@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-struct CacheEntry { const char *label; };
-struct SummarizeCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReassignForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SummarizeCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReassignForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.form.get_file("upload").content;
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char section) { return section != ' ' && section != '\t'; }));
+    std::string _opt = req.get_param_value("view");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

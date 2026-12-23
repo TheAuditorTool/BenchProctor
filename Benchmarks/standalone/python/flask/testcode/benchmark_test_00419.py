@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-import markdown
-import bleach
-from flask import request
-from flask import session
-from marshmallow import Schema, fields
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import jsonschema
 
 
-def reassign_inspections():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = '%s' % (basic_user,)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    return Response('<div>' + str(processed) + '</div>', mimetype='text/html')
+bp = Blueprint("assign_budgets", __name__)
+
+
+@bp.post("/assign", endpoint="budgets_assign")
+def assign_budgets():
+    requested = request.args.get('theme', 'light')
+    summary = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    column_record = SimpleCookie()
+    column_record['__Secure-session'] = str(summary)
+    column_record['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', column_record['__Secure-session'].OutputString())
+    return resp

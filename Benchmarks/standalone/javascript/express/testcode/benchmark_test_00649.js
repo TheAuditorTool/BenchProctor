@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function ratePrices(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  res.json({ done: true });
+async function resumeCampaigns(req, res) {
+  const userInput = req.headers.referer || "";
+  const quote = String(req.query.ratio ?? "0.5");
+  const tileGroup = parseFloat(String(quote));
+  res.set("X-Ratio", String(tileGroup));
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (recordCause) { data = userInput; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-module.exports = { ratePrices };
+module.exports = resumeCampaigns;

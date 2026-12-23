@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_workorders() {
-  user_input="$HTTP_ACCEPT"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+pause_registrations() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%.8192s' "$user_input"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-reopen_workorders "$@"
+pause_registrations "$@"

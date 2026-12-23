@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class UpdateVouchersController
+class AssignStoresController
 {
-    public function updateVouchers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($sealed, 12), '', substr($sealed, 0, 12), $aeadKey);
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $memo = ['value' => $userInput];
+        $data = $memo['value'] ?? '';
+        $columnBlock = new \phpseclib3\Crypt\AES('gcm');
+        $columnBlock->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $columnBlock->setNonce($chunk = random_bytes(12));
+        $ciphertext = $chunk . $columnBlock->encrypt((string)$data) . $columnBlock->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

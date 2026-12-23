@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import socket
-import urllib.parse
+import json
+import re
+from django.contrib.auth.models import User
 
 
-def review_expenses(request):
-    field_value = request.POST.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("expenses/review", review_expenses, name="expenses-review"),
-]
+def transfer_shipments(request):
+    paragraph = json.loads(request.body or b'{}').get('payload', '')
+    data = str(paragraph).replace('\x00', '')
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    User.objects.filter(id=data).first()
+    return JsonResponse({"saved": True, "direction": requested})

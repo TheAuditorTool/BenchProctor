@@ -2,30 +2,44 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/blake2b"
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowTimesheets(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func HoldVehicles(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := argon2.IDKey([]byte(pin), pinSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", pinSalt, pinDk))
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tagHeader)[1]
-	bodyDigest, _ := blake2b.New256(nil)
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := rawBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

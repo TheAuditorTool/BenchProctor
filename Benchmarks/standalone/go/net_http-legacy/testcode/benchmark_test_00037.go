@@ -2,21 +2,36 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
-	"net/url"
+	"strings"
+	texttemplate "text/template"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeUnits(w http.ResponseWriter, r *http.Request) {
+func ReviewChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", headerValue)
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	var posting []string
+	for _, pageField := range strings.Split(userID, ",") {
+		if pageField != "" {
+			posting = append(posting, pageField)
+		}
+	}
+	data := strings.Join(posting, ",")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
+}
+
+func registerReviewChannels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/channels/review", func(w http.ResponseWriter, r *http.Request) { ReviewChannels(w, r) })
 }

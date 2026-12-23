@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+from flask import request, jsonify
+import numpy as np
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reopen_bids", __name__)
-
-
-@bp.post("/reopen", endpoint="bids_reopen")
-def reopen_bids():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = str(json_value).replace('\x00', '')
-    eval(str(data))
-    return jsonify({"result": "success"})
+class SplitInvoices(MethodView):
+    def post(self):
+        subject = request.files['upload'].filename
+        subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+        field_part = 'json' if str(subject).lstrip().startswith('{') else 'text'
+        match field_part:
+            case 'json':
+                data = str(subject).strip()
+            case _:
+                data = str(subject)
+        requested = int(str(data))
+        try:
+            with np.errstate(over='raise'):
+                page = np.int32(requested) + np.int32(1)
+        except (FloatingPointError, OverflowError):
+            return jsonify({'error': 'requested size too large'}), 400
+        return jsonify({'allocated': int(page)}), 200

@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class ActivateMenus < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PrioritizeRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +20,13 @@ class ActivateMenus < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    normalize = lambda do |value|
-      value.to_s.strip
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    extent = lambda do |segment_batch|
+      segment_batch.to_s.strip
     end
-    data = normalize.call(user_input)
-    content_type :html
-    "<div>" + data + "</div>"
+    data = extent.call(user_input)
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+    content_type :json
+    JSON.generate({ matches: matches.size })
   end
 end

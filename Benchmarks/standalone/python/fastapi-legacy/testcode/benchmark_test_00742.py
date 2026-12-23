@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
 from fastapi.responses import JSONResponse
-import json
-import re
 from pydantic import create_model
+import contextvars
 
+
+variant_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/appointments/pin", methods=["POST"])
-async def pin_appointments(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = re.fullmatch(r'(.*)', str(graphql_var), re.DOTALL).group(1)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@router.post("/bookings/publish")
+async def publish_bookings(request: Request):
+    draft = ((await request.form()).getlist('tags') or [''])[0]
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    variant_unit.set(draft)
+    data = variant_unit.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sentence_line = os.urandom(12)
+    ciphertext = sentence_line + ChaCha20Poly1305(key).encrypt(sentence_line, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

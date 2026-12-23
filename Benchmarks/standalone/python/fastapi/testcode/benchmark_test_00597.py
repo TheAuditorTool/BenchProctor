@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
-from app_runtime import db
+import csv
 
 
 router = APIRouter()
 
 
-@router.post("/resume")
-async def resume_inspections(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:resume_inspections',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
-
-
-@router.post("/resume/draft")
-async def store_resume_inspections(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:resume_inspections', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/segments/close")
+async def close_segments(request: Request):
+    piece = request.headers.get('x-custom-header', '')
+    extent_item = 'json' if str(piece).lstrip().startswith('{') else 'text'
+    match extent_item:
+        case 'json':
+            data = str(piece).strip()
+        case _:
+            data = str(piece)
+    entry = str(data)
+    if entry[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        entry = "'" + entry
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([entry])
+    return {"updated": True}

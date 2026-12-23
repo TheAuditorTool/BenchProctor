@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <cstring>
+#include <memory>
+#include <functional>
 #include "httplib.h"
 
-void finalize_loans(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    if (_i < 0 || _i >= (int)sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::cout << _buf[_i] << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct PublishPositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_finalize_loans(httplib::Server &svr)
+void PublishPositionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/loans/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_loans(req, res); });
+    std::string user_input = req.matches[1].str();
+    auto page = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = page(user_input);
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing view " << _opt_owner.get() << std::endl;
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    res.set_content("ok", "text/plain");
 }

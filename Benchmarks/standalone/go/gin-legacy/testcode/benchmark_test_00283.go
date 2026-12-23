@@ -2,26 +2,37 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ArchiveMenus(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func HoldAssets(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	block := make([]byte, 16)
+	rand.Read(block)
+	partPanel := hmac.New(sha256.New, keyHash[:])
+	partPanel.Write(block)
+	subject, err := rc4.NewCipher(partPanel.Sum(nil)[:16])
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
-	}
-	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + cell + ",active\r\n"))
+	cipherOut := make([]byte, len(data))
+	subject.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(block, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerHoldAssets(r gin.IRouter) {
+	r.Group("/assets").POST("/hold", HoldAssets)
 }

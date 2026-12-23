@@ -2,31 +2,29 @@
 package testcode
 
 import (
-	"math"
+	"context"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockClinics(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data, _ := url.QueryUnescape(fieldValue)
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+func CreateFacilities(c *gin.Context) {
+	posting, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(posting)
+	captionTile := strings.NewReplacer("\x00", "").Replace
+	data := captionTile(posting)
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"queued": recipientCount})
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

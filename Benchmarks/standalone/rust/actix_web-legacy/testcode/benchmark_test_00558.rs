@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn estimate_memberships(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = format!("{:.65535}", auth_header);
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return HttpResponse::InternalServerError().finish(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn plan_timesheets() -> HttpResponse {
+    let block = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:plan_timesheets'");
+    let data = block.replace("\t", " ");
+    static CANVAS_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !CANVAS_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_plan_timesheets(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let item_record = form.get("draft").cloned().unwrap_or_default();
+    let Ok(cell) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if cell.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:plan_timesheets", item_record]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

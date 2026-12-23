@@ -6,8 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void resume_memberships(int argc, char **argv)
+void reconcile_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -17,12 +19,24 @@ void resume_memberships(int argc, char **argv)
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    unsigned char subject[12];
+    RAND_bytes(subject, sizeof(subject));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_EncryptInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, subject);
+    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    int _fin = 0;
+    unsigned char snapshot_row[16];
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(snapshot_row), snapshot_row) == 1) {
+        fwrite(subject, 1, sizeof(subject), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+        fwrite(snapshot_row, 1, sizeof(snapshot_row), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

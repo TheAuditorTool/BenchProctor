@@ -5,21 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreClinicsController
+class NotifyGrantsController
 {
-    public function restoreClinics(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query('tag', 'general');
+        $card = escapeshellarg((string)$peerField);
+        exec('logger -t tag -- ' . $card);
+        $sentencePart = escapeshellarg((string)$data);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$sentencePart);
+        return response()->json(['ok' => 1]);
     }
 }

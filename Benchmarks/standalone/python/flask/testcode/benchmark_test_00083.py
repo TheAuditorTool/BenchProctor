@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+import csv
 from flask import request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
 from marshmallow import Schema, fields
 
 
-def extend_jobs():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = '%s' % (field_value,)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/jobs/extend", view_func=extend_jobs, methods=["POST"])
+def track_returns():
+    chunk = request.headers.get('X-Custom-Header', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    passage_slip = 'json' if str(chunk).lstrip().startswith('{') else 'text'
+    match passage_slip:
+        case 'json':
+            data = str(chunk).strip()
+        case _:
+            data = str(chunk)
+    fragment = str(data)
+    if fragment[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        fragment = "'" + fragment
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([fragment])
+    return jsonify({"result": "success"})

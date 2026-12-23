@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import io
+from flask import Blueprint, Response
+from pathlib import Path
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("price_facilities", __name__)
+bp = Blueprint("plan_positions", __name__)
 
 
-@bp.post("/facilities/price")
-def price_facilities():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    fields = {'value': host_value}
-    data = fields.get('value', '')
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success"})
+@bp.post("/plan", endpoint="positions_plan")
+def plan_positions():
+    sentence = request.headers.get('X-Custom-Header', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = bytes.fromhex(sentence).decode('utf-8', 'ignore')
+    outline_line = Path('/var/app/data').resolve()
+    checked_path = (outline_line / data).resolve()
+    if outline_line not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    stream = io.FileIO(checked_path)
+    return Response(stream, mimetype='application/octet-stream')

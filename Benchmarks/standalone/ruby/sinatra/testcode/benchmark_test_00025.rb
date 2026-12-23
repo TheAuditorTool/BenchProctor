@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "zlib"
 
-class CancelTasks < Sinatra::Base
+class ReserveReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +18,10 @@ class CancelTasks < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = CSV.generate_line([cell, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = "#{user_input}"
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ digest: digest })
   end
 end

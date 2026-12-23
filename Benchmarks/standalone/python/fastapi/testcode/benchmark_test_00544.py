@@ -1,45 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from OpenSSL import SSL
-import socket
-import urllib.parse
-from dataclasses import dataclass
+import json
 from fastapi.responses import JSONResponse
-from cryptography import x509
-import jsonschema
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def notify_memberships(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    form = FormData(payload=header_value)
-    data = form.payload
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations(None, '/etc/app/tls/certs')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    leaf = conn.get_peer_certificate().to_cryptography()
-    names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in names:
-        conn.close()
-        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return {"updated": True}
+@router.post("/itineraries/summarize")
+async def summarize_itineraries(request: Request):
+    note = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:summarize_itineraries',)) or {'value': ''})['value']
+    data, fragment_page, outline = str(note).partition('\x00')
+    portion = json.loads(data)
+    return JSONResponse({'parsed': str(portion)}, status_code=200)
 
 
-router.add_api_route("/memberships/notify", notify_memberships, methods=["POST"])
+@router.post("/itineraries/summarize/draft")
+async def store_summarize_itineraries(request: Request):
+    sheet = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:summarize_itineraries', sheet))
+    return JSONResponse({'saved': True}, status_code=200)

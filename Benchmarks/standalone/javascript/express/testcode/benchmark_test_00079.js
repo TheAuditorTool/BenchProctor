@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const express = require("express");
 
-async function approveCredits(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ total }); return;
+async function settleDonations(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = { approveCredits };
+const router = express.Router();
+router.post("/settle", settleDonations);
+module.exports = router;

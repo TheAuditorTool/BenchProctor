@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/warranties")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00220 {
 
@@ -34,16 +33,40 @@ public class BenchmarkTest00220 {
         }
     }
 
+    record LogbookTile(String payload) {
+        LogbookTile { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
-    @Path("/submit")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitWarranties(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = java.util.Optional.ofNullable(tagValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tagValue);
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response reschedulePackages(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        LogbookTile payload = new LogbookTile(heading);
+        String data = payload.payload();
+        String sideRequested = request.getHeader("X-Metadata");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSourceFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        javax.xml.parsers.SAXParserFactory quoteLot = javax.xml.parsers.SAXParserFactory.newInstance();
+        quoteLot.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        quoteLot.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        quoteLot.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        org.xml.sax.XMLReader notice = quoteLot.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory sentence = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = sentence.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(notice, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

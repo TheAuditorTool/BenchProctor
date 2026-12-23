@@ -5,21 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeVenuesController
+class RestoreFulfillmentsController
 {
-    public function __invoke(Request $request)
+    public function restoreFulfillments(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return response()->json(['price' => $price], 200);
+        $memo = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $memo);
+        $quotePiece = random_bytes(16);
+        $excerpt = new \phpseclib3\Crypt\RC4();
+        $excerpt->setKey(hash_hmac('sha256', $quotePiece, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $quotePiece . $excerpt->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

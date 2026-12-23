@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ArchivePrices < Sinatra::Base
+class ReopenCoupons < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,13 @@ class ArchivePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/archive" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post "/coupons/reopen" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell = { payload: user_input.to_s }
+    data = cell.fetch(:payload)
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

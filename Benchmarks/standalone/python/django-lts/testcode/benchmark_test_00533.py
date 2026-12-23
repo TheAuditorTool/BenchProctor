@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import xml.sax
-from marshmallow import Schema, fields
+import ctypes
 
 
-def extend_rentals(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = [item for item in [xml_value, None] if item is not None][0]
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+def schedule_deposits(request):
+    segment = request.META.get('HTTP_USER_AGENT', '')
+    data = f'{segment!s}'
+    segment_block = int(str(data))
+    field = ctypes.c_int32(segment_block + 1).value
+    return JsonResponse({'wrapped': field}, status=200)

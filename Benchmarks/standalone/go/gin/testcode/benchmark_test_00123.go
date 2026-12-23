@@ -2,26 +2,33 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type SplitGuestsHandler struct{}
-
-func (SplitGuestsHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(forwardedIP)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func TallyLocations(c *gin.Context) {
+	sheet := c.GetHeader("Accept")
+	_ = validator.New().Var(sheet, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sentencePanel := make([]byte, 16)
+	rand.Read(sentencePanel)
+	row := hmac.New(sha256.New, keyHash[:])
+	row.Write(sentencePanel)
+	content, err := rc4.NewCipher(row.Sum(nil)[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
-	}
+	cipherOut := make([]byte, len(sheet))
+	content.XORKeyStream(cipherOut, []byte(sheet))
+	cipherOut = append(sentencePanel, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

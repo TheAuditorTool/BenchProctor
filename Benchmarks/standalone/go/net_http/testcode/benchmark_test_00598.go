@@ -2,46 +2,32 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ListClinics(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+type SplitCreditsHandler struct{}
+
+func (SplitCreditsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(page)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(page)[1]
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
+	upstream := upstreams[data]
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	} else {
+		http.Error(w, "unknown service", http.StatusNotFound)
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + processed + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSplitCredits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /credits/split", SplitCreditsHandler{})
 }

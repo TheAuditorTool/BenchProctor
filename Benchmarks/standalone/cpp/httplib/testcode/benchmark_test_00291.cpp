@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
 #include <map>
+#include <unordered_map>
 #include "httplib.h"
 
-struct ScheduleBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RatePlan { int limit; };
+struct SummarizeFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ScheduleBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SummarizeFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_req) + 1LL;
-    if (_wide <= 0 || _wide > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _alloc = static_cast<int>(_wide);
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> detail = {{"value", user_input}};
+    const std::map<std::string, std::string> fragment_part = {{"value", ""}, {"mode", "plain"}};
+    detail.insert(fragment_part.begin(), fragment_part.end());
+    std::string data = detail["value"];
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
 }

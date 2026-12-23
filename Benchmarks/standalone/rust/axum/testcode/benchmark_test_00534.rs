@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use rand::rngs::SysRng;
 
-pub async fn show_milestones(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let (data, had_bom) = match referer_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (referer_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+pub async fn extend_packages(headers: HeaderMap) -> impl IntoResponse {
+    let paragraph = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct AlbumExtent { payload: String, received_bytes: usize }
+    fn recast_block(section_unit: AlbumExtent) -> String { if section_unit.received_bytes > 1_048_576 { String::new() } else { section_unit.payload } }
+    let data = recast_block(AlbumExtent { received_bytes: paragraph.len(), payload: paragraph.clone() });
+    let reset_token = uuid::Uuid::new_v4().to_string();
+    use sha2::Digest;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(reset_token.as_bytes()))]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

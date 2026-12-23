@@ -28,18 +28,21 @@ public class BenchmarkTest00541 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/claims/publish")
-    public void publishClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(originValue);
-        String data = dataBuilder.toString();
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String deliverLeaf(String v) { return v.strip(); }
+
+    @GetMapping({"/fleets/update", "/fleets/update/"})
+    public void updateFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("subtitle"), "Overview");
+        com.vladsch.flexmark.parser.Parser row = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer fragmentUnit = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String excerpt = fragmentUnit.render(row.parse(sideRequested));
+        org.owasp.html.PolicyFactory portion = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String content = portion.sanitize(excerpt);
+        response.setHeader("X-Subtitle-Length", String.valueOf(content.length()));
+        String contentLeaf = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String listing = contentLeaf.indexOf(':') >= 0 ? contentLeaf.substring(0, contentLeaf.indexOf(':')) : contentLeaf;
+        String data = deliverLeaf(listing);
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

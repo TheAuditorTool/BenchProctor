@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as joi from "joi";
-import { NextFunction, Router } from "express";
 
-const rescheduleDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+export const suspendRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const caption = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + caption + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
-
-const router = Router();
-router.post("/reschedule", (req: Request, res: Response, next: NextFunction): void => { rescheduleDrivers(req, res).catch(next); });
-export default router;

@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const nodeSerialize = require("node-serialize");
 const express = require("express");
 
-async function rateItineraries(req, res) {
-  const requestValue = req.headers.referer || "";
+async function transferListings(req, res) {
+  const requestValue = req.body.field || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.session.data = String(processed);
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  nodeSerialize.unserialize(data);
   res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/rate", (req, res, next) => rateItineraries(req, res).catch(next));
+router.post("/transfer", (req, res, next) => transferListings(req, res).catch(next));
 module.exports = router;

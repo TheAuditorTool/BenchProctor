@@ -7,19 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static void tidy_column(char **summary) { free(*summary); }
 
-void settle_rewards(int argc, char **argv)
+void restore_contacts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy __attribute__((cleanup(tidy_column))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("format: %s\n", _opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char *_p __attribute__((cleanup(tidy_column))) = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) return;
+    printf("%s\n", _p);
 }

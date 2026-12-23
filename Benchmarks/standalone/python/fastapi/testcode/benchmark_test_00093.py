@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
 import os
-import re
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
-router = APIRouter()
-
-
-async def estimate_estimates(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
-    return {"updated": True}
-
-
-router.add_api_route("/estimates/estimate", estimate_estimates, methods=["POST"])
+async def lock_timesheets(request: Request, field: str = Form('')):
+    sample = field
+    item_tile = []
+    for section in str(sample).split(','):
+        item_tile.append(section.strip())
+    data = ','.join(item_tile)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    listing = os.urandom(8)
+    ciphertext = listing + DES3.new(key[:24], DES3.MODE_CBC, iv=listing).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

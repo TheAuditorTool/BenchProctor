@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,22 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "wishlists", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicateWishlistsController {
-  @Post("duplicate")
-  async duplicateWishlists(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class ActivateTrainingsController {
+  @RequestMapping({ path: "trainings/activate", method: RequestMethod.POST })
+  async activateTrainings(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const quoted = '"' + cell.replace(/"/g, '""') + '"';
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(quoted + ",active\n");
+    const part = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(part))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", part);
+    const slotRow = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = slotRow;
+    const extent = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInThisContext(String(extent));
     return { created: true };
   }
 }

@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RescheduleLessonsController
+class FinalizeQuotesController
 {
-    public function rescheduleLessons(Request $request)
+    public function finalizeQuotes(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->header('Referer', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $paragraph): string => strtoupper($paragraph[0]), (string) $userInput);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
+        $status = pclose($shell);
+        return response()->json(['exit_status' => $status], 200);
     }
 }

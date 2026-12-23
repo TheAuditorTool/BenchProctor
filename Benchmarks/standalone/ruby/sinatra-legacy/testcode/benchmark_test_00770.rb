@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "net/ldap"
 
-class LockQuotes < Sinatra::Base
+class FinalizeRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +17,24 @@ class LockQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/lock" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
+  post Mustermann.new("/rewards/finalize") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row = { value: user_input.to_s }
+    data = row[:value]
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
     end
-    data = normalize.call(user_input)
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
     end
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+    content_type :json
+    JSON.generate({ dn: account.first.dn })
   end
 end

@@ -3,28 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldCarts(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type CreateTasksHandler struct{}
+
+func (CreateTasksHandler) handle(c *gin.Context) {
+	sample := c.Query("id")
+	_ = (&yaml.Node{}).Encode(sample)
+	var fields []string
+	for _, field := range strings.Split(sample, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	data := strings.Join(fields, ",")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

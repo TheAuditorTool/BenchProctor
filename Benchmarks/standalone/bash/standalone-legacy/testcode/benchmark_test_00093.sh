@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_receipts() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+settle_allocations() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  note="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$note" in
+    "{"*) data="${note%"${note##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-pause_receipts "$@"
+settle_allocations "$@"

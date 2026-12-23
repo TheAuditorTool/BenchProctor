@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from flask import request, jsonify
-import jsonschema
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class UnlockJobs(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        _request_doc = {'value': accept_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        accept_value = _request_doc['value']
-        pending = list(str(accept_value).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        nonce = os.urandom(12)
-        ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-        return jsonify({'length': len(ciphertext)}), 200
+@dataclass
+class CompendiumBlock:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("price_reservations", __name__)
+
+
+@bp.post("/price", endpoint="reservations_price")
+def price_reservations():
+    row = request.headers.get('X-Custom-Header', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    phrase_tile = CompendiumBlock(payload=row)
+    data = phrase_tile.payload
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+    ctx = ssl.create_default_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return jsonify({"result": "success"})

@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import os
+from pathlib import Path
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/merge")
-async def merge_stores(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    if request.session.get('role') != 'admin':
+async def lock_facilities(request: Request):
+    excerpt = request.headers.get('x-custom-header', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    item_leaf = {'value': excerpt}
+    data = item_leaf.get('value', '')
+    requested = request.query_params.get('notes', '')
+    if requested:
+        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+        requested = os.path.exists(checked_path)
+    posting = Path('/var/app/data').resolve()
+    checked_path = (posting / data).resolve()
+    if posting not in checked_path.parents:
         return JSONResponse({'error': 'forbidden'}, status_code=403)
-    ids = [item.strip() for item in str(tag_header).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+    os.unlink(checked_path)
+    return {"updated": True, "notes": requested}
+
+
+router.add_api_route("/facilities/lock", lock_facilities, methods=["POST"])

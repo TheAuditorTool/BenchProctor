@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-class ShowSeasonsController
+#[Route(name: 'refunds_', path: '/refunds')]
+class ScheduleRefundsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/schedule/{id<.+>}', methods: ['POST'])]
+    public function scheduleRefunds(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = :id');
-        $stmt->bindValue('id', $data);
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $token = bin2hex(random_bytes(32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

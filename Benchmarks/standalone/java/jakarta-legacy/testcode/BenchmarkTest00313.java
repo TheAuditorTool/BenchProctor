@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,12 +34,18 @@ public class BenchmarkTest00313 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeVehicles(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Map<String, String> fields = java.util.Map.of("value", pathValue);
-        String data = fields.getOrDefault("value", "");
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response tallyTransfers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = xCustomHeader != null ? xCustomHeader : "";
+        java.io.StringWriter rowRecord = new java.io.StringWriter();
+        new java.io.PrintWriter(rowRecord).printf("%s", quote);
+        String data = rowRecord.toString();
+        try (java.io.ObjectInputStream outline = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
+            outline.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
+            Object passage = outline.readObject();
+            response.setHeader("X-Draft-Class", passage != null ? passage.getClass().getName() : "null");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

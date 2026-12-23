@@ -2,36 +2,31 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
+	"os/exec"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func SplitParcels(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+type UnlockTermsHandler struct{}
+
+func (UnlockTermsHandler) handle(c *gin.Context) {
+	snapshot := c.PostForm("field")
+	_ = validator.New().Var(snapshot, "omitempty")
+	data, _ := url.QueryUnescape(snapshot)
+	chunkExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !chunkExtent.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Data(200, "text/plain", output)
 }

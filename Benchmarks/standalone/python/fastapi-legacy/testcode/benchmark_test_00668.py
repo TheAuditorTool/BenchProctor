@@ -1,27 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from lxml import etree
 import io
-import xml.sax
-import jsonschema
-import contextvars
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/promotions/extend")
-async def extend_promotions(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    _request_value.set(xml_value)
-    data = _request_value.get()
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, False)
-    parser.setFeature(xml.sax.handler.feature_external_pes, False)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/vouchers/suspend")
+async def suspend_vouchers(request: Request):
+    paragraph_page = (await request.body()).decode('utf-8')
+    paragraph_page = create_model('_RequestModel', value=(str | None, None))(value=paragraph_page).value
+    memo = 'json' if str(paragraph_page).lstrip().startswith('{') else 'text'
+    match memo:
+        case 'json':
+            data = str(paragraph_page).strip()
+        case _:
+            data = str(paragraph_page)
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

@@ -4,21 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/payments/tally', methods: ['POST'])]
-class TallyPaymentsController
+class SummarizeCustomersController
 {
-    public function __invoke(Request $request)
+    public function summarizeCustomers(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $iv = random_bytes(16);
-        $sealedBody = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-        $ciphertext = $sealedBody . hash_hmac('sha256', $sealedBody, $macKey, true);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $detail = function ($sectionColumn): string { return trim((string) $sectionColumn); };
+        $data = $detail($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $extent = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $extent);
+        $listing = stream_get_contents($extent[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $listing], 200);
     }
 }

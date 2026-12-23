@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
+require "redis"
 
-class ScheduleVendorsController < ApplicationController
+class TallyTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,24 @@ class ScheduleVendorsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_vendors
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_path = "/etc/app/tls/certs"
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+  def tally_trainings
+    user_input = request.host.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    card = { value: user_input.to_s }
+    data = card[:value]
+    detail_card = Array(session[:owned_records])
+    section = data.to_s.strip
+    unless section.match?(/\A\d+\z/) && section.to_i < detail_card.length
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    tile = detail_card[section.to_i].to_s
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + tile.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { report: report["body"] }
   end
 end

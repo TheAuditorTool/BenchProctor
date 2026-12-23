@@ -2,23 +2,30 @@
 package testcode
 
 import (
-	"bytes"
-	"net/http"
+	"log"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PlanBranches(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(authHeader)
-	data := draftBuf.String()
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+type ExtendRegistrationsHandler struct{}
+
+func (ExtendRegistrationsHandler) handle(c *gin.Context) {
+	excerpt := c.GetHeader("X-Campaign")
+	if excerpt == "" {
+		excerpt = "none"
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+	quoteRecord := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(excerpt, "****")
+	log.Printf("request campaign=%s", quoteRecord)
+	multipartValue := c.PostForm("multipart_field")
+	settleLot := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(settleLot, multipartValue)
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 from flask import request, jsonify
+import defusedxml.ElementTree
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-class ScheduleRatings(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': accept_value}
-        data = options['value']
-        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-        value = (result or {'name': 'anonymous'})['name']
-        return jsonify({'name': str(value)}), 200
+def rate_categories():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    requested = request.args.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+    defusedxml.ElementTree.fromstring(str(xml_value))
+    return jsonify({"result": "success", "widgets": requested})

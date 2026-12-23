@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
-require "stringio"
 
-class RestoreWarehousesController < ApplicationController
+class TallyAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +11,15 @@ class RestoreWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_warehouses
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
-      return
-    end
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    render html: (page.string).html_safe
+  def tally_accounts
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:tally_accounts"]))).to_s
+    data = "%s" % user_input
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok" }
+  end
+
+  def store_tally_accounts
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:tally_accounts", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

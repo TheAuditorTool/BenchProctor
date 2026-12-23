@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RateAccounts < Sinatra::Base
+class ReassignChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +16,17 @@ class RateAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/accounts/rate" do
-    user_input = params[:multipart_field].to_s
-    data = "#{user_input}"
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_num.to_s) }
+  post "/" do
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:weight] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok", weight: peer_parsed_num })
   end
 end

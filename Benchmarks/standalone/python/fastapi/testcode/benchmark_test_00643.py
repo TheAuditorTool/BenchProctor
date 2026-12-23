@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from lxml import etree
-from pydantic import BaseModel
+import logging
+import re
+from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/activate")
-async def activate_fulfillments(request: Request, req: UserInput):
-    json_value = req.payload
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
+@router.post("/programs/detail")
+async def detail_programs(request: Request):
+    column = (await request.form()).get('multipart_field', '')
+    data = '%s' % (column,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    logging.info('User action: ' + str(data))
     return {"updated": True}

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class FinalizeDeliveries < Sinatra::Base
+class MergeGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +16,12 @@ class FinalizeDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    snapshot = -> { user_input.to_s.strip }
+    data = snapshot.call
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

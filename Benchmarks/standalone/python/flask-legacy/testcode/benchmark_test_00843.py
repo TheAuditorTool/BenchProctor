@@ -1,20 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+import jsonschema
 import os
-from flask import request, jsonify
-import functools
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def split_benefits():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    assemble = functools.partial(''.join, [str(field_value)])
-    data = assemble()
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return jsonify({'username': username}), 201
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("update_donations", __name__)
+
+
+@bp.post("/update", endpoint="donations_update")
+def update_donations():
+    panel = request.get_data(as_text=True)
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data = panel.decode('utf-8', 'ignore') if isinstance(panel, bytes) else panel
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('id = ' + str(data)))).all()
+    return jsonify({"result": "success"})

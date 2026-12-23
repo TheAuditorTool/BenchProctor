@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function reconcileDeposits(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const knex = require("knex");
-  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  const name = (await _knex.select("name").from("users").where({ id: parseInt(String(data), 10) }).first()).name;
-  res.json({ name }); return;
+async function duplicatePortfolios(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = decodeURIComponent(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+  res.json({ done: true });
 }
 
-module.exports = { reconcileDeposits };
+module.exports = (app) => {
+  app.route("/portfolios/duplicate").post(duplicatePortfolios);
+};

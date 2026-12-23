@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import html
 from flask import request, jsonify
 import jsonschema
 from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def update_clinics():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = RequestPayload(referer_value).value
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/clinics/update", view_func=update_clinics, methods=["POST"])
+class TallyLocations(MethodView):
+    def post(self):
+        requested = request.args.get('return_path', '')
+        if requested:
+            if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(section) <= 32 for section in requested):
+                return jsonify({'error': 'invalid redirect'}), 400
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
+        extent_leaf = request.form.get('multipart_field', '')
+        _request_doc = {'value': extent_leaf}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        extent_leaf = _request_doc['value']
+        data = '%s' % (extent_leaf,)
+        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(section) <= 32 for section in data):
+            return jsonify({'error': 'invalid redirect'}), 400
+        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return page, 200, {'Content-Type': 'text/html'}

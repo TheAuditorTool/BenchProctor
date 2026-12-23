@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn pin_devices(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = if json_value.len() <= 65_536 { json_value.clone() } else { json_value.chars().take(65_536).collect() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", processed)) {
-            let _ = _stmt.exists([]);
-        }
-    }
+#[actix_web::post("/kits/track")]
+pub async fn track_kits(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let piece = header_value.trim();
+    let data = match piece.len() {
+        0 => String::new(),
+        n if n > 65_536 => piece.chars().take(65_536).collect(),
+        _ => piece.to_string(),
+    };
+    let rows: u32 = data.parse().unwrap_or(0);
+    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

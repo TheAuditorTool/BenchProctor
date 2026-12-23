@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-async function planSuppliers(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function approveProducts(req, res) {
+  const requestValue = req.body || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  childProcess.execSync("echo " + data);
+  const data = userInput != null ? userInput : '';
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 
-module.exports = planSuppliers;
+module.exports = approveProducts;

@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <cstdint>
+#include <map>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct HoldDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void submit_subscriptions(const httplib::Request &req, httplib::Response &res)
+void HoldDepartmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = cpp_own(user_input);
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
-}
-
-void register_submit_subscriptions(httplib::Server &svr)
-{
-    svr.Post("/subscriptions/submit", [](const httplib::Request &req, httplib::Response &res) { submit_subscriptions(req, res); });
+    std::string user_input = req.matches[1].str();
+    const std::map<std::string, std::string> remark = {{"value", user_input}};
+    const auto snapshot_entry = remark.find("value");
+    std::string data = snapshot_entry != remark.end() ? snapshot_entry->second : std::string();
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    res.set_content("ok", "text/plain");
 }

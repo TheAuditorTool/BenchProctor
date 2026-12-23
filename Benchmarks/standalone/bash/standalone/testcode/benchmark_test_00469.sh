@@ -1,12 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_tasks() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+list_events() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="$APP_INPUT"
+  listing="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$listing" in
+    "{"*) data="${listing%"${listing##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-update_tasks "$@"
+list_events "$@"

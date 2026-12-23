@@ -7,13 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void show_jobs(int argc, char **argv)
+void rank_budgets(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    const char *_eol = memchr(_buf, '\n', _span);
-    printf("%s\n", _eol != NULL ? "line" : "fragment");
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char *const entry[] = { "/bin/echo", (char *)data, NULL };
+    execv("/bin/echo", entry);
 }

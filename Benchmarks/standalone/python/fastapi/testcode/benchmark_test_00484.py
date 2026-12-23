@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def pin_refunds(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    options = {'value': '', 'mode': 'plain'} | {'value': tag_header}
-    data = options['value']
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
-
-
-router.add_api_route("/refunds/pin", pin_refunds, methods=["POST"])
+@router.post("/agreements/cancel")
+async def cancel_agreements(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    match {'value': referer_value}:
+        case {'value': data}:
+            pass
+    listing = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if listing is None:
+        return JSONResponse({'error': 'not an email address'}, status_code=400)
+    subject_panel = listing.group(1)
+    return JSONResponse({'domain': subject_panel}, status_code=200)

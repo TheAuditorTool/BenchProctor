@@ -7,18 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void confirm_periods(int argc, char **argv)
+void archive_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    strncpy(_dst, data, 15);
-    _dst[15] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char item[4096];
+    char strip_slip[1024];
+    snprintf(strip_slip, sizeof(strip_slip), "/var/app/data/%s", _opt);
+    if (realpath(strip_slip, item) != NULL && strncmp(item, "/var/app/data/", 14) == 0) printf("showing listing %s\n", item);
+    char record[512];
+    snprintf(record, sizeof(record), "/var/app/data/%s", data);
+    rename("/var/app/staging/upload.part", record);
 }

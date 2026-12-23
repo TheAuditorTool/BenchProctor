@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const vm = require("node:vm");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function reviewPackages(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInThisContext(String(processed));
-  res.json({ done: true });
+async function rescheduleTerms(req, res) {
+  const userInput = req.params.id || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const summary = String(data).slice(0, 8);
+  const phrasePiece = crypto.getRandomValues(new Uint8Array(16));
+  const record = Buffer.from(phrasePiece);
+  res.json({ token: Buffer.from(record).toString("hex"), label: summary }); return;
 }
 
-module.exports = { reviewPackages };
+module.exports = { rescheduleTerms };

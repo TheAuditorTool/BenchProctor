@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zlib from "zlib";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
-const cancelTransfers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+export const pinInvoices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ accepted: true });
 }
-
-export default cancelTransfers;

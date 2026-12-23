@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,19 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class BatchGrantsController {
-  @RequestMapping({ path: "grants/batch", method: RequestMethod.POST })
-  async batchGrants(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class HoldWarrantiesController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdWarranties(@Body("field") field: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + processed);
+    const phrase = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(phrase))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", phrase);
+    const data = nodeUtil.format("%s", userInput);
+    const contentSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    process.stderr.write("user action: " + String(contentSlip) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [HoldWarrantiesController] })
+export class HoldWarrantiesModule {}

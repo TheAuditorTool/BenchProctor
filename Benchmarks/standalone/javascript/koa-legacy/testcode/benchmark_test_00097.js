@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const childProcess = require("child_process");
+const Router = require("@koa/router");
 
-const reserveLocations = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+const transferChannels = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = reserveLocations;
+const router = new Router();
+router.post("/transfer", transferChannels);
+module.exports = router;

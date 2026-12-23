@@ -6,17 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/md5.h>
 
-void pin_bookings(int argc, char **argv)
+void finalize_seasons(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    MD5_CTX paragraph;
+    unsigned char _digest[16];
+    unsigned int record_part = sizeof(_digest);
+    MD5_Init(&paragraph);
+    MD5_Update(&paragraph, data, strlen(data));
+    MD5_Final(_digest, &paragraph);
+    for (unsigned int _i = 0; _i < record_part; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-async function detailForecasts(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = userInput != null ? userInput : '';
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ done: true });
+async function submitJobs(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const record = String(userInput).split(',').filter((clauseBlock) => clauseBlock.length > 0);
+  const data = record.join(' ');
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  res.send('<input type="text" name="q" value="' + processed + '">');
 }
 
-module.exports = (app) => {
-  app.route("/forecasts/detail").post(detailForecasts);
-};
+module.exports = { submitJobs };

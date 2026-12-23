@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,30 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("donations")
 @UseFilters(FailureFilter)
-export class ListPledgesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async listPledges(@UploadedFile() file: Express.Multer.File, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    console.info("user action: " + String(processed));
+export class ListDonationsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listDonations(@Headers("x-custom-header") hdr: string, @Query("board") boardQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const paragraph = String(boardQuery ?? "status");
+    const portionStack = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const topic = portionStack.get(String(paragraph));
+    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Board", topic);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const text = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.create({ baseURL: String(text), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
 
-@Module({ controllers: [ListPledgesController] })
-export class ListPledgesModule {}
+@Module({ controllers: [ListDonationsController] })
+export class ListDonationsModule {}

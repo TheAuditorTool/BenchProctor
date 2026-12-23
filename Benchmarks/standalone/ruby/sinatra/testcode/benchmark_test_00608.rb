@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "dry/schema"
+require "net/ldap"
 
-class SubmitProducts < Sinatra::Base
+class ResumeRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +19,18 @@ class SubmitProducts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:tag] || "general").to_s
+    clause = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless clause.call(value: peer_field_value.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    hosts = Open3.popen3("getent hosts -- " + processed.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ hosts: hosts })
+    JSON.generate({ status: "ok", tag: peer_field_value })
   end
 end

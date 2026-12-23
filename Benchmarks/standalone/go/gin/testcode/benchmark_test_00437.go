@@ -2,39 +2,50 @@
 package testcode
 
 import (
-	"fmt"
-	"hash/crc32"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ExtendJobsHandler struct{}
-
-func (ExtendJobsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func PauseSurveys(c *gin.Context) {
+	memo := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": memo})
+	deriveStack := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	data := strings.Map(deriveStack, memo)
+	sampleColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !sampleColumn.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	var data string
-	switch trimmed := strings.TrimSpace(nestedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

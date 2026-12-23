@@ -2,50 +2,54 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"context"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcileFleets(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data, _ := strings.CutPrefix(forwardedIP, "\ufeff")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+func ArchiveGuests(c *gin.Context) {
+	outline := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": outline}
+	draftSlip := context.WithValue(context.Background(), ctxKey("request_value"), outline)
+	data, _ := draftSlip.Value(ctxKey("request_value")).(string)
+	row := c.GetHeader("X-Theme")
+	if row == "" {
+		row = "classic"
+	}
+	extent := validator.New()
+	extent.RegisterValidation("schema", func(clause validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(clause.Field().String())
+	})
+	if err := extent.Var(row, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if !hmac.Equal(mac.Sum(nil), given) {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	c.Header("Link", "</reports?theme=" + url.QueryEscape(row) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		c.String(http.StatusUnauthorized, "invalid token")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

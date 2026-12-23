@@ -2,27 +2,44 @@
 package testcode
 
 import (
-	"context"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func ApproveMemberships(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type UpdateListingsHandler struct{}
+
+func (UpdateListingsHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), tagHeader)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	topic := string(rawBytes)
+	data := strings.TrimFunc(topic, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	fieldRecord := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !fieldRecord.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

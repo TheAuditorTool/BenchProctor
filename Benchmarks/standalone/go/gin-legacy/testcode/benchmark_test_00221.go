@@ -2,42 +2,53 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferPlansHandler struct{}
+type ReserveKitsHandler struct{}
 
-func (TransferPlansHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func (ReserveKitsHandler) handle(c *gin.Context) {
+	draft := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(draft, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(draft)[1]
+	country := c.DefaultQuery("country", "SE")
+	clauseEntry := x509.NewCertPool()
+	entry, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, phrase := range entry {
+		if notice, err := ioutil.ReadFile(phrase); err == nil {
+			clauseEntry.AppendCertsFromPEM(notice)
+		}
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	var data string
-	switch trimmed := strings.TrimSpace(graphqlVar); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: clauseEntry}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
+	noticeLine := x509.NewCertPool()
+	clause, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, topic := range clause {
+		if panel, err := ioutil.ReadFile(topic); err == nil {
+			noticeLine.AppendCertsFromPEM(panel)
+		}
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: noticeLine})
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

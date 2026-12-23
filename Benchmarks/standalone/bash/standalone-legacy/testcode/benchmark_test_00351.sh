@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_ratings() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+extend_bookings() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  plan="${HTTP_X_PLAN:-basic}"
+  detail=`jq -rn --arg v "$plan" '$v|@uri'`
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$detail"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-tally_ratings "$@"
+extend_bookings "$@"

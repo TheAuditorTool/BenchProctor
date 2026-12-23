@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class ReserveListings < Sinatra::Base
+class RescheduleBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +17,18 @@ class ReserveListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/listings/reserve" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    peer_field_value = (params[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ region: peer_field_value, logged: true })
   end
 end

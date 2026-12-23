@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_promotions() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+price_rosters() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  topic="${user_input}"
+  convert_field() { printf "%s" "$topic" | sed 's/[[:space:]]*$//'; }
+  data=$(convert_field)
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-suspend_promotions "$@"
+price_rosters "$@"

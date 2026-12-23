@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00335 {
     @InitBinder
@@ -30,16 +30,17 @@ public class BenchmarkTest00335 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/programs/finalize", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void finalizePrograms(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = uploadContent.substring(0, Math.min(uploadContent.length(), 1048576));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+    @GetMapping({"/wishlists/reopen", "/wishlists/reopen/"})
+    public void reopenWishlists(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        java.io.StringWriter entry = new java.io.StringWriter();
+        new java.io.PrintWriter(entry).printf("%s", uaValue);
+        String data = entry.toString();
+        java.util.Set<String> chunkField = java.util.Set.of("config.json", "index.html");
+        if (!chunkField.contains(data)) { response.sendError(403); return; }
+        String detail = "/var/app/data/" + data;
+        String caption = Files.readString(Paths.get(detail), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(caption.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-async function createTeams(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const digest = crypto.hash("sha3-256", String(data));
-  res.json({ fingerprint: digest }); return;
+async function ratePackages(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const checkedPath = path.normalize(data);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+  res.json({ done: true });
 }
 
-module.exports = { createTeams };
+module.exports = { ratePackages };

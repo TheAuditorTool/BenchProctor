@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewVenuesController
+class ConfirmArticlesController
 {
-    public function __invoke(Request $request)
+    public function confirmArticles(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$processed);
-        return $response;
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $piece = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $piece['value'];
+        $partLeaf = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        config(['tenant.display_name' => (string) $partLeaf]);
+        return response()->json(['ok' => 1]);
     }
 }

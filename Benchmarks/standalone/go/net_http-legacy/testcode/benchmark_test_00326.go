@@ -2,53 +2,48 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type CloseWarehousesHandler struct{}
+type ShowChannelsHandler struct{}
 
-func (CloseWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ShowChannelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CloseWarehouses").Scan(&storedValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(storedValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	part := r.Header.Get("Accept")
+	_ = validator.New().Var(part, "omitempty")
+	listingCard := strings.NewReplacer("\x00", "").Replace
+	data := listingCard(part)
+	paragraph := r.URL.Query().Get("sheet")
+	if paragraph == "" {
+		paragraph = "spring"
+	}
+	clause := "https://cdn.gocdn.net/catalog/" + url.PathEscape(paragraph)
+	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if excerptRecord, err := field.Head(clause); err == nil {
+		excerptRecord.Body.Close()
+		w.Header().Set("X-Sheet-Status", strconv.Itoa(excerptRecord.StatusCode))
+	}
+	dialURL, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCloseWarehouses(serveMux *http.ServeMux) {
-	serveMux.Handle("/warehouses/close", CloseWarehousesHandler{})
-	serveMux.Handle("/warehouses/close/draft", StoreCloseWarehousesHandler{})
-}
-
-type StoreCloseWarehousesHandler struct{}
-
-func (StoreCloseWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CloseWarehouses", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerShowChannels(serveMux *http.ServeMux) {
+	serveMux.Handle("/channels/show", ShowChannelsHandler{})
 }

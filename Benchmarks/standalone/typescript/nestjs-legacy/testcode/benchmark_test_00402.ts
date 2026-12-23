@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +19,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class TransferListingsController {
-  @RequestMapping({ path: "listings/transfer/:id", method: RequestMethod.POST })
-  async transferListings(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class ListReviewsController {
+  @Post("list")
+  @UsePipes(new ValidationPipe())
+  async listReviews(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const portion = String(userInput);
+    let data;
+    switch (portion.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = portion.normalize('NFC'); break;
+      default: data = portion; break;
+    }
+    const partColumn = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token: partColumn };
   }
 }

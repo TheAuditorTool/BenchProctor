@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmBatchesController
+class AssignPortfoliosController
 {
-    #[Route(path: '/batches/confirm', name: 'batches_confirm', methods: ['POST'])]
-    public function confirmBatches(Request $request)
+    public function assignPortfolios(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $outline) { $data = $userInput; }
+        $peerField = (string) $request->query->get('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $textLine = (float)$data;
+        $result = eval('return ' . (string)$textLine . ';');
+        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

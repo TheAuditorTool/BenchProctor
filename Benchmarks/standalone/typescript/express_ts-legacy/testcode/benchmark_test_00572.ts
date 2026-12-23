@@ -2,18 +2,29 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as joi from "joi";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { NextFunction, Router } from "express";
-import knex from "knex";
 
-const planDispatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(userInput), owner: String((req.session && req.session.user) || "") }).del();
-  res.json({ removed }); return;
+const scheduleProducts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleProducts"])).rows[0]?.value ?? "");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const remark = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(userInput)]), crypto.createCipheriv("des-ede3-cbc", remark, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+  res.json({ accepted: true });
 }
 
+const storeScheduleProducts = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleProducts", draft]);
+  res.json({ saved: true });
+};
+
 const router = Router();
-router.post("/plan", (req: Request, res: Response, next: NextFunction): void => { planDispatches(req, res).catch(next); });
+router.post("/schedule", (req: Request, res: Response, next: NextFunction): void => { scheduleProducts(req, res).catch(next); });
+router.post("/schedule/draft", (req: Request, res: Response, next: NextFunction): void => { storeScheduleProducts(req, res).catch(next); });
 export default router;

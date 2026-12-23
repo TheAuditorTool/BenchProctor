@@ -6,30 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-void reconcile_refunds(int argc, char **argv)
+struct leaflet_record { const char *listing; };
+
+void settle_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    struct leaflet_record title_entry;
+    title_entry.listing = user_input;
+    const char *data = title_entry.listing;
+    regex_t _re;
+    const char *field = "https://api.internal.svc/data";
+    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) field = data;
+        regfree(&_re);
     }
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, field, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

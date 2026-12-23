@@ -1,25 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from http.cookies import Morsel
-from flask import make_response
+import re
 from flask import request, jsonify
-import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class ArchiveBookings(MethodView):
-    def post(self):
-        referer_value = request.headers.get('Referer', '')
-        _request_doc = {'value': referer_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        referer_value = _request_doc['value']
-        data = '{}'.format(referer_value)
-        morsel = Morsel()
-        morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
-        morsel['secure'] = True
-        morsel['httponly'] = True
-        morsel['samesite'] = 'Strict'
-        morsel['path'] = '/'
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', morsel.OutputString())
-        return resp
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def assign_suppliers():
+    entry = request.files['upload'].read().decode('utf-8', 'ignore')
+    def deliver_unit(cell_tile):
+        return cell_tile.strip()
+    data = deliver_unit(entry)
+    requested = request.args.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return jsonify({"result": "success", "tab": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/suppliers/assign", view_func=assign_suppliers, methods=["POST"])

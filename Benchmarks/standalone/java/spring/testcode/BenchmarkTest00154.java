@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/drivers")
 @Validated
 public class BenchmarkTest00154 {
     @InitBinder
@@ -30,13 +28,24 @@ public class BenchmarkTest00154 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/schedule", name = "drivers.schedule", consumes = "multipart/form-data")
-    public void scheduleDrivers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.join(" ", uploadContent.split("[ \\t]+"));
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @PostMapping(path="/branches/confirm", consumes="text/plain")
+    public void confirmBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("verbose");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Verbose", sideRequested);
+        }
+        String rawData = rawBody != null ? rawBody : "";
+        String data;
+        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
+        else { data = rawData; }
+        java.util.Map<String, Object> subject = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (subject == null) {
+            subject = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", subject);
+        }
+        subject.putAll(java.util.Map.of("displayName", data));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

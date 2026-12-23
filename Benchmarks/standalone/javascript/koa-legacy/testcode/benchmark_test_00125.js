@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const dgram = require("dgram");
+const zod = require("zod");
 
-const pausePrescriptions = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const suspendPromotions = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
+  let remarkSheet = "";
+  try { const chunk = new URL(String(notice)); remarkSheet = chunk.protocol + "//" + chunk.hostname + ":" + (chunk.port || (chunk.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(remarkSheet)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Feed", notice);
+  const element = String(userInput);
+  const subjectTile = Object.freeze({ payload: element, size: Buffer.byteLength(element) });
+  if (subjectTile.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = subjectTile.payload;
+  const sample = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const tile = sample.get(String(data));
+  if (tile === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const probe = dgram.createSocket("udp4");
+  probe.send("ping", 514, new URL(String(tile)).hostname, () => probe.close());
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/pause", pausePrescriptions);
-module.exports = router;
+module.exports = { suspendPromotions };

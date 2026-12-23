@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TransferTenantsController < ApplicationController
+class FinalizeBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,17 @@ class TransferTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_tenants
-    user_input = request.headers["Accept"].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { result: result.to_s }
+  def finalize_branches
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    snapshot = []
+    user_input.to_s.split(',', -1).each { |clause_sheet| snapshot << clause_sheet.strip }
+    data = snapshot.join(',')
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.cache.write("tenant:verified_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

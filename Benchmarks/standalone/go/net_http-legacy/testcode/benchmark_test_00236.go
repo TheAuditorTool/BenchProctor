@@ -3,23 +3,27 @@ package testcode
 
 import (
 	"bytes"
-	"io"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendCategories(w http.ResponseWriter, r *http.Request) {
+func CancelAccounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": forwardedIP}
+	memo := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(memo)
 	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedIP)
+	draftBuf.WriteString(memo)
 	data := draftBuf.String()
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	entryLot := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	entryLot.Write([]byte(data))
+	hashStr := hex.EncodeToString(entryLot.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

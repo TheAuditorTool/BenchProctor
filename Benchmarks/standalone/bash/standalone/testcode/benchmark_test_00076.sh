@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_orders() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
+price_memberships() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=$(jq -rn --arg v "$country" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=""
+  while IFS= read -r heading || [ -n "$heading" ]; do if [ -n "$heading" ]; then data+="$heading"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-suspend_orders "$@"
+price_memberships "$@"

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn merge_pickups(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let mut data = cookie_value.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", processed));
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_tickets(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let summary = {
+        let mut element_extent = String::new();
+        if let Ok(Some(piece)) = multipart.next_field().await {
+            element_extent = piece.text().await.unwrap_or_default();
+        }
+        element_extent
+    };
+    let panel = summary.trim();
+    let data = match panel.len() {
+        0 => String::new(),
+        n if n > 65_536 => panel.chars().take(65_536).collect(),
+        _ => panel.to_string(),
+    };
+    static PRIMER_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PRIMER_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

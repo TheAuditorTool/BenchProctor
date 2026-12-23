@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
-#include <stdexcept>
+#include <cstdio>
+#include <functional>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-struct CloseReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseReturnsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    std::string user_input = req.get_param_value("tags", 0);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    unsigned char portion[16];
+    if (getrandom(portion, sizeof(portion), 0) != static_cast<ssize_t>(sizeof(portion))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char remark_extent[33];
+    for (int strip = 0; strip < 16; ++strip) std::snprintf(remark_extent + 2 * strip, 3, "%02x", portion[strip]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << remark_extent << std::endl;
     res.set_content("ok", "text/plain");
 }

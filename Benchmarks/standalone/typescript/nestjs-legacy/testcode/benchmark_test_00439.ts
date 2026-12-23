@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,15 +23,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "proposals", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateProposalsController {
-  @Post("activate")
-  async activateProposals(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class UpdateBatchesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async updateBatches(@Body() dto: UserInputDto, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [UpdateBatchesController] })
+export class UpdateBatchesModule {}

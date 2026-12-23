@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
+const express = require("express");
 
-async function reviewUnits(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewUnits"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  req.app.set("announcement", String(data));
+async function prioritizeWishlists(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
   res.json({ done: true });
 }
 
-async function storeReviewUnits(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewUnits", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { reviewUnits, storeReviewUnits };
+const router = express.Router();
+router.post("/prioritize", (req, res, next) => prioritizeWishlists(req, res).catch(next));
+module.exports = router;

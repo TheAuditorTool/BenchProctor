@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function lockTours(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  res.json({ token }); return;
+async function duplicateProducts(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const subject = [];
+  subject.push(String(userInput));
+  const data = subject.join("");
+  crypto.createHash("sha256").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = { lockTours };
+module.exports = { duplicateProducts };

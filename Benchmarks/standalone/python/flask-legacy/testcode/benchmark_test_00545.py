@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+import ldap
+import re
+from urllib.parse import unquote
 from flask import request, jsonify
-import jsonschema
+import os
+from pydantic import create_model
 
 
-class PrioritizeVouchers(MethodView):
+class DetailShifts(MethodView):
     def post(self):
-        field_value = request.form.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        parts = str(field_value).split(',')
-        data = ' '.join(parts)
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+        fragment = request.cookies.get('session_token', '')
+        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+        data = unquote(fragment)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return jsonify({"result": "success"})

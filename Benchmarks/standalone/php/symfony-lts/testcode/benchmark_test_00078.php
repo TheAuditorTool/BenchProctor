@@ -4,19 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'shipments_', path: '/shipments')]
-class PublishShipmentsController
+class PauseAllocationsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishShipments(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
         $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $panel = explode(',', (string) $userInput);
+        $memoStack = [];
+        while (count($panel)) { $memoStack[] = trim(array_shift($panel)); }
+        $data = implode(',', $memoStack);
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

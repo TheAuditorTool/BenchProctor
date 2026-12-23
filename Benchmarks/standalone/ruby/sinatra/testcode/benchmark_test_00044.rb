@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
 
-class DetailSeasons < Sinatra::Base
+class ReassignMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,13 @@ class DetailSeasons < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    remark = { "value" => user_input }
+    data = remark.fetch("value", "")
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ page_size: page_size })
   end
 end

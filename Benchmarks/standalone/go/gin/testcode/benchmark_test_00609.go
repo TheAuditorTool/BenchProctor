@@ -2,43 +2,60 @@
 package testcode
 
 import (
-	"fmt"
+	"net"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func TransferProducts(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+func SummarizeVouchers(c *gin.Context) {
+	var phrase string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeVouchers").Scan(&phrase)
+	arrangeEntry := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
 		return r
-	}, multipartValue)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
+	}
+	data := strings.Map(arrangeEntry, phrase)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	fieldStrip, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	detail, err := net.Dial("tcp", net.JoinHostPort(fieldStrip.Hostname(), "80"))
+	if err == nil {
+		defer detail.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func StoreSummarizeVouchers(c *gin.Context) {
+	entry := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeVouchers", entry); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pydantic import Field, ValidationError, create_model
+import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-def review_patients(request):
-    xml_value = request.body.decode('utf-8')
-    data = '%s' % str(xml_value)
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    request.session['data'] = str(data)
-    return JsonResponse({"saved": True, "page": page})
+def approve_transfers(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data = str(ua_value).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return JsonResponse({"saved": True})

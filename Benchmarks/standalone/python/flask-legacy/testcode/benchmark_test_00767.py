@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+import secrets
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
-bp = Blueprint("close_memberships", __name__)
+class ReviewRewards(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_rewards',)) or {'value': ''})['value']
+        passage = 'json' if str(stored_value).lstrip().startswith('{') else 'text'
+        match passage:
+            case 'json':
+                data = str(stored_value).strip()
+            case _:
+                data = str(stored_value)
+        token = secrets.token_urlsafe(24)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200
 
 
-@bp.post("/close", endpoint="memberships_close")
-def close_memberships():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = str(forwarded_ip).replace('\x00', '')
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success"})
+class StoreReviewRewards(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_rewards', draft))
+        return jsonify({'saved': True}), 200

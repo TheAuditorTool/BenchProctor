@@ -2,31 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
+	"html/template"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignRatings(w http.ResponseWriter, r *http.Request) {
+func LockProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	var paragraph strings.Builder
+	fmt.Fprintf(&paragraph, "%s", userID)
+	data := paragraph.String()
+	stripEntry := r.URL.Query().Get("sort")
+	if stripEntry == "" {
+		stripEntry = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(stripEntry) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(rawBody)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(stripEntry) + ">; rel=\"self\"")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", template.HTMLEscapeString(data))
 }

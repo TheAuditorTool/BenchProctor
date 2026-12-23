@@ -2,36 +2,59 @@
 package testcode
 
 import (
-	"bytes"
+	"net"
 	"net/http"
-	"strings"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseReservations(w http.ResponseWriter, r *http.Request) {
+func ListWarranties(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	sample := r.Header.Values("X-Tag")
+	var summaryStrip string
+	if len(sample) > 0 {
+		summaryStrip = sample[0]
+	}
+	_ = validator.New().Var(summaryStrip, "omitempty")
+	var data string
+	if len(summaryStrip) > 0 {
+		data = summaryStrip
+	} else {
+		data = "default"
+	}
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(cookieValue)
-	data := draftBuf.String()
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
 		}
-		recipientCount++
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerListWarranties(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/warranties/list", func(w http.ResponseWriter, r *http.Request) { ListWarranties(w, r) })
 }

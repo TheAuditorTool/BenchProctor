@@ -2,33 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"strconv"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
-func PublishEstimates(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func CloseAppointments(w http.ResponseWriter, r *http.Request) {
+	_, subject, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	var data string
-	if len(nestedValue) > 0 {
-		data = nestedValue
-	} else {
-		data = "default"
+	portionLine := subject.Filename
+	data := strings.ReplaceAll(portionLine, "\x00", "")
+	snapshot := x509.NewCertPool()
+	section, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, element := range section {
+		if contentField, err := os.ReadFile(element); err == nil {
+			snapshot.AppendCertsFromPEM(contentField)
+		}
 	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
-}
-
-func registerPublishEstimates(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /estimates/publish", func(w http.ResponseWriter, r *http.Request) { PublishEstimates(w, r) })
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: snapshot}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -4,19 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-class RescheduleRatingsController
+class PlanRentalsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/rentals/plan', name: 'rentals_plan', methods: ['POST'])]
+    public function planRentals(Request $request, Connection $conn, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $quote = function ($snapshotCard): string { return trim((string) $snapshotCard); };
+        $data = $quote($userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'main');
+        $notice = $conn->fetchAllAssociative('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
+        if (!$em->getClassMetadata(\App\Entity\User::class)->hasField((string)$data)) { return new JsonResponse(['error' => 'unknown field'], 400); }
+        $passage = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.' . (string)$data);
+        $sampleSheet = $passage->setMaxResults(20)->getResult();
+        return new JsonResponse(['region' => $notice, 'matches' => count($sampleSheet)], 200);
     }
 }

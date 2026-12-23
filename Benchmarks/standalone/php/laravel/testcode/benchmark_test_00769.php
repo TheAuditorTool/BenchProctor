@@ -3,18 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReviewMembershipsController
+class BatchPlansController
 {
-    public function reviewMemberships(Request $request)
+    public function batchPlans()
     {
-        $userInput = $request->input('multipart_field', '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        error_log('action=' . (string)$parsedBool . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchPlans'])?->value ?? '';
+        $segment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $segment['value'];
+        $fieldColumn = (string)$data;
+        if ($fieldColumn !== '' && in_array($fieldColumn[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $fieldColumn = "'" . $fieldColumn; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$fieldColumn, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchPlans', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

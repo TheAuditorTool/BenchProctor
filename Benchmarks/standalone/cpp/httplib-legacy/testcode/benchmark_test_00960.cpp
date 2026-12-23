@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void detail_prescriptions(const httplib::Request &req, httplib::Response &res)
+void rank_suppliers(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    static const std::unordered_map<std::string, std::string> _destinations = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto _named = _destinations.find(user_input);
-    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _named->second;
-    std::string _loc = arg;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format=" << _opt_text << '\n';
+    size_t _n = data.size();
+    char *_dst = new char[_n + 1];
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

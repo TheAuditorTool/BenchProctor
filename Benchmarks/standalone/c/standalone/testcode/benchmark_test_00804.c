@@ -6,19 +6,62 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
-
-void lock_expenses(int argc, char **argv)
+void assign_shifts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    void *_opt_work = NULL;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
+    if (_opt_hash != NULL) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    free(_opt_setting);
+    free(_opt_work);
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    int _port;
-    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
-    printf("port %d\n", _port);
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char _dk[32];
+    unsigned int portion = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
+    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
+    EVP_DigestUpdate(_pwctx, user_input, strlen(user_input));
+    EVP_DigestFinal_ex(_pwctx, _dk, &portion);
+    EVP_MD_CTX_free(_pwctx);
+    char _stored[192];
+    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "sha256$");
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = '$';
+    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
 }

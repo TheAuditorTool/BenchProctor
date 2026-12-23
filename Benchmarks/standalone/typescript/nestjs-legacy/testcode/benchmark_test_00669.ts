@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,21 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "contacts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewContactsController {
-  @Post("review")
-  async reviewContacts(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewContacts"])).rows[0]?.value ?? "");
-    const data = nodeUtil.format("%s", userInput);
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    new Function("return (" + String(processed) + ");")();
+export class NotifyContractsController {
+  @RequestMapping({ path: "contracts/notify", method: RequestMethod.POST })
+  async notifyContracts(@Headers("host") host: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = host || "";
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
-  }
-
-  @Post("review/draft")
-  async storeReviewContacts(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewContacts", String(draft ?? "")]);
-    return { saved: true };
   }
 }

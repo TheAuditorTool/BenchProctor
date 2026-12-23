@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/visits")
 @Validated
 public class BenchmarkTest00280 {
     @InitBinder
@@ -28,14 +29,16 @@ public class BenchmarkTest00280 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/discounts/notify", "/discounts/notify/"})
-    public void notifyDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = java.net.URLDecoder.decode(fieldValue, java.nio.charset.StandardCharsets.UTF_8);
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping(value = "/close", name = "visits.close")
+    public void closeVisits(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(outline), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException loadProblem) { data = outline; }
+        String slotUnit = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(slotUnit).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,36 +2,65 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackAllocations(w http.ResponseWriter, r *http.Request) {
+type SplitSuppliersHandler struct{}
+
+func (SplitSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var reqBody struct {
-		Payload string `json:"payload"`
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	segments := strings.Split(jsonValue, ",")
-	data := strings.Join(segments, " ")
-	contentSum := sha256.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	summaryItem := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(summaryItem)
+	heading := strings.Split(summaryItem, ",")
+	data := strings.Join(heading, " ")
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerTrackAllocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/allocations/track", func(w http.ResponseWriter, r *http.Request) { TrackAllocations(w, r) })
+func registerSplitSuppliers(serveMux *http.ServeMux) {
+	serveMux.Handle("/suppliers/split", SplitSuppliersHandler{})
 }

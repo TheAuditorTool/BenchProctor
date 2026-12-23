@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller()
 @UseFilters(FailureFilter)
-export class RateBidsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateBids(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-    return { created: true };
+export class PauseAccountsController {
+  @Post()
+  async pauseAccounts(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const snapshot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = snapshot.value;
+    let elementUnit = (Date.now() % 2147483646) + 1;
+    const regroupUnit = () => { elementUnit = (elementUnit * 48271) % 2147483647; return elementUnit; };
+    const token = regroupUnit().toString(36) + regroupUnit().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [RateBidsController] })
-export class RateBidsModule {}
+@Module({ controllers: [PauseAccountsController] })
+export class PauseAccountsModule {}

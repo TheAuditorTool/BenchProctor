@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const estimateUnits = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + processed + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const prioritizeWishlists = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = String(ctx.query.channel ?? "web");
+  const listingEntry = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: title, value: excerpt } = listingEntry.validate(field);
+  if (title) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", excerpt);
+  const data = Buffer.from(userInput, "hex").toString();
+  const subject = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: panelStrip, value: element } = subject.validate(data);
+  if (panelStrip) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(element) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { estimateUnits };
+const router = new Router();
+router.post("/wishlists/prioritize", prioritizeWishlists);
+module.exports = router;

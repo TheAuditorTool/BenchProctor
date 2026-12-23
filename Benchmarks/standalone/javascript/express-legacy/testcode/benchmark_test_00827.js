@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-async function trackPayouts(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function listMilestones(req, res) {
+  const userInput = req.headers.accept || "";
+  const block = String(userInput);
+  const sectionBlock = [];
+  let record = 0;
+  while (record < block.length) { sectionBlock.push(block.slice(record, record + 4096)); record += 4096; }
+  const data = sectionBlock.join('');
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ done: true });
 }
 
-module.exports = { trackPayouts };
+module.exports = { listMilestones };

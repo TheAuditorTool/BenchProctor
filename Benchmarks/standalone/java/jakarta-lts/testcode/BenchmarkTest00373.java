@@ -11,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/articles")
+@Path("/receipts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00373 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,16 +34,24 @@ public class BenchmarkTest00373 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00373.class);
-
-    @POST
-    @Path("/detail/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/cancel")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailArticles(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String searchTerm = graphqlVar.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response cancelReceipts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        StringBuilder remarkPiece = new StringBuilder();
+        remarkPiece.append(fragment);
+        String data = remarkPiece.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        jakarta.ws.rs.client.Client fetchClient = jakarta.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
+        try {
+            String summary = fetchClient.target(data).request().get(String.class);
+            response.setHeader("X-Fetch-Length", String.valueOf(summary.length()));
+        } finally { fetchClient.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

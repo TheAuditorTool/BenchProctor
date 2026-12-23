@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import jwt
-from marshmallow import Schema, fields
+import random
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def close_contacts(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(accept_value), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class RankExpenses(View):
+    def post(self, request):
+        summary = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        text_page = {'value': summary}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text_page)
+        summary = text_page['value']
+        data = str(summary).replace('\x00', '')
+        token = '%032x' % random.getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

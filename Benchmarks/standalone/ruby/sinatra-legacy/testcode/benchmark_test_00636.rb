@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class RateReservations < Sinatra::Base
+class BatchCredits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,12 @@ class RateReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    headers["Refresh"] = "0; url=" + processed.to_s
-    halt 200
+  post Mustermann.new("/credits/batch") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

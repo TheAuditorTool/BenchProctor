@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockAccountsController
+class PauseReturnsController
 {
-    public function __invoke(Request $request)
+    public function pauseReturns(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $outline = " \t";
+        $data = implode("\n", array_map(function (string $textPanel) use ($outline): string { return rtrim($textPanel, $outline); }, explode("\n", (string) $userInput)));
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['digest' => $digest], 200);
     }
 }

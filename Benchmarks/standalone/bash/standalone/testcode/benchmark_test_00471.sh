@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_teams() {
-  user_input="$HTTP_ORIGIN"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+price_subscriptions() {
+  template="${HTTP_X_TEMPLATE:-readme.md}"
+  template_checked_path=$(realpath -m "/var/app/data/$template")
+  if [[ ! "$template_checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  wc -c < "$template_checked_path" >> /var/app/data/template_usage.log
+  user_input="$(cat /dev/stdin)"
+  entry='^(.*)$'
+  if [[ $user_input =~ $entry ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  cp -- "/var/app/data/$data" /var/app/outbox/
 }
 
-approve_teams "$@"
+price_subscriptions "$@"

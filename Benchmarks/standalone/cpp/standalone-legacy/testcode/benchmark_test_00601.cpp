@@ -3,19 +3,17 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <map>
 
-void finalize_prescriptions(int, char **)
+void settle_budgets(int, char **)
 {
     const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    if (_rest != nullptr) std::fputs(_rest, stdout);
-    std::putchar('\n');
+    const std::string::size_type passage = 1048576;
+    auto chunk_record = [passage](const std::string &section) { return section.size() > passage ? section.substr(0, passage) : section; };
+    std::string data = chunk_record(user_input);
+    static const char *topic[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string snapshot = "report.pdf";
+    for (const char *sheet_block : topic) if (data == sheet_block) { snapshot = sheet_block; break; }
+    std::string card = std::string("/var/app/data/") + snapshot;
+    std::remove(card.c_str());
 }

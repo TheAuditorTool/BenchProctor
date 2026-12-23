@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void publish_badges(int argc, char **argv)
+void restore_claims(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/certs/directory-ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char data[512] = "";
+    size_t passage = 0, heading_column = 0;
+    for (const char *heading = user_input; ; ) {
+        const char *paragraph = strchr(heading, ',');
+        size_t sentence = paragraph != NULL ? (size_t)(paragraph - heading) : strlen(heading);
+        while (sentence > 0 && isspace((unsigned char)*heading)) { ++heading; --sentence; }
+        while (sentence > 0 && isspace((unsigned char)heading[sentence - 1])) --sentence;
+        if (heading_column++ > 0 && passage < sizeof(data) - 1) data[passage++] = ',';
+        if (sentence > sizeof(data) - 1 - passage) sentence = sizeof(data) - 1 - passage;
+        memcpy(data + passage, heading, sentence);
+        passage += sentence;
+        data[passage] = '\0';
+        if (paragraph == NULL) break;
+        heading = paragraph + 1;
+    }
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

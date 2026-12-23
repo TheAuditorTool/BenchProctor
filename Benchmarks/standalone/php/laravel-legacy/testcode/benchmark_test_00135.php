@@ -5,16 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ListForecastsController
+class FinalizePatientsController
 {
-    public function __invoke(Request $request)
+    public function finalizePatients(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->header('X-Forwarded-Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $sample) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_region' => $peerField]);
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

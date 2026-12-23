@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function listContacts(req, res) {
-  const userInput = req.body.payload || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+async function submitRentals(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const section = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(section))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", section);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-module.exports = { listContacts };
+const router = express.Router();
+router.post("/submit", (req, res, next) => submitRentals(req, res).catch(next));
+module.exports = router;

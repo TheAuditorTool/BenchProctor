@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeUtil = require("util");
 const joi = require("joi");
 
-async function reserveInspections(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function estimateProducts(req, res) {
+  const requestValue = req.body?.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  const themeParam = String(req.query.theme ?? "light");
+  res.cookie("theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const data = nodeUtil.format("%s", userInput);
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ done: true });
 }
 
-module.exports = { reserveInspections };
+module.exports = { estimateProducts };

@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import HttpResponseRedirect
-import json
-from pydantic import create_model
+from django.http import JsonResponse
+import hashlib
 
 
-def reassign_subscriptions(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = str(nested_value).replace('\x00', '')
-    return HttpResponseRedirect(str(data))
-
-
-urlpatterns = [
-    path("subscriptions/reassign", reassign_subscriptions, name="subscriptions-reassign"),
-]
+def rank_payments(request):
+    memo = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = '%s' % str(memo)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

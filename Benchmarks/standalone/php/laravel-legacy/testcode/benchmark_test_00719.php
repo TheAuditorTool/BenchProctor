@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinReviewsController
+class ResumeProgramsController
 {
-    public function __invoke(Request $request)
+    public function resumePrograms(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $sentence) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Layout', 'wide');
+        \Illuminate\Support\Facades\Cookie::queue('layout', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

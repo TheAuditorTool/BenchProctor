@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import logging
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 import jsonschema
-from rest_framework import serializers
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-def duplicate_batches(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = upload_text if upload_text else 'default'
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.%\\-]+\\Z")
-    _ser = _InputSerializer(data={'value': str(data)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return JsonResponse({"saved": True, "page": page})
+class ScheduleJobs(View):
+    def post(self, request, path_param):
+        element = path_param
+        section_lot = {'value': element}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(section_lot)
+        element = section_lot['value']
+        data = ' '.join(str(element).split())
+        requested = request.GET.get('quote', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+        ctx = ssl.create_default_context()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return JsonResponse({"saved": True})

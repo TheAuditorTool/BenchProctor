@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendProjectsController
+class PinAppointmentsController
 {
-    public function __invoke(Request $request)
+    public function pinAppointments(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->header('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $updated = DB::table('users')->where('id', $data)->update(['locked' => 1]);
-        return response()->json(['updated' => $updated], 200);
+        $data = "{$userInput}";
+        $quantity = (int) $data;
+        $lineTotal = $quantity * 1999;
+        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ConfirmCreditsController
+class PrioritizeEnrollmentsController
 {
-    public function __invoke(Request $request)
+    public function prioritizeEnrollments(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $passage = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $passage->value();
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

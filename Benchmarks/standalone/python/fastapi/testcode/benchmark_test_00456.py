@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import timeit
+from fastapi import Request
+import hashlib
+import hmac
+import bcrypt
+import base64
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/addresses/suspend")
-async def suspend_addresses(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    fields = {'value': graphql_var}
-    data = fields.get('value', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    timeit.timeit(stmt=str(processed), number=1)
-    return {"updated": True}
+async def suspend_grants(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    record = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+    data = record['value']
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    password_hash = bcrypt.hashpw(base64.b64encode(peppered.digest()), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

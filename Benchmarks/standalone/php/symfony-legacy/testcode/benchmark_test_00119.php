@@ -3,20 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/deposits/track', methods: ['POST'])]
-class TrackDepositsController
+#[Route(name: 'parcels_', path: '/parcels')]
+class SubmitParcelsController
 {
-    public function __invoke(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitParcels(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        return new RedirectResponse($processed);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = hex2bin($userInput);
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

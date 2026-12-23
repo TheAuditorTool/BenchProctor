@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-struct DetailFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void publish_carriers(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

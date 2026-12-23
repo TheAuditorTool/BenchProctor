@@ -2,28 +2,31 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"net/url"
-	"os/exec"
+	"os"
 	"regexp"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func LockPickups(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data, _ := url.QueryUnescape(refererValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
+func DuplicateCategories(c *gin.Context) {
+	sample := c.PostForm("field")
+	data := sample
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	memoField := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !memoField.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerDuplicateCategories(r gin.IRouter) {
+	r.Group("/categories").POST("/duplicate", DuplicateCategories)
 }

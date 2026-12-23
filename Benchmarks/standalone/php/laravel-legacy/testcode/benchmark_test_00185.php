@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceSeasonsController
+class CloseCampaignsController
 {
-    public function priceSeasons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fragment = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $fragment);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $segmentPiece = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$data);
+        return response()->json(['status' => $segmentPiece->status()], 200);
     }
 }

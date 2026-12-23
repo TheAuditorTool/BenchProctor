@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-import re
-from fastapi.responses import JSONResponse
 import os
-import jsonschema
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def detail_parcels(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = [item for item in [upload_text, None] if item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+@router.api_route("/claims/split", methods=["POST"])
+async def split_claims(request: Request):
+    card = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_claims',)) or {'value': ''})['value']
+    parts = str(card).split(',')
+    data = ' '.join(parts)
+    os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', data)
     return {"updated": True}
 
 
-router.add_api_route("/parcels/detail", detail_parcels, methods=["POST"])
+@router.api_route("/claims/split/draft", methods=["POST"])
+async def store_split_claims(request: Request):
+    page_slip = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_claims', page_slip))
+    return JSONResponse({'saved': True}, status_code=200)

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "sequel"
 
-class ReconcileEnrollments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class FinalizeProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +20,18 @@ class ReconcileEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/enrollments/reconcile") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+  post Mustermann.new("/projects/finalize") do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    detail = lambda do |caption_record|
+      caption_record.to_s.strip
+    end
+    data = detail.call(user_input)
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    checked_path = resolved
-    send_file(checked_path.to_s)
+    halt 200, JSON.generate({ resource: resource })
   end
 end

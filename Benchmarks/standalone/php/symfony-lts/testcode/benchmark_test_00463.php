@@ -4,18 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class RateAllocationsController
+#[Route(name: 'rentals_', path: '/rentals')]
+class MergeRentalsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeRentals(Request $request)
     {
         $userInput = $request->headers->get('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE role = \'' . (string)$processed . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = ['value' => $userInput];
+        $data = $excerpt['value'] ?? '';
+        $peerField = (string) $request->query->get('scale', '1');
+        $snapshotTile = (float)$peerField;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['scale' => $snapshotTile, 'result' => $result], 200);
     }
 }

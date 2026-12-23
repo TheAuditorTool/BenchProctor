@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
-class PauseAppointmentsController < ApplicationController
+class DetailClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,27 +11,26 @@ class PauseAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_appointments
-    user_input = request.user_agent.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def detail_clinics
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.query_parameters[:hidden].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
+    session[:last_hidden] = !peer_field_value.empty?
+    document_id = data.to_i
+    section = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM documents WHERE id = ? AND owner = ?", document_id, session[:user].to_s]))
+    unless section
+      render json: { error: "not found" }, status: 404
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
       return
     end
-    render json: { dn: account.first.dn }
+    send_file(document_path, type: "application/pdf")
   end
 end

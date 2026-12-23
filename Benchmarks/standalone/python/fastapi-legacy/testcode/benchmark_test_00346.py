@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import urllib.parse
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from fastapi.responses import Response
+import jsonschema
 
 
-async def merge_packages(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = ' '.join(str(path_value).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+async def publish_vendors(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    data = ' '.join(str(cookie_value).split())
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

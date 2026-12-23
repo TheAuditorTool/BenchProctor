@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class EstimateContactsController < ApplicationController
+class RestoreCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,26 @@ class EstimateContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_contacts
-    user_input = request.body.read
+  def restore_coupons
+    user_input = request.user_agent.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[\w\s.@*-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

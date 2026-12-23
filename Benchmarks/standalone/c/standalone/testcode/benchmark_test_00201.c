@@ -6,23 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <regex.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void reassign_jobs(int argc, char **argv)
+void prioritize_prescriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    regex_t _re;
+    const char *content = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) content = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char title_line[512];
+    snprintf(title_line, sizeof(title_line), "grep -- %s /var/log/app.log", content);
+    FILE *posting = popen(title_line, "r");
+    if (posting) pclose(posting);
 }

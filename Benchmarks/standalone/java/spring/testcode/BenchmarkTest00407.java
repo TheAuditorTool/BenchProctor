@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,13 +29,20 @@ public class BenchmarkTest00407 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/proposals/settle", "/proposals/settle/"})
-    public void settleProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = String.format("%.65536s", headerValue);
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + processed}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/menus/rank/{*pathId}")
+    public void rankMenus(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("compact"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Compact", sideRequested);
+        String item = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.io.StringWriter excerptGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(excerptGroup).printf("%s", item);
+        String data = excerptGroup.toString();
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from flask import Blueprint, current_app
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-def plan_reservations():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data, _sep, _rest = str(field_value).partition('\x00')
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+bp = Blueprint("detail_deliveries", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/reservations/plan", view_func=plan_reservations, methods=["POST"])
+@bp.post("/detail", endpoint="deliveries_detail")
+def detail_deliveries():
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tile = request.args.get('id', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = '%s' % str(tile)
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success", "dry_run": requested})

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn pin_credits(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = raw_body.chars().filter(|c| !invisible.contains(c)).collect();
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let checked_path = format!("/var/app/data/{}", data);
-    tokio::fs::remove_file(&checked_path).await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/credits/pin", axum::routing::post(pin_credits))
+pub async fn hold_benefits(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let summary = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
+    let data = summary.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static THEME_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !THEME_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

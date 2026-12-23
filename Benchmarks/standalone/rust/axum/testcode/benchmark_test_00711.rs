@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_grants(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn publish_lots(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(sentence) = params.get("batch").cloned() {
+        let mut extent_panel = sentence.clone();
+        if extent_panel.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            extent_panel = format!("'{}", extent_panel);
+        }
+        crate::shared::write_csv(&[&*extent_panel, "batch"]);
+    }
+    let record = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", header_value).ok();
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let checked_path = format!("/var/app/data/{}", data);
-    let Ok(mut report_file) = tokio::fs::File::open(&checked_path).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    return ([("content-type", "application/octet-stream")], report).into_response();
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data = record.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

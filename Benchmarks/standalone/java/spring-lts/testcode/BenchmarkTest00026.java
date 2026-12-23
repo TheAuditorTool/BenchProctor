@@ -28,14 +28,21 @@ public class BenchmarkTest00026 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/grants/notify", "/grants/notify/"})
-    public void notifyGrants(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.util.stream.Stream.of(cookieValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String processed = data.matches("^(config|data|index|schema)$") ? data : "config";
-        java.nio.file.Path stagedUpload = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(stagedUpload, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(stagedUpload, java.nio.file.Paths.get("/var/app/data/" + processed), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @RequestMapping(path = {"/events/review", "/events/review/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void reviewEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segmentItem = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segmentItem);
+        String data = String.format("%.65536s", segmentItem);
+        javax.xml.parsers.SAXParserFactory fragment = javax.xml.parsers.SAXParserFactory.newInstance();
+        fragment.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        fragment.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        fragment.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        org.xml.sax.XMLReader item = fragment.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory page = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = page.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(item, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,41 +2,19 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type RankJobsHandler struct{}
-
-func (RankJobsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RankJobs").Scan(&storedValue)
-	var data string
-	if storedValue != "" {
-		data = storedValue
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-type StoreRankJobsHandler struct{}
-
-func (StoreRankJobsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RankJobs", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func PublishWarehouses(c *gin.Context) {
+	clause, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": clause}
+	data := strings.ReplaceAll(clause, "\x00", "")
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

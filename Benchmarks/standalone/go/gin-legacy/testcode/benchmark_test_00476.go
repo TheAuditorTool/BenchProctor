@@ -2,39 +2,21 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"os"
-	"regexp"
-	"strconv"
-	"strings"
+	"encoding/hex"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-type NotifySurveysHandler struct{}
+func ExtendPayouts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	element, _ := hex.DecodeString(authHeader)
+	data := string(element)
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+}
 
-func (NotifySurveysHandler) handle(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uaValue)
-	data := relayBuilder.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+func registerExtendPayouts(r gin.IRouter) {
+	r.Group("/payouts").POST("/extend", ExtendPayouts)
 }

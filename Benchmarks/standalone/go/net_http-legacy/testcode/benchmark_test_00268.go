@@ -2,36 +2,44 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ExtendPayouts(w http.ResponseWriter, r *http.Request) {
+func SubmitPurchases(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	signoff := r.URL.Query().Get("signoff")
+	if signoff == "" {
+		signoff = "Regards"
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	signoffProcessed := bluemonday.UGCPolicy().Sanitize(signoff)
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	fragment := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": fragment}
+	var fieldColumn []string
+	for _, posting := range strings.Split(fragment, ",") {
+		if posting != "" {
+			fieldColumn = append(fieldColumn, posting)
+		}
+	}
+	data := strings.Join(fieldColumn, ",")
+	summary := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !summary.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

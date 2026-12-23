@@ -3,28 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RescheduleCartsController
+class PublishAgreementsController
 {
-    public function rescheduleCarts(Request $request)
+    public function publishAgreements(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleCarts'])?->value ?? '';
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleCarts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $page = [];
+        foreach (explode(',', (string) $userInput) as $cellRecord) { $page[] = trim($cellRecord); }
+        $data = implode(',', $page);
+        $clause = [];
+        $lookup = proc_open(['getent', 'hosts', '--', (string)$data], [1 => ['pipe', 'w']], $clause);
+        $hosts = stream_get_contents($clause[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

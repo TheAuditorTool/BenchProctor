@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_ratings() {
-  user_input="$HTTP_HOST"
+tally_stores() {
+  user_input="$(cat /dev/stdin)"
   data="${user_input:0:1048576}"
-  echo -n "$data" | sha256sum
+  cell=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  xsltproc --param user "'$cell'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-rank_ratings "$@"
+tally_stores "$@"

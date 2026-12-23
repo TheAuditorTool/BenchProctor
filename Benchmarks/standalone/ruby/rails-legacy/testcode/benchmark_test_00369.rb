@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class CreateEventsController < ApplicationController
+class PauseCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,12 @@ class CreateEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_events
-    user_input = request.query_parameters[:q].to_s
+  def pause_credits
+    user_input = (params[:item] || {})[:value].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    $stderr.puts("action=" + data.to_s)
-    render json: { logged: true }
+    segment = user_input.split(',')
+    data = segment.join(' ')
+    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    render json: { updated: updated }
   end
 end

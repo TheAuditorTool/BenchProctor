@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
 
-export const estimateWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+export const restoreBalances = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const note = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = note;
+  const requested = parseInt(data, 10);
+  const sectionPart = requested + 1;
+  if (!(sectionPart >= -2147483648 && sectionPart <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(sectionPart);
+  res.json({ allocated: buf.length }); return;
 }

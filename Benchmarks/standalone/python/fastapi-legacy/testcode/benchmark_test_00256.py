@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/portfolios/unlock", methods=["POST"])
-async def unlock_portfolios(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+async def close_lessons(request: Request, field: str = Form('')):
+    slot = field
+    data = ','.join(map(str.strip, str(slot).split(',')))
+    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "csv"
 
-class ReviewEnrollmentsController < ApplicationController
+class CreateBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,12 @@ class ReviewEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_enrollments
-    user_input = request.headers["X-Custom-Header"].to_s
+  def create_badges
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = "#{user_input}"
+    sheet = data.to_s.delete_prefix("/")
+    passage_card = File.read("/var/app/data/" + sheet)
+    render json: { content: passage_card }
   end
 end

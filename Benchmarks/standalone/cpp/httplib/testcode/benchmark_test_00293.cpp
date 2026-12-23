@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-struct ReviewProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewProposalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void merge_units(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::string _fmt;
-    _fmt.reserve(data.size() * 2);
-    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
-    std::fprintf(stderr, _fmt.c_str());
-    std::fputc('\n', stderr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    int block = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (block < 0) return;
+    std::string topic_unit;
+    int caption = openat(block, user_input.c_str(), O_RDONLY);
+    if (caption >= 0) {
+        char clause[4096];
+        ssize_t excerpt;
+        while ((excerpt = read(caption, clause, sizeof(clause))) > 0) topic_unit.append(clause, static_cast<size_t>(excerpt));
+        close(caption);
+    }
+    close(block);
+    res.set_content(topic_unit, "application/octet-stream");
 }

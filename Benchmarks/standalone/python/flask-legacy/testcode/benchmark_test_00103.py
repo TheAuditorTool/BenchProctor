@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.fernet import Fernet
 import os
+from flask import Blueprint, send_file
 from flask import request, jsonify
-import jsonschema
+from flask import session
+from app_runtime import db
 
 
-class TransferInvoices(MethodView):
-    def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        data = str(forwarded_ip).replace('\x00', '')
-        ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("submit_agreements", __name__)
+
+
+@bp.post("/submit", endpoint="agreements_submit")
+def submit_agreements():
+    summary = request.files['upload'].read().decode('utf-8', 'ignore')
+    data = [item for item in [summary, None] if item is not None][0]
+    requested = request.args.get('parent', '')
+    if requested:
+        slot_tile = session.get('owned_records') or []
+        block = str(requested).strip()
+        if not block.isdigit() or int(block) >= len(slot_tile):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(slot_tile[int(block)])
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

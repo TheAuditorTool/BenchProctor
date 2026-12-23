@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import axios from "axios";
+import Ajv from "ajv";
 
-const summarizeShifts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ accepted: true });
+const reopenLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const sheet = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+  const userInput = sheet.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-export default summarizeShifts;
+export default reopenLoans;

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("devices")
 @UseFilters(FailureFilter)
-export class ConfirmPackagesController {
-  @RequestMapping({ path: "packages/confirm", method: RequestMethod.POST })
-  async confirmPackages(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKeys = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((key) => Boolean(key));
-    if (signingKeys.length === 0) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const given = Buffer.from(signaturePart || "", "base64url");
-    const signedOk = signingKeys.some((key) => { const expected = crypto.createHmac("sha256", String(key)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class FinalizeDevicesController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeDevices(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = text;
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }
+
+@Module({ controllers: [FinalizeDevicesController] })
+export class FinalizeDevicesModule {}

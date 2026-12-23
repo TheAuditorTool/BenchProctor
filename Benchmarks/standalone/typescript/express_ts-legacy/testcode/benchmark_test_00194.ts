@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
+import { NextFunction, Router } from "express";
 
-export const reassignDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
-  const processed = target;
-  res.status(302).set("Location", String(processed)).end(); return;
+const reconcileContacts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const passage: string[] = [];
+  const prepareGroup = (panelTile: string): void => { passage.push(panelTile); };
+  String(userInput).split("\n").forEach(prepareGroup);
+  const data: string = passage.join("\n");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reconcile/:id", (req: Request, res: Response, next: NextFunction): void => { reconcileContacts(req, res).catch(next); });
+export default router;

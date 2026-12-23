@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+from fastapi import Request
+import os
 
 
-router = APIRouter()
-
-
-@router.post("/reservations/hold")
-async def hold_reservations(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    pending = list(str(tag_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    return RedirectResponse(url=str(data))
+async def rate_bookings(request: Request):
+    entry = request.headers.get('user-agent', '')
+    if entry:
+        data = entry
+    else:
+        data = ''
+    checked_path = os.path.normpath(data)
+    os.unlink('/var/app/data/' + str(checked_path))
+    return {"updated": True}

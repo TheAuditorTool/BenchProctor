@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import Ajv from "ajv";
 
-const rescheduleBudgets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const planEnrollments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const phrase = String(req.query.skin ?? "config.json");
+  const listingLeaf = "/var/app/data/" + path.basename(phrase);
+  res.set("X-Skin", fs.existsSync(listingLeaf) ? "custom" : "standard");
+  const posting = new Set(["config.json", "index.html", "readme.md"]);
+  if (!posting.has(userInput)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + userInput;
+  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reschedule", (req: Request, res: Response, next: NextFunction): void => { rescheduleBudgets(req, res).catch(next); });
-export default router;

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,16 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class PublishQuotesController {
-  @RequestMapping({ path: "quotes/publish", method: RequestMethod.POST })
-  async publishQuotes(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ConfirmCampaignsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmCampaigns(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+    const paragraph = userInput;
+    const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
+
+@Module({ controllers: [ConfirmCampaignsController] })
+export class ConfirmCampaignsModule {}

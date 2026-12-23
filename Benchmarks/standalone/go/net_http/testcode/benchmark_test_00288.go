@@ -2,34 +2,27 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PriceRosters(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, uaValue)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	allowedBin := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, allowedBin)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+func ReserveGrants(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Origin")
+	_ = validator.New().Var(section, "omitempty")
+	data := strings.Join(strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReserveGrants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /grants/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveGrants(w, r) })
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,31 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class HoldPackagesController {
-  @Post()
-  async holdPackages(@Headers("x-forwarded-host") forwardedHost: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const data = nodeUtil.format("%s", userInput);
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class RestoreDepositsController {
+  @RequestMapping({ path: "restore", method: RequestMethod.POST })
+  async restoreDeposits(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [HoldPackagesController] })
-export class HoldPackagesModule {}
+@Module({ controllers: [RestoreDepositsController] })
+export class RestoreDepositsModule {}

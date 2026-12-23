@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00180 {
     @InitBinder
@@ -28,15 +28,16 @@ public class BenchmarkTest00180 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deposits/confirm", method = RequestMethod.GET)
-    @ResponseBody
-    public void confirmDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = java.util.stream.Stream.of(originValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + processed, 3600, "true");
+    @RequestMapping(path = {"/suppliers/suspend", "/suppliers/suspend/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void suspendSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = xmlBody;
+        String data = java.util.stream.Stream.of(passage, "default").filter(excerptRecord -> !excerptRecord.isBlank()).findFirst().orElse("");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

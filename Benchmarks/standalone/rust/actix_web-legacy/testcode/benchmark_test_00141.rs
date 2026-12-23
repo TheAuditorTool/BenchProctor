@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reserve_menus(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_host.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use hmac::Mac;
-    let mut _mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
-    _mac.update(data.as_bytes());
-    let _ = _mac.finalize();
+pub async fn merge_lessons(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(note) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &note)]).send().await.ok();
+    }
+    let tile_piece = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = tile_piece.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/menus/reserve", actix_web::web::post().to(reserve_menus));
 }

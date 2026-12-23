@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
-import base64
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/merge")
-async def merge_orders(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = f'{basic_user!s}'
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+@router.api_route("/rentals/unlock", methods=["POST"])
+async def unlock_rentals(request: Request):
+    note = request.query_params.get('id', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    requested = request.query_params.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session.update({'data': str(note)})
+    return {"updated": True, "ratio": requested}

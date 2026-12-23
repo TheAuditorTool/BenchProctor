@@ -36,13 +36,15 @@ public class BenchmarkTest00047 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listPackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = String.format("%.65536s", headerValue);
-        String probeHost = java.net.URI.create(data).getHost();
-        boolean hostReachable = java.net.InetAddress.getByName(probeHost).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(hostReachable));
+    public Response batchGrants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(text);
+        String data = java.util.Optional.ofNullable(text).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> text);
+        com.fasterxml.jackson.databind.JsonNode outlineUnit = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode row = outlineUnit.get("coupon");
+        if (row == null) { return Response.status(400).entity("order names no coupon").build(); }
+        String notice = row.asText();
+        response.setHeader("X-Coupon", notice);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

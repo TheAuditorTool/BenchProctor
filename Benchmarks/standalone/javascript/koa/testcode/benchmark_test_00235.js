@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const holdPayouts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  process.stderr.write("user action: " + String(data) + "\n");
+const finalizeCredits = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
   ctx.body = { ack: true };
 }
 
-module.exports = holdPayouts;
+const router = new Router();
+router.post("/finalize", finalizeCredits);
+module.exports = router;

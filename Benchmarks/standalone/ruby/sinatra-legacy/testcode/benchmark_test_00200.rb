@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "cgi"
 
-class FinalizeCustomers < Sinatra::Base
+class ReopenSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +17,18 @@ class FinalizeCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/customers/finalize") do
+  post "/" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    Rack::Utils.build_query("value" => user_input.to_s)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      content_type :html
+      halt peer_processed
     end
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
-    content_type :json
-    JSON.generate({ sealed: sealed })
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

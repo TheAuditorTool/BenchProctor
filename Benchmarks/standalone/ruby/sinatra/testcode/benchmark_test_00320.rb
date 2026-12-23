@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "cgi/escape"
+require "sequel"
 
-class EstimateExpenses < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +20,13 @@ class EstimateExpenses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/expenses/estimate" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+  post "/clinics/suspend" do
+    user_input = params[:field].to_s
+    data = CGI.unescape(user_input)
+    peer_field_value = (request.env["HTTP_X_REGION_ORDER"] || "name").to_s
+    card = DB["SELECT * FROM regions ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ regions: card.size, matches: matches.size })
   end
 end

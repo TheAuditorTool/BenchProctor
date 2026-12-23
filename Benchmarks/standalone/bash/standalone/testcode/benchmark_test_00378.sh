@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_lessons() {
+rank_itineraries() {
   user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  data="${user_input:0:1048576}"
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  printf -v data '%s' "${user_input%$'\n'}"
+  topic="$data"
+  case "$topic" in [=+@-]*|$'\t'*|$'\r'*) topic="'$topic";; esac
+  topic=${topic//'"'/'""'}
+  printf '"%s"\n' "$topic" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-batch_lessons "$@"
+rank_itineraries "$@"

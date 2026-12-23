@@ -29,15 +29,16 @@ public class BenchmarkTest00321 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/expenses/reconcile", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/campaigns/update", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void reconcileExpenses(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        response.getWriter().print("<div>" + processed + "</div>");
+    public void updateCampaigns(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data = java.util.Optional.ofNullable(quote).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> quote);
+        String extentRow = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + extentRow), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

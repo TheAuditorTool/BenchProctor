@@ -1,15 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
+import csv
+import jsonschema
 from flask import request, jsonify
 from flask import session
-from pydantic import create_model
-from app_runtime import db
+from pydantic import Field, ValidationError, create_model
 
 
-def reopen_reviews():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = '%s' % str(origin_value)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    return jsonify({'record': dict(record) if record else None}), 200
+def approve_rentals():
+    requested = request.args.get('offset', '0')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session['offset'] = requested
+    upload_name = request.files['upload'].filename
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(upload_name))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(upload_name), 'status': 'active'}])
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/rentals/approve", view_func=approve_rentals, methods=["POST"])

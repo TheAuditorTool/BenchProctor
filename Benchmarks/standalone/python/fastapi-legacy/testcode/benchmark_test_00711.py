@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-import os
-import secrets
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import bleach
+from jinja2 import Environment
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/drivers/summarize")
-async def summarize_drivers(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(auth_header).encode(), salt, 600000).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/forecasts/finalize")
+async def finalize_forecasts(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    requested = request.query_params.get('signature', '')
+    if requested:
+        requested = bleach.clean(requested)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('signature=' + str(requested),))
+    content = Markup('<div>' + str(ua_value) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

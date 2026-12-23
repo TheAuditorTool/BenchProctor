@@ -2,25 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitWarranties(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SubmitWarranties").Scan(&storedValue)
-	fmt.Fprintln(os.Stderr, "user action: "+storedValue)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreSubmitWarranties(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SubmitWarranties", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func RateVenues(c *gin.Context) {
+	field, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	passageCard := field.Filename
+	_ = validator.New().Var(passageCard, "omitempty")
+	var data string
+	if passageCard != "" {
+		data = passageCard
+	}
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

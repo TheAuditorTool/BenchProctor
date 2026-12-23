@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/http"
 
-class AssignDepartments < Sinatra::Base
+class SuspendDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +18,15 @@ class AssignDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/departments/assign/*id") do
-    user_input = params[:id].to_s
-    hasher = OpenSSL::Digest.new("BLAKE2b512")
-    user_input.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    caption = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    subject_piece = caption.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI(subject_piece.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

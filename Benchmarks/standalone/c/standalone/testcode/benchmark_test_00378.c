@@ -7,17 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void reserve_dispatches(int argc, char **argv)
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void duplicate_categories(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
+    size_t segment = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, segment);
+    data[segment] = '\0';
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing client %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
     printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) free(_p);
     free(_p);
 }

@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_pickups() {
-  user_input="$DOTENV_VAR"
-  data="${user_input//$'\t'/ }"
-  _salt=$(openssl rand -hex 16)
-  _hash="$_salt:$(printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1)"
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+reserve_assets() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  convert_strip() { local posting="$1"; printf "%s" "${posting#"${posting%%[![:blank:]]*}"}"; }
+  data=$(convert_strip "$user_input")
+  outline_unit=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$outline_unit" | xmlstarlet sel -t -v '//name' -
 }
 
-lock_pickups "$@"
+reserve_assets "$@"

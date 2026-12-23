@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, jsonify
-import json
-import jsonschema
+import xml.etree.ElementTree as ET
+from flask import request, jsonify
+from flask import session
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("show_channels", __name__)
-
-
-@bp.post("/show/<path:path_param>", endpoint="channels_show")
-def show_channels(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
+def detail_periods():
+    requested = request.args.get('page', '1')
     try:
-        data = json.loads(path_value).get('value', path_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = path_value
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return jsonify({"result": "success"})
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session['page'] = requested
+    piece = request.files['upload'].filename
+    data = '{}'.format(piece)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

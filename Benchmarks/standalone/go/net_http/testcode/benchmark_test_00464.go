@@ -2,42 +2,27 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type FinalizeBalancesHandler struct{}
-
-func (FinalizeBalancesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
+func ReserveReservations(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("X-Custom-Header")
+	recastRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+		return r
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	data := strings.Map(recastRecord, page)
+	contentSlip, _ := template.New("view").Parse("{{.}}")
+	var item bytes.Buffer
+	contentSlip.Execute(&item, data)
+	w.Write(item.Bytes())
 }
 
-func registerFinalizeBalances(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /balances/finalize", FinalizeBalancesHandler{})
+func registerReserveReservations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /reservations/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveReservations(w, r) })
 }

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function summarizePartners(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function holdParcels(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = summary;
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 module.exports = (app) => {
-  app.route("/partners/summarize").post((req, res, next) => summarizePartners(req, res).catch(next));
+  app.route("/parcels/hold").post((req, res, next) => holdParcels(req, res).catch(next));
 };

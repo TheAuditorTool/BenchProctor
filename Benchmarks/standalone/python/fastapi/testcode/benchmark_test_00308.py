@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import json
 
 
-router = APIRouter()
-
-
-@router.post("/tally")
-async def tally_pickups(request: Request):
-    accept_value = request.headers.get('accept', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(accept_value)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+async def close_customers(request: Request):
+    portion = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    try:
+        data = json.loads(portion).get('value', portion)
+    except (json.JSONDecodeError, AttributeError):
+        data = portion
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
-require "stringio"
+require "sequel"
 
-class ExtendLoans < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RestoreShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +19,12 @@ class ExtendLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    processed = CGI.escapeHTML(data)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    content_type :html
-    page.string
+  post Mustermann.new("/shifts/restore") do
+    user_input = params[:field].to_s
+    detail = user_input.split(',')
+    data = detail.join(' ')
+    DB[:users].where(id: data).all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

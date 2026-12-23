@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import Ajv from "ajv";
+import { Script } from "node:vm";
 
-export const estimateDeliveries = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  console.info("user action: " + String(processed));
+export const tallyPeriods = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(fragment))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", fragment);
+  const noteLeaf: string[] = [];
+  noteLeaf.push(String(userInput));
+  const data = noteLeaf.join("");
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ accepted: true });
 }

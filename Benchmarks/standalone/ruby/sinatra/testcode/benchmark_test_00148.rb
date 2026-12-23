@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class PublishClaims < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ListAssets < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,17 +20,25 @@ class PublishClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/claims/publish") do
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = params[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    sheet = Array(session[:owned_records])
+    cell_line = data.to_s.strip
+    unless cell_line.match?(/\A\d+\z/) && cell_line.to_i < sheet.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    clause = sheet[cell_line.to_i].to_s
+    documents = DB[:documents].where(id: clause.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ archived: !peer_field_value.empty?, archived: archived })
   end
 end

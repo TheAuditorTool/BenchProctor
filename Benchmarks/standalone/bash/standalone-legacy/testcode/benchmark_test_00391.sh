@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_fulfillments() {
-  user_input="$APP_INPUT"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  eval echo "~$data"
+schedule_trainings() {
+  user_input="$HTTP_USER_AGENT"
+  data=""
+  data+="${user_input}"
+  record='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $record ]]; then echo "invalid"; exit 1; fi
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-notify_fulfillments "$@"
+schedule_trainings "$@"

@@ -6,23 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void assign_surveys(int argc, char **argv)
+void confirm_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char *_num_end = NULL;
-    double _num = strtod(data, &_num_end);
-    if (_num_end == data) return;
-    char _num_text[32];
-    snprintf(_num_text, sizeof(_num_text), "%g", _num);
-    const char *arg = _num_text;
-    openlog("app", LOG_PID, LOG_AUTH);
-    syslog(LOG_WARNING, "login attempt user=%s", arg);
-    closelog();
+    char memo[256];
+    memo[0] = '\0';
+    FILE *content_leaf = fopen("/tmp/data", "r");
+    if (content_leaf != NULL) {
+        if (fgets(memo, sizeof(memo), content_leaf) == NULL) memo[0] = '\0';
+        fclose(content_leaf);
+    }
+    memo[strcspn(memo, "\n")] = '\0';
+    const char *user_input = memo;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
 }

@@ -2,38 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func EstimateReturns(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ActivateAddresses(c *gin.Context) {
+	notice := c.DefaultQuery("accessory", "Desk lamp")
+	var listingBatch int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", notice).Scan(&listingBatch)
+	c.Header("X-Accessory-Count", strconv.FormatInt(listingBatch, 10))
+	draft := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(draft)
+	data := strings.Join(strings.FieldsFunc(draft, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var field int
+	if _, err := fmt.Sscanf(data, "%d", &field); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := nestedValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	block := strconv.Itoa(field)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(block)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

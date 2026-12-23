@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const publishOrders = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
+const rankGuests = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   ctx.body = { ack: true };
 }
 
-module.exports = { publishOrders };
+const router = new Router();
+router.post("/rank", rankGuests);
+module.exports = router;

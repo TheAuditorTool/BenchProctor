@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "products", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchProductsController {
-  @Post("batch")
-  async batchProducts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+export class ActivateAddressesController {
+  @RequestMapping({ path: "addresses/activate", method: RequestMethod.POST })
+  async activateAddresses(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const panel = String(userInput).split(',').filter((topicPiece) => topicPiece.length > 0);
+    const data = panel.join(' ');
+    if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
     return { created: true };
   }
 }

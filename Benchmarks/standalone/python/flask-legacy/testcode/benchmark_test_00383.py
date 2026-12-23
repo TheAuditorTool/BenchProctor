@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
-from flask import request, jsonify
-from flask import session
+import numpy as np
+from flask import Blueprint, request, jsonify
+import re
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("confirm_claims", __name__)
+bp = Blueprint("estimate_channels", __name__)
 
 
-@bp.post("/claims/confirm")
-def confirm_claims():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tag_value).strip()
-        case _:
-            data = str(tag_value)
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+@bp.post("/channels/estimate")
+def estimate_channels():
+    fragment = request.headers.get('Accept', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    data = re.fullmatch(r'(.*)', str(fragment), re.DOTALL).group(1)
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            strip_extent = np.int32(count) * np.int32(4096)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'buffer too large'}), 400
+    buffer = np.zeros(strip_extent, dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200

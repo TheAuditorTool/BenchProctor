@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
-import * as zod from "zod";
+const { db } = shared;
+import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,25 +17,33 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "dispatches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewInstallmentsController {
-  @Post()
-  async reviewInstallments(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(processed)) + '">';
+export class ActivateDispatchesController {
+  @Post("activate")
+  async activateDispatches(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateDispatches"])).rows[0]?.value ?? "");
+    const sample: string[] = [];
+    const convertItem = (sheetLine: string): void => { sample.push(sheetLine); };
+    String(userInput).split("\n").forEach(convertItem);
+    const data: string = sample.join("\n");
+    class VolumePart {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const passage = new VolumePart();
+    passage.value = String(data);
+    const paragraph = validateSync(passage);
+    if (paragraph.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const sheet = passage.value;
+    fs.appendFileSync("report.csv", sheet + ",ok\n");
+    return { status: "ok" };
+  }
+
+  @Post("activate/draft")
+  async storeActivateDispatches(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateDispatches", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ReviewInstallmentsController] })
-export class ReviewInstallmentsModule {}

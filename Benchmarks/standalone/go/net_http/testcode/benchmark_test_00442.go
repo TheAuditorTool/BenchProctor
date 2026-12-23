@@ -2,26 +2,28 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateCollections(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	splitFields := strings.Split(originValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func FinalizeDeliveries(w http.ResponseWriter, r *http.Request) {
+	var text struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(splitFields, ",")
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Location", processed)
-	w.WriteHeader(http.StatusSeeOther)
+	snapshotGroup := text.Payload
+	data := strings.Join(strings.FieldsFunc(snapshotGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

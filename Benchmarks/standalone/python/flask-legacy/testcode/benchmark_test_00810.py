@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-import markdown
-import bleach
-from flask import Blueprint, request
+from flask.views import MethodView
+import subprocess
+import sys
+from flask import request, jsonify
 from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("prioritize_installments", __name__)
-
-
-@bp.post("/prioritize", endpoint="installments_prioritize")
-def prioritize_installments():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+class CreateDeliveries(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        listing = []
+        for outline_record in str(nested_value).split(','):
+            listing.append(outline_record.strip())
+        data = ','.join(listing)
+        requested = request.args.get('dry_run', 'false')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['dry_run'] = requested
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success"})

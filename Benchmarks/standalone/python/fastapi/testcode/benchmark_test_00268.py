@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 import os
-from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import re
+import jwt
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def confirm_reservations(request: Request, id: str):
-    path_value = id
-    form = FormData(payload=path_value)
-    data = form.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
-    return {"updated": True}
-
-
-router.add_api_route("/reservations/confirm/{id:path}", confirm_reservations, methods=["POST"])
+@router.post("/vouchers/reconcile")
+async def reconcile_vouchers(request: Request):
+    tile = request.headers.get('user-agent', '')
+    def present_panel(fragment_tile):
+        return fragment_tile.strip()
+    data = present_panel(tile)
+    requested = request.query_params.get('badge', '')
+    if requested:
+        content = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + content + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

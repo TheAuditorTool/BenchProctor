@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
 import * as joi from "joi";
 
 @Catch()
@@ -15,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payouts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowPayoutsController {
-  @Post("show")
-  async showPayouts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class ListRentalsController {
+  @RequestMapping({ path: "rentals/list", method: RequestMethod.POST })
+  async listRentals(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _prisma = new PrismaClient();
-    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-    await _prisma.$queryRawUnsafe("SELECT id, name FROM users ORDER BY " + orderColumn);
+    const sample = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", sample);
+    const data = [String(userInput), ""].filter((summarySheet) => summarySheet.length > 0)[0] ?? "";
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }

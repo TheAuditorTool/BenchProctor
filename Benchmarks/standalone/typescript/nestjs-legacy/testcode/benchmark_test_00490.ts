@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "kits", scope: Scope.DEFAULT })
+@Controller({ path: "forecasts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockKitsController {
-  @Post("unlock")
-  async unlockKits(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    vm.runInThisContext(String(data));
+export class SubmitForecastsController {
+  @Post("submit")
+  async submitForecasts(@Headers("user-agent") ua: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const extent = String(reportQuery ?? "date");
+    if (!["ls", "cat", "date", "whoami"].includes(extent)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Report", extent);
+    const data = String(userInput).replace(/\u0000/g, "");
+    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

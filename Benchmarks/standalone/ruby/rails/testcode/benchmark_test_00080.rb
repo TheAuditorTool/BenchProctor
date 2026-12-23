@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class FinalizeListingsController < ApplicationController
+class ApproveFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,8 +11,12 @@ class FinalizeListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_listings
-    user_input = request.user_agent.to_s
-    render html: ERB::Util.html_escape(user_input)
+  def approve_fleets
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies["__Host-layout"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

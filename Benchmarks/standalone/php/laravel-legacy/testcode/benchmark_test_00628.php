@@ -4,14 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RankPromotionsController
+class ReassignMembershipsController
 {
-    public function rankPromotions(Request $request)
+    public function reassignMemberships(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $slot = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $slot['value'];
+        $panelColumn = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $panelColumn . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

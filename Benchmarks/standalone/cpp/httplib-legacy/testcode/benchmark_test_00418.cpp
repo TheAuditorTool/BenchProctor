@@ -2,19 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <cctype>
 #include "httplib.h"
 
-void duplicate_events(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
-    res.set_content("ok", "text/plain");
-}
+struct FinalizeProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_duplicate_events(httplib::Server &svr)
+void FinalizeProgramsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/events/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_events(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    const int segment = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(segment > 0 ? static_cast<std::string::size_type>(segment) : 0, '\0');
+    if (segment > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    srand48(static_cast<long>(std::time(nullptr)));
+    long remark_sheet = static_cast<long>(drand48() * 1000000.0);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << remark_sheet << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
 
-class CancelForecastsController < ApplicationController
+class PinPledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,10 @@ class CancelForecastsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_forecasts
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+  def pin_pledges
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    { value: user_input } => { value: data }
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { logged: true }
   end
 end

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class HoldProductsController < ApplicationController
+class ExtendToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +11,10 @@ class HoldProductsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_products
-    user_input = request.user_agent.to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    output = IO.popen(["ruby", "-e", processed.to_s], &:read)
-    render json: { output: output }
+  def extend_tours
+    user_input = request.body.read
+    data = +""
+    data << user_input.to_s
+    redirect_to data, allow_other_host: true
   end
 end

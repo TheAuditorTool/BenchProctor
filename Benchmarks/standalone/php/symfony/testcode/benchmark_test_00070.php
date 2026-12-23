@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ScheduleUnitsController
+#[Route(name: 'payouts_', path: '/payouts')]
+class SchedulePayoutsController
 {
-    public function __invoke(Connection $conn)
+    #[Route('/schedule', methods: ['POST'])]
+    public function schedulePayouts(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleUnits']) ?: '';
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        putenv('TENANT_DISPLAY_NAME=' . (string) $processed);
+        $extent = [];
+        proc_open(['echo', (string)$data], [], $extent);
         return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleUnits', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
     }
 }

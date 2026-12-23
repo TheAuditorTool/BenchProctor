@@ -2,37 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func ReconcileInstallments(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
+func ReassignPledges(c *gin.Context) {
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		caption, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
 			return
 		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			c.String(http.StatusBadRequest, "order total too large")
-			return
-		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(caption))
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
-}
-
-func registerReconcileInstallments(r gin.IRouter) {
-	r.Group("/installments").POST("/reconcile", ReconcileInstallments)
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	memoBlock := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, memoBlock)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

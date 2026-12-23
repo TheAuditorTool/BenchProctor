@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_discounts() {
-  user_input="$HTTP_ORIGIN"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  reset_code=$(( 0x`head -c 4 /dev/urandom | xxd -p` & 0x7fffffff ))
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+merge_collections() {
+  user_input="$HTTP_COOKIE"
+  collect_tile() { local detail="$1"; printf "%s" "${detail%"${detail##*[![:space:]]}"}"; }
+  data=`collect_tile "$user_input"`
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-confirm_discounts "$@"
+merge_collections "$@"

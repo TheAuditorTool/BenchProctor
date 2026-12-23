@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const zod = require("zod");
 
-const ratePromotions = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
-  ctx.body = { ack: true };
+const showTasks = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const sheet = zod.z.string().safeParse(requestValue);
+  const userInput = sheet.success ? sheet.data : requestValue;
+  const extentItem = String(ctx.query.include ?? "own");
+  if (extentItem === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Include", extentItem === "all" ? "all" : "own");
+  const section = userInput;
+  const data = (section && section.length > 0) ? section : 'default';
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { ratePromotions };
+module.exports = { showTasks };

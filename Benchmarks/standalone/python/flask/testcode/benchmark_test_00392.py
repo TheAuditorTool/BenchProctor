@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+import os
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class DuplicateDevices(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-        if upload_name:
-            data = upload_name
-        else:
-            data = ''
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-        return resp
+def reassign_installments():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    restate_entry = lambda listing: listing.strip()
+    data = restate_entry(field_value)
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/installments/reassign", view_func=reassign_installments, methods=["POST"])

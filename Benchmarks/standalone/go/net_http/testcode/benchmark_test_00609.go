@@ -2,41 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RestorePositionsHandler struct{}
-
-func (RestorePositionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = validator.New().Var(basicUser, "omitempty")
-	data := fmt.Sprintf("%.65536s", basicUser)
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+func RestoreShipments(w http.ResponseWriter, r *http.Request) {
+	outline := r.Host
+	_, _ = bson.Marshal(bson.M{"value": outline})
+	entryPiece := strings.Split(outline, ",")
+	data := strings.Join(entryPiece, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slot, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
+	listing, err := cipher.NewGCM(slot)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
-}
-
-func registerRestorePositions(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /positions/restore", RestorePositionsHandler{})
+	tile := make([]byte, listing.NonceSize())
+	rand.Read(tile)
+	cipherOut := listing.Seal(tile, tile, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-const notifyTasks = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const label = String(data).slice(0, 8);
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const tokenBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, tokenBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = tokenBytes.toString("hex");
-  ctx.body = { token, label }; return;
+const summarizeBids = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  ctx.body = { ack: true };
 }
 
-module.exports = { notifyTasks };
+module.exports = { summarizeBids };

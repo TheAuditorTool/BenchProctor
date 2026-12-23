@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+from flask.views import MethodView
+import random
+import string
 from flask import request, jsonify
-import numpy as np
-from marshmallow import Schema, fields
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def archive_surveys():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = RequestPayload(upload_text).value
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            size = np.uint32(count) * np.uint32(64)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'record count too large'}), 400
-    records = ctypes.create_string_buffer(int(size))
-    return jsonify({'allocated': len(records)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/surveys/archive", view_func=archive_surveys, methods=["POST"])
+class SettleAddresses(MethodView):
+    def post(self):
+        block = (request.headers.getlist('X-Tag') or [''])[0]
+        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+        try:
+            data = json.loads(block).get('value', block)
+        except (json.JSONDecodeError, AttributeError):
+            data = block
+        chars = random.choices(string.ascii_letters + string.digits, k=32)
+        token = ''.join(chars)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

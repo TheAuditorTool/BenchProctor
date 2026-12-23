@@ -2,24 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <vector>
-#include <algorithm>
 #include "httplib.h"
 
-void reschedule_segments(const httplib::Request &req, httplib::Response &res)
+void summarize_assets(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "sort order: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input = req.get_param_value("id");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char column : user_input) { if (column == '\0') break; data.push_back(column); }
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    _p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_reschedule_segments(httplib::Server &svr)
-{
-    svr.Post("/segments/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_segments(req, res); });
 }

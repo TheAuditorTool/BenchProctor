@@ -1,18 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Header, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,23 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeCampaignsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async finalizeCampaigns(@Cookies("session_token") cookieToken: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+export class DuplicatePeriodsController {
+  @Post()
+  async duplicatePeriods(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const [data] = String(userInput).split(',');
+    const extent = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain: extent };
   }
 }
 
-@Module({ controllers: [FinalizeCampaignsController] })
-export class FinalizeCampaignsModule {}
+@Module({ controllers: [DuplicatePeriodsController] })
+export class DuplicatePeriodsModule {}

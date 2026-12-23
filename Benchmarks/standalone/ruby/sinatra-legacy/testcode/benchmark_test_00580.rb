@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "digest"
+require "sequel"
 
-class PauseTrainings < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TrackBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,10 +20,16 @@ class PauseTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+  post "/batches/track" do
+    user_input = DB[:kv_cache].where(k: "draft:track_batches").get(:value).to_s
+    digest = Digest::SHA1.base64digest(user_input.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
+  end
+
+  post "/batches/track/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:track_batches", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

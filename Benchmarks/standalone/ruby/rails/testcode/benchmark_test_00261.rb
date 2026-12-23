@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "nokogiri"
 
-class ScheduleToursController < ApplicationController
+class ShowCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,18 @@ class ScheduleToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_tours
-    user_input = request.headers["Accept"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
+  def show_carts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    detail = lambda do |panel_card|
+      panel_card.to_s.strip
+    end
+    data = detail.call(user_input)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      render json: { error: "document type declarations are refused" }, status: 400
       return
     end
-    send_file(document_path, type: "application/pdf")
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

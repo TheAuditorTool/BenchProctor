@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const rateInspections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+export const notifyMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const settleEntry = (block: string): string => block.trim();
+  const data: string = settleEntry(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/rate", (req: Request, res: Response, next: NextFunction): void => { rateInspections(req, res).catch(next); });
-export default router;

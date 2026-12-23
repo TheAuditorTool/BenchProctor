@@ -2,35 +2,64 @@
 package testcode
 
 import (
+	"context"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleRewards(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SettleRewards").Scan(&storedValue)
-	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+type ReopenCampaignsHandler struct{}
+
+func (ReopenCampaignsHandler) handle(c *gin.Context) {
+	caption, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreSettleRewards(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SettleRewards", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	quoteTile := string(caption)
+	_ = (&yaml.Node{}).Encode(quoteTile)
+	item := context.WithValue(context.Background(), ctxKey("request_value"), quoteTile)
+	data, _ := item.Value(ctxKey("request_value")).(string)
+	avatar := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
+	avatarParsedURL, err := url.Parse(avatar)
+	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarOriginPort := avatarParsedURL.Port()
+	if avatarOriginPort == "" {
+		switch avatarParsedURL.Scheme {
+		case "https":
+			avatarOriginPort = "443"
+		case "http":
+			avatarOriginPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	posting := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(posting, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

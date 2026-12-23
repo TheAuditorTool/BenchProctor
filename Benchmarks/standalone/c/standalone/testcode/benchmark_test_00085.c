@@ -7,17 +7,35 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-
-void pin_events(int argc, char **argv)
+void suspend_inspections(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = 0;
-    if (_plan != NULL) _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long outline = 0;
+    const char *extent_slip = getenv("CONTENT_LENGTH");
+    if (extent_slip != NULL) outline = strtol(extent_slip, NULL, 10);
+    if (outline > 0) {
+        size_t clause = (size_t)outline < sizeof(user_input_buf) - 1 ? (size_t)outline : sizeof(user_input_buf) - 1;
+        size_t panel = fread(user_input_buf, 1, clause, stdin);
+        user_input_buf[panel] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char block[600];
+    size_t caption_line = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') block[caption_line++] = '\'';
+    for (const char *field = data; *field && caption_line < sizeof(block) - 2; ++field) {
+        if (*field == '"') block[caption_line++] = '"';
+        block[caption_line++] = *field;
+    }
+    block[caption_line] = '\0';
+    char record[604];
+    snprintf(record, sizeof(record), "\"%s\"", block);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", record, (long)time(NULL));
+        fclose(_exp);
+    }
 }

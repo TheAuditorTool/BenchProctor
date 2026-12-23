@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn extend_proposals(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", tag_field).ok();
-    if !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+pub async fn show_carts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(card) = params.get("product").cloned() {
+        let content_strip = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(card.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", content_strip));
+    }
+    let column = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let trimmed = column.trim();
+    let data = match trimmed.len() {
+        0 => String::new(),
+        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
+        _ => trimmed.to_string(),
+    };
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -5,17 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TrackInspectionsController
+class ActivateDeliveriesController
 {
-    public function trackInspections(Request $request)
+    public function activateDeliveries(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $page) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

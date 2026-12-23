@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const zod = require("zod");
+const nunjucks = require("nunjucks");
 
-async function holdReservations(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function restoreInstallments(req, res) {
+  const userInput = req.params.id || "";
+  const listing = [];
+  for (const subjectUnit of String(userInput).split(',')) { if (subjectUnit !== '') { listing.push(subjectUnit); } }
+  const data = listing.join(',');
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: String(data) });
+  res.send(page);
 }
 
-module.exports = { holdReservations };
+module.exports = (app) => {
+  app.route("/installments/restore/:id").post((req, res, next) => restoreInstallments(req, res).catch(next));
+};

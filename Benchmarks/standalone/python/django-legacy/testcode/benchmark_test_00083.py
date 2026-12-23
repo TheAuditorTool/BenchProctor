@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+import contextvars
 
 
-def extend_grants(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': accept_value}
-    data = options['value']
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return JsonResponse({"saved": True})
+lineup_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def plan_courses(request):
+    text = request.META.get('HTTP_ACCEPT', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    lineup_leaf.set(text)
+    data = lineup_leaf.get()
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

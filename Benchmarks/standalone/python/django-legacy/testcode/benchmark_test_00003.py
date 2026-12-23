@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import HttpResponse
-from marshmallow import Schema, fields
-import contextvars
+from django.http import JsonResponse
+import json
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def settle_tours(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    _request_value.set(auth_header)
-    data = _request_value.get()
-    return HttpResponse(status=302, headers={'Location': str(data)})
-
-
-urlpatterns = [
-    path("tours/settle", settle_tours, name="tours-settle"),
-]
+def confirm_drivers(request):
+    chunk = json.loads(request.body or b'{}').get('payload', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    content_batch = []
+    for slot in str(chunk).split(','):
+        content_batch.append(slot.strip())
+    data = ','.join(content_batch)
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['columns'] = requested
+    sample = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), sample)
+    return JsonResponse({"saved": True})

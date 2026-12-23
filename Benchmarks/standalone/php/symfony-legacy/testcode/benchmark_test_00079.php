@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class UpdateAccountsController
+class HoldPositionsController
 {
-    #[Route(path: '/accounts/update', name: 'accounts_update', methods: ['POST'])]
-    public function updateAccounts(Request $request)
+    #[Route(path: '/positions/hold', name: 'positions_hold', methods: ['POST'])]
+    public function holdPositions(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $widenedTotal = (float) array_sum($quantities) * 1999;
-        if (abs($widenedTotal) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $orderTotal = (int) $widenedTotal;
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $section) { $data = $userInput; }
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

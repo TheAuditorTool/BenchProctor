@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function confirmWorkorders(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const recordId = Number.parseInt(String(data), 10);
-  const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-  if (!owned) { res.status(403).json({ error: "forbidden" }); return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function listDonations(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = userInput;
+  const data = (subject && subject.length > 0) ? subject : 'default';
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = (app) => {
-  app.route("/workorders/confirm").post(confirmWorkorders);
-};
+module.exports = { listDonations };

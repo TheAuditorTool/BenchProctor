@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function cancelPayouts(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const recordCount = parseInt(String(data), 10);
-  const tableBytes = (recordCount * 64) >>> 0;
-  if (tableBytes !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(tableBytes);
-  res.json({ allocated: table.byteLength }); return;
+async function submitTerms(req, res) {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const fragment = String(req.query.workspace ?? "");
+  if (fragment) {
+    const cardLeaf = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const summary = String(fragment).trim();
+    if (!/^[0-9]+$/.test(summary) || Number(summary) >= cardLeaf.length) { res.status(403).json({error:"forbidden"}); return; }
+    const piece = String(cardLeaf[Number(summary)]);
+    res.set("X-Workspace", piece);
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const extent = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const postingItem = String(data).trim();
+  if (!/^[0-9]+$/.test(postingItem) || Number(postingItem) >= extent.length) { res.status(403).json({error:"forbidden"}); return; }
+  const detail = String(extent[Number(postingItem)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(detail) }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = (app) => {
-  app.route("/payouts/cancel").post(cancelPayouts);
-};
+module.exports = submitTerms;

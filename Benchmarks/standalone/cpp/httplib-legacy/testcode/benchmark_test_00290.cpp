@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <openssl/evp.h>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void estimate_contacts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.matches[1].str();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct RestorePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_estimate_contacts(httplib::Server &svr)
+void RestorePackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/contacts/estimate/(.+)", [](const httplib::Request &req, httplib::Response &res) { estimate_contacts(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing format " << _opt_text << std::endl;
+    std::string user_input = req.matches[1].str();
+    auto remark = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = remark(user_input);
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }

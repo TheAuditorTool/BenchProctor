@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <regex>
 
-void price_products(int, char **)
+void show_plans(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
-    std::string arg = user_input;
-    std::string _loc = arg;
+    const int part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(part > 0 ? static_cast<std::string::size_type>(part) : 0, '\0');
+    if (part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _loc = data;
     for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << std::endl;
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
 }

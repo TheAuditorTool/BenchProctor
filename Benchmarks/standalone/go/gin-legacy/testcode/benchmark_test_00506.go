@@ -3,28 +3,20 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
-	"net/http"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-type PublishProgramsHandler struct{}
-
-func (PublishProgramsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	content, err := ioutil.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+func PublishAssets(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	var note strings.Builder
+	fmt.Fprintf(&note, "%s", userID)
+	data := note.String()
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

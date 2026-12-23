@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/pledges")
 @Validated
 public class BenchmarkTest00082 {
     @InitBinder
@@ -28,23 +31,18 @@ public class BenchmarkTest00082 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/vendors/publish", "/vendors/publish/"})
-    public void publishVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(acceptValue);
-        String data = dataBuilder.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher legacyEngine = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] cbcIv = new byte[8]; new java.security.SecureRandom().nextBytes(cbcIv);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher legacyMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(legacyEngine));
-        legacyMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), cbcIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[legacyMode.getOutputSize(plain.length)];
-        int sealedLen = legacyMode.processBytes(plain, 0, plain.length, sealed, 0);
-        legacyMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(value = "/pin", name = "pledges.pin", consumes = "text/plain")
+    public void pinPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(card), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException messageIssue) { data = card; }
+        try {
+            java.net.http.HttpRequest memoRecord = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> panel = java.net.http.HttpClient.newHttpClient().send(memoRecord, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(panel.statusCode()));
+        } catch (Exception handlerFailure) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,41 +2,50 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankEnrollmentsHandler struct{}
-
-func (RankEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReviewMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data := headerValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	draft := r.Header.Get("X-Order")
+	if draft == "" {
+		draft = "name"
 	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(processed, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(draft) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
-		return
+	log.Printf("request order=%s", draft)
+	listingLot := r.Header.Get("Accept")
+	_ = validator.New().Var(listingLot, "omitempty")
+	var posting []string
+	for _, block := range strings.Split(listingLot, ",") {
+		if block != "" {
+			posting = append(posting, block)
+		}
 	}
+	data := strings.Join(posting, ",")
+	textStrip := data
+	if len(textStrip) > 0 && strings.ContainsRune("=+-@\t\r", rune(textStrip[0])) {
+		textStrip = "'" + textStrip
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{textStrip, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("/enrollments/rank", RankEnrollmentsHandler{})
+func registerReviewMilestones(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/milestones/review", func(w http.ResponseWriter, r *http.Request) { ReviewMilestones(w, r) })
 }

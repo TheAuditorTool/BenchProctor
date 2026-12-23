@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_invoices() {
-  user_input="$(cat /dev/stdin)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+split_plans() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  contract_total=0
+  for _month in {1..24}; do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-price_invoices "$@"
+split_plans "$@"

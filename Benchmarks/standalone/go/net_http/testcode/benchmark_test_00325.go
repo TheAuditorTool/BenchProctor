@@ -2,33 +2,28 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
-	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func TrackTrips(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data, _ := strings.CutPrefix(basicUser, "\ufeff")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func UnlockCustomers(w http.ResponseWriter, r *http.Request) {
+	slot := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(slot)
+	var stripSheet strings.Builder
+	fmt.Fprintf(&stripSheet, "%s", slot)
+	data := stripSheet.String()
+	tile := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	sentence := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	sentence.Shuffle(len(tile), func(paragraph, recordBatch int) { tile[paragraph], tile[recordBatch] = tile[recordBatch], tile[paragraph] })
+	inviteCode := string(tile[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }

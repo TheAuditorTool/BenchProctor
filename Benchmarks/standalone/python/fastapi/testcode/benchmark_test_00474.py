@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import numpy as np
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from lxml import etree
+import defusedxml.ElementTree
+import jsonschema
 
 
-async def lock_articles(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
-    data = options['value']
-    items = str(data).split(',')[:10000]
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/rentals/reschedule")
+async def reschedule_rentals(request: Request):
+    draft = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    extent_item = {'value': draft}
+    data = extent_item.get('value', '')
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+    return {"updated": True, "widgets": requested}

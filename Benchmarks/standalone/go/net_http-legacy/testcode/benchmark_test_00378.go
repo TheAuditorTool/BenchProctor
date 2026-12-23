@@ -2,40 +2,53 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreatePledges(w http.ResponseWriter, r *http.Request) {
+func SummarizeCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := fmt.Sprintf("%.65536s", forwardedIP)
-	urandom, err := os.Open("/dev/urandom")
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	block := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": block}
+	var fieldLot strings.Builder
+	fmt.Fprintf(&fieldLot, "%s", block)
+	data := fieldLot.String()
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer urandom.Close()
-	resetBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, resetBytes); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var segment int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&segment)
+	if segment == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	resetToken := hex.EncodeToString(resetBytes)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	w.Write(attachment)
 }

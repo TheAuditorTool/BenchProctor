@@ -28,13 +28,15 @@ public class BenchmarkTest00330 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(path="/courses/create", consumes="multipart/form-data")
-    public void createCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = normalize(multipartValue);
-        System.err.println("user action: " + data);
+    @GetMapping("/shifts/schedule")
+    public void scheduleShifts(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = sessionToken != null ? sessionToken : "";
+        String data = String.format("%.65536s", panel);
+        record ScrollUnit(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String itemPanel) {}
+        jakarta.validation.Validator outline = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!outline.validate(new ScrollUnit(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

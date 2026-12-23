@@ -6,21 +6,47 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void reconcile_kits(int argc, char **argv)
+void reserve_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    long long _wide = (long long)_req + 1LL;
-    if (_wide <= 0 || _wide > INT_MAX) return;
-    int _alloc = (int)_wide;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *quote = data; *quote; ++quote) if (*quote == '\t') *quote = ' ';
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("client=%.*s\n", (int)(_opt_dot - _opt), _opt);
+    }
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char passage_piece[32];
+    unsigned int segment = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, passage_piece, &segment);
+    char entry[65];
+    for (unsigned int note = 0; note < segment; ++note) snprintf(entry + note * 2, 3, "%02x", passage_piece[note]);
+    if (CRYPTO_memcmp(entry, _sig + 1, 64) != 0) return;
+    char element_sheet[260];
+    snprintf(element_sheet, sizeof(element_sheet), "&%s&", _claims);
+    if (strstr(element_sheet, "&iss=https://issuer.internal&") == NULL || strstr(element_sheet, "&aud=orders-api&") == NULL) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

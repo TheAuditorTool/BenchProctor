@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const showFulfillments = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showFulfillments"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
+const holdWishlists = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
   const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + parsedId + "'; ANALYZE users;");
-  ctx.body = { ack: true };
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-const storeShowFulfillments = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showFulfillments", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/fulfillments/show", showFulfillments);
-router.post("/fulfillments/show/draft", storeShowFulfillments);
-module.exports = router;
+module.exports = holdWishlists;

@@ -2,40 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"net"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
+	"net/url"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PublishDonationsHandler struct{}
-
-func (PublishDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = validator.New().Var(userID, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, userID)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
+func PinTickets(w http.ResponseWriter, r *http.Request) {
+	sheet := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": sheet})
+	var contentPart bytes.Buffer
+	contentPart.WriteString(sheet)
+	data := contentPart.String()
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
-}
-
-func registerPublishDonations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /donations/publish", PublishDonationsHandler{})
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,16 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-import jsonschema
+from pathlib import Path
+from flask import Blueprint, request, jsonify
+import os
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("summarize_addresses", __name__)
+bp = Blueprint("confirm_discounts", __name__)
 
 
-@bp.post("/addresses/summarize/<path:path_param>")
-def summarize_addresses(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = str(path_value)[:1048576]
-    return redirect(str(data))
+@bp.post("/discounts/confirm")
+def confirm_discounts():
+    row = request.headers.get('User-Agent', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data = ' '.join(str(row).split())
+    requested = request.args.get('cover', '')
+    if requested:
+        record_piece = Path('/var/app/data').resolve()
+        checked_path = (record_piece / requested).resolve()
+        if record_piece not in checked_path.parents:
+            return jsonify({'error': 'forbidden'}), 403
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    record_piece = Path('/var/app/data').resolve()
+    checked_path = (record_piece / data).resolve()
+    if record_piece not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

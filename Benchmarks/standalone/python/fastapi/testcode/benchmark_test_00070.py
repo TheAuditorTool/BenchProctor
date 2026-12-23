@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def list_pledges(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_pledges',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    page = request.query_params.get('page', '1')
+async def unlock_suppliers(request: Request):
+    sheet = request.cookies.get('session_token', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = str(sheet).replace('\x00', '')
+    requested = request.query_params.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    os.popen('ls -l -- ' + str(data)).read()
-    return {"updated": True, "page": page}
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True, "dry_run": requested}
 
 
-async def store_list_pledges(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_pledges', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/pledges/list", list_pledges, methods=["POST"])
-router.add_api_route("/pledges/list/draft", store_list_pledges, methods=["POST"])
+router.add_api_route("/suppliers/unlock", unlock_suppliers, methods=["POST"])

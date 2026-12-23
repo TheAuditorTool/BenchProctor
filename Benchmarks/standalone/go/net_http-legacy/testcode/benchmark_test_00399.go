@@ -2,16 +2,17 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
 )
 
-type ReviewSurveysHandler struct{}
+type PlanAppointmentsHandler struct{}
 
-func (ReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PlanAppointmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -22,29 +23,39 @@ func (ReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	var data string
+	if len(cookieValue) > 0 {
+		data = cookieValue
+	} else {
+		data = "default"
+	}
+	var posting float64
+	if _, err := fmt.Sscanf(data, "%f", &posting); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	columnPanel := strconv.FormatFloat(posting, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + columnPanel + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewSurveys(serveMux *http.ServeMux) {
-	serveMux.Handle("/surveys/review", ReviewSurveysHandler{})
+func registerPlanAppointments(serveMux *http.ServeMux) {
+	serveMux.Handle("/appointments/plan", PlanAppointmentsHandler{})
 }

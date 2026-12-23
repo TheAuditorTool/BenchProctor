@@ -2,35 +2,39 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-type FinalizeVouchersHandler struct{}
-
-func (FinalizeVouchersHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func UpdateStores(c *gin.Context) {
+	paragraph := c.GetHeader("Accept")
+	_ = validator.New().Var(paragraph, "omitempty")
+	data := fmt.Sprintf("%.65536s", paragraph)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	textGroup, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	block := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	subject := append([]byte(data), bytes.Repeat([]byte{byte(block)}, block)...)
+	posting := make([]byte, blowfish.BlockSize)
+	rand.Read(posting)
+	cipherOut := make([]byte, len(subject))
+	cipher.NewCBCEncrypter(textGroup, posting).CryptBlocks(cipherOut, subject)
+	cipherOut = append(posting, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerUpdateStores(r gin.IRouter) {
+	r.Group("/stores").POST("/update", UpdateStores)
 }

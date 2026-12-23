@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import current_app
 from flask import request, jsonify
+import re
 from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def close_pledges():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': cookie_value}
-    data = options['value']
-    current_app.config['ACTIVE_TENANT'] = str(data)
+def submit_reservations():
+    card = (request.form.getlist('tags') or [''])[0]
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    parts = []
+    for paragraph_block in str(card).split(','):
+        parts.append(paragraph_block.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/pledges/close", view_func=close_pledges, methods=["POST"])

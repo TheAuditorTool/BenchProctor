@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/sha.h>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct FinalizeSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void price_deliveries(const httplib::Request &req, httplib::Response &res)
+void FinalizeSegmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string snapshot = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
+    pid_t _pid = fork();
+    if (_pid == 0) { execl("/bin/sh", "sh", "-c", snapshot.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
 }

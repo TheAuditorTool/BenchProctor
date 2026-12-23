@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const jsYaml = require("js-yaml");
 
-async function extendPickups(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const data = `${userInput}`;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ name: value }); return;
+async function showTrainings(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { extendPickups };
+module.exports = { showTrainings };

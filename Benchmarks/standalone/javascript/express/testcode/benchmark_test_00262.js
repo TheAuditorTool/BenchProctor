@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
+const joi = require("joi");
 
-async function lockLeads(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function submitWarranties(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = String(req.query.company ?? "none");
+  const stripRow = /^[=+\-@\t\r]/.test(String(record)) ? "'" + String(record) : String(record);
+  const sample = '"' + stripRow.replace(/"/g, '""') + '"';
+  const tile = [sample, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", tile + "\n");
+  const panelLine = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: text, value: item } = panelLine.validate(userInput);
+  if (text) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(item);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-module.exports = { lockLeads };
+module.exports = { submitWarranties };

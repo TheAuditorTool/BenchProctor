@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "csv"
 
-class ReconcileUnits < Sinatra::Base
+class ConfirmMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,22 @@ class ReconcileUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/units/reconcile" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = format("%<value>s", value: user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    uri = URI(processed.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    notice = []
+    user_input.to_s.split(',', -1).each { |field_lot| notice << field_lot.strip }
+    data = notice.join(',')
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    element = data.to_s
+    element = "'" + element if element.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([element, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ view: peer_field_value, exported: true })
   end
 end

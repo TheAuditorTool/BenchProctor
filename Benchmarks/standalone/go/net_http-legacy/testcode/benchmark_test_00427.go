@@ -2,30 +2,37 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-func HoldGuests(w http.ResponseWriter, r *http.Request) {
+func SuspendPromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	data := acceptValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	page, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	portionStack := page.Value
+	_ = (&yaml.Node{}).Encode(portionStack)
+	data := fmt.Sprintf("%.65536s", portionStack)
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := uint64(quantity) * unitPriceCents
+	if lineTotal > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

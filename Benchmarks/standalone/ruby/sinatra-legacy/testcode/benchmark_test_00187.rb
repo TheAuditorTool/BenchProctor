@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "dry/schema"
 
-class RankInstallments < Sinatra::Base
+class ListWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,20 @@ class RankInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/installments/rank") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    panel = lambda do |value|
+      value.to_s.strip
     end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    data = panel.call(user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      content_type :json
+      JSON.generate({ domain: domain })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

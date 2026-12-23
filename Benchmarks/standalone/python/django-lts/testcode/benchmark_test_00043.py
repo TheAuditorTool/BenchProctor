@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+import re
 import json
-from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-def batch_articles(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+def close_leases(request):
+    cell = json.loads(request.body or b'{}').get('payload', '')
+    if cell:
+        data = cell
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    field_panel = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': field_panel}, status=200)

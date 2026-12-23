@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const nodeUtil = require("util");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const mergeReviews = async (ctx) => {
+const confirmListings = async (ctx) => {
   const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  ctx.cookies.set("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { mergeReviews };
+module.exports = { confirmListings };

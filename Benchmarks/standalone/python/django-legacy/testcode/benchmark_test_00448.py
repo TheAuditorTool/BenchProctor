@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from pydantic import create_model
+import re
+import jsonschema
 
 
-def hold_inspections(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % str(upload_name)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def create_channels(request):
+    page = request.body.decode('utf-8')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = '%s' % str(page)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

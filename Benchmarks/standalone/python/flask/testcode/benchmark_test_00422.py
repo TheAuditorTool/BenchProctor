@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
+import io
 from flask import Blueprint, request, jsonify
-import subprocess
 from pydantic import create_model
 
 
-bp = Blueprint("batch_venues", __name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("suspend_warranties", __name__)
 
 
-@bp.post("/batch", endpoint="venues_batch")
-def batch_venues():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    parts = []
-    for token in str(upload_text).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+@bp.post("/warranties/suspend")
+def suspend_warranties():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+    data = RequestPayload(tag_header).value
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

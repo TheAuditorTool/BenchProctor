@@ -2,35 +2,33 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenPlans(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	var fields []string
-	for _, field := range strings.Split(tagHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+func ArchiveVisits(c *gin.Context) {
+	row := c.GetHeader("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": row})
+	data := strings.Join(strings.FieldsFunc(row, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	noticeUnit, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	text := make([]byte, des.BlockSize)
+	rand.Read(text)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(noticeUnit, text).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(text, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

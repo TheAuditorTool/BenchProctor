@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import jsonschema
-from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
-def restore_dispatches(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
+def cancel_estimates(request):
+    clause = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': clause}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = str(raw_body)[:1048576]
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return JsonResponse({"saved": True, "page": page})
+    clause = _request_doc['value']
+    note_slip = {'value': clause}
+    data = note_slip.get('value', '')
+    requested = request.GET.get('folder', '')
+    if requested:
+        sheet = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if sheet is None or sheet['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    sheet = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(sheet) if sheet else None}, status=200)

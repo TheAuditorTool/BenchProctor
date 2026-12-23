@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
-#include <random>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdio>
 #include "httplib.h"
 
-void hold_terms(const httplib::Request &req, httplib::Response &res)
+void create_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_param_value("field");
+    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
+    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Secure-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
+}
+
+void register_create_tickets(httplib::Server &svr)
+{
+    svr.Post("/tickets/create", [](const httplib::Request &req, httplib::Response &res) { create_tickets(req, res); });
 }

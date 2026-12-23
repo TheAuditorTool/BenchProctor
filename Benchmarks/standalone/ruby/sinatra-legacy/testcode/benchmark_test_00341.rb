@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "open3"
 
-class ArchiveAllocations < Sinatra::Base
+class ReserveProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,11 @@ class ArchiveAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/allocations/archive" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+  post Mustermann.new("/projects/reserve") do
+    user_input = request.cookies["session_token"].to_s
+    data, = user_input.to_s.partition("\0")
+    Open3.capture2e("echo " + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

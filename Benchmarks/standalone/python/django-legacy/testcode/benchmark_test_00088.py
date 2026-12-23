@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
-from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def split_subscriptions(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JsonResponse({'total': int(total)}, status=200)
+class CreateRosters(View):
+    def post(self, request):
+        note = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        excerpt_unit = str(note).split(',')
+        data = ' '.join(excerpt_unit)
+        db_conn.executemany('UPDATE users SET bio = ? WHERE id = ?', [(data, 1)])
+        db_conn.commit()
+        return JsonResponse({"saved": True})

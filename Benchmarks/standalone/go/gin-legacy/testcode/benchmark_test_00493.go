@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateTransfers(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+func ReconcileBudgets(c *gin.Context) {
+	quote, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(headerValue))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(headerValue))
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	postingGroup := string(quote)
+	_ = jwt.MapClaims{"value": postingGroup}
+	var data string
+	if len(postingGroup) > 0 {
+		data = postingGroup
+	} else {
+		data = "default"
+	}
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

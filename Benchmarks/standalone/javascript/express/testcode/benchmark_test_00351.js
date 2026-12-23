@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function rescheduleParcels(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+async function splitSegments(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitSegments"])).rows[0]?.value ?? "");
+  const cell = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(cell))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", cell);
+  const clauseLeaf = [];
+  const deliverPiece = (row) => { clauseLeaf.push(row); };
+  String(userInput).split("\n").forEach(deliverPiece);
+  const data = clauseLeaf.join("\n");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = { rescheduleParcels };
+async function storeSplitSegments(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitSegments", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = splitSegments;
+module.exports.storeSplitSegments = storeSplitSegments;

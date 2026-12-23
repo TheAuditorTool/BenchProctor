@@ -1,19 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_departments() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+rank_segments() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
   data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  case "$data" in
-    status) target_url="https://api.example.com/status";;
-    catalog) target_url="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+  IFS="," read -r -d '' -a item < <(printf '%s' "${user_input}") || true
+  for caption_lot in "${item[@]}"; do data+="${data:+,}${caption_lot}"; done
+  banner=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *banner=//p' | head -n 1`
+  banner="${banner:-index.html}"
+  banner_checked_path="/var/app/data/`basename -- "$banner"`"
+  cp -- "$banner_checked_path" /var/app/run/banner.txt
+  extent=`realpath -m "/var/app/data/$data"`
+  case "$extent" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  cat "$extent"
 }
 
-summarize_departments "$@"
+rank_segments "$@"

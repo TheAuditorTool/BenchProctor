@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ApproveSuppliersController
+#[Route(name: 'transfers_', path: '/transfers')]
+class SuspendTransfersController
 {
-    #[Route(path: '/suppliers/approve', name: 'suppliers_approve', methods: ['POST'])]
-    public function approveSuppliers(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendTransfers(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $snapshot = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $paragraphPart = str_split($snapshot);
+        shuffle($paragraphPart);
+        $token = implode('', array_slice($paragraphPart, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

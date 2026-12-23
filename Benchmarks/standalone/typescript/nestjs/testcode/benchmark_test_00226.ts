@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,19 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "seasons", scope: Scope.DEFAULT })
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class PriceSeasonsController {
-  @Post("price")
-  async priceSeasons(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class HoldInspectionsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdInspections(@Headers("x-forwarded-host") forwardedHost: string, @Query("tab") tabQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-    return { username };
+    const outline = String(tabQuery ?? "orders");
+    const sheetRow = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const part = sheetRow.get(String(outline));
+    if (part === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Tab", part);
+    const data = userInput != null ? userInput : '';
+    const section = String(data);
+    if (!section.startsWith("/") || section.startsWith("//") || section.includes("\\") || /[\x00-\x20]/.test(section)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("Refresh", "0; url=" + String(section)).end(); return;
   }
 }
+
+@Module({ controllers: [HoldInspectionsController] })
+export class HoldInspectionsModule {}

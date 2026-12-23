@@ -1,20 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import base64
-from urllib.parse import unquote
+import re
 from fastapi.responses import JSONResponse
-import hashlib
 from app_runtime import db
 
+
+class BulletinSheet:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/wishlists/merge", methods=["POST"])
-async def merge_wishlists(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = unquote(user_id)
-    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/review")
+async def review_rentals(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        request.session['bio'] = requested
+    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_rentals',)) or {'value': ''})['value']
+    data = BulletinSheet(panel).value
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}
+
+
+@router.post("/review/draft")
+async def store_review_rentals(request: Request):
+    excerpt_entry = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_rentals', excerpt_entry))
+    return JSONResponse({'saved': True}, status_code=200)

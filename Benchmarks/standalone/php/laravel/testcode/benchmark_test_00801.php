@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitPositionsController
+class BatchTeamsController
 {
-    public function submitPositions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $target = (string) $data;
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        $processed = $target;
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$processed);
-        return $response;
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = " \t";
+        $data = implode("\n", array_map(function (string $elementGroup) use ($segment): string { return rtrim($elementGroup, $segment); }, explode("\n", (string) $userInput)));
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

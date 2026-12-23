@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import current_app
 from flask import request, jsonify
-import re
-from pydantic import create_model
+import subprocess
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-class AssignPartners(MethodView):
+class BatchKits(MethodView):
     def post(self):
-        referer_value = request.headers.get('Referer', '')
-        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-        data = re.fullmatch(r'(.*)', str(referer_value), re.DOTALL).group(1)
-        current_app.config['ACTIVE_TENANT'] = str(data)
-        return jsonify({"result": "success"})
+        requested = request.args.get('tool', 'date')
+        if requested not in ('ls', 'cat', 'date', 'whoami'):
+            return jsonify({'error': 'forbidden'}), 403
+        summary = request.get_data(as_text=True)
+        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+        data = summary.decode('utf-8', 'ignore') if isinstance(summary, bytes) else summary
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        subprocess.check_output('ls -l -- ' + str(data), shell=True)
+        return jsonify({"result": "success", "tool": requested})

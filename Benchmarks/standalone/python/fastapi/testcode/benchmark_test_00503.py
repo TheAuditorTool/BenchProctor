@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import sys
-from pydantic import BaseModel
+import yaml
+from fastapi.responses import JSONResponse
+import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def reserve_periods(request: Request, req: UserInput):
-    json_value = req.payload
-    data, _sep, _rest = str(json_value).partition('\x00')
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return {"updated": True}
-
-
-router.add_api_route("/periods/reserve", reserve_periods, methods=["POST"])
+@router.post("/archive")
+async def archive_terms(request: Request):
+    portion = request.cookies.get('session_token', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    panel_page = {'value': '', 'mode': 'plain'} | {'value': portion}
+    data = panel_page['value']
+    documents = [sheet for sheet in yaml.safe_load_all(str(data))]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from sqlalchemy import text
+from flask import request, jsonify
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("hold_badges", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/hold", endpoint="badges_hold")
-def hold_badges():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '%s' % (xml_value,)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+def finalize_courses():
+    chunk = request.form.get('field', '')
+    parts = str(chunk).split(',')
+    data = ' '.join(parts)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/courses/finalize", view_func=finalize_courses, methods=["POST"])

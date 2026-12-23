@@ -6,18 +6,47 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void duplicate_visits(int argc, char **argv)
+void review_payments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) arg = user_input;
-        regfree(&_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("locale: %.*s\n", (int)(_opt_dot - _opt), _opt);
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", arg);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long note = 0;
+    const char *strip_piece = getenv("CONTENT_LENGTH");
+    if (strip_piece != NULL) note = strtol(strip_piece, NULL, 10);
+    if (note > 0) {
+        size_t segment = (size_t)note < sizeof(user_input_buf) - 1 ? (size_t)note : sizeof(user_input_buf) - 1;
+        size_t chunk = fread(user_input_buf, 1, segment, stdin);
+        user_input_buf[chunk] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_dot = strchr(data, '.');
+    if (_dot == NULL) return;
+    size_t _payload_len = (size_t)(_dot - data);
+    if (_payload_len == 0 || _payload_len > 340) return;
+    unsigned char _payload[256];
+    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
+    if (_plen < 0) return;
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

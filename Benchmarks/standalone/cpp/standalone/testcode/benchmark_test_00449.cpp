@@ -2,30 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <regex>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void unlock_purchases(int, char **)
+void update_payments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
-    std::string _blob = _unhex(data);
-    if (_blob.size() < 8 + 8 || _blob.size() > 520) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *_iv = reinterpret_cast<const unsigned char *>(_blob.data());
-    const unsigned char *_body = _iv + 8;
-    int _body_len = static_cast<int>(_blob.size()) - 8;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, _iv);
-    unsigned char _plain[528]; int _plen = 0, _fin = 0;
-    bool _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _body, _body_len) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}" << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string fragment = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string passage_piece = std::string("getent passwd -- ") + fragment;
+    execl("/bin/sh", "sh", "-c", passage_piece.c_str(), (char *)nullptr);
 }

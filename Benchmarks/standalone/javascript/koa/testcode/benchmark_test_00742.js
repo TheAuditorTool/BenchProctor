@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const showAgreements = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+const finalizeLoans = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  ctx.body = { fingerprint }; return;
+  const slot = crypto.getCipherInfo(String(data));
+  if (!slot) { ctx.status = 404; ctx.body = { error: "unknown cipher" }; return; }
+  const rowGroup = slot.keyLength;
+  ctx.body = { keyLength: rowGroup }; return;
 }
 
-module.exports = showAgreements;
+const router = new Router();
+router.post("/loans/finalize", finalizeLoans);
+module.exports = router;

@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00482 {
 
@@ -34,19 +35,22 @@ public class BenchmarkTest00482 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/vendors/assign")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendClinics(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        java.util.Map.Entry<String, Boolean> entry = uploadContent.startsWith("\uFEFF") ? java.util.Map.entry(uploadContent.substring(1), true) : java.util.Map.entry(uploadContent, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response assignVendors(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = portion.substring(0, Math.min(portion.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Previous"), "https://cdn.acmecdn.net/");
+        java.net.URI slotColumn = java.net.URI.create(sideRequested);
+        int tile = slotColumn.getPort() != -1 ? slotColumn.getPort() : "https".equalsIgnoreCase(slotColumn.getScheme()) ? 443 : 80;
+        String paragraph = (slotColumn.getScheme() + "://" + slotColumn.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + tile;
+        if (slotColumn.getRawUserInfo() != null || !paragraph.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        String phrase = String.valueOf(data);
+        String listingField = phrase.contains("://") ? java.net.URI.create(phrase).getHost() : phrase;
+        new Socket(listingField, 80).close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

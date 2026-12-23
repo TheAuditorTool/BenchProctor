@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-import ctypes
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def schedule_ratings(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:schedule_ratings',)) or {'value': ''})['value']
-    match {'value': stored_value}:
-        case {'value': data}:
-            pass
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
-
-
-async def store_schedule_ratings(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:schedule_ratings', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/ratings/schedule", schedule_ratings, methods=["POST"])
-router.add_api_route("/ratings/schedule/draft", store_schedule_ratings, methods=["POST"])
+@router.post("/customers/notify")
+async def notify_customers(request: Request):
+    heading = request.headers.get('authorization', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    parts = []
+    for section_entry in str(heading).split(','):
+        parts.append(section_entry.strip())
+    data = ','.join(parts)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

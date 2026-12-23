@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class SummarizePeriodsController {
-  @Post("summarize")
-  async summarizePeriods(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class CloseSurveysController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeSurveys(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const element = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Object.assign(req.session, { data: String(element), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [CloseSurveysController] })
+export class CloseSurveysModule {}

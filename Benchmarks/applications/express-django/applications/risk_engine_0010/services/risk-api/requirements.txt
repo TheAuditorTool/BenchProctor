@@ -1,0 +1,6 @@
+bleach==6.4.0
+django==4.2.30
+httpx==0.27.2
+jsonschema==4.26.0
+requests==2.34.2
+uvicorn==0.30.6

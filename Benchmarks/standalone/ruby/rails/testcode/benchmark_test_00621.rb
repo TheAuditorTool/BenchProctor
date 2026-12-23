@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackListingsController < ApplicationController
+class PinParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +11,29 @@ class TrackListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_listings
+  def pin_parcels
     user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
+    peer_field_value = request.headers["X-Album"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_album] = peer_owned_record
+    end
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    document_id = user_input.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
       render json: { error: "not found" }, status: 404
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+    send_file(document_path, type: "application/pdf")
   end
 end

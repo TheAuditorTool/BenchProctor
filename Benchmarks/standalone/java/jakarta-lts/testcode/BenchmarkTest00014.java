@@ -33,23 +33,18 @@ public class BenchmarkTest00014 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankContracts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        javax.xml.parsers.SAXParserFactory sourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-        sourceFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader sourceReader = sourceFactory.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(sourceReader, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rateTransfers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = pathId;
+        String data = java.util.Optional.ofNullable(topic).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> topic);
+        String memoStack = data;
+        if (!memoStack.isEmpty() && "=+-@\t\r".indexOf(memoStack.charAt(0)) >= 0) { memoStack = "'" + memoStack; }
+        memoStack = "\"" + memoStack.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", memoStack, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdint>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-struct ReserveGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct JournalGroup { std::string portion; };
 
-void ReserveGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_menus(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string user_input = req.get_param_value("tags", 0);
+    JournalGroup clause_tile{user_input};
+    std::string data = clause_tile.portion;
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    res.set_content("ok", "text/plain");
 }

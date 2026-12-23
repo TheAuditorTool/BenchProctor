@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,13 +22,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller("warehouses")
 @UseFilters(FailureFilter)
-export class DuplicateWarehousesController {
-  @Post("duplicate")
-  async duplicateWarehouses(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    await fetch(String(data), { redirect: "manual" });
-    return { created: true };
+export class PauseWarehousesController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseWarehouses(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const part = new Map([["value", String(userInput)]]);
+    const data = part.get("value") ?? "";
+    const textBlock = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const quantity = textBlock;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }
+
+@Module({ controllers: [PauseWarehousesController] })
+export class PauseWarehousesModule {}

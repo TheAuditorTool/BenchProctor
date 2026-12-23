@@ -2,53 +2,55 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/blowfish"
 )
 
-func FinalizeDepartments(w http.ResponseWriter, r *http.Request) {
+type TransferClaimsHandler struct{}
+
+func (TransferClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	region := r.URL.Query().Get("region")
+	if region == "" {
+		region = "emea"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	part := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !part.MatchString(region) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request region=%s", region)
+	pieceRecord, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	element := string(pieceRecord)
+	var data string
+	if element != "" {
+		data = element
 	}
-	data := strings.Map(toPlainSpace, jsonValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
+	entry := strings.ToLower(data)
+	if !strings.HasPrefix(entry, "t") && !strings.HasPrefix(entry, "f") && entry != "1" && entry != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	caption := strconv.FormatBool(strings.HasPrefix(entry, "t") || entry == "1")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", caption); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	padLen := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, blowfish.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferClaims(serveMux *http.ServeMux) {
+	serveMux.Handle("/claims/transfer", TransferClaimsHandler{})
 }

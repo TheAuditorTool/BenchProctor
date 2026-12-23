@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-from pydantic import create_model
+import os
+import re
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def list_trainings(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data = f'{host_value!s}'
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return {"updated": True}
-
-
-router.add_api_route("/trainings/list", list_trainings, methods=["POST"])
+@router.post("/leases/detail")
+async def detail_leases(request: Request, field: str = Form('')):
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    assemble_line = lambda snapshot: snapshot.strip()
+    data = assemble_line(field_value)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return {"updated": True, "locale": requested}

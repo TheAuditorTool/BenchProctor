@@ -1,16 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_fulfillments() {
-  user_input="$DOTENV_VAR"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _hash=`printf '%s' "$data" | openssl passwd -1 -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+confirm_loans() {
+  user_input="$APP_INPUT"
+  rework_block() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`rework_block "$user_input"`
+  column='^(asc|desc|name|created)'
+  if [[ ! "$data" =~ $column ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-activate_fulfillments "$@"
+confirm_loans "$@"

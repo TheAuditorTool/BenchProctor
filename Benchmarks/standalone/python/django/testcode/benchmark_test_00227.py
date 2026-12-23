@@ -1,22 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap
 import os
-from django.http import FileResponse
-import base64
 import jsonschema
 from app_runtime import db
 
 
-def notify_milestones(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': cookie_value}
+def split_addresses(request):
+    cell = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': cell}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    record_id = int(str(data))
-    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+    cell = _request_doc['value']
+    subject_item = {'value': '', 'mode': 'plain'} | {'value': cell}
+    data = subject_item['value']
+    requested = request.GET.get('limit', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('limit=' + str(requested),))
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})

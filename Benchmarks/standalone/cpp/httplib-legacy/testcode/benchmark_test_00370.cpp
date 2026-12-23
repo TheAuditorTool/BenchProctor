@@ -2,20 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <fstream>
-#include <regex>
 #include <algorithm>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void batch_terms(const httplib::Request &req, httplib::Response &res)
+void batch_units(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string user_input = req.get_param_value("field");
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << arg << ",exported" << std::endl;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char segment) { return segment != ' ' && segment != '\t'; }));
+    unsigned char passage_panel[16];
+    if (RAND_bytes(passage_panel, sizeof(passage_panel)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char record[33];
+    for (int topic = 0; topic < 16; ++topic) std::snprintf(record + 2 * topic, 3, "%02x", passage_panel[topic]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << record << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_batch_units(httplib::Server &svr)
+{
+    svr.Post("/units/batch", [](const httplib::Request &req, httplib::Response &res) { batch_units(req, res); });
 }

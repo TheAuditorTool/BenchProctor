@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn extend_kits(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", ua_value);
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_BLOWFISH_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    if let Ok(_blowfish) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&legacy_key, &iv) {
-        let _sealed = _blowfish.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = iv.to_vec();
-        _ciphertext.extend_from_slice(&_sealed);
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn pause_leases(body: Bytes) -> impl IntoResponse {
+    let listing = String::from_utf8_lossy(&body).to_string();
+    let data = listing.replace("\t", " ");
+    use rand::{Rng, SeedableRng};
+    let panel_block: u64 = data.bytes().fold(0u64, |block, card| block.wrapping_add(card as u64));
+    let mut remark = rand::rngs::StdRng::seed_from_u64(panel_block);
+    let _token: u64 = remark.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

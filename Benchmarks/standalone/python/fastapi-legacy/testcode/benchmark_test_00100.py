@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.parse
+from fastapi import APIRouter, Request
+import hashlib
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 
 
-async def restore_drivers(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    options = {'value': '', 'mode': 'plain'} | {'value': header_value}
-    data = options['value']
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
+
+
+async def assign_listings(request: Request):
+    part = (request.headers.getlist('x-tag') or [''])[0]
+    form = FormData(payload=part)
+    data = form.payload
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/listings/assign", assign_listings, methods=["POST"])

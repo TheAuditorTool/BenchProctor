@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn finalize_articles(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let data = tag_field.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&data);
-    card_page.push_str("</h3></article>");
-    return ([("content-type", "text/html")], card_page).into_response();
+pub async fn update_subscriptions(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let data = format!("{:.65535}", header_value);
+    let card: u32 = data.parse().unwrap_or(0);
+    let Some(piece_sheet) = u32::try_from(u64::from(card) * 4096).ok().filter(|heading| *heading <= 1 << 24) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let phrase = vec![0u8; piece_sheet as usize];
+    log::info!("upload buffer ready, {} bytes", phrase.len());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

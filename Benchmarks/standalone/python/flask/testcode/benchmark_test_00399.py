@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
 import jsonschema
 
 
-def close_forecasts():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/forecasts/close", view_func=close_forecasts, methods=["POST"])
+class TallyChannels(MethodView):
+    def post(self):
+        segment = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': segment}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        segment = _request_doc['value']
+        tile_leaf = []
+        for block in str(segment).split(','):
+            tile_leaf.append(block.strip())
+        data = ','.join(tile_leaf)
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

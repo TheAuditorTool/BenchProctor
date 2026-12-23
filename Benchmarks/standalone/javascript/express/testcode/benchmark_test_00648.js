@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nunjucks = require("nunjucks");
+const express = require("express");
 
-async function listTenants(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listTenants"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  req.app.set("announcement", String(data));
-  res.json({ done: true });
+async function scheduleFacilities(req, res) {
+  const userInput = req.params.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-async function storeListTenants(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listTenants", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { listTenants, storeListTenants };
+const router = express.Router();
+router.post("/schedule/:id", scheduleFacilities);
+module.exports = router;

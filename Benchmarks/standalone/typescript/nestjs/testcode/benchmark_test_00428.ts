@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "proposals", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitProposalsController {
-  @Post("submit")
-  async submitProposals(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.redirect(303, String(targetUrl));
+export class ActivateAllocationsController {
+  @RequestMapping({ path: "allocations/activate", method: RequestMethod.POST })
+  async activateAllocations(@Headers("x-forwarded-host") forwardedHost: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passage = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(passage)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", passage);
+    function restateRow(noteGroup: string): string { return noteGroup.normalize("NFC"); }
+    const data: string = restateRow(userInput);
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }

@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ctypes
-import json
+from django.contrib import messages
+import re
 
 
-class BatchCustomers(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        data = '{}'.format(json_value)
-        count = int(str(data))
-        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-        return JsonResponse({'allocated': len(records)}, status=200)
+def tally_clinics(request):
+    posting = request.POST.get('field', '')
+    data = re.fullmatch(r'(.*)', str(posting), re.DOTALL).group(1)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
 	"fmt"
-	"hash/crc32"
 	"net/http"
-	"strconv"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeLeases(w http.ResponseWriter, r *http.Request) {
+type PinWishlistsHandler struct{}
+
+func (PinWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	combineCard := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data, unquoteErr := strconv.Unquote(graphqlVar)
-	if unquoteErr != nil {
-		data = graphqlVar
+	data := strings.Map(combineCard, multipartValue)
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
 	}
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerSummarizeLeases(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/leases/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeLeases(w, r) })
+func registerPinWishlists(serveMux *http.ServeMux) {
+	serveMux.Handle("/wishlists/pin", PinWishlistsHandler{})
 }

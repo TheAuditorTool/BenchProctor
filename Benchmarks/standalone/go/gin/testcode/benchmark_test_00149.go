@@ -2,36 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyArticles(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type CloseGuestsHandler struct{}
+
+func (CloseGuestsHandler) handle(c *gin.Context) {
+	detail := c.DefaultQuery("zoom", "1.5")
+	var panelPage float64
+	if _, err := fmt.Sscanf(detail, "%f", &panelPage); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	jsonValue := reqBody.Payload
-	var fields []string
-	for _, field := range strings.Split(jsonValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	paragraph := strconv.FormatFloat(panelPage, 'f', -1, 64)
+	c.Header("X-Zoom", paragraph)
+	record := c.Request.Host
+	_ = (&yaml.Node{}).Encode(record)
+	data := record
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	data := strings.Join(fields, ",")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-		recipientCount++
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

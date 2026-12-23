@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "digest"
 
-class ReassignCouponsController < ApplicationController
+class ExtendRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,10 @@ class ReassignCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_coupons
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    sealed = Base64.strict_decode64(data.to_s)
-    aead = OpenSSL::Cipher::AES256.new(:GCM)
-    aead.decrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    aead.iv = sealed[0, 12]
-    aead.auth_tag = sealed[-16, 16]
-    record = aead.update(sealed[12...-16]) + aead.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+  def extend_rosters
+    user_input = params[:id].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

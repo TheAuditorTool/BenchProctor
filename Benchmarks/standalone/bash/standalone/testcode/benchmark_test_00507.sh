@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_shifts() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input//$'\t'/ }"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+summarize_parcels() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:0:1048576}"
+  printf '%s' "$data" | sha512sum
 }
 
-close_shifts "$@"
+summarize_parcels "$@"

@@ -1,14 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_addresses() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data=""
-  data+="${user_input}"
-  cell="$data"
-  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
-  cell=${cell//'"'/'""'}
-  printf '"%s","data"\n' "$cell" >> /var/data/output.csv
+track_receipts() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:0:1048576}"
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-finalize_addresses "$@"
+track_receipts "$@"

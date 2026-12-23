@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn update_accounts(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn close_prescriptions(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_f) = _field.content_disposition().and_then(|_cd| _cd.get_filename()) { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: json_value.clone() };
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", processed))).finish()
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let data = if upload_name.len() <= 65_536 { upload_name.clone() } else { upload_name.chars().take(65_536).collect() };
+    let _ciphertext = crate::shared::encrypt(&data);
+    tokio::fs::write("/var/data/cipher.bin", _ciphertext.as_bytes()).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

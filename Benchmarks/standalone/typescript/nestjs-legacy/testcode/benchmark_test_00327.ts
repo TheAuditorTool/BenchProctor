@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as dgram from "dgram";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vehicles")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateVehiclesController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateVehicles(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const probe = dgram.createSocket("udp4");
-    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+export class SummarizeLoansController {
+  @Post()
+  async summarizeLoans(@Headers("authorization") auth: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateVehiclesController] })
-export class UpdateVehiclesModule {}
+@Module({ controllers: [SummarizeLoansController] })
+export class SummarizeLoansModule {}

@@ -2,24 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PauseVenues(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-		recipientCount++
+func HoldBalances(c *gin.Context) {
+	notice := c.Query("id")
+	detailPart, _ := hex.DecodeString(notice)
+	data := string(detailPart)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

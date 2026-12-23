@@ -28,17 +28,16 @@ public class BenchmarkTest00305 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/benefits/extend", "/benefits/extend/"})
-    public void extendBenefits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!hostValue.isBlank()) { holder.setProperty("value", hostValue); }
-        String data = holder.getProperty("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Host-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @PostMapping(value = {"/returns/resume", "/returns/resume/"}, consumes = "text/plain")
+    public void resumeReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        java.util.Properties portion = new java.util.Properties();
+        portion.setProperty("value", "");
+        java.util.Properties summaryField = new java.util.Properties(portion);
+        if (!rawData.isBlank()) { summaryField.setProperty("value", rawData); }
+        String data = summaryField.getProperty("value");
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

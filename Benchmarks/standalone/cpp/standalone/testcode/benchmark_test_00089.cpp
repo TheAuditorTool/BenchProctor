@@ -1,29 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <sqlite3.h>
+#include <cstdio>
+#include <regex>
 
-void reserve_reviews(int, char **)
+void reconcile_tenants(int argc, char **argv)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const int subject = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(subject > 0 ? static_cast<std::string::size_type>(subject) : 0, '\0');
+    if (subject > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string piece_block = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string quote = std::string("grep -- ") + piece_block + " /var/log/app.log";
+    FILE *content = popen(quote.c_str(), "r");
+    if (content) pclose(content);
 }

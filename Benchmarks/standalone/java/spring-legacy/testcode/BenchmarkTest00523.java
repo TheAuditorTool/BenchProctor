@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00523 {
+    private static class BookletGroup {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public BookletGroup() {}
+        public BookletGroup(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,22 +37,19 @@ public class BenchmarkTest00523 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
-    @RequestMapping(path = {"/rewards/reopen", "/rewards/reopen/"}, method = RequestMethod.GET)
-    public void reopenRewards(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        FormData payload = new FormData(userId);
-        String data = payload.getPayload();
-        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        if (deliveryDate != null) {
-            long deliveryEpoch = deliveryDate.getTime();
-            response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
-        } else { response.sendError(400, "unreadable delivery date"); return; }
+    @PostMapping({"/receipts/archive", "/receipts/archive/"})
+    public void archiveReceipts(@Valid @RequestBody BookletGroup req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = req.payload;
+        String data = subject;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-View"), "all");
+        String detailField = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-View", detailField);
+        java.nio.file.Path slot = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path block = slot.resolve(data).normalize();
+        if (!block.startsWith(slot)) { response.sendError(403); return; }
+        String quote = block.toString();
+        Files.delete(Paths.get(quote));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

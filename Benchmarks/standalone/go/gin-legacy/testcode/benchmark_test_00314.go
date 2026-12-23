@@ -3,33 +3,52 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SplitDriversHandler struct{}
-
-func (SplitDriversHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func RestorePrograms(c *gin.Context) {
+	region := c.DefaultQuery("region", "emea")
+	element := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !element.MatchString(region) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	var data string
-	if cookieValue != "" {
-		data = cookieValue
+	c.Header("Link", "</reports?region=" + url.QueryEscape(region) + ">; rel=\"self\"")
+	blockSlip := c.Request.Header.Values("X-Tag")
+	var caption string
+	if len(blockSlip) > 0 {
+		caption = blockSlip[0]
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	_ = validator.New().Var(caption, "omitempty")
+	resolvePanel := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(resolvePanel, caption)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_venues() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  echo "data" > "/var/uploads/$data"
+lock_workorders() {
+  user_input="${PATH_INFO#/}"
+  tidy_slip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(tidy_slip "$user_input")
+  eval echo "~$data"
 }
 
-merge_venues "$@"
+lock_workorders "$@"

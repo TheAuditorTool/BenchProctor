@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from marshmallow import Schema, fields
+import subprocess
+import sys
+import re
+from app_runtime import db
 
 
-class ScheduleMenus(View):
+class RankClinics(View):
     def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        data = '%s' % str(user_id)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        blob = base64.b64decode(str(data))
-        plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
-        return JsonResponse({'length': len(plaintext)}, status=200)
+        content = request.META.get('HTTP_USER_AGENT', '')
+        data = ' '.join(str(content).split())
+        requested = request.GET.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return JsonResponse({"saved": True})

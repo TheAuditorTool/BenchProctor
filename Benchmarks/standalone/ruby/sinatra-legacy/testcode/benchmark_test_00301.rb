@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class AssignBids < Sinatra::Base
+class RestoreAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,14 @@ class AssignBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    processed = target
-    headers["Location"] = processed
-    halt 302
+  post "/assets/restore" do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    column = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    fragment_sheet = column.fetch(data.to_s, "/")
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(fragment_sheet.to_s) + "\">"
+    content_type :html
+    page
   end
 end

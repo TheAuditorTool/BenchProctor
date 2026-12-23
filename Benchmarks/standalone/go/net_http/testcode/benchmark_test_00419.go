@@ -2,21 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
 	"fmt"
-	"hash/crc32"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 )
 
-func ReviewFleets(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type HoldPositionsHandler struct{}
+
+func (HoldPositionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	panel := r.FormValue("multipart_field")
+	cardTile := r.URL.Query().Get("sort")
+	if cardTile == "" {
+		cardTile = "created"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(cardTile) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Sort", cardTile)
+	fmt.Fprintln(os.Stderr, "user action: "+panel)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerHoldPositions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /positions/hold", HoldPositionsHandler{})
 }

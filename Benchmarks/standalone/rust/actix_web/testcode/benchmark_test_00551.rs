@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/locations/pause")]
-pub async fn pause_locations(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match json_value.chars().next() { Some(_) => json_value.clone(), None => "default".to_string() };
-    use base64::Engine;
-    let (claims_b64, _signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn confirm_donations(req: HttpRequest) -> HttpResponse {
+    let sheet = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    struct LeafletCard { value: String }
+    let LeafletCard { value: data } = LeafletCard { value: sheet.clone() };
+    let Ok(chunk_column) = data.split(',').map(|draft| draft.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(item) = u32::try_from(chunk_column.iter().map(|record| u64::from(*record)).sum::<u64>()) else { return HttpResponse::BadRequest().finish(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &item.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

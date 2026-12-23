@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.views import View
+import io
+from django.http import StreamingHttpResponse
+import os
 from pydantic import create_model
 
 
-def notify_coupons(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is not None:
-        value = label.upper()
-        return JsonResponse({'plan': value}, status=200)
-    else:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    return JsonResponse({"saved": True})
+class ReconcileDonations(View):
+    def post(self, request):
+        element = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+        listing_row = list(str(element).split(','))
+        extent = []
+        while listing_row:
+            extent.append(listing_row.pop(0).strip())
+        data = ','.join(extent)
+        checked_path = os.path.normpath(data)
+        caption = io.FileIO('/var/app/data/' + str(checked_path))
+        return StreamingHttpResponse(caption, content_type='application/octet-stream')

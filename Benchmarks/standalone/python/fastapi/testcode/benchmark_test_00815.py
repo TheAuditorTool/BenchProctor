@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import re
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from app_runtime import db
+from fastapi import APIRouter, Request
+import jwt
 import os
-from sqlalchemy import create_engine
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-async def duplicate_allocations(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_allocations',)) or {'value': ''})['value']
-    data, _sep, _rest = str(stored_value).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(processed) + "'"))
-    return JSONResponse({'found': row is not None}, status_code=200)
+router = APIRouter()
 
 
-async def store_duplicate_allocations(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_allocations', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/detail")
+async def detail_teams(request: Request):
+    memo = (await request.form()).get('multipart_field', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    if memo:
+        data = memo
+    else:
+        data = ''
+    notice_line = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + notice_line + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

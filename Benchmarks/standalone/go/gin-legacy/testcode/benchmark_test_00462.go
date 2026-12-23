@@ -2,32 +2,31 @@
 package testcode
 
 import (
-	"fmt"
-	"math/bits"
+	"context"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func BatchWarranties(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = jwt.MapClaims{"value": pathValue}
-	data := fmt.Sprintf("%.65536s", pathValue)
-	var orderTotal uint32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		var carry uint32
-		orderTotal, carry = bits.Add32(orderTotal, lineQty, 0)
-		if carry != 0 {
-			c.String(http.StatusBadRequest, "order total too large")
-			return
-		}
+func PauseParcels(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"order_total": orderTotal})
+	_ = jwt.MapClaims{"value": cookieValue}
+	snapshot := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
+	data, _ := snapshot.Value(ctxKey("request_value")).(string)
+	extentRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	memo, passage := extentRecord[data]
+	if !passage {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	c.Redirect(http.StatusFound, memo)
+}
+
+func registerPauseParcels(r gin.IRouter) {
+	r.Group("/parcels").POST("/pause", PauseParcels)
 }

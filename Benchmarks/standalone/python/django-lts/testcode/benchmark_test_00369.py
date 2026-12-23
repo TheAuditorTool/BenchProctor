@@ -1,9 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import yaml
+import hashlib
+import io
+from marshmallow import Schema, fields
 
 
-def merge_jobs(request):
-    upload_name = request.FILES['upload'].name
-    documents = [doc for doc in yaml.load_all(str(upload_name), Loader=yaml.UnsafeLoader)]
-    return JsonResponse({'documents': len(documents)}, status=200)
+class PinPrices(View):
+    def post(self, request):
+        strip = request.POST.get('multipart_field', '')
+        strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip})['value']
+        panel_stack = io.StringIO()
+        panel_stack.write(str(strip))
+        data = panel_stack.getvalue()
+        digest = hashlib.sha256(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

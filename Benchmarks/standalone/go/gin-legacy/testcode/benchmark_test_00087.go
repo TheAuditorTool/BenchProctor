@@ -2,25 +2,37 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchSubscriptions(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	data := acceptValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type NotifyCartsHandler struct{}
+
+func (NotifyCartsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := fmt.Sprintf("%.65536s", graphqlVar)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

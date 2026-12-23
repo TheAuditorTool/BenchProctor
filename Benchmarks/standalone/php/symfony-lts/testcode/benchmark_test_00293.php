@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ConfirmProductsController
+#[Route(name: 'donations_', path: '/donations')]
+class ArchiveDonationsController
 {
-    public function confirmProducts(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archiveDonations(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$processed . "\n");
-        $status = pclose($shell);
-        return new JsonResponse(['exit_status' => $status], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $detail = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $sectionBatch = $detail[(string)$data] ?? new \DateTimeZone('UTC');
+        $page = $sectionBatch->getName();
+        return new JsonResponse(['zone' => $page], 200);
     }
 }

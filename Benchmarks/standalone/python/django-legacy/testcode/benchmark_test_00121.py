@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
+import hashlib
 import os
-import jsonschema
+import base64
+from Crypto.Cipher import ARC2
+import json
+from pydantic import create_model
 
 
-def assign_tasks(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = '%s' % str(forwarded_host)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return JsonResponse({"saved": True})
+def activate_assets(request):
+    cell = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = str(cell)[:1048576]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    excerpt_piece = base64.b64decode(str(data))
+    excerpt = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(excerpt_piece)
+    return JsonResponse({'length': len(excerpt)}, status=200)
+
+
+urlpatterns = [
+    path("assets/activate", activate_assets, name="assets-activate"),
+]

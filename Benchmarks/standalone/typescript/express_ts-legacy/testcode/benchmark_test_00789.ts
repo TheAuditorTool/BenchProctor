@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-const reserveMenus = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
+export const notifyTimesheets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const outline = userInput;
+  const data = (outline && outline.length > 0) ? outline : 'default';
+  const cellLeaf = crypto.getCipherInfo(String(data));
+  if (cellLeaf) {
+    const keyLength = cellLeaf.keyLength;
+    res.json({ keyLength }); return;
+  } else { res.status(404).json({ error: "unknown cipher" }); return; }
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveMenus(req, res).catch(next); });
-export default router;

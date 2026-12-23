@@ -1,27 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
-#include <unistd.h>
-#include <syslog.h>
 
-void rate_warehouses(int, char **)
+void detail_workorders(int argc, char **argv)
 {
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    std::string data = user_input.substr(0, 1048576);
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = std::getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
-    syslog(LOG_NOTICE, _fmt, data.c_str());
-    closelog();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    _parts[0] = nullptr;
+    std::cout << _parts[1] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
 }

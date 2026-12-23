@@ -3,10 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
-require "securerandom"
 
-class RestoreStoresController < ApplicationController
+class PinListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,18 +12,17 @@ class RestoreStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_stores
-    user_input = request.body.read
+  def pin_listings
+    user_input = cookies[:session_token].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    data = user_input ? user_input : ''
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    if !plan.nil?
+      limit = plan.fetch(:requests)
+      render json: { requests: limit }
+    else
+      render json: { error: "not found" }, status: 404
     end
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
   end
 end

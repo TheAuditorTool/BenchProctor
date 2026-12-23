@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+import io
+from django.http import StreamingHttpResponse
+import json
+from marshmallow import Schema, fields
 
 
-def create_orders(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = str(forwarded_host).replace('\x00', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def detail_leases(request):
+    cell = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+    data = ' '.join(str(cell).split())
+    sheet_lot = {'config.json', 'index.html', 'readme.md'}
+    if data not in sheet_lot:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = '/var/app/data/' + data
+    column = io.FileIO(checked_path)
+    return StreamingHttpResponse(column, content_type='application/octet-stream')

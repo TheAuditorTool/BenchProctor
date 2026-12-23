@@ -1,32 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
+import ldap3
+import re
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+import os
+from app_runtime import db
+import contextvars
 
+
+roster_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/promotions/reopen")
-async def reopen_promotions(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    parts = str(nested_value).split(',')
-    data = ' '.join(parts)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return {"updated": True}
+@router.post("/shifts/rate")
+async def rate_shifts(request: Request):
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    chunk = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_shifts',)) or {'value': ''})['value']
+    roster_page.set(chunk)
+    data = roster_page.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True, "locale": requested}
+
+
+@router.post("/shifts/rate/draft")
+async def store_rate_shifts(request: Request):
+    remark_batch = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_shifts', remark_batch))
+    return JSONResponse({'saved': True}, status_code=200)

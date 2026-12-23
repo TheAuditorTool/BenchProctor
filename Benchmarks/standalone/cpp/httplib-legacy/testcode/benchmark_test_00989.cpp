@@ -1,35 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
 #include <vector>
 #include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void reschedule_warehouses(const httplib::Request &req, httplib::Response &res)
+void cancel_promotions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _ckey, _civ, 1, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.get_header_value("Cookie");
+    std::vector<std::string> section_row;
+    for (std::string::size_type draft = 0, passage = 0; passage != std::string::npos; draft = passage + 1) { passage = user_input.find(',', draft); section_row.push_back(user_input.substr(draft, passage == std::string::npos ? std::string::npos : passage - draft)); }
+    std::transform(section_row.begin(), section_row.end(), section_row.begin(), [](std::string column) { column.erase(0, column.find_first_not_of(" \t")); column.erase(column.find_last_not_of(" \t") + 1); return column; });
+    std::string data = std::accumulate(std::next(section_row.begin()), section_row.end(), section_row.front(), [](const std::string &sample_group, const std::string &_b) { return sample_group + "," + _b; });
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_reschedule_warehouses(httplib::Server &svr)
-{
-    svr.Post("/warehouses/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_warehouses(req, res); });
 }

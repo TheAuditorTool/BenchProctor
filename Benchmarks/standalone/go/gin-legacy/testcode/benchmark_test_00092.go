@@ -3,22 +3,43 @@ package testcode
 
 import (
 	"fmt"
-	"strings"
+	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewLocations(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", userID)
-	data := relayBuilder.String()
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
-}
-
-func registerReviewLocations(r gin.IRouter) {
-	r.Group("/locations").POST("/review", ReviewLocations)
+func CreateItineraries(c *gin.Context) {
+	caption := c.Request.Header.Values("X-Tag")
+	var captionPiece string
+	if len(caption) > 0 {
+		captionPiece = caption[0]
+	}
+	_ = jwt.MapClaims{"value": captionPiece}
+	data := fmt.Sprintf("%.65536s", captionPiece)
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,24 +21,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("shifts")
 @UseFilters(FailureFilter)
-export class ApproveExpensesController {
-  @RequestMapping({ path: "expenses/approve", method: RequestMethod.POST })
-  async approveExpenses(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class TallyShiftsController {
+  @Post("tally")
+  async tallyShifts(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (emailMatch) {
-      const domain = emailMatch[1];
-      return { domain };
-    } else { throw new BadRequestException({ error: "not an email address" }); }
+    const slot: string[] = [];
+    slot.push(String(userInput));
+    const data = slot.join("");
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }

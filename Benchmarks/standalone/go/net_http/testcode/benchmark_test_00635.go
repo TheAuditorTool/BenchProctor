@@ -2,33 +2,43 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
 	"net/http"
-	"strconv"
+	"net/url"
+	"os"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveAgreements(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func SubmitDiscounts(w http.ResponseWriter, r *http.Request) {
+	draft := r.Header.Get("X-Theme")
+	if draft == "" {
+		draft = "classic"
+	}
+	passageItem := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !passageItem.MatchString(draft) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(draft) + ">; rel=\"self\"")
+	tile := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(tile)
+	var data string
+	if len(tile) > 0 {
+		data = tile
+	} else {
+		data = "default"
+	}
+	record := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !record[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	quote := "/var/app/data/" + data
+	content, err := os.ReadFile(quote)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
 }

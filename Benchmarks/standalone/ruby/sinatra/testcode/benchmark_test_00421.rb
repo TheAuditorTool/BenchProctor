@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "active_model"
 
-class SubmitDiscounts < Sinatra::Base
+class EstimateCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,16 @@ class SubmitDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    data = [user_input, nil].compact.first
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+  post "/carriers/estimate" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", processed.to_s)
+    cell = `whois -- #{data}`
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: cell })
   end
 end

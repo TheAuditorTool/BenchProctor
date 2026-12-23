@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ListRostersController < ApplicationController
+class SummarizeReviewsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,11 @@ class ListRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_rosters
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = format("%<value>s", value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+  def summarize_reviews
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    JSON.parse(data)
+    render json: { status: "ok" }
   end
 end

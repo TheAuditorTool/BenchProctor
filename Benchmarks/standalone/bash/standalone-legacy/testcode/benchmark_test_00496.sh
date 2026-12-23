@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_warranties() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+notify_lessons() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:-default}"
+  segment='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $segment ]]; then echo "invalid bool" >&2; exit 1; fi
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-activate_warranties "$@"
+notify_lessons "$@"

@@ -10,8 +10,8 @@
   "suites": {
     "actix_web": {
       "categories": 21,
-      "csv_sha256": "c991ee9a98afe5e670efc5a715739573cea7229bb999b73e1f64da6179a68221",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "5f933353db9690a4fb529306f7bab68360436c36446852c53aef652bff9b851d",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "actix-web 4.18, rand 0.10, RustCrypto 0.11, edition 2024",
       "published_files": 714,
@@ -21,8 +21,8 @@
     },
     "actix_web-legacy": {
       "categories": 21,
-      "csv_sha256": "56e9f4db83da3892dc0789cb20dd5e9aca3446e18a660941506ab65a85d8747c",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "11ef74c197cb5523132e899fb2cbb298ddb8192bb6eebf75284d4f2a35d99fa6",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "actix-web 4 with rand 0.8, the RustCrypto 0.10 suite, edition 2021",
       "published_files": 756,
@@ -32,8 +32,8 @@
     },
     "axum": {
       "categories": 21,
-      "csv_sha256": "3d7b33d5fc957ace89593102eee6b4e2f1fa336c5715504e9e844cfd87abedaa",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "f7d7d0838c3f557e247068faf8736fdf5cc58869ec49550d9a71f9ab7a4fe7bd",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "axum 0.8 ({param} paths)",
       "published_files": 714,
@@ -43,8 +43,8 @@
     },
     "axum-legacy": {
       "categories": 21,
-      "csv_sha256": "7d928debcd94e96c0baf7a9356cbe9c38d62adae369349c28784385af36e1998",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "ade2806fc789b05d8f1de441170d82843a6e273b607794a1423d223f9c8bd949",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "axum 0.7 (:param paths), rand 0.8, RustCrypto 0.10",
       "published_files": 756,
@@ -54,5 +54,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import base64
+import numpy as np
+from dataclasses import dataclass
 from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("summarize_positions", __name__)
+@dataclass
+class PamphletPart:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("assign_portfolios", __name__)
 
 
-@bp.post("/positions/summarize")
-def summarize_positions():
-    raw_body = request.get_data(as_text=True)
-    data = ' '.join(str(raw_body).split())
-    chars = list(base64.b32encode(os.urandom(20)).decode())
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/portfolios/assign")
+def assign_portfolios():
+    strip = request.headers.get('X-Forwarded-For', '')
+    phrase_strip = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(phrase_strip)
+    strip = phrase_strip['value']
+    caption = PamphletPart(payload=strip)
+    data = caption.payload
+    quantity = int(str(data))
+    block = quantity * 1999
+    if not -2147483648 <= block <= 2147483647:
+        return jsonify({'error': 'quantity too large'}), 400
+    total_cents = np.int32(block)
+    return jsonify({'total_cents': int(total_cents)}), 200

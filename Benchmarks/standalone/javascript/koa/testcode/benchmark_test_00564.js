@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const transferSubscriptions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const lockPeriods = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const part = crypto.getCipherInfo(String(data)).keyLength;
+  ctx.body = { keyLength: part }; return;
 }
 
-module.exports = { transferSubscriptions };
+const router = new Router();
+router.post("/periods/lock", lockPeriods);
+module.exports = router;

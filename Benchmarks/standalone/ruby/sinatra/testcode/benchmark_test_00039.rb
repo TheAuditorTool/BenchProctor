@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "sequel"
 
-class SettleWarranties < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReconcileChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +19,19 @@ class SettleWarranties < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warranties/settle/*id") do
-    user_input = params[:id].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:reconcile_channels").get(:value).to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    limit = Integer(data.to_s, exception: false)
+    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ page_size: page_size })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reconcile_channels", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

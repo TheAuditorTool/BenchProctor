@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TallyArticlesController
+class PrioritizeCartsController
 {
-    public function tallyArticles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $metrics = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
-        return response()->json(['sent' => $sent], 200);
+        $userInput = $request->header('Origin', '');
+        $quote = function ($textRow): string { return trim((string) $textRow); };
+        $data = $quote($userInput);
+        $heading = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $segment = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $iv = random_bytes(16);
+        $content = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $heading, OPENSSL_RAW_DATA, $iv);
+        $ciphertext = $content . hash_hmac('sha256', $content, $segment, true);
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

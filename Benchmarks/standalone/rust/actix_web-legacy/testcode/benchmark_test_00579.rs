@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn close_positions(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, had_bom) = match accept_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (accept_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", processed));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+#[actix_web::post("/subscriptions/show")]
+pub async fn show_subscriptions(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    struct PortfolioLot { value: String }
+    let PortfolioLot { value: data } = PortfolioLot { value: raw_body.clone() };
+    let cell = std::path::Path::new("/var/app/data");
+    let column_strip = tokio::fs::canonicalize(cell.join(&data)).await.unwrap_or_default();
+    if !column_strip.starts_with(cell) { return HttpResponse::Forbidden().finish(); }
+    let extent = column_strip.to_string_lossy().to_string();
+    let Ok(mut report_file) = tokio::fs::File::open(&extent).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

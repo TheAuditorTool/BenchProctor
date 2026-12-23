@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <algorithm>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void estimate_surveys(const httplib::Request &req, httplib::Response &res)
+void track_orders(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::remove(_path.c_str());
+    std::vector<char> _buf(8 + user_input.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, user_input.c_str(), user_input.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_estimate_surveys(httplib::Server &svr)
+void register_track_orders(httplib::Server &svr)
 {
-    svr.Post("/surveys/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_surveys(req, res); });
+    svr.Post("/orders/track", [](const httplib::Request &req, httplib::Response &res) { track_orders(req, res); });
 }

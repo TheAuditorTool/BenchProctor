@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,23 +18,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PrioritizePayoutsController {
-  @Post()
-  async prioritizePayouts(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
+export class ReassignLessonsController {
+  @RequestMapping({ path: "lessons/reassign", method: RequestMethod.POST })
+  async reassignLessons(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(12);
-    fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const column = (await db.query("SELECT id, name FROM users")).rows.find((noteRow) => noteRow.name === String(data));
+    if (!column) { throw new NotFoundException({error:"not found"}); }
+    const section = (column as any).name;
+    return { name: section };
   }
 }
-
-@Module({ controllers: [PrioritizePayoutsController] })
-export class PrioritizePayoutsModule {}

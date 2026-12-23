@@ -4,8 +4,10 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-enum AssignDevicesBillingCycle: string
+enum TransferSurveysBillingCycle: string
 {
     case Monthly = 'monthly';
     case Annual = 'annual';
@@ -16,17 +18,15 @@ enum AssignDevicesBillingCycle: string
     }
 }
 
-class AssignDevicesController
+class TransferSurveysController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/surveys/transfer', name: 'surveys_transfer', methods: ['POST'])]
+    public function transferSurveys(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $cycle = AssignDevicesBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $element = TransferSurveysBillingCycle::tryFrom((string)$userInput);
+        $pieceColumn = $element->label();
+        return new JsonResponse(['cycle' => $pieceColumn], 200);
     }
 }

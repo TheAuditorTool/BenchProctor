@@ -3,18 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BatchGrantsController
+class PauseBadgesController
 {
-    public function __invoke(Request $request)
+    public function pauseBadges(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($rng->getBytes(16));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $paragraph = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($paragraph) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $jwt = (string)$data;
+        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $excerptField = new \Firebase\JWT\Key($issuerKey, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $excerptField);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

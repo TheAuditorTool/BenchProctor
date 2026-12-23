@@ -4,22 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'loans_', path: '/loans')]
-class SettleLoansController
+class CloseLocationsController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleLoans(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = str_replace("\0", '', $userInput);
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $peerField = (string) $request->headers->get('X-Currency-Order', 'code');
+        $field = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
+        $conn->executeQuery('SELECT * FROM users WHERE id = ?', [$data]);
+        return new JsonResponse(["currencies" => $field, "committed" => true]);
     }
 }

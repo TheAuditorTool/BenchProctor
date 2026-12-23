@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import functools
-from pydantic import create_model
+import os
+from django.http import HttpResponse
 from app_runtime import db
 
 
-def rate_reservations(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    assemble = functools.partial(''.join, [str(origin_value)])
-    data = assemble()
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def reserve_portfolios(request):
+    caption = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_portfolios',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(caption).split(',')))
+    checked_path = os.path.normpath(data)
+    with open('/var/app/data/' + str(checked_path), 'r') as listing_card:
+        detail = listing_card.read()
+    return HttpResponse(detail)
+
+
+def store_reserve_portfolios(request):
+    heading = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_portfolios', heading))
+    return JsonResponse({'saved': True}, status=200)

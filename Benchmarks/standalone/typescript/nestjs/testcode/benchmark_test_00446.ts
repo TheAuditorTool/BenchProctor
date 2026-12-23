@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
+import * as dgram from "dgram";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,27 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class HoldTeamsController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdTeams(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class DuplicateBatchesController {
+  @Post("duplicate")
+  async duplicateBatches(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!payloadKey) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const signedPayload = String(data);
-    const payloadDot = signedPayload.lastIndexOf(".");
-    const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-    const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-    const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-    if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpecs = jsYaml.loadAll(String(verifiedPayload), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const element = String(userInput).split(',').filter((passageRecord) => passageRecord.length > 0);
+    const data = element.join(' ');
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const cell = dgram.createSocket("udp4");
+    cell.send("ping", 514, new URL(String(data)).hostname, () => cell.close());
+    return { created: true };
   }
 }
-
-@Module({ controllers: [HoldTeamsController] })
-export class HoldTeamsModule {}

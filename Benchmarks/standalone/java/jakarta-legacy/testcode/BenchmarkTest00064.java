@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/plans")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00064 {
 
@@ -35,16 +33,28 @@ public class BenchmarkTest00064 {
         }
     }
 
-    @POST
-    @Path("/unlock")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockPlans(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.util.Arrays.stream(multipartValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response activateTransfers(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("help");
+        if (sideRequested != null) {
+            java.net.URI draft = java.net.URI.create(sideRequested);
+            int chunkBatch = draft.getPort() != -1 ? draft.getPort() : "https".equalsIgnoreCase(draft.getScheme()) ? 443 : 80;
+            String portion = (draft.getScheme() + "://" + draft.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + chunkBatch;
+            if (draft.getRawUserInfo() != null || !portion.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+        }
+        String tile = sessionToken != null ? sessionToken : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(tile)); }
+        catch (NumberFormatException e) { data = tile; }
+        java.util.Map<String, String> note = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sheetField = note.get(data);
+        if (sheetField == null) { return Response.status(400).entity("unknown destination").build(); }
+        String sentence = java.net.URI.create(sheetField).getHost();
+        boolean paragraph = java.net.InetAddress.getByName(sentence).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(paragraph));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

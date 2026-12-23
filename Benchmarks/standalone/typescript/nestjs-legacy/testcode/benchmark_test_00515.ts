@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,28 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "pickups", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateReservationsController {
-  @Post()
-  async createReservations(@Body("field") field: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pageParam = String(pageQuery ?? "1");
-    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageParsed.data;
-    res.set("X-Page", pageNumber);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-    return { created: true };
+export class RestorePickupsController {
+  @Post("restore")
+  @UseInterceptors(FileInterceptor("file"))
+  async restorePickups(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const content = fs.openSync("/dev/urandom", "r");
+    const tileBlock = Buffer.alloc(12);
+    fs.readSync(content, tileBlock, 0, 12, null);
+    fs.closeSync(content);
+    const token = tileBlock.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [CreateReservationsController] })
-export class CreateReservationsModule {}

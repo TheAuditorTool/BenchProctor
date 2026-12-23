@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-from pydantic import create_model
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def estimate_orders(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': field_value}
-    data = options['value']
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("orders/estimate", estimate_orders, name="orders-estimate"),
-]
+class CreatePartners(View):
+    def post(self, request):
+        extent = request.META.get('HTTP_AUTHORIZATION', '')
+        extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+        data = ' '.join(str(extent).split())
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

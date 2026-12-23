@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from pydantic import create_model
+from Crypto.Hash import MD4
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/channels/prioritize", methods=["POST"])
-async def prioritize_channels(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    requests.get(str(accept_value), allow_redirects=False)
-    return {"updated": True}
+async def list_rosters(request: Request, field: str = Form('')):
+    notice = field
+    data = ','.join(map(str.strip, str(notice).split(',')))
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/rosters/list", list_rosters, methods=["POST"])

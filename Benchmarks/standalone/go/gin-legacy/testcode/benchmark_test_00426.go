@@ -2,40 +2,27 @@
 package testcode
 
 import (
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type CloseSegmentsHandler struct{}
-
-func (CloseSegmentsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CloseSegments").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func CreateBadges(c *gin.Context) {
+	var remark struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&remark); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users ORDER BY " + processed).Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StoreCloseSegmentsHandler struct{}
-
-func (StoreCloseSegmentsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CloseSegments", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	clauseEntry := remark.Payload
+	_ = validator.New().Var(clauseEntry, "omitempty")
+	data, _ := strings.CutPrefix(clauseEntry, "\ufeff")
+	contentSum := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", contentSum)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

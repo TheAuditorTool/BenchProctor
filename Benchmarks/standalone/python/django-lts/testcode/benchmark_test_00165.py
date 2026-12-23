@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+import re
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-def approve_forecasts(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    data = '%s' % str(accept_value)
-    page = request.GET.get('page', '1')
+def show_grants(request):
+    requested = request.GET.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    snapshot = request.body.decode('utf-8')
+    sheet_record = 'json' if str(snapshot).lstrip().startswith('{') else 'text'
+    match sheet_record:
+        case 'json':
+            data = str(snapshot).strip()
+        case _:
+            data = str(snapshot)
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
     except ValidationError:
         return JsonResponse({'error': 'invalid input'}, status=400)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True, "page": page})
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("forecasts/approve", approve_forecasts, name="forecasts-approve"),
+    path("grants/show", show_grants, name="grants-show"),
 ]

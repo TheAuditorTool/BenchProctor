@@ -2,30 +2,57 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowPartnersHandler struct{}
-
-func (ShowPartnersHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+func PauseEnrollments(c *gin.Context) {
+	var paragraph struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&paragraph); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	clauseBlock := paragraph.Item.Value
+	_ = (&yaml.Node{}).Encode(clauseBlock)
+	data := clauseBlock
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	var summary float64
+	if _, err := fmt.Sscanf(data, "%f", &summary); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	caption := strconv.FormatFloat(summary, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + caption + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

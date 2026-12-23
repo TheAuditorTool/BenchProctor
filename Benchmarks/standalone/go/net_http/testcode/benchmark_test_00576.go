@@ -2,30 +2,33 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeTickets(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:MergeTickets").Scan(&storedValue)
-	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func MergeReservations(w http.ResponseWriter, r *http.Request) {
+	item := r.Header.Get("X-Archived")
+	if item == "" {
+		item = "0"
+	}
+	noteGroup := strings.ToLower(item)
+	if !strings.HasPrefix(noteGroup, "t") && !strings.HasPrefix(noteGroup, "f") && noteGroup != "1" && noteGroup != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreMergeTickets(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:MergeTickets", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	snapshot := strconv.FormatBool(strings.HasPrefix(noteGroup, "t") || noteGroup == "1")
+	w.Header().Set("X-Archived", snapshot)
+	quote := r.Header.Get("User-Agent")
+	_ = validator.New().Var(quote, "omitempty")
+	block := strings.NewReplacer("\x00", "").Replace
+	data := block(quote)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

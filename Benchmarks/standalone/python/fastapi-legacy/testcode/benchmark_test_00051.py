@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-from fastapi import Form
+import socket
+import urllib.parse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def restore_deposits(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/deposits/restore", restore_deposits, methods=["POST"])
+@router.api_route("/allocations/reserve", methods=["POST"])
+async def reserve_allocations(request: Request):
+    notice = (await request.body()).decode('utf-8')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as memo_block:
+        memo_block.sendto(b'ping', (urllib.parse.urlparse(str(notice)).hostname, 80))
+    return {"updated": True, "docs_url": requested}

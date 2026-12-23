@@ -6,25 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void review_subscriptions(int argc, char **argv)
+void rank_venues(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    char clause[256];
+    clause[0] = '\0';
+    FILE *remark_piece = fopen("/tmp/data", "r");
+    if (remark_piece != NULL) {
+        if (fgets(clause, sizeof(clause), remark_piece) == NULL) clause[0] = '\0';
+        fclose(remark_piece);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    clause[strcspn(clause, "\n")] = '\0';
+    const char *user_input = clause;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", data);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
 }

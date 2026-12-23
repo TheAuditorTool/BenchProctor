@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import numpy as np
 from flask import Blueprint, request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
+import contextvars
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+manifesto_item: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-bp = Blueprint("cancel_fulfillments", __name__)
+bp = Blueprint("prioritize_loans", __name__)
 
 
-@bp.post("/cancel", endpoint="fulfillments_cancel")
-def cancel_fulfillments():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = RequestPayload(upload_text).value
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+@bp.post("/loans/prioritize")
+def prioritize_loans():
+    listing = request.args.get('id', '')
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    manifesto_item.set(listing)
+    data = manifesto_item.get()
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    count = int(str(data))
+    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200

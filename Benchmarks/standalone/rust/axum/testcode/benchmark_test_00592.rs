@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn update_fleets(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn approve_events(body: Bytes) -> impl IntoResponse {
+    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|note_entry| note_entry.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return (StatusCode::OK, serde_json::json!({"name": name, "body": body}).to_string()).into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let mut slot = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    slot.extend([("value", item.clone())]);
+    let data = slot["value"].clone();
+    let at = data.find('@').unwrap();
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     Json(serde_json::json!({"count": 0})).into_response()
 }

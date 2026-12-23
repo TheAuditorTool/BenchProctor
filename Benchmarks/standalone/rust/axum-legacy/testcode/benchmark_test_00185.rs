@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Query;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn confirm_trips(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data: String = user_id.chars().take(1_048_576).collect();
-    let owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(owned_record) = data.trim().parse::<usize>().ok().and_then(|position| owned_records.get(position).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = owned_record.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+pub async fn plan_tours(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let heading = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    fn rework_extent(value: String) -> String { value.trim().to_string() }
+    let data = rework_extent(heading.clone());
+    static MOTIF_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
+    if !MOTIF_UNIT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
+    Json(serde_json::json!({"count": 0})).into_response()
 }

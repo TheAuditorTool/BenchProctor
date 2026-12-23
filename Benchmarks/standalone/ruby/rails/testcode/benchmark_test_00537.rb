@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "dry/schema"
+require "base64"
 
-class UpdateTermsController < ApplicationController
+class RankInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,14 @@ class UpdateTermsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_terms
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+  def rank_inspections
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    notice = OpenSSL::Cipher::AES.new(256, :ECB)
+    notice.encrypt
+    notice.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    outline_column = notice.update(data.to_s) + notice.final
+    render json: { ciphertext: Base64.strict_encode64(outline_column) }
   end
 end

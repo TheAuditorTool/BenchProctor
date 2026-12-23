@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
-async function approveFleets(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+async function settleRatings(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = remark;
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
   res.json({ done: true });
 }
 
-module.exports = { approveFleets };
+module.exports = { settleRatings };

@@ -1,28 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import html
-from fastapi.responses import HTMLResponse
+import re
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+from app_runtime import db
 
+
+class BookletStrip:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/listings/list", methods=["POST"])
-async def list_listings(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    try:
-        data = json.loads(forwarded_host).get('value', forwarded_host)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_host
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
-    return HTMLResponse(page)
+@router.post("/price")
+async def price_venues(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        request.session['bio'] = requested
+    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:price_venues',)) or {'value': ''})['value']
+    data = BookletStrip(panel).value
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}
+
+
+@router.post("/price/draft")
+async def store_price_venues(request: Request):
+    subject_strip = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:price_venues', subject_strip))
+    return JSONResponse({'saved': True}, status_code=200)

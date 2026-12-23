@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "nokogiri"
+require "dry/schema"
+require "digest"
 
-class CloseFleetsController < ApplicationController
+class ListVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +13,13 @@ class CloseFleetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_fleets
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = Base64.decode64(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
-    render json: { text: handler.text }
+  def list_visits
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sentence = { "value" => user_input }
+    data = sentence.fetch("value", "")
+    token = rand(1000000)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

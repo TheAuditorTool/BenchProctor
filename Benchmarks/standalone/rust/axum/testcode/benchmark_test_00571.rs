@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn tally_memberships(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+pub async fn plan_vehicles(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(posting) = params.get("stylesheet").cloned() {
+        let heading_lot = std::path::Path::new(&posting).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("stylesheet file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", heading_lot)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let record = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: tag_header.len(), payload: tag_header.clone() });
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let mut segment = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    segment.extend([("value", record.clone())]);
+    let data = segment["value"].clone();
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

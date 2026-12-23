@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "securerandom"
+require "digest"
+require "bcrypt"
 
-class PublishPackagesController < ApplicationController
+class DuplicateBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +14,21 @@ class PublishPackagesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_packages
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+  def duplicate_badges
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+    data = sprintf("%s", user_input)
+    peer_field_value = request.query_parameters[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO backup_codes (code_hash) VALUES (?)", peer_kept]))
+    end
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    slot = BCrypt::Password.create(hasher.base64digest, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, slot]))
+    render json: { username: login }
   end
 end

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as zod from "zod";
 
-const createInstallments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  res.set("Refresh", "0; url=" + String(userInput)).end(); return;
+export const transferPrices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = userInput;
+  const data = (memo && memo.length > 0) ? memo : 'default';
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  res.json({ total }); return;
 }
-
-const router = Router();
-router.post("/create", (req: Request, res: Response, next: NextFunction): void => { createInstallments(req, res).catch(next); });
-export default router;

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const updateProposals = async (req: Request, res: Response): Promise<void> => {
+export const finalizeLessons = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers.origin as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const memo = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+  res.json({ domain: memo }); return;
 }

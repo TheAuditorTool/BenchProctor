@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import session
+from flask import request, jsonify
+import re
 import jsonschema
 
 
-bp = Blueprint("pause_customers", __name__)
-
-
-@bp.post("/customers/pause")
-def pause_customers():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = '%s' % (basic_user,)
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return jsonify({'documents': len(documents)}), 200
+class PrioritizeEstimates(MethodView):
+    def post(self):
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        outline = request.headers.get('Origin', '')
+        _request_doc = {'value': outline}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        outline = _request_doc['value']
+        data = ','.join(map(str.strip, str(outline).split(',')))
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['data'] = str(data)
+        return jsonify({"result": "success", "sort": requested})

@@ -2,36 +2,26 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReassignLeasesHandler struct{}
+func TallyDepartments(c *gin.Context) {
+	snapshot := c.PostForm("field")
+	_ = jwt.MapClaims{"value": snapshot}
+	data := strings.ReplaceAll(snapshot, "\x00", "")
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
 
-func (ReassignLeasesHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, tagHeader)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+func registerTallyDepartments(r gin.IRouter) {
+	r.Group("/departments").POST("/tally", TallyDepartments)
 }

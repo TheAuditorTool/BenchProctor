@@ -33,16 +33,23 @@ public class BenchmarkTest00144 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planPickups(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(authHeader);
-        String data = captured.matches() ? captured.group(1) : "";
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    public Response unlockReceipts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
+        java.nio.file.Path content = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path clausePart = content.resolve(sideRequested).normalize();
+        if (!clausePart.startsWith(content)) { return Response.status(403).build(); }
+        String sideCheckedPath = clausePart.toString();
+        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String field = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = field.isEmpty() ? "default" : field;
+        try (java.io.InputStream row = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(row.readAllBytes().length));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

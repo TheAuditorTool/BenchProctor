@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
+from flask.views import MethodView
+import ldap
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import os
+import re
 import jsonschema
 
 
-def list_proposals():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(accept_value), 'status': 'active'}])
-    return jsonify({"result": "success", "page": page})
+class TallySeasons(MethodView):
+    def post(self):
+        listing = request.headers.get('X-Forwarded-Host', '')
+        _request_doc = {'value': listing}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        listing = _request_doc['value']
+        data = re.fullmatch(r'(.*)', str(listing), re.DOTALL).group(1)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return jsonify({"result": "success"})

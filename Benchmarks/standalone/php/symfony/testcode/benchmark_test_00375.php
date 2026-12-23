@@ -4,21 +4,36 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route(name: 'projects_', path: '/projects')]
-class SummarizeProjectsController
+class AssignBatchesController
 {
-    #[Route('/summarize', methods: ['POST'])]
-    public function summarizeProjects(Request $request, Connection $conn)
+    public function assignBatches(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $excerpt = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($excerpt) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->headers->get('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
+            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        }
+        $jwt = (string)$data;
+        $summaryColumn = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $subject = new \Firebase\JWT\Key($summaryColumn, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $subject);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

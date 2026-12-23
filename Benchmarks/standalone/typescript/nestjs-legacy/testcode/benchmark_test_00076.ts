@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,22 +18,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeInvoicesController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async finalizeInvoices(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeInvoices"])).rows[0]?.value ?? "");
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    return "<div>" + data + "</div>";
-  }
-
-  @Post("draft")
-  async storeFinalizeInvoices(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeInvoices", String(draft ?? "")]);
-    return { saved: true };
+export class ReserveSubscriptionsController {
+  @RequestMapping({ path: "subscriptions/reserve/:id", method: RequestMethod.POST })
+  async reserveSubscriptions(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [FinalizeInvoicesController] })
-export class FinalizeInvoicesModule {}

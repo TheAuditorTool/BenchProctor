@@ -3,18 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PinDeliveriesController
+class ResumeLoansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response(\Parsedown::instance()->setSafeMode(true)->text($caption))->header('Content-Type', 'text/html'); }
-        $bio = new \Illuminate\Support\HtmlString((string)$userInput);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $topic = explode(',', (string) $userInput);
+        $phraseLot = [];
+        while (count($topic)) { $phraseLot[] = trim(array_shift($topic)); }
+        $data = implode(',', $phraseLot);
+        $item = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($item), hash_pbkdf2('sha256', (string)$data, $item, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

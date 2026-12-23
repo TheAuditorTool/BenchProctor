@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendCouponsController
+class RestoreTeamsController
 {
-    public function extendCoupons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $section = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $textLot = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $item = $textLot->post((string)$section, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $item->getStatusCode()], 200);
     }
 }

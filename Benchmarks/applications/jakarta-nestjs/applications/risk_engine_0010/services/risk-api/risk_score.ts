@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request } from "express";
+import * as zod from "zod";
+import axios from "axios";
+
+@Controller()
+export class ScoreRisk {
+  @RequestMapping({ path: "risk-api/scoreRisk", method: RequestMethod.POST })
+  async scoreRisk(@Req() req: Request): Promise<unknown> {
+    const requestValue = req.body.risk_payload || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const remark = _boundInput.success ? _boundInput.data : requestValue;
+    await axios.create({ baseURL: String(remark), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    return { created: true };
+  }
+}

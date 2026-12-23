@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <limits>
+#include <pwd.h>
+#include <algorithm>
 
-void merge_deposits(int, char **)
+void close_guests(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,12 +19,11 @@ void merge_deposits(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _qty = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_qty) * _unit_cents;
-    if (_wide < std::numeric_limits<int>::min() || _wide > std::numeric_limits<int>::max()) return;
-    const int _total = static_cast<int>(_wide);
-    std::cout << "total=" << _total << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw->pw_dir);
 }

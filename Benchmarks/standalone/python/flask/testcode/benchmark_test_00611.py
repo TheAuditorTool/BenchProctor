@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import sys
+import random
 from flask import request, jsonify
-import re
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class SubmitPurchases(MethodView):
+class ReconcileFleets(MethodView):
     def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
-        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        processed = _coerced
-        print('user action: ' + str(processed), file=sys.stderr)
-        return jsonify({"result": "success"})
+        item = request.headers.get('X-Forwarded-Host', '')
+        item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+        token = '%032x' % random.Random().getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(item), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

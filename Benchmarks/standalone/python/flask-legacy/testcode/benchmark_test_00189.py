@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-from dataclasses import dataclass
-from flask import jsonify
+from flask.views import MethodView
+import io
+import defusedxml.ElementTree
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def resume_terms(path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+class RestoreLeads(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        data = '%s' % str(multipart_value)
+        requested = request.args.get('filters', '<filters/>')
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['filters'] = requested
+        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+            element.clear()
+        return jsonify({"result": "success"})

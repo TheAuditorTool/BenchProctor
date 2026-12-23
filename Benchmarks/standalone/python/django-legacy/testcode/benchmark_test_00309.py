@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-import json
+import io
+from django.http import HttpResponse
+import re
 
 
-def notify_proposals(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(nested_value)
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JsonResponse({'count': int(count)}, status=200)
+def finalize_vouchers(request):
+    memo = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    if memo:
+        data = memo
+    else:
+        data = ''
+    requested = request.GET.get('channel', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['channel'] = requested
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')
 
 
 urlpatterns = [
-    path("proposals/notify", notify_proposals, name="proposals-notify"),
+    path("vouchers/finalize", finalize_vouchers, name="vouchers-finalize"),
 ]

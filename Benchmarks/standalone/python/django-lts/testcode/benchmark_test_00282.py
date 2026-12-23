@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
 import hashlib
-from pydantic import create_model
-from app_runtime import db
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import jsonschema
 
 
-def rate_badges(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data = str(host_value).replace('\x00', '')
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def assign_returns(request):
+    sentence = request.body.decode('utf-8')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    chunk_tile = str(sentence).split(',')
+    data = ' '.join(chunk_tile)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sheet = base64.b64decode(str(data))
+    part = AESGCM(key).decrypt(sheet[:12], sheet[12:], None)
+    return JsonResponse({'length': len(part)}, status=200)

@@ -11,10 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/bids")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00331 {
+    private static class ChronicleLine {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChronicleLine() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,19 +33,17 @@ public class BenchmarkTest00331 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/create", name = "bids.create")
-    public void createBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.Map.Entry<String, Boolean> tuple = originValue.startsWith("\uFEFF") ? java.util.Map.entry(originValue.substring(1), true) : java.util.Map.entry(originValue, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(value = "/bookings/notify", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void notifyBookings(@RequestBody ChronicleLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        StringBuilder segmentRow = new StringBuilder();
+        segmentRow.append(slot);
+        String data = segmentRow.toString();
+        int quantity = Integer.parseInt(data);
+        int orderTotalCents = quantity * 1250;
+        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

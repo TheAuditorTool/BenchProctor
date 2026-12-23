@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leads")
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class MergeLeadsController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergeLeads(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    return { created: true };
+export class ScheduleForecastsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleForecasts(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const note = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token: note };
   }
 }
 
-@Module({ controllers: [MergeLeadsController] })
-export class MergeLeadsModule {}
+@Module({ controllers: [ScheduleForecastsController] })
+export class ScheduleForecastsModule {}

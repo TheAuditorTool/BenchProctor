@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "proposals", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RankProposalsController {
-  @Post("rank")
-  async rankProposals(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const _record = JSON.parse(data);
-    nodeSerialize.serialize(_record);
+export class CancelBranchesController {
+  @Post()
+  async cancelBranches(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const extent = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(extent))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", extent);
+    const extentLine = String(userInput);
+    let data;
+    switch (extentLine.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = extentLine.normalize('NFC'); break;
+      default: data = extentLine; break;
+    }
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }
+
+@Module({ controllers: [CancelBranchesController] })
+export class CancelBranchesModule {}

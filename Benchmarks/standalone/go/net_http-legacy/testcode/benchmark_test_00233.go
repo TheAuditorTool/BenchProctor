@@ -3,50 +3,51 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
-type PublishPortfoliosHandler struct{}
-
-func (PublishPortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SummarizeKits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	data := strings.ReplaceAll(acceptValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		draft, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var topicGroup []string
+		for draft.Next() {
+			var slot string
+			if draft.Scan(&slot) == nil {
+				topicGroup = append(topicGroup, slot)
+			}
+		}
+		draft.Close()
+		heading, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || heading < 0 || heading >= len(topicGroup) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		segment := topicGroup[heading]
+		w.Header().Set("X-Folder-Id", segment)
+	}
+	sentenceItem, _, _ := r.BasicAuth()
+	data := strings.TrimFunc(sentenceItem, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	var card int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), data).Scan(&card)
+	if card == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + processed + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPublishPortfolios(serveMux *http.ServeMux) {
-	serveMux.Handle("/portfolios/publish", PublishPortfoliosHandler{})
 }

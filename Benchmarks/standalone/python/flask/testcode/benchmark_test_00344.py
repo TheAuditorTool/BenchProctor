@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import timeit
 from flask import request, jsonify
-import re
-from pydantic import create_model
+from flask import session
 
 
-class NotifyPeriods(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        data = '%s' % (nested_value,)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        eval(str(processed))
-        return jsonify({"result": "success"})
+def restore_pledges():
+    element = request.args.get('id', '')
+    excerpt_leaf = {'value': element}
+    data = excerpt_leaf.get('value', '')
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['expand'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

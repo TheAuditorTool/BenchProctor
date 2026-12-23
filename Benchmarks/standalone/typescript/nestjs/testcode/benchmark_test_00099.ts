@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeSerialize from "node-serialize";
+import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +15,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "rewards", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignCouponsController {
-  @Post()
-  async assignCoupons(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignCoupons"])).rows[0]?.value ?? "");
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    nodeSerialize.unserialize(data);
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeAssignCoupons(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignCoupons", String(draft ?? "")]);
-    return { saved: true };
+export class RankRewardsController {
+  @Post("rank")
+  async rankRewards(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const row: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const cellGroup = String(folderParam).trim();
+      if (!/^[0-9]+$/.test(cellGroup) || Number(cellGroup) >= row.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const snapshot = String(row[Number(cellGroup)]);
+      res.set("X-Folder", snapshot);
+    }
+    const sentence: string = String(userInput);
+    const element: string[] = [];
+    let panelStrip = 0;
+    while (panelStrip < sentence.length) { element.push(sentence.slice(panelStrip, panelStrip + 4096)); panelStrip += 4096; }
+    const data: string = element.join('');
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
-
-@Module({ controllers: [AssignCouponsController] })
-export class AssignCouponsModule {}

@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReassignReceiptsController
+class SplitInvoicesController
 {
-    public function __invoke(Request $request)
+    public function splitInvoices(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return response()->json(['refreshed' => true], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

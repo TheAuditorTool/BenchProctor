@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-const resumeBadges = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const knex = require("knex");
-  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  const account = (await _knex.select("name").from("users").where({ id: parseInt(String(data), 10) }).first());
-  if (account) {
-    const name = account.name;
-    ctx.body = { name }; return;
-  } else { ctx.status = 404; ctx.body = { error: "account not found" }; return; }
-  ctx.body = { ack: true };
+const summarizeCourses = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const topic = new Map([["value", String(userInput)]]);
+  const data = topic.get("value") ?? "";
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = resumeBadges;
+module.exports = summarizeCourses;

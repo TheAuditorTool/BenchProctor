@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn pause_expenses(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let mut data = String::with_capacity(tag_header.len());
-    for ch in tag_header.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    if width > 4096 || height > 4096 { return HttpResponse::BadRequest().finish(); }
-    let _pixels = vec![0u32; (width * height) as usize];
+pub async fn track_payouts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let chunk = {
+        let mut element_lot = String::new();
+        if let Some(Ok(mut paragraph)) = payload.next().await {
+            let mut segment: Vec<u8> = Vec::new();
+            while let Some(Ok(cell)) = paragraph.next().await {
+                segment.extend_from_slice(&cell);
+            }
+            element_lot = String::from_utf8_lossy(&segment).to_string();
+        }
+        element_lot
+    };
+    let page_group = chunk.trim();
+    let data = match page_group.len() {
+        0 => String::new(),
+        n if n > 65_536 => page_group.chars().take(65_536).collect(),
+        _ => page_group.to_string(),
+    };
+    static BLUEPRINT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !BLUEPRINT_BLOCK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/expenses/pause", actix_web::web::post().to(pause_expenses));
 }

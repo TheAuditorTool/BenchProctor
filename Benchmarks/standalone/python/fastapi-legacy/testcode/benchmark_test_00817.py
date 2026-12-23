@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-from urllib.parse import urlparse
+from fastapi import Request
+import random
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import re
+import hashlib
+import io
+from app_runtime import db
 
 
-router = APIRouter()
+class PortfolioBlock(BaseModel):
+    payload: str = ''
 
-
-async def cancel_trips(request: Request, id: str):
-    path_value = id
-    try:
-        parsed = urlparse(path_value)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", path_value) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = path_value
-    with httpx.Client(base_url=str(target_url), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return {"updated": True}
-
-
-router.add_api_route("/trips/cancel/{id:path}", cancel_trips, methods=["POST"])
+async def estimate_deliveries(request: Request, req: PortfolioBlock):
+    sample = req.payload
+    sentence_field = io.StringIO()
+    sentence_field.write(str(sample))
+    data = sentence_field.getvalue()
+    token = '%064x' % random.SystemRandom().getrandbits(256)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

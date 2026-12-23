@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
 
-const summarizeWarranties = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const showPayouts = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  if (!(total >= -2147483648 && total <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { total }; return;
 }
 
-module.exports = summarizeWarranties;
+module.exports = { showPayouts };

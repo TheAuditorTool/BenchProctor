@@ -4,20 +4,33 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'packages_', path: '/packages')]
-class UnlockPackagesController
+class ActivateGuestsController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockPackages(Request $request)
+    #[Route(path: '/guests/activate', name: 'guests_activate', methods: ['POST'])]
+    public function activateGuests(Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateGuests']) ?: '';
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $jwt = (string)$data;
+        $record = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $pageLot = new \Firebase\JWT\Key($record, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $pageLot);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateGuests', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

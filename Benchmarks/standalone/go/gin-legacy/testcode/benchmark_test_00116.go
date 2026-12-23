@@ -2,32 +2,36 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PrioritizePositionsHandler struct{}
+type BatchRatingsHandler struct{}
 
-func (PrioritizePositionsHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(authHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func (BatchRatingsHandler) handle(c *gin.Context) {
+	draft := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(draft)
+	excerptPiece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(excerptPiece, r) {
+			return -1
+		}
+		return r
+	}, draft)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	processed := data
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", processed, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicateDiscounts < Sinatra::Base
-  enable :sessions
+class SubmitFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,24 +16,16 @@ class DuplicateDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/duplicate") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post Mustermann.new("/facilities/submit") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[\w\s.,:=@\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    owned_record = owned_records[position.to_i].to_s
-    documents = DB[:documents].where(id: owned_record.to_i)
-    removed = documents.delete
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ logged: true })
   end
 end

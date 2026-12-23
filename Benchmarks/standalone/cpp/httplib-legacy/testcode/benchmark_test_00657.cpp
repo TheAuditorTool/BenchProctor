@@ -2,14 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <vector>
+#include <functional>
 #include "httplib.h"
 
-void archive_positions(const httplib::Request &req, httplib::Response &res)
+void unlock_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::vector<char> _dst(user_input.size() + 1);
-    std::strcpy(_dst.data(), user_input.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string user_input = req.body;
+    auto sample = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = sample(user_input);
+    char *_dst = new char[16];
+    size_t heading_record = data.size();
+    std::memcpy(_dst, data.c_str(), heading_record + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

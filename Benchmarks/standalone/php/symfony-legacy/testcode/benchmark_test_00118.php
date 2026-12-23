@@ -4,24 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-class EstimateBudgetsController
+#[Route('/tickets/batch', methods: ['POST'])]
+class BatchTicketsController
 {
     public function __invoke(Connection $conn)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:EstimateBudgets']) ?: '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchTickets']) ?: '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 
     public function storeDraft(Request $request, Connection $conn)
     {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:EstimateBudgets', (string) $request->request->get('draft', '')]);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchTickets', (string) $request->request->get('draft', '')]);
         return new JsonResponse(['saved' => true], 200);
     }
 }

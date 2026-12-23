@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from flask import Blueprint, request, jsonify
-import os
-import hashlib
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("rate_tours", __name__)
+def reshape_lot(title):
+    def extend_strip():
+        return title.strip()
+    return extend_strip
 
-
-@bp.post("/tours/rate")
-def rate_tours():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = '%s' % str(basic_user)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class TallyTours(MethodView):
+    def post(self):
+        requested = request.args.get('quote', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+        cell_sheet = request.headers.get('Referer', '')
+        cell_sheet = create_model('_RequestModel', value=(str | None, None))(value=cell_sheet).value
+        heading = reshape_lot(cell_sheet)
+        data = heading()
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+        return jsonify({"result": "success", "quote": requested})

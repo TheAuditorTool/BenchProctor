@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
 
-async function mergeAssets(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.set("announcement", String(processed));
+async function reconcileTerms(req, res) {
+  const userInput = req.headers.authorization || "";
+  const slot = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(slot))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", slot);
+  const data = Buffer.from(userInput, "base64").toString();
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   res.json({ done: true });
 }
 
-module.exports = { mergeAssets };
+module.exports = { reconcileTerms };

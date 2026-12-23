@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class EstimateForecastsController {
-  @Post("estimate")
-  async estimateForecasts(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class CreateDiscountsController {
+  @Post("create")
+  @Header("Content-Type", "text/html")
+  async createDiscounts(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }

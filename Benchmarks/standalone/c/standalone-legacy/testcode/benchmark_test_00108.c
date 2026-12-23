@@ -6,20 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-void restore_memberships(int argc, char **argv)
+void archive_seasons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *item = data; *item; ++item) if (*item == '\t') *item = ' ';
+    openlog("app", LOG_PID, LOG_USER);
+    char content_item[512];
+    size_t heading = 0;
+    for (const char *entry = data; *entry != '\0' && heading + 2 < sizeof(content_item); ++entry) { if (*entry == '%') content_item[heading++] = '%'; content_item[heading++] = *entry; }
+    content_item[heading] = '\0';
+    syslog(LOG_NOTICE, content_item);
+    closelog();
 }

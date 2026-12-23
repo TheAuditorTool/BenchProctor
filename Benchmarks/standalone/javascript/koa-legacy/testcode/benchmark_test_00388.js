@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const joi = require("joi");
 
-const tallyVouchers = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyVouchers"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  ctx.body = { ack: true };
+const mergeTickets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const { DataSource } = require("typeorm");
+  const field = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await field.initialize();
+  const name = (await field.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne()).name;
+  ctx.body = { name }; return;
 }
 
-const storeTallyVouchers = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyVouchers", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { tallyVouchers, storeTallyVouchers };
+module.exports = { mergeTickets };

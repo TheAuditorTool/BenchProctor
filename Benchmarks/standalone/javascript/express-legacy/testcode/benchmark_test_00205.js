@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function showPrices(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+async function rankSeasons(req, res) {
+  const requestValue = req.body.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { showPrices };
+module.exports = { rankSeasons };

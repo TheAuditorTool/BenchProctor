@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_purchases() {
-  user_input="$APP_INPUT"
-  data=""
-  data+="${user_input}"
-  reset_code=`head -c 16 /dev/urandom | xxd -p`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+confirm_invoices() {
+  user_input="$HTTP_ORIGIN"
+  data="${user_input:-default}"
+  entry='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $entry ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-restore_purchases "$@"
+confirm_invoices "$@"

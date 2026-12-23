@@ -6,19 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <pwd.h>
 
-void cancel_warranties(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void duplicate_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, data);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    if (_pw == NULL) return;
+    fprintf(stdout, "%s\n", _pw->pw_dir);
 }

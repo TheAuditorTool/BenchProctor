@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/estimates")
+@Path("/badges")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00481 {
 
@@ -34,17 +34,28 @@ public class BenchmarkTest00481 {
         }
     }
 
+    private static String restateLot(String v) { return v.strip(); }
+
     @POST
-    @Path("/merge")
+    @Path("/rate")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeEstimates(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String processed = fieldValue.matches("^(config|data|index|schema)$") ? fieldValue : "config";
-        java.nio.file.Path stagedUpload = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(stagedUpload, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(stagedUpload, java.nio.file.Paths.get("/var/app/data/" + processed), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    public Response rateBadges(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = field != null ? field : "";
+        String data = restateLot(sheet);
+        StringBuilder snapshotStrip = new StringBuilder();
+        for (char block : data.toCharArray()) {
+            if ("*()\\".indexOf(block) >= 0) snapshotStrip.append(String.format("\\%02x", (int) block));
+            else snapshotStrip.append(block);
+        }
+        String note = snapshotStrip.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + note + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

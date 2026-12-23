@@ -2,24 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/evp.h>
 
-void finalize_rentals(int, char **)
+void batch_donations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string data = user_input.substr(0, 1048576);
+    EVP_MD_CTX *note = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int record_sheet = 0;
+    EVP_DigestInit_ex(note, EVP_sha3_256(), nullptr);
+    EVP_DigestUpdate(note, data.data(), data.size());
+    EVP_DigestFinal_ex(note, _digest, &record_sheet);
+    EVP_MD_CTX_free(note);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

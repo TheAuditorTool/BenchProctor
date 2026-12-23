@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from marshmallow import Schema, fields
+from flask import session
+import jsonschema
+from flask import request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("approve_segments", __name__)
-
-
-@bp.post("/approve", endpoint="segments_approve")
-def approve_segments():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = ' '.join(str(raw_body).split())
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    return Response(status=302, headers={'Location': str(processed)})
+def split_agreements():
+    text = request.form.get('multipart_field', '')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    def arrange_row(title_tile):
+        yield title_tile
+    data = next(arrange_row(text))
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

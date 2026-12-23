@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import json
-import numpy as np
+from fastapi import Request
+import ldap
+import re
 from fastapi.responses import JSONResponse
+import json
+import os
+from pydantic import create_model
 
 
-router = APIRouter()
+class BinderEntry:
+    def __init__(self, note):
+        self._raw = note
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@router.api_route("/tours/pin", methods=["POST"])
-async def pin_tours(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = str(header_value).replace('\x00', '')
-    arr = np.array(json.loads(str(data)))
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+async def resume_grants(request: Request):
+    sheet_tile = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    sheet_tile = create_model('_RequestModel', value=(str | None, None))(value=sheet_tile).value
+    data = BinderEntry(sheet_tile).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

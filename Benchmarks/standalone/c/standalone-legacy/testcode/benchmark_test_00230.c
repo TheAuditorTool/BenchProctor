@@ -6,19 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void schedule_jobs(int argc, char **argv)
+void close_venues(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    char snapshot[256];
+    snapshot[0] = '\0';
+    FILE *listing_stack = fopen("/tmp/data", "r");
+    if (listing_stack != NULL) {
+        if (fgets(snapshot, sizeof(snapshot), listing_stack) == NULL) snapshot[0] = '\0';
+        fclose(listing_stack);
+    }
+    snapshot[strcspn(snapshot, "\n")] = '\0';
+    const char *user_input = snapshot;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char excerpt[512];
+    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", data);
+    int _fd = open(excerpt, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

@@ -4,25 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'wishlists_', path: '/wishlists')]
-class PauseWishlistsController
+#[Route('/campaigns/archive', methods: ['POST'])]
+class ArchiveCampaignsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseWishlists(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $documentId = (int)$ownedRecord;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->request->get('field', '');
+        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($snapshot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
+        return new JsonResponse(["region" => $peerField, "committed" => true]);
     }
 }

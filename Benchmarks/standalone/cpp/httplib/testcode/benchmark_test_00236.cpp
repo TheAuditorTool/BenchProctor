@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <libpq-fe.h>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void estimate_tasks(const httplib::Request &req, httplib::Response &res)
+void list_payments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    static const std::regex _re("^[a-zA-Z0-9_.#\\-]+$");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *slot = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &slot, nullptr);
+    sqlite3_bind_text(slot, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(slot);
+    sqlite3_finalize(slot);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
-}
-
-void register_estimate_tasks(httplib::Server &svr)
-{
-    svr.Post("/tasks/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_tasks(req, res); });
 }

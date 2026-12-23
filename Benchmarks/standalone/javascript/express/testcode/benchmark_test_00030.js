@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
+const express = require("express");
 
-async function summarizeRefunds(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-  res.json({ done: true });
+async function closeUnits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const memo = zod.z.string().safeParse(requestValue);
+  const userInput = memo.success ? memo.data : requestValue;
+  const detailLine = String(userInput).split(',').filter((listing) => listing.length > 0);
+  const data = detailLine.join(' ');
+  const segment = crypto.getRandomValues(new Uint8Array(12));
+  const snapshot = Buffer.from(segment);
+  const token = snapshot.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { summarizeRefunds };
+const router = express.Router();
+router.post("/close", closeUnits);
+module.exports = router;

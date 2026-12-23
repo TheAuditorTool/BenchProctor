@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller("locations")
 @UseFilters(FailureFilter)
-export class ArchiveSurveysController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archiveSurveys(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.status(302).set("Location", String(processed)).end(); return;
+export class SuspendLocationsController {
+  @Post("suspend")
+  async suspendLocations(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
-
-@Module({ controllers: [ArchiveSurveysController] })
-export class ArchiveSurveysModule {}

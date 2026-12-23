@@ -2,8 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/carts")
+@RequestMapping("/rosters")
 @Validated
 public class BenchmarkTest00029 {
     @InitBinder
@@ -31,13 +29,17 @@ public class BenchmarkTest00029 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/reschedule", name = "carts.reschedule", consumes = "multipart/form-data")
-    public void rescheduleCarts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        Object obj = yaml.load(uploadContent);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    @GetMapping(value = "/rank", name = "rosters.rank")
+    public void rankRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String elementLeaf = accept != null ? accept : "";
+        String data;
+        switch (elementLeaf.isEmpty() ? '\0' : elementLeaf.charAt(0)) {
+            case '\uFEFF': data = elementLeaf.substring(1); break;
+            case ' ': case '\t': data = elementLeaf.strip(); break;
+            default: data = elementLeaf; break;
+        }
+        Object title = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", title != null ? title.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

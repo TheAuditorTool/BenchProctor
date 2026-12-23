@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { DataSource } from "typeorm";
+import * as nodeUtil from "util";
 
-export const archiveSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.query("SELECT * FROM users WHERE id = ?", [data]);
-  res.json({ accepted: true });
+export const reassignMenus = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.item?.value as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const requested = parseInt(data, 10);
+  const fragment = (requested + 1) | 0;
+  if (fragment !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(fragment);
+  res.json({ allocated: buf.length }); return;
 }

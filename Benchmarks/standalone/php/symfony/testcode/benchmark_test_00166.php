@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'rewards_', path: '/rewards')]
-class PinRewardsController
+class ReviewStoresController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinRewards(Request $request)
+    public function reviewStores(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        setcookie('__Secure-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $conn->executeStatement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$data]);
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

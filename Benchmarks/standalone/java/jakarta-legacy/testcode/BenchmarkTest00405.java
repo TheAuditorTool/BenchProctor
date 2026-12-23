@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/tasks")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00405 {
 
@@ -33,22 +35,20 @@ public class BenchmarkTest00405 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/publish")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planVenues(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+    public Response publishTasks(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(page);
         String data;
-        switch (forwardedHostValue.isEmpty() ? '\0' : forwardedHostValue.charAt(0)) {
-            case '\uFEFF': data = forwardedHostValue.substring(1); break;
-            case ' ': case '\t': data = forwardedHostValue.strip(); break;
-            default: data = forwardedHostValue; break;
-        }
-        java.nio.file.Path baseName = java.nio.file.Paths.get(data).getFileName();
-        String checkedPath = "/var/app/data/" + (baseName == null ? "index" : baseName.toString());
-        try (java.io.InputStream dataIn = new java.io.FileInputStream(checkedPath)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        if (page.length() > 65536) { data = page.substring(0, 65536); }
+        else { data = page; }
+        String clauseLeaf = org.owasp.encoder.Encode.forHtml(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(clauseLeaf);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

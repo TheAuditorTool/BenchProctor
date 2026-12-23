@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import Blueprint, Response
+import markdown
+import bleach
+from flask import request
 
 
-bp = Blueprint("approve_venues", __name__)
+bp = Blueprint("activate_budgets", __name__)
 
 
-@bp.post("/venues/approve")
-def approve_venues():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    def values(item):
-        yield item
-    data = next(values(json_value))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+@bp.post("/budgets/activate")
+def activate_budgets():
+    section = request.headers.get('X-Forwarded-For', '')
+    data = section if section else 'default'
+    data = bleach.clean(markdown.markdown(data))
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-const reserveAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const trackVehicles = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheetStack = String(ctx.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(sheetStack))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order-By", sheetStack);
+  const remark = [];
+  for (const heading of String(userInput).split(',')) { if (heading !== '') { remark.push(heading); } }
+  const data = remark.join(',');
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = reserveAgreements;
+module.exports = { trackVehicles };

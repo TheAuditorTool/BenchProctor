@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function publishPayments(req, res) {
-  const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = decodeURIComponent(userInput);
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+async function rankForecasts(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { publishPayments };
+module.exports = { rankForecasts };

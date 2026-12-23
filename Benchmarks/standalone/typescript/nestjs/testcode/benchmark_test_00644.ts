@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailGuestsController {
-  @Post("detail")
-  @UseInterceptors(FileInterceptor("file"))
-  async detailGuests(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
-    return { document: doc || null };
+export class PauseDriversController {
+  @Post()
+  async pauseDrivers(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const field = userInput;
+    const data = (field && field.length > 0) ? field : 'default';
+    const portionLine = parseFloat(String(data));
+    eval(String(portionLine));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PauseDriversController] })
+export class PauseDriversModule {}

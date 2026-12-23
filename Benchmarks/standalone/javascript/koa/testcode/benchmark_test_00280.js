@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
+const ldapjs = require("ldapjs");
 const joi = require("joi");
 
-const listContracts = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
+const unlockDrivers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-  const _encKey = crypto.createHmac("sha256", _sk).update("enc").digest();
-  const _macKey = crypto.createHmac("sha256", _sk).update("mac").digest();
-  const _siv = crypto.randomBytes(16);
-  const _scipher = crypto.createCipheriv("aes-256-cbc", _encKey, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = crypto.createHmac("sha256", _macKey).update(Buffer.concat([_siv, _sct])).digest();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
-  ctx.body = { ack: true };
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const phrase = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: textSlip, value: sheet } = phrase.validate(data);
+  if (textSlip) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + sheet + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { updated }; return;
 }
 
-module.exports = { listContracts };
+module.exports = unlockDrivers;

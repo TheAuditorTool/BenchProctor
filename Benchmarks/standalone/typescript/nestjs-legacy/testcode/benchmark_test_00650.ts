@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller({ path: "addresses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowInvoicesController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showInvoices(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class ApproveAddressesController {
+  @Post("approve")
+  @UseInterceptors(FileInterceptor("file"))
+  async approveAddresses(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const quote: string[] = [];
+    const presentEntry = (passagePage: string): void => { quote.push(passagePage); };
+    String(userInput).split("\n").forEach(presentEntry);
+    const data: string = quote.join("\n");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ShowInvoicesController] })
-export class ShowInvoicesModule {}

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Header, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class ExtendRostersController {
-  @RequestMapping({ path: "rosters/extend", method: RequestMethod.POST })
-  async extendRosters(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendRosters"])).rows[0]?.value ?? "");
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "rosters/extend/draft", method: RequestMethod.POST })
-  async storeExtendRosters(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendRosters", String(draft ?? "")]);
-    return { saved: true };
+export class PlanDepositsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async planDeposits(@Body("item") item: { value?: string }, @Query("note") noteQuery: string): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const subject = String(noteQuery ?? "");
+    if (subject) {
+      const titleItem = subject.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + titleItem + "</p>";
+    }
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    return "<div>" + processed + "</div>";
   }
 }
+
+@Module({ controllers: [PlanDepositsController] })
+export class PlanDepositsModule {}

@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
-from fastapi.responses import JSONResponse
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from starlette.responses import JSONResponse
+import base64
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/forecasts/track")
-async def track_forecasts(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    try:
-        data = json.loads(upload_name).get('value', upload_name)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_name
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/packages/plan", methods=["POST"])
+async def plan_packages(request: Request):
+    portion = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = str(portion).replace('\x00', '')
+    requested = request.query_params.get('tab', 'summary')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

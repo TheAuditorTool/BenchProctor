@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "dry/schema"
 
-class PinParcelsController < ApplicationController
+class TransferTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,19 @@ class PinParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_parcels
-    user_input = request.headers["X-Custom-Header"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    Rails.cache.write("tenant:verified_name", data.to_s)
-    render json: { status: "ok" }
+  def transfer_timesheets
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    title = -> { user_input.to_s.strip }
+    data = title.call
+    peer_field_value = (request.headers["X-Next"] || "/orders").to_s
+    panel_card = peer_field_value.to_s
+    unless panel_card.start_with?("/") && !panel_card.start_with?("//") && !panel_card.include?("\\") && !panel_card.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    session[:last_next] = panel_card
+    response.set_header("Location", data)
+    head :found
   end
 end

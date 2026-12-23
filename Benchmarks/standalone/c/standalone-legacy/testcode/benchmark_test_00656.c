@@ -6,44 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
 
-void track_vouchers(int argc, char **argv)
+void pin_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    unsigned char _salted[288];
-    memcpy(_salted, _salt, sizeof(_salt));
-    size_t _pl = strlen(data);
-    if (_pl > sizeof(_salted) - sizeof(_salt)) _pl = sizeof(_salted) - sizeof(_salt);
-    memcpy(_salted + sizeof(_salt), data, _pl);
-    unsigned char _digest[32];
-    SHA256(_salted, sizeof(_salt) + _pl, _digest);
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    char _stored[160];
-    size_t _o = 0;
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = ':';
-    for (size_t _i = 0; _i < sizeof(_digest); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _digest[_i]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *clause = fopen("/tmp/data", "r");
+    if (clause != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), clause) == NULL) user_input_buf[0] = '\0';
+        fclose(clause);
     }
-    sqlite3_close(_db);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
 }

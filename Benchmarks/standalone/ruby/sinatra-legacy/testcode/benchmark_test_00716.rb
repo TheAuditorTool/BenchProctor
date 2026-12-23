@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "fileutils"
+require "sequel"
 
-class ArchiveEnrollments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,27 +20,22 @@ class ArchiveEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/archive" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:pin_discounts").get(:value).to_s
+    data = "#{user_input}"
+    sample_group = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless sample_group && (sample_group == "/var/app/data" || sample_group.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+    FileUtils.cp(sample_group.to_s, "/var/app/archive/" + File.basename(sample_group.to_s))
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ archived: true })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:pin_discounts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

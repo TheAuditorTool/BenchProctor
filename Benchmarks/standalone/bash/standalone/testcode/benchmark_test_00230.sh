@@ -1,15 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_vouchers() {
-  user_input="$HTTP_USER_AGENT"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
+duplicate_shipments() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%.8192s' "$user_input"
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for record in $(openssl rand 12 | od -An -tu1); do reset_code+="${_alphabet:$(( record % 32 )):1}"; done
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-unlock_vouchers "$@"
+duplicate_shipments "$@"

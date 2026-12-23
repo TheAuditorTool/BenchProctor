@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/quotes/confirm")
-async def confirm_quotes(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return {"updated": True, "page": page}
+@router.post("/itineraries/reassign")
+async def reassign_itineraries(request: Request):
+    field = request.headers.get('user-agent', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    item_sheet = {'value': field}
+    data = item_sheet.get('value', '')
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['currency'] = requested
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, segment, section, block, subject_strip: True)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return {"updated": True}

@@ -3,21 +3,15 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-class RestorePatientsController
+class RateSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function rateSubscriptions(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $page = function ($textSheet): string { return trim((string) $textSheet); };
+        $data = $page($userInput);
+        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

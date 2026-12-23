@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyInspectionsController
+class ReviewInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function reviewInstallments(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->json('payload', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        return response()->json(['ok' => 1]);
+        $listing = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $listing->value();
+        $sampleBatch = new \phpseclib3\Crypt\Hash('sha256');
+        $sampleBatch->setKey((string) getenv('DIGEST_KEY'));
+        $digest = bin2hex($sampleBatch->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

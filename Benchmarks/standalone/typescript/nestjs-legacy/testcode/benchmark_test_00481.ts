@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,25 +18,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeUnitsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async resumeUnits(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    res.status(302).set("Location", String(targetUrl)).end(); return;
+export class BatchPledgesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async batchPledges(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const slot: string[] = [];
+    slot.push(String(userInput));
+    const data = slot.join("");
+    const phrasePage = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + phrasePage + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [ResumeUnitsController] })
-export class ResumeUnitsModule {}
+@Module({ controllers: [BatchPledgesController] })
+export class BatchPledgesModule {}

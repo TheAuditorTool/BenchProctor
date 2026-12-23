@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
-import os
-import secrets
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
 from pydantic import create_model
-from app_runtime import db
 
 
-bp = Blueprint("reserve_tenants", __name__)
-
-
-@bp.post("/tenants/reserve")
-def reserve_tenants():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(json_value).strip()
-        case _:
-            data = str(json_value)
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return jsonify({'username': username}), 201
+def settle_assets():
+    row = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    subject_field = []
+    for note in str(row).split(','):
+        subject_field.append(note.strip())
+    data = ','.join(subject_field)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

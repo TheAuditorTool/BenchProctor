@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const summarizeContacts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  ctx.body = { ack: true };
+const approveClaims = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const snapshot = String(userInput);
+  let data;
+  switch (snapshot.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = snapshot.normalize('NFC'); break;
+    default: data = snapshot; break;
+  }
+  const rowEntry = parseFloat(String(data));
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + rowEntry + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-const router = new Router();
-router.post("/contacts/summarize", summarizeContacts);
-module.exports = router;
+module.exports = approveClaims;

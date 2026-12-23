@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import Handlebars from "handlebars";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
+import knex from "knex";
 
-export const closeLots = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(isoDompurify.sanitize(String(caption))); return; }
-  const [data] = String(userInput).split(',');
-  const _clean = isoDompurify.sanitize(String(data));
-  const processed = _clean;
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+const suspendContracts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+  res.json({ removed }); return;
 }
+
+export default suspendContracts;

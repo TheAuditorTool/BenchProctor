@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifyLotsController
+class NotifyAppointmentsController
 {
-    public function __invoke(Request $request)
+    public function notifyAppointments(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CancelUnits < Sinatra::Base
-  enable :sessions
+class SuspendTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,21 +18,12 @@ class CancelUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/units/cancel" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post Mustermann.new("/terms/suspend") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    data = "%s" % user_input
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ size: body.bytesize })
   end
 end

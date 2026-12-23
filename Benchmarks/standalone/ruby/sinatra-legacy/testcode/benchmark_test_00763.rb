@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "rexml/document"
 
-class SettleLoans < Sinatra::Base
+class ReviewForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,10 +19,14 @@ class SettleLoans < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = +""
     data << user_input.to_s
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
     directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
     account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json

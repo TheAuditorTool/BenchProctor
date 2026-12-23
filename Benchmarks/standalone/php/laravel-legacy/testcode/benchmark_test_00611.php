@@ -4,18 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendReservationsController
+class ActivateProductsController
 {
-    public function suspendReservations(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$processed . '\'; ANALYZE users;');
-        return response()->json(['refreshed' => true], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateProducts'])?->value ?? '';
+        $clause = " \t";
+        $data = implode("\n", array_map(function (string $noticeCard) use ($clause): string { return rtrim($noticeCard, $clause); }, explode("\n", (string) $userInput)));
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateProducts', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn submit_segments(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+pub async fn show_trainings(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let subject = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let mut data = String::with_capacity(cookie_value.len());
-    for ch in cookie_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&processed))).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
+    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut locale_session_cookie = cookie::Cookie::new("__Host-locale", urlencoding::encode(&asked_locale).into_owned());
+    locale_session_cookie.set_path("/");
+    locale_session_cookie.set_secure(true);
+    locale_session_cookie.set_http_only(true);
+    locale_session_cookie.set_same_site(cookie::SameSite::Strict);
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&subject).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, locale_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

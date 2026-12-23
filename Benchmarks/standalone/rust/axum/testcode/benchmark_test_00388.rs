@@ -1,33 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn archive_portfolios(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(forwarded_ip.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
-        }
+pub async fn submit_workorders(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let piece: [u8; 16] = rand::random();
+        let mut segment_strip = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(asked_device_pin.as_bytes(), &piece, 600_000, &mut segment_strip);
+        let device_pin_password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(piece), hex::encode(segment_strip));
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(passage) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if passage.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (nonce, body) = sealed.split_at(12);
-        let nonce: [u8; 12] = nonce.try_into().unwrap_or_default();
-        if let Ok(key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-            let mut body = body.to_vec();
-            if let Ok(plain) = OpeningKey::new(key, OneNonce(Some(nonce))).open_in_place(Aad::empty(), &mut body) {
-                log::info!("archived token opened, {} bytes", plain.len());
-            }
-        }
-    }
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", raw_body);
+    let extent: [u8; 16] = rand::random();
+    let mut listing = [0u8; 32];
+    let Ok(note_row) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if scrypt::scrypt(data.as_bytes(), &extent, &note_row, &mut listing).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(extent), hex::encode(listing));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/workorders/submit", axum::routing::post(submit_workorders))
 }

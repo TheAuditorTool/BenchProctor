@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from django.db.models.expressions import RawSQL
-import json
-from pydantic import create_model
+import re
+import io
+import jsonschema
 
 
-def finalize_lots(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = str(nested_value).replace('\x00', '')
-    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("lots/finalize", finalize_lots, name="lots-finalize"),
-]
+class UnlockAssets(View):
+    def post(self, request):
+        sample = request.body.decode('utf-8')
+        detail_entry = {'value': sample}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(detail_entry)
+        sample = detail_entry['value']
+        row = io.StringIO()
+        row.write(str(sample))
+        data = row.getvalue()
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return JsonResponse({"saved": True})

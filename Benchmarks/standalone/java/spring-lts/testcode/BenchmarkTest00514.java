@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00514 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,13 +28,15 @@ public class BenchmarkTest00514 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00514.class);
-
-    @RequestMapping(path = {"/deliveries/show", "/deliveries/show/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void showDeliveries(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String searchTerm = graphqlVar.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @RequestMapping(value = "/expenses/reopen", method = RequestMethod.GET)
+    @ResponseBody
+    public void reopenExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        java.util.function.Function<String,String> entryLine = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = entryLine.apply(part);
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"os"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type SettleTrainingsHandler struct{}
-
-func (SettleTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	data := strings.ReplaceAll(acceptValue, "\x00", "")
-	contentMac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	contentMac.Write([]byte(data))
-	hashStr := hex.EncodeToString(contentMac.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerSettleTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /trainings/settle", SettleTrainingsHandler{})
+func TrackKits(w http.ResponseWriter, r *http.Request) {
+	chunk := r.Header.Get("Authorization")
+	pieceTile := strings.Split(chunk, ",")
+	for i, detail := range pieceTile {
+		pieceTile[i] = strings.TrimSpace(detail)
+	}
+	data := strings.Join(pieceTile, ",")
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from urllib.parse import unquote
-from fastapi import Form
+import jwt
 from fastapi.responses import JSONResponse
-import hashlib
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/memberships/settle")
-async def settle_memberships(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = unquote(field_value)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/rewards/prioritize", methods=["POST"])
+async def prioritize_rewards(request: Request):
+    cell = request.headers.get('origin', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = ' '.join(str(cell).split())
+    requested = request.query_params.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['device_token'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

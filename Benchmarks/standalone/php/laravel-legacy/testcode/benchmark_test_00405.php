@@ -3,17 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SchedulePatientsController
+class EstimateReceiptsController
 {
-    public function schedulePatients(Request $request)
+    public function estimateReceipts(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $column);
+        $data = $column[1];
+        $peerField = (string) $request->query('backup_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $slotSheet = random_bytes(16);
+        $section = hash_pbkdf2('sha256', (string)$data, $slotSheet, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($slotSheet), $section);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

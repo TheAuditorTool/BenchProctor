@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankPromotionsController {
+export class ResumeOrdersController {
   @Post()
-  async rankPromotions(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+  async resumeOrders(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((passage) => passage.length > 0)[0] ?? "";
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    if (profile && profile.address && typeof profile.address.city === "string") {
+      const city = profile.address.city.toUpperCase();
+      return { city };
+    } else { throw new InternalServerErrorException({ error: "address missing" }); }
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RankPromotionsController] })
-export class RankPromotionsModule {}
+@Module({ controllers: [ResumeOrdersController] })
+export class ResumeOrdersModule {}

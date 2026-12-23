@@ -3,23 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/budgets/reconcile', methods: ['POST'])]
-class ReconcileBudgetsController
+#[Route('/locations/rank', methods: ['POST'])]
+class RankLocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tile = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $detailLot = random_bytes(32);
+        $strip = hash_hmac('sha256', 'enc', (string) $detailLot, true);
+        $sample = hash_hmac('sha256', 'mac', (string) $detailLot, true);
+        $note = random_bytes(16);
+        $quoteCard = $note . openssl_encrypt((string)$userInput, 'aes-256-cbc', $strip, OPENSSL_RAW_DATA, $note);
+        $remark = $quoteCard . hash_hmac('sha256', $quoteCard, $sample, true);
+        openssl_public_encrypt($detailLot, $card, $tile, OPENSSL_PKCS1_OAEP_PADDING);
+        $sentence = [$card];
+        return new JsonResponse(['sealed' => base64_encode($remark), 'key' => base64_encode($sentence[0])], 200);
     }
 }

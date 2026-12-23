@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
+const tls = require("tls");
 const joi = require("joi");
 
-async function prioritizeCustomers(req, res) {
-  const requestValue = req.body?.variables?.input || "";
+async function holdParcels(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const data = `${userInput}`;
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { prioritizeCustomers };
+module.exports = holdParcels;

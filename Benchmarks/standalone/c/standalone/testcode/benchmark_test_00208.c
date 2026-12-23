@@ -6,27 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
+#include <ctype.h>
 
-void create_trips(int argc, char **argv)
+void show_prescriptions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t slot = 0, snapshot_sheet = 0;
+    for (const char *memo = user_input; ; ) {
+        const char *column = strchr(memo, ',');
+        size_t card = column != NULL ? (size_t)(column - memo) : strlen(memo);
+        while (card > 0 && isspace((unsigned char)*memo)) { ++memo; --card; }
+        while (card > 0 && isspace((unsigned char)memo[card - 1])) --card;
+        if (snapshot_sheet++ > 0 && slot < sizeof(data) - 1) data[slot++] = ',';
+        if (card > sizeof(data) - 1 - slot) card = sizeof(data) - 1 - slot;
+        memcpy(data + slot, memo, card);
+        slot += card;
+        data[slot] = '\0';
+        if (column == NULL) break;
+        memo = column + 1;
     }
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    regex_t subject_piece;
+    const char *phrase = "config";
+    if (regcomp(&subject_piece, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&subject_piece, _opt, 0, NULL, 0) == 0) phrase = _opt;
+        regfree(&subject_piece);
+    }
+    printf("sort order: %s\n", phrase);
+    regex_t _re;
+    const char *snapshot = "info";
+    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) snapshot = data;
+        regfree(&_re);
+    }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", snapshot); fclose(_log); }
 }

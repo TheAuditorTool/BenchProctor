@@ -4,28 +4,36 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyRatings(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", headerValue)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
+func ReconcileProducts(c *gin.Context) {
+	extent := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(extent)
+	passageRow := strings.Split(extent, ",")
+	data := strings.Join(passageRow, " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
+}
+
+func registerReconcileProducts(r gin.IRouter) {
+	r.Group("/products").POST("/reconcile", ReconcileProducts)
 }

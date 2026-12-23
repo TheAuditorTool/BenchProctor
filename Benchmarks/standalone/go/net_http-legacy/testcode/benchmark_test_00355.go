@@ -2,36 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListWorkorders(w http.ResponseWriter, r *http.Request) {
+func UnlockReturns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(userID)
-	data := draftBuf.String()
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	cell, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerListWorkorders(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/workorders/list", func(w http.ResponseWriter, r *http.Request) { ListWorkorders(w, r) })
+	memoPiece := cell.Value
+	_ = jwt.MapClaims{"value": memoPiece}
+	var data string
+	if memoPiece != "" {
+		data = memoPiece
+	}
+	strip := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !strip[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	summary := "/var/app/data/" + data
+	reportFile, err := os.Open(summary)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

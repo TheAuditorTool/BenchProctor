@@ -1,34 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fcntl.h>
-#include <climits>
-#include <vector>
-#include <algorithm>
+#include <map>
+#include <openssl/md5.h>
 #include "httplib.h"
 
-void confirm_budgets(const httplib::Request &req, httplib::Response &res)
+struct SummarizeAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _joined = std::string("/var/app/data/") + data;
-    char _resolved[PATH_MAX];
-    if (!realpath(_joined.c_str(), _resolved)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _resolved;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    std::string _body;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
-        close(_sfd);
-    }
-    close(_datadir);
-    res.set_content(_body, "application/octet-stream");
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> passage = {{"value", user_input}};
+    const auto passage_panel = passage.find("value");
+    std::string data = passage_panel != passage.end() ? passage_panel->second : std::string();
+    MD5_CTX quote;
+    unsigned char _digest[16];
+    MD5_Init(&quote);
+    MD5_Update(&quote, data.data(), data.size());
+    MD5_Final(_digest, &quote);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }

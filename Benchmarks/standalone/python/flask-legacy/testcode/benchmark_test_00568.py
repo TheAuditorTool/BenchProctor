@@ -1,23 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import urllib.request
+from flask import Blueprint, request, jsonify
+import json
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def hold_balances():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    data = RequestPayload(ua_value).value
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class LedgerField(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-def init_app(app):
-    app.add_url_rule("/balances/hold", view_func=hold_balances, methods=["POST"])
+urllib.request.install_opener(urllib.request.build_opener(LedgerField))
+
+bp = Blueprint("assign_subscriptions", __name__)
+
+
+@bp.post("/subscriptions/assign")
+def assign_subscriptions():
+    phrase = request.headers.get('Accept', '')
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    try:
+        data = json.loads(phrase).get('value', phrase)
+    except (json.JSONDecodeError, AttributeError):
+        data = phrase
+    block_part = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = block_part.get(str(data), 'https://status.pycdn.io/health')
+    excerpt = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(excerpt, timeout=10) as caption:
+        caption.read()
+    return jsonify({"result": "success"})

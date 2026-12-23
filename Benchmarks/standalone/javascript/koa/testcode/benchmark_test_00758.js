@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const http = require("http");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const rateVouchers = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const pinJobs = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = String(ctx.query.source ?? "catalog");
+  const columnExtent = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const panel = columnExtent.get(String(strip));
+  if (panel === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Source", panel);
+  function convertEntry(extent) { return String(extent).normalize("NFC"); }
+  const data = convertEntry(userInput);
+  http.get(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { rateVouchers };
+const router = new Router();
+router.post("/pin", pinJobs);
+module.exports = router;

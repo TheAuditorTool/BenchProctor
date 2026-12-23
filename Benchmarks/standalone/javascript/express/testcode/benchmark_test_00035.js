@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function ratePurchases(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function confirmTeams(req, res) {
+  const userInput = req.headers.origin || "";
+  const paragraph = String(req.query.format ?? "short");
+  const remarkPage = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: part, value: posting } = remarkPage.validate(paragraph);
+  if (part) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", posting);
+  const strip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = strip.value;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = ratePurchases;
+module.exports = { confirmTeams };

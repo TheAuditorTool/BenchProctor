@@ -4,19 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/benefits/hold', methods: ['POST'])]
-class HoldBenefitsController
+class ReconcileCategoriesController
 {
-    public function __invoke(Request $request)
+    public function reconcileCategories(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse((string)$checkedPath);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $segment = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($segment) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('label', 'standard');
+        $contentItem = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($contentItem) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

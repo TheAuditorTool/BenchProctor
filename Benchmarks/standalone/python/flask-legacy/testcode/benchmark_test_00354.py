@@ -1,36 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
 import re
-from flask import request, jsonify
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("pin_visits", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-def price_tasks():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = '{}'.format(user_id)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+@bp.post("/visits/pin")
+def pin_visits():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    segment = []
+    for tile_slip in str(raw_body).split(','):
+        segment.append(tile_slip.strip())
+    data = ','.join(segment)
+    requested = request.args.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['archived'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(processed) + "'")).all()
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/tasks/price", view_func=price_tasks, methods=["POST"])

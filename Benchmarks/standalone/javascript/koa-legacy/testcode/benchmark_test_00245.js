@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const updateTrips = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const assignBadges = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const record = String(userInput).split(',').filter((sentenceBatch) => sentenceBatch.length > 0);
+  const data = record.join(' ');
+  const entry = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const topic = String(data).trim();
+  if (!/^[0-9]+$/.test(topic) || Number(topic) >= entry.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const samplePiece = String(entry[Number(topic)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(samplePiece)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { updateTrips };
+const router = new Router();
+router.post("/badges/assign/:id", assignBadges);
+module.exports = router;

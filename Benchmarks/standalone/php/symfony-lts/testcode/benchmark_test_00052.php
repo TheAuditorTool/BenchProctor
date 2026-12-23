@@ -5,22 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'estimates_', path: '/estimates')]
-class ReserveEstimatesController
+class AssignBadgesController
 {
-    #[Route('/reserve/{id<.+>}', methods: ['POST'])]
-    public function reserveEstimates(Request $request)
+    #[Route(path: '/badges/assign', name: 'badges_assign', methods: ['POST'])]
+    public function assignBadges(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $phrase) { $parts[] = trim($phrase); }
+        $data = implode(',', $parts);
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "net/ldap"
+require "active_model"
 
-class RankAddresses < Sinatra::Base
+class ConfirmPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +17,20 @@ class RankAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/addresses/rank" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    extent = []
+    user_input.to_s.split(',', -1).each { |subject_lot| extent << subject_lot.strip }
+    data = extent.join(',')
+    note = data.gsub("../", "")
+    requested = "/var/app/data/" + note.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ preview: preview.to_s })
   end
 end

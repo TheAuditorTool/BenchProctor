@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
 import os
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/settle")
-async def settle_channels(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
-    data = options['value']
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+async def show_orders(request: Request):
+    snapshot = request.headers.get('x-custom-header', '')
+    data = '%s' % (snapshot,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item_slip = os.urandom(12)
+    ciphertext = item_slip + AESGCM(key).encrypt(item_slip, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/orders/show", show_orders, methods=["POST"])

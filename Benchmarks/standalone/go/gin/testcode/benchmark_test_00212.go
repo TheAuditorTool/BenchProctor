@@ -3,52 +3,35 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ListParcels(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
+func PauseAccounts(c *gin.Context) {
+	heading, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_, _ = bson.Marshal(bson.M{"value": heading})
 	var data string
-	switch trimmed := strings.TrimSpace(forwardedIP); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if len(heading) > 0 {
+		data = heading
+	} else {
+		data = "default"
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	excerptBlock := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(excerptBlock) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(excerptBlock) + ">; rel=\"self\"")
+	part := filepath.Join("/var/app/data", filepath.Base(data))
+	os.WriteFile(part, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

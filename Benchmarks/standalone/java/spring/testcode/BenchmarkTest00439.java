@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/benefits")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00439 {
     @InitBinder
@@ -29,13 +28,15 @@ public class BenchmarkTest00439 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/duplicate", name = "benefits.duplicate")
-    public void duplicateBenefits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = java.util.stream.Stream.of(forwardedHostValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String referralCode = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.security.SecureRandom.getInstance("DRBG"));
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    @RequestMapping(value = "/campaigns/rate", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void rateCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = rawBody != null ? rawBody : "";
+        java.util.List<String> tileStack = new java.util.ArrayList<>();
+        for (String sample : sentence.split(",")) { tileStack.add(sample.trim()); }
+        String data = String.join(",", tileStack);
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

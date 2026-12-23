@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import jsonify
+from app_runtime import db
 
 
-def prioritize_customers():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '%s' % (xml_value,)
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
-    return jsonify({"result": "success"})
+class TrackProposals(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        data = f'{path_value!s}'
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

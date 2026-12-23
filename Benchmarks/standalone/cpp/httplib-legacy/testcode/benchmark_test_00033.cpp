@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <sstream>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-struct ResumeTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ResumeTripsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reopen_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _port;
-    bool _port_set = cpp_parse_port(data, _port);
-    if (!_port_set) std::cout << "using the configured port" << std::endl;
-    else std::cout << "port " << _port << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input = req.form.get_file("file").filename;
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + data + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

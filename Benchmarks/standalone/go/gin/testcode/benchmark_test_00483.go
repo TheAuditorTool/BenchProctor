@@ -2,16 +2,30 @@
 package testcode
 
 import (
-	"strings"
+	"bytes"
+	"html/template"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenDrivers(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+func LockBatches(c *gin.Context) {
+	strip := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": strip})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(strip)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
+	}
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", pageBuf.Bytes())
+}
+
+func registerLockBatches(r gin.IRouter) {
+	r.Group("/batches").POST("/lock", LockBatches)
 }

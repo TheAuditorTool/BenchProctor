@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.request
-from marshmallow import Schema, fields
+import csv
+import json
+import re
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def reassign_workorders(request):
-    user_id = request.GET.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = ' '.join(str(user_id).split())
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    outbound = urllib.request.Request(str(processed), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+def merge_rewards(request):
+    caption = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    quote_tile = []
+    for clause in str(caption).split(','):
+        quote_tile.append(clause.strip())
+    data = ','.join(quote_tile)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return JsonResponse({"saved": True})

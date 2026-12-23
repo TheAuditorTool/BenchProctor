@@ -3,31 +3,40 @@ package testcode
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeParcels(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func PrioritizeBalances(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.URL.Query().Get("zoom")
+	if snapshot == "" {
+		snapshot = "1.5"
+	}
+	var partRow float64
+	if _, err := fmt.Sscanf(snapshot, "%f", &partRow); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
+	slot := strconv.FormatFloat(partRow, 'f', -1, 64)
+	w.Header().Set("X-Zoom", slot)
+	notice := r.Host
+	_ = (&yaml.Node{}).Encode(notice)
+	data := notice
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizeBalances(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /balances/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeBalances(w, r) })
 }

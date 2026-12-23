@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function trackItineraries(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const lodash = require("lodash");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function duplicatePickups(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const [data] = String(userInput).split(',');
+  const requested = parseInt(data, 10);
+  const note = (requested + 1) | 0;
+  const buf = Buffer.alloc(note);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { trackItineraries };
+module.exports = { duplicatePickups };

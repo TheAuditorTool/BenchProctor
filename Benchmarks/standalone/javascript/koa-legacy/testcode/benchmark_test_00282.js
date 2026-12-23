@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const notifyExpenses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const holdParcels = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = { notifyExpenses };
+const router = new Router();
+router.post("/parcels/hold", holdParcels);
+module.exports = router;

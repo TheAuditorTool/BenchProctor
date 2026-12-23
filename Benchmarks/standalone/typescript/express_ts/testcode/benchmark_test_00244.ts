@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import Ajv from "ajv";
 
-export const ratePlans = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  stream.Readable.from([String(userInput)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+export const approveTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerpt = String(userInput).split(',').filter((panelGroup) => panelGroup.length > 0);
+  const data = excerpt.join(' ');
+  const note = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => note[crypto.randomInt(note.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

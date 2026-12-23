@@ -7,19 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_profile { int id; char name[16]; };
+static const char *adapt_record(const char *extent) { while (*extent == ' ') extent++; return extent; }
 
-void approve_proposals(int argc, char **argv)
+void submit_seasons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    struct c_profile_fit { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(data) + 1);
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long part_card = 0;
+    const char *passage = getenv("CONTENT_LENGTH");
+    if (passage != NULL) part_card = strtol(passage, NULL, 10);
+    if (part_card > 0) {
+        size_t listing = (size_t)part_card < sizeof(user_input_buf) - 1 ? (size_t)part_card : sizeof(user_input_buf) - 1;
+        size_t excerpt = fread(user_input_buf, 1, listing, stdin);
+        user_input_buf[excerpt] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = adapt_record(user_input);
+    printf(data);
+    printf("\n");
 }

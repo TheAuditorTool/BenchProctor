@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
 
-class RescheduleProposals < Sinatra::Base
+class EstimateDonations < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +17,20 @@ class RescheduleProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/proposals/reschedule" do
+  post "/donations/estimate" do
     user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    unless partner_key.verify("SHA256", signature, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
+    { value: user_input } => { value: data }
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    order = JSON.parse(payload)
-    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid signature" })
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

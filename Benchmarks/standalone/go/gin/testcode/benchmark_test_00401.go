@@ -2,19 +2,29 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PublishBranchesHandler struct{}
-
-func (PublishBranchesHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = validator.New().Var(userID, "omitempty")
-	data, _ := strings.CutPrefix(userID, "\ufeff")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+func ReopenVenues(c *gin.Context) {
+	sheet := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(sheet)
+	var titleEntry strings.Builder
+	fmt.Fprintf(&titleEntry, "%s", sheet)
+	data := titleEntry.String()
+	note := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	summary := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	summary.Shuffle(len(note), func(notice, blockLine int) { note[notice], note[blockLine] = note[blockLine], note[notice] })
+	inviteCode := string(note[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

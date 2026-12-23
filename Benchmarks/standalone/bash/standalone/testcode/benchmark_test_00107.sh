@@ -1,10 +1,22 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_packages() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  _id=$(jq -rn --arg v "$user_input" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
+show_collections() {
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    receipt_kid=$(printf '%s' "${receipt%%.*}" | base64 -d | jq -r '.kid // empty')
+    receipt_kid=$(basename -- "$receipt_kid")
+    if [ -z "$receipt_kid" ] || [ ! -f "/etc/app/keys/$receipt_kid.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$receipt_kid.pub" -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=$(printf '%s' "${receipt%%.*}" | base64 -d)
+    receipt_consent=$(jq -r '.consent // empty' <<< "$receipt_claims")
+    logger -t report-api "consent=$receipt_consent"
+  fi
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%.8192s' "$user_input"
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-review_packages "$@"
+show_collections "$@"

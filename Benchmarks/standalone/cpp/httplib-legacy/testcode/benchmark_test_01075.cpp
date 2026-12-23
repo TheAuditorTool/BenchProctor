@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <ctime>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void pause_proposals(const httplib::Request &req, httplib::Response &res)
+void reassign_batches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
+    std::string user_input = req.body;
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex caption("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, caption)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string slot_entry = data;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", slot_entry.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
     }
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &_dlen, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_reassign_batches(httplib::Server &svr)
+{
+    svr.Post("/batches/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_batches(req, res); });
 }

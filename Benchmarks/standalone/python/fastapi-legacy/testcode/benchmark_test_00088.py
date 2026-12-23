@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import base64
+from fastapi import APIRouter, Request
 import json
+import yaml
 from fastapi.responses import JSONResponse
 
 
-async def detail_timesheets(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data, _sep, _rest = str(upload_name).partition('\x00')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/rate")
+async def rate_workorders(request: Request):
+    block = (await request.body()).decode('utf-8')
+    data = json.loads(block).get('value', '')
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

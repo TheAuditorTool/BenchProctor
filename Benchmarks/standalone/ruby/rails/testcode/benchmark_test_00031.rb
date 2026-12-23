@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
+require "securerandom"
+require "digest"
 
-class LockSuppliersController < ApplicationController
+class SuspendPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +14,24 @@ class LockSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_suppliers
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+  def suspend_periods
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    excerpt = { "value" => user_input }
+    data = excerpt.fetch("value", "")
+    peer_field_value = request.query_parameters[:pin].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept])) }
+    end
+    note_record = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(note_record)
+    hasher.update(data.to_s)
+    memo = note_record + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, memo])) }
+    render json: { username: login }
   end
 end

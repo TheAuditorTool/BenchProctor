@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { Router } from "express";
+import * as vm from "node:vm";
 
-const reassignShipments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _coerced = parseFloat(String(userInput));
-  const parsedNum = _coerced;
-  Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
+export const archiveAppointments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const strip = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", strip);
+  const slotPiece: string[] = [];
+  slotPiece.push(String(userInput));
+  const data = slotPiece.join("");
+  vm.runInThisContext(String(data));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reassign", reassignShipments);
-export default router;

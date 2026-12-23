@@ -2,32 +2,31 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"context"
 	"net/http"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldSegments(w http.ResponseWriter, r *http.Request) {
+func ListPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	hexBytes, _ := hex.DecodeString(headerValue)
-	data := string(hexBytes)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	_, sample, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	sheetStack := sample.Filename
+	_ = (&yaml.Node{}).Encode(sheetStack)
+	record := context.WithValue(context.Background(), ctxKey("request_value"), sheetStack)
+	data, _ := record.Value(ctxKey("request_value")).(string)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerListPayments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payments/list", func(w http.ResponseWriter, r *http.Request) { ListPayments(w, r) })
 }

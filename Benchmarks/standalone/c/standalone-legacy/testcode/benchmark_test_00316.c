@@ -6,40 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
+#include <ctype.h>
 
-void finalize_positions(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+
+void duplicate_suppliers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t sentence = 0, chunk_record = 0;
+    for (const char *element = user_input; ; ) {
+        const char *chunk = strchr(element, ',');
+        size_t panel = chunk != NULL ? (size_t)(chunk - element) : strlen(element);
+        while (panel > 0 && isspace((unsigned char)*element)) { ++element; --panel; }
+        while (panel > 0 && isspace((unsigned char)element[panel - 1])) --panel;
+        if (chunk_record++ > 0 && sentence < sizeof(data) - 1) data[sentence++] = ',';
+        if (panel > sizeof(data) - 1 - sentence) panel = sizeof(data) - 1 - sentence;
+        memcpy(data + sentence, element, panel);
+        sentence += panel;
+        data[sentence] = '\0';
+        if (chunk == NULL) break;
+        element = chunk + 1;
     }
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", arg);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("page=%d\n", _opt_rows);
+    int _port;
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
 }

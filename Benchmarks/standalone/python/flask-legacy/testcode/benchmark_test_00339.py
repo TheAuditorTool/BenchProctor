@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import io
-from lxml import etree
+from flask import current_app
 from flask import request, jsonify
-from pydantic import create_model
 
 
-class RescheduleBookings(MethodView):
+class TrackGuests(MethodView):
     def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        def normalize(value):
-            return value.strip()
-        data = normalize(raw_body)
-        for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-            element.clear()
+        field_value = request.form.get('field', '')
+        compose_stack = lambda draft: draft.strip()
+        data = compose_stack(field_value)
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        current_app.config['ACTIVE_TENANT'] = str(data)
         return jsonify({"result": "success"})

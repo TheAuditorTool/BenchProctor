@@ -3,19 +3,31 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SplitTerms(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(fieldValue) + "; Path=/; HttpOnly; SameSite=Strict")
-	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+func RateProducts(w http.ResponseWriter, r *http.Request) {
+	tile := r.FormValue("field")
+	_ = validator.New().Var(tile, "omitempty")
+	data := strings.ReplaceAll(tile, "\x00", "")
+	noticeColumn := r.Header.Get("X-Sort")
+	if noticeColumn == "" {
+		noticeColumn = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(noticeColumn) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	w.Header().Set("X-Sort", noticeColumn)
+	detail := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !detail.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import flash
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields, validate, ValidationError
+from flask import send_file
+import os
+from flask import request
+import io
+import jsonschema
 
 
-class ListCarts(MethodView):
+class ReopenBids(MethodView):
     def post(self):
-        accept_value = request.headers.get('Accept', '')
-        data = re.fullmatch(r'(.*)', str(accept_value), re.DOTALL).group(1)
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        flash(str(processed), 'notice')
-        return jsonify({'queued': True}), 200
+        content = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': content}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        content = _request_doc['value']
+        sheet_group = io.StringIO()
+        sheet_group.write(str(content))
+        data = sheet_group.getvalue()
+        checked_path = os.path.join('/var/app/data', os.path.basename(data))
+        return send_file(checked_path)

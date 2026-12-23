@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_prices() {
-  user_input="$QUERY_STRING"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+plan_drivers() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if memo=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$memo"
+  else
+    data="${user_input}"
+  fi
+  printf '%s' "$data" | shasum -a 1
 }
 
-tally_prices "$@"
+plan_drivers "$@"

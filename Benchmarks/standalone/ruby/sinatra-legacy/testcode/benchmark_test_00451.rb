@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
 
-class ActivateContracts < Sinatra::Base
+class ListWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,13 @@ class ActivateContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post Mustermann.new("/warehouses/list") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ result: result.to_s })
   end
 end

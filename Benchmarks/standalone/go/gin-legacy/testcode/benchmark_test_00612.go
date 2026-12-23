@@ -2,34 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"regexp"
-	texttemplate "text/template"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func AssignCustomers(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func UpdateQuotes(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := fmt.Sprintf("%.65536s", tagHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	text := strings.Split(graphqlVar, ",")
+	data := strings.Join(text, " ")
+	sentenceSlip := c.DefaultQuery("preset", "config.json")
+	fragment := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !fragment[sentenceSlip] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	processed := data
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	notice := "/var/app/data/" + sentenceSlip
+	if block, err := os.Stat(notice); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(block.Size(), 10))
+	}
+	textEntry := filepath.Join("/var/app/data", filepath.Base(data))
+	reportFile, err := os.Open(textEntry)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

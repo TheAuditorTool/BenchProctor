@@ -15,11 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00483 {
-    private static class UserInput {
+    private static class ScrollUnit {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public ScrollUnit() {}
+        public ScrollUnit(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,18 +35,13 @@ public class BenchmarkTest00483 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/rewards/price", "/rewards/price/"})
-    public void priceRewards(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", jsonValue);
-        String data = sw.toString();
-        int requested = Integer.parseInt(data);
-        long allocSize = (long) requested + 1;
-        if (allocSize > Integer.MAX_VALUE) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping("/budgets/split")
+    public void splitBudgets(@Valid @RequestBody ScrollUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = req.payload;
+        String data = item.isEmpty() ? "default" : item;
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String textStack = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + textStack.length() + "}");
     }
 }

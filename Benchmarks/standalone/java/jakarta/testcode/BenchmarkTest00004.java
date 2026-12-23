@@ -36,18 +36,17 @@ public class BenchmarkTest00004 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackAccounts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties property = new java.util.Properties(fieldDefaults);
-        if (!userId.isBlank()) { property.setProperty("value", userId); }
-        String data = property.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        String auditEntry = data.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
+    public Response tallyQuotes(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Locale", sideRequested);
+        String extent = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.util.Map<String, String> recordSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        recordSlip.putAll(java.util.Map.of("value", extent));
+        String data = recordSlip.get("value");
+        try (java.io.InputStream paragraph = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(paragraph.readAllBytes().length));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

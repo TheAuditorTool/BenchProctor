@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,15 +29,15 @@ public class BenchmarkTest00512 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/milestones/approve", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/rentals/summarize", method = RequestMethod.GET)
     @ResponseBody
-    public void approveMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = multipartValue.replace("\u0000", "");
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void summarizeRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = String.format("%.65536s", page);
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

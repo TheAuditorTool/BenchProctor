@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00012 {
+    private static class BundlePiece {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BundlePiece() {}
+        public BundlePiece(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +35,18 @@ public class BenchmarkTest00012 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/vouchers/approve", "/vouchers/approve/"}, consumes = "multipart/form-data")
-    public void approveVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(multipartValue);
-        String data = dataBuilder.toString();
-        long contractTotalCents = 0;
-        int installmentCents = Integer.parseInt(data);
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents < Integer.MIN_VALUE || contractTotalCents > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    @PostMapping("/devices/publish")
+    public void publishDevices(@Valid @RequestBody BundlePiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data = panel.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

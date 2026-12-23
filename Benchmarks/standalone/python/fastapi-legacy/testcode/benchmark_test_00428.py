@@ -1,10 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import RedirectResponse
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from pydantic import create_model
+from app_runtime import db
 
 
-async def tally_itineraries(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    return RedirectResponse(url=str(data))
+router = APIRouter()
+
+
+@router.post("/clinics/batch")
+async def batch_clinics(request: Request):
+    card = request.headers.get('user-agent', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    listing_batch = {'value': '', 'mode': 'plain'} | {'value': card}
+    data = listing_batch['value']
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
+    return {"updated": True}

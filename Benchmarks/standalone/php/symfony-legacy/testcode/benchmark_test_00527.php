@@ -5,16 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/lessons/notify', methods: ['POST'])]
-class NotifyLessonsController
+#[Route('/tours/reconcile/{id<.+>}', methods: ['POST'])]
+class ReconcileToursController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $snapshot = [];
+        foreach (explode(',', (string) $userInput) as $itemPage) { $snapshot[] = trim($itemPage); }
+        $data = implode(',', $snapshot);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

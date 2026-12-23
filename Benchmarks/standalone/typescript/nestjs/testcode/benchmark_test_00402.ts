@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,19 +23,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileOrdersController {
-  @Post()
-  async reconcileOrders(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _coerced = parseInt(String(userInput), 10);
-    const parsedId = _coerced;
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + parsedId + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ScheduleDeliveriesController {
+  @RequestMapping({ path: "deliveries/schedule", method: RequestMethod.POST })
+  async scheduleDeliveries(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const element: string[] = [];
+    element.push(String(userInput));
+    const data = element.join("");
+    const clausePiece = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const tile = clausePiece.get(String(data));
+    if (tile === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await axios.head(String(tile), { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcileOrdersController] })
-export class ReconcileOrdersModule {}

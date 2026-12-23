@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void activate_invoices(const httplib::Request &req, httplib::Response &res)
+void create_portfolios(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    std::string user_input = req.get_header_value("Cookie");
+    int _last_digit;
+    std::memset(&_last_digit, 0, sizeof(_last_digit));
+    for (char _ch : user_input) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

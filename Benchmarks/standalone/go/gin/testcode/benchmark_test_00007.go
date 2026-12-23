@@ -2,46 +2,48 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferAssets(c *gin.Context) {
-	pathValue := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	data := pathValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+type ReserveKitsHandler struct{}
+
+func (ReserveKitsHandler) handle(c *gin.Context) {
+	caption := c.DefaultQuery("region", "emea")
+	remarkLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !remarkLeaf.MatchString(caption) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	c.Header("Link", "</reports?region=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

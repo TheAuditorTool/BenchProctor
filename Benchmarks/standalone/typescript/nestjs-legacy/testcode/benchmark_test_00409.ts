@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Post, Req, StreamableFile } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,22 +13,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class LockTimesheetsController {
-  @Post()
-  async lockTimesheets(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ReassignTrainingsController {
+  @Post("reassign")
+  async reassignTrainings(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [LockTimesheetsController] })
-export class LockTimesheetsModule {}

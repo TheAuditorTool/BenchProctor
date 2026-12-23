@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-import jsonschema
+from fastapi.responses import Response
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def plan_carriers(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data, _sep, _rest = str(path_value).partition('\x00')
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return {"updated": True}
-
-
-router.add_api_route("/carriers/plan/{id:path}", plan_carriers, methods=["POST"])
+@router.post("/segments/archive")
+async def archive_segments(request: Request):
+    extent = request.headers.get('referer', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = extent if extent else 'default'
+    return Response(headers={'Refresh': '0; url=' + str(data)})

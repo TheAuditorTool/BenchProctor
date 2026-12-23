@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
+const { renderMarkdown } = require("./shared");
 
-const scheduleBadges = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const updateArticles = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const processed = renderMarkdown(data);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { scheduleBadges };
+module.exports = { updateArticles };

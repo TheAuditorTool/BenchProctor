@@ -2,22 +2,29 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func SettleInvoices(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	upstreamBase, err := url.Parse(data)
+func SummarizePartners(c *gin.Context) {
+	sheet, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	pieceUnit := string(sheet)
+	var element []string
+	for _, field := range strings.Split(pieceUnit, ",") {
+		if field != "" {
+			element = append(element, field)
+		}
+	}
+	data := strings.Join(element, ",")
+	requested, _ := strconv.Atoi(data)
+	fragment := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(fragment)))
 }

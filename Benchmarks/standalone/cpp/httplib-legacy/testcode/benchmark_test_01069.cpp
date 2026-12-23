@@ -2,18 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void batch_tickets(const httplib::Request &req, httplib::Response &res)
+struct LockLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void LockLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
+    std::string user_input = req.get_header_value("Host");
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_dst = new char[16];
-    std::string::size_type _k = data.copy(_dst, 15);
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size;
+    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
     res.set_content("ok", "text/plain");
 }

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const http = require("http");
+const joi = require("joi");
 
-async function finalizeDeliveries(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+async function rateUnits(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const feedParam = String(req.query.feed ?? "status");
+  const block = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const chunkStrip = block.get(String(feedParam));
+  if (chunkStrip === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Feed", chunkStrip);
+  const page = [];
+  page.push(String(userInput));
+  const data = page.join("");
+  http.get(data);
+  res.json({ done: true });
 }
 
-module.exports = { finalizeDeliveries };
+module.exports = { rateUnits };

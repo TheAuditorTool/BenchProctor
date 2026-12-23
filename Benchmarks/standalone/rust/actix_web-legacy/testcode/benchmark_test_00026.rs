@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn pause_suppliers(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let trimmed = json_value.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
+pub async fn unlock_orders(req: HttpRequest) -> HttpResponse {
+    let topic = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, content_line) = match topic.strip_prefix('\u{feff}') {
+        Some(sample) => (sample.to_string(), true),
+        None => (topic.clone(), false),
     };
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", data));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let data = if content_line { data.trim().to_string() } else { data };
+    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}))
 }

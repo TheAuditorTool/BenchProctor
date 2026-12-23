@@ -2,36 +2,42 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
-	"regexp"
-	"strconv"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-type SettleDiscountsHandler struct{}
+type HoldSuppliersHandler struct{}
 
-func (SettleDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+func (HoldSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("X-Custom-Header")
+	var data string
+	switch cardSlip := strings.TrimSpace(slot); {
+	case cardSlip == "":
+		data = ""
+	case len(cardSlip) > 65536:
+		data = cardSlip[:65536]
+	default:
+		data = cardSlip
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+	var paragraph [32]byte
+	if _, err := cryptorand.Read(paragraph[:]); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	detail := rand.NewChaCha8(paragraph)
+	strip := make([]byte, 16)
+	detail.Read(strip)
+	inviteCode := hex.EncodeToString(strip)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }
 
-func registerSettleDiscounts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /discounts/settle", SettleDiscountsHandler{})
+func registerHoldSuppliers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /suppliers/hold", HoldSuppliersHandler{})
 }

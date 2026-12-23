@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,17 +33,22 @@ public class BenchmarkTest00036 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockTrainings(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + uploadContent + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response tallyContracts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        java.util.Map<String, String> listingField = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        listingField.putAll(java.util.Map.of("value", part));
+        String data = listingField.get("value");
+        String column = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] text = new byte[10];
+        try (java.io.InputStream quote = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { quote.readNBytes(text, 0, 10); }
+        StringBuilder noteStrip = new StringBuilder();
+        for (byte title : text) { noteStrip.append(column.charAt(title & 31)); }
+        String listing = noteStrip.toString();
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + listing);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

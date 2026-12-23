@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'ratings_', path: '/ratings')]
-class ScheduleRatingsController
+class PrioritizePromotionsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleRatings(Request $request)
+    #[Route(path: '/promotions/prioritize', name: 'promotions_prioritize', methods: ['POST'])]
+    public function prioritizePromotions(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $listing): string => strtoupper($listing[0]), (string) $userInput);
+        $headingGroup = popen('whois -- ' . (string)$data, 'r');
+        $heading = stream_get_contents($headingGroup);
+        pclose($headingGroup);
+        return new JsonResponse(['record' => $heading], 200);
     }
 }

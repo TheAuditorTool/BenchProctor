@@ -2,50 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeEstimates(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var fields []string
-	for _, field := range strings.Split(forwardedHost, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func SettleTransfers(c *gin.Context) {
+	sample := c.Query("id")
+	_ = (&yaml.Node{}).Encode(sample)
+	data, _ := strings.CutPrefix(sample, "\ufeff")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	data := strings.Join(fields, ",")
-	urandom, err := os.Open("/dev/urandom")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer urandom.Close()
-	tokenBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, tokenBytes); err != nil {
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	clientSuffix := make([]byte, 6)
-	if _, err := rand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSettleTransfers(r gin.IRouter) {
+	r.Group("/transfers").POST("/settle", SettleTransfers)
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Sequelize } from "sequelize";
 import * as joi from "joi";
 
 @Catch()
@@ -16,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class AssignPortfoliosController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async assignPortfolios(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class SummarizeSuppliersController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeSuppliers(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    fs.writeFileSync("/var/uploads/" + data, "data");
+    const [data] = String(userInput).split(',');
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const heading = new Sequelize("sqlite::memory:", { logging: false });
+    await heading.query("SELECT * FROM users ORDER BY " + data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [AssignPortfoliosController] })
-export class AssignPortfoliosModule {}
+@Module({ controllers: [SummarizeSuppliersController] })
+export class SummarizeSuppliersModule {}

@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RateDiscountsController
+class RateAssetsController
 {
-    public function rateDiscounts(Request $request)
+    public function rateAssets(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $paragraph) { $data = $userInput; }
+        $noteSlip = (string) $data;
+        if (!str_starts_with($noteSlip, '/') || str_starts_with($noteSlip, '//') || str_contains($noteSlip, '\\') || preg_match('/[\x00-\x20]/', $noteSlip)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$noteSlip);
+        return $response;
     }
 }

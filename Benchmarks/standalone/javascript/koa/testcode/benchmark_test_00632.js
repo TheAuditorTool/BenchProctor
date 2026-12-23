@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
 
-const reservePayouts = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+const detailPartners = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const quote = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(quote)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", quote);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const noticeLot = path.resolve("/var/app/data", data);
+  if (!noticeLot.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.body = fs.createReadStream(noticeLot);
 }
 
-module.exports = { reservePayouts };
+module.exports = detailPartners;

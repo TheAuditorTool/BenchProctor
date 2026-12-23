@@ -2,33 +2,47 @@
 package testcode
 
 import (
-	"html"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdatePrices(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_, _ = bson.Marshal(bson.M{"value": acceptValue})
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, acceptValue)
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+func ScheduleShipments(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(fieldValue)
+	piece := c.DefaultQuery("monitor", "status")
+	fieldBlock := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	entry, element := fieldBlock[piece]
+	if !element {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	processed := data
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	block := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if pageUnit, err := block.Head(entry); err == nil {
+		pageUnit.Body.Close()
+		c.Header("X-Monitor-Status", strconv.Itoa(pageUnit.StatusCode))
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }
 
-func registerUpdatePrices(r gin.IRouter) {
-	r.Group("/prices").POST("/update", UpdatePrices)
+func registerScheduleShipments(r gin.IRouter) {
+	r.Group("/shipments").POST("/schedule", ScheduleShipments)
 }

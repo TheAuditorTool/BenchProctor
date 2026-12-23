@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
+import csv
 import re
+import jsonschema
+from app_runtime import db
 
 
-def archive_facilities(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '{}'.format(header_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
-
-
-urlpatterns = [
-    path("facilities/archive", archive_facilities, name="facilities-archive"),
-]
+class RestoreListings(View):
+    def post(self, request):
+        requested = request.GET.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+        excerpt = request.POST.get('field', '')
+        _request_doc = {'value': excerpt}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        excerpt = _request_doc['value']
+        data = '%s' % (excerpt,)
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return JsonResponse({"saved": True})

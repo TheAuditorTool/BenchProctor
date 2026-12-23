@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from lxml import etree
-import jsonschema
+from urllib.parse import urlparse
 from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
+import socket
+import urllib.parse
+import re
+from pydantic import create_model
 
 
-class PricePrices(MethodView):
+class PlanOrders(MethodView):
     def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': upload_text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_text = _request_doc['value']
-        data, _sep, _rest = str(upload_text).partition('\x00')
-        page = request.args.get('page', '1')
+        cell = request.headers.get('X-Custom-Header', '')
+        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+        data = '{}'.format(cell)
         try:
-            create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(data))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-        find_user(tree)
-        return jsonify({"result": "success", "page": page})
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        cell_card = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+        cell_card.close()
+        return jsonify({"result": "success"})

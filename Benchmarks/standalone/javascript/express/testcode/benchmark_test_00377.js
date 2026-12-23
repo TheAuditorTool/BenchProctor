@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nunjucks = require("nunjucks");
 const joi = require("joi");
+const { renderMarkdown } = require("./shared");
 
-async function pinReceipts(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function unlockPlans(req, res) {
+  const requestValue = req.body?.item?.value || "";
   const userInput = joi.string().validate(requestValue).value;
   const data = `${userInput}`;
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const processed = renderMarkdown(data);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/receipts/pin").post(pinReceipts);
-};
+module.exports = { unlockPlans };

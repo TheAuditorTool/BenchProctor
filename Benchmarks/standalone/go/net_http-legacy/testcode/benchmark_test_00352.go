@@ -2,34 +2,37 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
-	"os/exec"
-	"strings"
+	"net/url"
+	"os"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListCustomers(w http.ResponseWriter, r *http.Request) {
+func FinalizeLessons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	draft, err := r.Cookie("session_token")
 	if err != nil {
 		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var fields []string
-	for _, field := range strings.Split(cookieValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	subjectLot := draft.Value
+	_ = jwt.MapClaims{"value": subjectLot}
+	data, _ := url.QueryUnescape(subjectLot)
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

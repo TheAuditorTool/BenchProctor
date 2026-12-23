@@ -5,24 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class PrioritizeRefundsController
+#[Route(name: 'leases_', path: '/leases')]
+class ShowLeasesController
 {
-    #[Route(path: '/refunds/prioritize', name: 'refunds_prioritize', methods: ['POST'])]
-    public function prioritizeRefunds(Request $request)
+    #[Route('/show', methods: ['POST'])]
+    public function showLeases(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $request->getSession()->set('data', (string) $processed);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
+        $detailPart = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $clause = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $record = random_bytes(16);
+        $extent = $record . openssl_encrypt((string)$data, 'aes-256-cbc', $detailPart, OPENSSL_RAW_DATA, $record);
+        $ciphertext = $extent . hash_hmac('sha256', $extent, $clause, true);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

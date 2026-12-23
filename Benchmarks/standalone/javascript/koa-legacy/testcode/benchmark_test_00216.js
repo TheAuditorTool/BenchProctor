@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const joi = require("joi");
 
-const trackAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const lockBadges = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(userInput) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackAgreements };
+module.exports = { lockBadges };

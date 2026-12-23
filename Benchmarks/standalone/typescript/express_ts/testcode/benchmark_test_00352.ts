@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as joi from "joi";
+import knex from "knex";
 
-export const showCollections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+export const summarizeCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const portion = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await portion.raw("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ accepted: true });
 }

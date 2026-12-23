@@ -11,13 +11,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00426 {
-    private static class GraphQLRequest {
+    private static class DossierBatch {
         public String query;
         public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
+        public DossierBatch() {}
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -33,19 +33,28 @@ public class BenchmarkTest00426 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/receipts/resume", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void resumeReceipts(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", graphqlVar);
-        String data = sw.toString();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int chunkCount = boundedVal;
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @RequestMapping(path = {"/shipments/restore", "/shipments/restore/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void restoreShipments(@RequestBody DossierBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        java.util.Map<String, String> segmentPanel = java.util.Map.of("value", slot);
+        String data = segmentPanel.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("margin"), "1");
+        double chunk;
+        try { chunk = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storageIssue) { response.sendError(400); return; }
+        String portion = String.valueOf(chunk);
+        response.setHeader("X-Margin", portion);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

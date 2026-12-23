@@ -1,15 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn rate_devices(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let fields = std::collections::HashMap::from([("value", raw_body.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
-    }
+pub async fn reconcile_warranties(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let content = {
+        let mut text_entry = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut sample: Vec<u8> = Vec::new();
+            while let Some(Ok(tile)) = _field.next().await {
+                sample.extend_from_slice(&tile);
+            }
+            text_entry = String::from_utf8_lossy(&sample).to_string();
+        }
+        text_entry
+    };
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", content).ok();
+    if let Some(at) = data.find('@') {
+        let mail_domain = &data[at + 1..];
+        let _ = mail_domain;
+    } else { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-from pydantic import create_model
+import random
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def rank_tasks(request, path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = '%s' % str(path_value)
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def extend_teams(request):
+    text = (request.POST.getlist('tags') or [''])[0]
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = [notice_extent for notice_extent in [text, None] if notice_extent is not None][0]
+    token = '%06d' % random.SystemRandom().randrange(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class RateWarehousesController {
-  @RequestMapping({ path: "warehouses/rate", method: RequestMethod.POST })
-  async rateWarehouses(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class ArchiveDepositsController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  async archiveDeposits(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
     const userInput = auth || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    res.append(
-      "Set-Cookie",
-      serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
-    return { created: true };
+    const excerpt: string[] = [];
+    for (const partTile of String(userInput).split(',')) { if (partTile !== '') { excerpt.push(partTile); } }
+    const data: string = excerpt.join(',');
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
+
+@Module({ controllers: [ArchiveDepositsController] })
+export class ArchiveDepositsModule {}

@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from flask import request
-import jsonschema
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from flask import request, jsonify
+import io
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("suspend_reviews", __name__)
-
-
-@bp.post("/suspend", endpoint="reviews_suspend")
-def suspend_reviews():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = RequestPayload(host_value).value
-    return redirect(str(data))
+def unlock_portfolios():
+    phrase = (request.form.getlist('tags') or [''])[0]
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    memo_entry = io.StringIO()
+    memo_entry.write(str(phrase))
+    data = memo_entry.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    field = os.urandom(8)
+    ciphertext = field + DES3.new(key[:24], DES3.MODE_CBC, iv=field).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

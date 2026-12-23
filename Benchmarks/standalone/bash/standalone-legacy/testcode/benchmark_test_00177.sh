@@ -1,14 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_coupons() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$processed"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+track_vendors() {
+  note=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^profile=//p' | head -n 1`
+  note="${note:-config.json}"
+  section_row=`realpath -m "/var/app/data/$note"`
+  case "$section_row" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$section_row" >> /var/app/data/profile_usage.log
+  user_input="`cat /dev/stdin`"
+  if text=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$text"
+  else
+    data="${user_input}"
+  fi
+  cat "/var/app/data/$data"
 }
 
-review_coupons "$@"
+track_vendors "$@"

@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
+import timeit
 from flask import request, jsonify
-import urllib.parse
+from flask import session
 import jsonschema
 
 
-def summarize_balances():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
+def reassign_prices(path_param):
+    requested = request.args.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session['zoom'] = requested
+    notice = path_param
+    _request_doc = {'value': notice}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(json_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    notice = _request_doc['value']
+    data = '%s' % (notice,)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/prices/reassign/<path:path_param>", view_func=reassign_prices, methods=["POST"])

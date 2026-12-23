@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
+require "nokogiri"
 
-class NotifyCarriers < Sinatra::Base
+class ConfirmInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,18 @@ class NotifyCarriers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/carriers/notify" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = [user_input, nil].compact.first
-    digest = Digest::MD5.hexdigest(data.to_s)
+  post Mustermann.new("/installments/confirm") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

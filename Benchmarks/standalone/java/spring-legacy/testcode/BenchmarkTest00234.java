@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00234 {
     @InitBinder
@@ -28,15 +28,17 @@ public class BenchmarkTest00234 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/venues/restore", "/venues/restore/"})
-    public void restoreVenues(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", cookieValue);
-        String data = fields.getOrDefault("value", "");
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", setCookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @RequestMapping(value = "/deposits/detail", method = RequestMethod.GET)
+    @ResponseBody
+    public void detailDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        String data = java.util.Optional.ofNullable(sentence).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> sentence);
+        javax.crypto.Mac panelBatch = javax.crypto.Mac.getInstance("HmacSHA256");
+        panelBatch.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        java.io.InputStream portion = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        panelBatch.update(portion.readAllBytes());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(panelBatch.doFinal()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

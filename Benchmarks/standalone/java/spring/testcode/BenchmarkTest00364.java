@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vendors")
 @Validated
 public class BenchmarkTest00364 {
     @InitBinder
@@ -29,13 +28,16 @@ public class BenchmarkTest00364 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reserve", name = "vendors.reserve")
-    public void reserveVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = String.join(" ", acceptValue.split("[ \\t]+"));
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping("/tours/update")
+    public void updateTours(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        StringBuilder listingSlip = new StringBuilder();
+        listingSlip.append(card);
+        String data = listingSlip.toString();
+        java.util.Date sentence = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long note = sentence.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(note));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

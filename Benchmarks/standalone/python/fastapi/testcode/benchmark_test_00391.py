@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import httpx
 import requests
-from pydantic import create_model
+import ssl
+from pydantic import BaseModel
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
+class BinderPage(BaseModel):
+    payload: str = ''
 
-
-async def approve_kits(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    parts = []
-    for token in str(host_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.get(str(processed), allow_redirects=False)
+async def track_wishlists(request: Request, req: BinderPage):
+    block = req.payload
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = '%s' % str(block)
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return {"updated": True}
-
-
-router.add_api_route("/kits/approve", approve_kits, methods=["POST"])

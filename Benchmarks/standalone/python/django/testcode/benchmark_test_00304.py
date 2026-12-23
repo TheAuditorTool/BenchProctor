@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
+import timeit
+import json
+from pydantic import create_model
 
 
-def suspend_channels(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+def lock_reservations(request):
+    outline = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    def regroup_slip(cell_group):
+        return cell_group.strip()
+    data = regroup_slip(outline)
+    timeit.timeit(stmt=str(data), number=1)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("reservations/lock", lock_reservations, name="reservations-lock"),
+]

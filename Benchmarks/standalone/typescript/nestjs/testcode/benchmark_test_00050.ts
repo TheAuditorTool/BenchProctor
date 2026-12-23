@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class CreateAgreementsController {
-  @Post("create")
-  async createAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class PlanProposalsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planProposals(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const fingerprint = crypto.createHash("sha3-256").update(String(userInput)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [PlanProposalsController] })
+export class PlanProposalsModule {}

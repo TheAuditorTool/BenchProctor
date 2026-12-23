@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,20 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class PlanStoresController {
-  @Post("plan")
-  async planStores(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class ReviewLeasesController {
+  @Post("review")
+  async reviewLeases(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const quantity = parseInt(String(data), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+    const [data] = String(userInput).split(',');
+    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

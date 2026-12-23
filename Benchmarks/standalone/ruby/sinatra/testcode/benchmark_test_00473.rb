@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "active_model"
 
-class RestoreAssets < Sinatra::Base
+class ReconcileParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,15 @@ class RestoreAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/assets/restore") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    JSON::Parser.new(data.to_s).parse
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = (params[:back] || "orders").to_s
+    subject = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    field_row = subject.fetch(peer_field_value.to_s, "/")
+    redirect data
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", back: field_row })
   end
 end

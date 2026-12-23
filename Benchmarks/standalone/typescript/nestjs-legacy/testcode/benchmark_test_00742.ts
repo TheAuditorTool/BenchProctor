@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +17,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeMilestonesController {
-  @Post()
-  async mergeMilestones(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(userInput))!;
-    return { quota };
+export class RestoreGrantsController {
+  @RequestMapping({ path: "grants/restore", method: RequestMethod.POST })
+  async restoreGrants(@Headers("authorization") auth: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const piece = String(zoneQuery ?? "UTC");
+    const sampleEntry = childProcess.execFileSync("echo", [piece]).toString().trim();
+    res.set("X-Zone", sampleEntry);
+    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [MergeMilestonesController] })
-export class MergeMilestonesModule {}

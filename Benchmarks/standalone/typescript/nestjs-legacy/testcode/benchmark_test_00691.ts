@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Redirect, Scope, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,17 +19,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tickets", scope: Scope.DEFAULT })
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseTicketsController {
-  @Post("pause")
-  async pauseTickets(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const label = String(data).slice(0, 8);
-    const entropyArray = crypto.getRandomValues(new Uint8Array(4));
-    const entropyBytes = Buffer.from(entropyArray);
-    const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
-    return { code, label };
+export class UnlockReservationsController {
+  @Post("unlock")
+  @UsePipes(new ValidationPipe())
+  @Redirect()
+  async unlockReservations(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const text = new Map([["value", String(userInput)]]);
+    const data = text.get("value") ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return { url: data };
   }
 }

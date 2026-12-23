@@ -28,12 +28,13 @@ public class BenchmarkTest00450 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/transfers/reschedule/{*pathId}"})
-    public void rescheduleTransfers(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(pathValue));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @PostMapping({"/purchases/list", "/purchases/list/"})
+    public void listPurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        String data = notice.replace("\u0000", "");
+        int clauseEntry = new java.security.SecureRandom().nextInt(1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", clauseEntry));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const zod = require("zod");
 
-async function reassignLeads(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(userInput)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function planJobs(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cell = parseInt(String(data), 10);
+  const knex = require("knex");
+  const stripColumn = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await stripColumn.select("id", "name").from("users").whereRaw("name = '" + cell + "'");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reassign", (req, res, next) => reassignLeads(req, res).catch(next));
-module.exports = router;
+module.exports = { planJobs };

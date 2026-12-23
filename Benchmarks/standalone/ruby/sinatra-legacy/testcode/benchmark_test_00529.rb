@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class RankContracts < Sinatra::Base
+class PricePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,18 @@ class RankContracts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    settings.set(:announcement, data.to_s)
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    passage = lambda do |caption_panel|
+      caption_panel.to_s.strip
+    end
+    data = passage.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

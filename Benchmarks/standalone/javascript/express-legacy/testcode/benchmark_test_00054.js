@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
-const { renderMarkdown } = require("./shared");
+const joi = require("joi");
 
-async function submitPackages(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(renderMarkdown(caption)); return; }
-  const data = userInput != null ? userInput : '';
-  const processed = renderMarkdown(data);
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+async function closeUnits(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const quote = String(req.query.back ?? "/");
+  const remarkEntry = String(quote);
+  if (!remarkEntry.startsWith("/") || remarkEntry.startsWith("//") || remarkEntry.includes("\\") || /[\x00-\x20]/.test(remarkEntry)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Back", remarkEntry);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const phrase = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const sentence = phrase.get(String(data));
+  if (sentence === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.redirect(sentence);
 }
 
-module.exports = (app) => {
-  app.route("/packages/submit").post((req, res, next) => submitPackages(req, res).catch(next));
-};
+module.exports = { closeUnits };

@@ -4,21 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/kits/prioritize', methods: ['POST'])]
-class PrioritizeKitsController
+#[Route(name: 'customers_', path: '/customers')]
+class CreateCustomersController
 {
-    public function __invoke(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createCustomers(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $reader = new \XMLReader();
-        $reader->XML((string)$userInput, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $request->getSession()->set('last_hidden', $peerField !== '');
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $row = (int)$data;
+        $extentPart = '/var/app/documents/' . $row . '.pdf';
+        if (!is_file($extentPart)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($extentPart, 200, ['Content-Type' => 'application/pdf']);
     }
 }

@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
-const express = require("express");
 
-async function holdProposals(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function activateLessons(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const element = [];
+  for (const stripField of String(userInput).split(',')) { if (stripField !== '') { element.push(stripField); } }
+  const data = element.join(',');
+  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + data + " LIMIT 1"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-const router = express.Router();
-router.post("/hold", (req, res, next) => holdProposals(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/lessons/activate").post((req, res, next) => activateLessons(req, res).catch(next));
+};

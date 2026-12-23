@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_kits() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:0:1048576}"
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+approve_rosters() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  fragment='^(asc|desc|name|created)'
+  if [[ ! "$data" =~ $fragment ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $data; EXECUTE user_lookup;"
 }
 
-reopen_kits "$@"
+approve_rosters "$@"

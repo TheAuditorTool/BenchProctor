@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import httpx
-from flask import request, jsonify
-import urllib.parse
-from pydantic import create_model
+import xml.etree.ElementTree as ET
+import re
+from flask import Blueprint, request, jsonify
 
 
-class CloseLocations(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-        match kind:
-            case 'json':
-                data = str(json_value).strip()
-            case _:
-                data = str(json_value)
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        httpx.request('GET', str(processed), follow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+class PortfolioGroup:
+    def __init__(self, caption):
+        self._raw = caption
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("publish_ratings", __name__)
+
+
+@bp.post("/ratings/publish")
+def publish_ratings():
+    topic_slip = request.authorization.username if request.authorization else ''
+    data = PortfolioGroup(topic_slip).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

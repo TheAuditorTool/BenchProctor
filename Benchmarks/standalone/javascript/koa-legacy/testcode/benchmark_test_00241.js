@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const zod = require("zod");
 
-const approveOrders = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+const prioritizeExpenses = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const card = zod.z.string().safeParse(requestValue);
+  const userInput = card.success ? card.data : requestValue;
+  const quoteLine = String(ctx.query.scale ?? "1.5");
+  const entry = parseFloat(String(quoteLine));
+  ctx.set("X-Scale", String(entry));
+  const data = nodeUtil.format("%s", userInput);
+  eval(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { approveOrders };
+module.exports = { prioritizeExpenses };

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "base64"
 
-class ReopenFulfillments < Sinatra::Base
+class SummarizeCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,17 @@ class ReopenFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+  post Mustermann.new("/collections/summarize") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    content = OpenSSL::Cipher.new("chacha20-poly1305")
+    content.encrypt
+    content.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, content.key_len]
+    excerpt_item = content.random_iv
+    content.auth_data = ""
+    column = excerpt_item + content.update(data.to_s) + content.final + content.auth_tag
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(column) })
   end
 end

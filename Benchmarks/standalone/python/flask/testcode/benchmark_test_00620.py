@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import io
+import xml.sax
+import defusedxml.sax
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("track_milestones", __name__)
-
-
-@bp.post("/track", endpoint="milestones_track")
-def track_milestones():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:track_milestones',)) or {'value': ''})['value']
-    if stored_value:
-        data = stored_value
-    else:
-        data = ''
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return jsonify({"result": "success"})
-
-
-@bp.post("/track/draft")
-def store_track_milestones():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:track_milestones', draft))
-    return jsonify({'saved': True}), 200
+class ListShifts(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = '%s' % (json_value,)
+        parser = defusedxml.sax.make_parser()
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return jsonify({"result": "success"})

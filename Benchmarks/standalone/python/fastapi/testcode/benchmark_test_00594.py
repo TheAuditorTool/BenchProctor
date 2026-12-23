@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from pydantic import BaseModel
-from pydantic import create_model
+from lxml import etree
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def price_payments(request: Request, req: UserInput):
-    json_value = req.payload
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = [item for item in [json_value, None] if item is not None][0]
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    return RedirectResponse(url=str(processed))
+@router.post("/tally")
+async def tally_vendors(request: Request):
+    remark = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_vendors',)) or {'value': ''})['value']
+    summary_extent = {'value': remark}
+    data = summary_extent.get('value', '')
+    requested = request.query_params.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['ratio'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)
 
 
-router.add_api_route("/payments/price", price_payments, methods=["POST"])
+@router.post("/tally/draft")
+async def store_tally_vendors(request: Request):
+    sentence = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_vendors', sentence))
+    return JSONResponse({'saved': True}, status_code=200)

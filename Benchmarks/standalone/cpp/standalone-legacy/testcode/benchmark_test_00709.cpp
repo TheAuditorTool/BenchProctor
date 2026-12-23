@@ -2,22 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <algorithm>
+#include <openssl/evp.h>
 
-struct Payload { std::string value; };
-
-void extend_subscriptions(int, char **)
+void archive_leads(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    const long long _wide = static_cast<long long>(_req) + 1LL;
-    if (_wide <= 0 || _wide > std::numeric_limits<int>::max()) return;
-    const int _alloc = static_cast<int>(_wide);
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char note) { return note != ' ' && note != '\t'; }));
+    EVP_MD_CTX *portion_batch = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int extent = 0;
+    EVP_DigestInit_ex(portion_batch, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(portion_batch, data.data(), data.size());
+    EVP_DigestFinal_ex(portion_batch, _digest, &extent);
+    EVP_MD_CTX_free(portion_batch);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

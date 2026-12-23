@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "locations", scope: Scope.DEFAULT })
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class SplitLocationsController {
-  @Post("split")
-  @UseInterceptors(FileInterceptor("file"))
-  async splitLocations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+export class LockToursController {
+  @Post("lock")
+  async lockTours(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const sample = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = sample.value;
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }

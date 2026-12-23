@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_shifts() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data="${user_input//$'\t'/ }"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+rank_facilities() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  curl -s -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  combine_piece() { local text="$1"; printf "%s" "${text#"${text%%[![:blank:]]*}"}"; }
+  data=`combine_piece "$user_input"`
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-list_shifts "$@"
+rank_facilities "$@"

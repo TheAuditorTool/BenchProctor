@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@koa/router": "15.7.0",
+    "@koa/router": "15.7.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@xmldom/xmldom": "0.9.12",
     "ajv": "8.20.0",
     "amqplib": "2.2.0",
-    "axios": "1.20.0",
+    "axios": "1.21.0",
     "bcrypt": "6.0.0",
     "better-sqlite3": "12.11.1",
     "cookie": "2.0.1",
@@ -42,6 +42,8 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
-    "follow-redirects": "1.16.2"
+    "follow-redirects": "1.16.2",
+    "parse5": "8.1.1",
+    "semver": "7.8.6"
   }
 }

@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void reschedule_timesheets(const httplib::Request &req, httplib::Response &res)
+void unlock_campaigns(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _export = std::string("user,status\r\n") + arg + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
-}
-
-void register_reschedule_timesheets(httplib::Server &svr)
-{
-    svr.Post("/timesheets/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_timesheets(req, res); });
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    res.set_content("ok", "text/plain");
 }

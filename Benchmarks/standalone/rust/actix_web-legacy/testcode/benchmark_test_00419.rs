@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn list_lessons(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let fields = std::collections::HashMap::from([("value", user_id.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    let processed = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&processed).send().await.ok();
+pub async fn plan_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(memo) = query.get("locale").cloned() {
+        static ITINERARY_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !ITINERARY_PAGE.is_match(&memo) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("locale={}", memo));
     }
+    let draft_column = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft_column });
+    let data = draft_column.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut listing = data.clone();
+    if listing.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        listing = format!("'{}", listing);
+    }
+    crate::shared::write_csv(&[&*listing, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

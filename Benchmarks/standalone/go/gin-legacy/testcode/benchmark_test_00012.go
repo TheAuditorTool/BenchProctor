@@ -2,27 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateGrants(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: forwardedHost, size: len(forwardedHost)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func UnlockPayouts(c *gin.Context) {
+	content := c.Query("id")
+	_ = (&yaml.Node{}).Encode(content)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", content)
+	data := relayBuilder.String()
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	extentField := os.Getenv("JWT_SIGNING_KEY")
+	if extentField == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(extentField), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

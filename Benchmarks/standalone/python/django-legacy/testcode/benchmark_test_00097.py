@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
 from pydantic import create_model
-from django.contrib.auth.models import User
 
 
-def split_allocations(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '%s' % str(nested_value)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    User.objects.extra(where=["username = '" + str(processed) + "'"]).first()
+def detail_channels(request):
+    snapshot = request.POST.get('field', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    entries = {'value': snapshot}
+    data = entries.get('value', '')
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return JsonResponse({"saved": True})

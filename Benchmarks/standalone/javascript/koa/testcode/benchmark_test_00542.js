@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const batchPromotions = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const resumeArticles = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((part) => part.length > 0)[0] ?? "";
+  const headingLot = parseFloat(String(data));
+  Object.assign(ctx.session, { data: String(headingLot), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { batchPromotions };
+const router = new Router();
+router.post("/articles/resume", resumeArticles);
+module.exports = router;

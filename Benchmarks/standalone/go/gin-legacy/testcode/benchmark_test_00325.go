@@ -2,45 +2,41 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockVouchers(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func PublishDepartments(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	switch posting := strings.TrimSpace(multipartValue); {
+	case posting == "":
+		data = ""
+	case len(posting) > 65536:
+		data = posting[:65536]
+	default:
+		data = posting
 	}
-	xmlBody := string(rawBytes)
-	_ = validator.New().Var(xmlBody, "omitempty")
-	data := xmlBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		c.Data(200, "text/html", pageBuf.Bytes())
+	} else {
+		c.String(http.StatusNotFound, "unknown report")
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	archiveAEAD, err := cipher.NewGCM(archiveBlock)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	nonce := make([]byte, archiveAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerPublishDepartments(r gin.IRouter) {
+	r.Group("/departments").POST("/publish", PublishDepartments)
 }

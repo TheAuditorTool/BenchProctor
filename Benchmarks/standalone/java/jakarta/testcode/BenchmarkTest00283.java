@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/payouts")
+@Path("/categories")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00283 {
 
@@ -34,17 +34,20 @@ public class BenchmarkTest00283 {
         }
     }
 
-    @GET
-    @Path("/split")
+    @POST
+    @Path("/resume")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitPayouts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String data = userId;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response resumeCategories(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.io.StringWriter listingRecord = new java.io.StringWriter();
+        new java.io.PrintWriter(listingRecord).printf("%s", card);
+        String data = listingRecord.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Section", sideRequested);
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

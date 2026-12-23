@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
+from flask.views import MethodView
+import io
+from lxml import etree
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-def pin_receipts():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = '{}'.format(upload_text)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+class RateStores(MethodView):
+    def post(self):
+        card = request.get_data(as_text=True)
+        card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+        def regroup_group(item_field):
+            yield item_field
+        data = next(regroup_group(card))
+        for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+            element.clear()
+        return jsonify({"result": "success"})

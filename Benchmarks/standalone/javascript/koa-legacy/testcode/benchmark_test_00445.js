@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const assignTransfers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const detailTransfers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  ctx.body = fileContent;
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(userInput)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-const router = new Router();
-router.post("/transfers/assign", assignTransfers);
-module.exports = router;
+module.exports = detailTransfers;

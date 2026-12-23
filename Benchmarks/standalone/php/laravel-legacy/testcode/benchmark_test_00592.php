@@ -5,17 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReservePortfoliosController
+class PublishPrescriptionsController
 {
-    public function reservePortfolios(Request $request)
+    public function publishPrescriptions(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $hasher = new \phpseclib3\Crypt\Hash('sha256');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$userInput]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

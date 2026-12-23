@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function createAgreements(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:createAgreements"])).rows[0]?.value ?? "");
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  res.redirect(data);
+async function summarizeBids(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((notice) => notice.length > 0)[0] ?? "";
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-async function storeCreateAgreements(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:createAgreements", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/create", (req, res, next) => createAgreements(req, res).catch(next));
-router.post("/create/draft", (req, res, next) => storeCreateAgreements(req, res).catch(next));
-module.exports = router;
+module.exports = { summarizeBids };

@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
+import base64
+import json
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("assign_visits", __name__)
-
-
-@bp.post("/visits/assign")
-def assign_visits():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = '{}'.format(header_value)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def activate_purchases():
+    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = [record_lot for record_lot in [field, None] if record_lot is not None][0]
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

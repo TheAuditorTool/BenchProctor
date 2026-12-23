@@ -2,30 +2,32 @@
 package testcode
 
 import (
+	"context"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeAgreements(w http.ResponseWriter, r *http.Request) {
+type ActivateWarehousesHandler struct{}
+
+func (ActivateWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	topic := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(topic)
+	panelItem := context.WithValue(context.Background(), ctxKey("request_value"), topic)
+	data, _ := panelItem.Value(ctxKey("request_value")).(string)
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerActivateWarehouses(serveMux *http.ServeMux) {
+	serveMux.Handle("/warehouses/activate", ActivateWarehousesHandler{})
 }

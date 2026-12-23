@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class ListBalances < Sinatra::Base
+class PublishRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,12 @@ class ListBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post "/rentals/publish" do
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = ["\"" + cell.gsub("\"", "\"\"") + "\"", "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

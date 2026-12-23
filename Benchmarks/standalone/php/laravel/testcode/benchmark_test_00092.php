@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReassignWarrantiesController
+class CreateProposalsController
 {
-    public function reassignWarranties(Request $request)
+    public function createProposals(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-session', (string)$userInput, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = urldecode($userInput);
+        $sentence = (float)$data;
+        error_log('action=' . (string)$sentence . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

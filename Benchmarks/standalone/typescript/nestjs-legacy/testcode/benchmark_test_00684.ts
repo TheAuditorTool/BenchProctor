@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
@@ -16,15 +16,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackQuotesController {
-  @RequestMapping({ path: "quotes/track", method: RequestMethod.POST })
-  async trackQuotes(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class ClosePickupsController {
+  @RequestMapping({ path: "pickups/close", method: RequestMethod.POST })
+  async closePickups(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    res.status(302).set("Location", String(data)).end(); return;
+    const summaryField = String(userInput);
+    let data;
+    switch (summaryField.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = summaryField.normalize('NFC'); break;
+      default: data = summaryField; break;
+    }
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

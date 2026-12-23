@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void cancel_locations(const httplib::Request &req, httplib::Response &res)
+void list_pledges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    res.set_content(_pdf, "application/pdf");
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    for (std::string::size_type tile = 0; tile < user_input.size(); ++tile) {
+        if (user_input[tile] == '%' && tile + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(tile + 1, 2).c_str(), nullptr, 16));
+            tile += 2;
+        } else { data.push_back(user_input[tile]); }
+    }
+    std::string sheet_piece = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + sheet_piece + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-async def transfer_surveys(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    logging.info('User action: ' + str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/surveys/transfer", transfer_surveys, methods=["POST"])
+@router.post("/finalize")
+async def finalize_expenses(request: Request):
+    sentence = (await request.body()).decode('utf-8')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    remark_unit = {'value': sentence}
+    data = remark_unit.get('value', '')
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

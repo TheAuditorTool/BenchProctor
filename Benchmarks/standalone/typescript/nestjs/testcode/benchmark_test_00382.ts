@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Controller, Module, Post, Query, Req, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("contracts")
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitContractsController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitContracts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class RankPaymentsController {
+  @Post()
+  async rankPayments(@Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const quote = String(zoomQuery ?? "1");
+    const columnBatch = parseFloat(String(quote));
+    res.set("X-Zoom", String(columnBatch));
+    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+    const posting = parseFloat(String(data));
+    childProcess.execFileSync(process.execPath, ["-e", String(posting)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SplitContractsController] })
-export class SplitContractsModule {}
+@Module({ controllers: [RankPaymentsController] })
+export class RankPaymentsModule {}

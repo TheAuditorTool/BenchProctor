@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const Router = require("@koa/router");
 
-const lockDepartments = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = nodeUtil.format("%s", userInput);
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const cell = String(processed);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const rankGrants = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((record) => fs.readFileSync(path.join("/etc/app/tls/certs", record))) }) });
+  const snapshotSlip = [];
+  for (const card of String(userInput).split(',')) { if (card !== '') { snapshotSlip.push(card); } }
+  const data = snapshotSlip.join(',');
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  ctx.body = { ack: true };
 }
 
-module.exports = { lockDepartments };
+const router = new Router();
+router.post("/rank", rankGrants);
+module.exports = router;

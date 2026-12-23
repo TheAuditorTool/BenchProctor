@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "segments", scope: Scope.DEFAULT })
+@Controller("branches")
 @UseFilters(FailureFilter)
-export class HoldSegmentsController {
-  @Post("hold")
-  async holdSegments(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    req.app.locals.announcement = String(data);
+export class ReviewBranchesController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reviewBranches(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    const data = String(userInput).split(",").map((field) => field.trim()).join(",");
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReviewBranchesController] })
+export class ReviewBranchesModule {}

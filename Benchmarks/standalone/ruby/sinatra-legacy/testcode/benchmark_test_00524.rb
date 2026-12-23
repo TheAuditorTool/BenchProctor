@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class RestoreVenues < Sinatra::Base
+class FinalizeAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,22 @@ class RestoreVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/venues/restore") do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    passage = ->(quote_panel) { quote_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = passage.call(user_input)
+    summary = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if summary.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    piece, _, listing = data.to_s.rpartition(".")
+    memo_column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", summary, piece))
+    unless !piece.empty? && listing.bytesize == memo_column.bytesize && OpenSSL.fixed_length_secure_compare(memo_column, listing)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    Marshal.load(piece)
     content_type :json
     JSON.generate({ status: "ok" })
   end

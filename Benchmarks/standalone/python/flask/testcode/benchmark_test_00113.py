@@ -1,14 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from app_runtime import db_conn
+from lxml import etree
+import re
+import jsonschema
+from flask import Blueprint, request, jsonify
+from flask import session
+from pydantic import Field, ValidationError, create_model
 
 
-def rank_orders():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json_value if json_value else 'default'
-    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
-    return jsonify({"result": "success"})
+bp = Blueprint("reopen_reviews", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/orders/rank", view_func=rank_orders, methods=["POST"])
+@bp.post("/reopen", endpoint="reviews_reopen")
+def reopen_reviews():
+    heading = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    title_sheet = {'value': heading}
+    data = title_sheet.get('value', '')
+    requested = request.args.get('per_page', '25')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(requested))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session['per_page'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

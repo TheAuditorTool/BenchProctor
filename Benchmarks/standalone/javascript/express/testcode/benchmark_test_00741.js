@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
 
-async function closePayments(req, res) {
-  const userInput = req.headers.host || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function updateDeliveries(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.app.set("announcement", String(data));
+  res.json({ done: true });
 }
 
-module.exports = { closePayments };
+module.exports = (app) => {
+  app.route("/deliveries/update").post(updateDeliveries);
+};

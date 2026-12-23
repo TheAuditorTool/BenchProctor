@@ -28,18 +28,17 @@ public class BenchmarkTest00573 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00573.class);
-
-    @GetMapping("/workorders/review/{*pathId}")
-    public void reviewWorkorders(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String searchTerm = boundedVal.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    @PostMapping(path="/partners/extend", consumes="text/plain")
+    public void extendPartners(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = String.format("%.65536s", block);
+        String sectionColumn;
+        try (java.util.Scanner remark = new java.util.Scanner(data)) {
+            sectionColumn = java.util.Optional.ofNullable(remark.findInLine("TCK-[0-9]{6}")).orElse("TCK-000000");
+        }
+        String page = sectionColumn.substring(4);
+        response.setHeader("X-Ticket-Number", page);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,31 +2,27 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchLessons(w http.ResponseWriter, r *http.Request) {
+func PlanWarehouses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", originValue)
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	slot := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(slot)
+	var data string
+	if slot != "" {
+		data = slot
 	}
-	checkedPath := "/var/app/data/" + data
-	content, err := ioutil.ReadFile(checkedPath)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

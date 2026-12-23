@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const createPositions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(processed);
+export const batchCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sectionExtent = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(sectionExtent)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", sectionExtent);
+  const subject: string = String(userInput);
+  const item: string[] = [];
+  let note = 0;
+  while (note < subject.length) { item.push(subject.slice(note, note + 4096)); note += 4096; }
+  const data: string = item.join('');
+  req.app.set("announcement", String(data));
   res.json({ accepted: true });
 }

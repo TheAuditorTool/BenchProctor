@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/projects/submit")]
-pub async fn submit_projects(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: auth_header.len(), payload: auth_header.clone() });
-    use rand::TryRng;
-    let _token: u64 = rand::rngs::SysRng.try_next_u64().expect("OS randomness unavailable");
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn suspend_grants(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let section = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    fn arrange_entry(value: String) -> String { value.trim().to_string() }
+    let data = arrange_entry(section.clone());
+    if let Some(excerpt_unit) = query.get("layout").cloned() {
+        static PALETTE_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !PALETTE_FIELD.is_match(&excerpt_unit) { return HttpResponse::BadRequest().finish(); }
+        log::info!("layout set to {}", excerpt_unit);
+    }
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

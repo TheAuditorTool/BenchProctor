@@ -36,15 +36,17 @@ public class BenchmarkTest00494 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updatePurchases(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        byte[] hexBytes = new byte[userId.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(userId.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
-        }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        System.setProperty("app.support.contact", data);
+    public Response duplicatePrices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        java.util.Map.Entry<String, Boolean> detailSlip = notice.startsWith("\uFEFF") ? java.util.Map.entry(notice.substring(1), true) : java.util.Map.entry(notice, false);
+        String data = detailSlip.getValue() ? detailSlip.getKey().strip() : detailSlip.getKey();
+        record RegisterRecord(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String piece) {}
+        jakarta.validation.Validator item = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!item.validate(new RegisterRecord(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

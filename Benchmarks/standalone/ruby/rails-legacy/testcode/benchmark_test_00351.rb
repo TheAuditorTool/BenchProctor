@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class RateClaimsController < ApplicationController
+class TallyAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,12 @@ class RateClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_claims
-    user_input = request.host.to_s
+  def tally_appointments
+    user_input = (params[:item] || {})[:value].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    data = "#{user_input}"
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

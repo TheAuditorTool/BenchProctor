@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const joi = require("joi");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function scheduleReviews(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+async function reopenBalances(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((slot) => fs.readFileSync(path.join("/etc/app/tls/certs", slot))) });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/reviews/schedule").post(scheduleReviews);
-};
+module.exports = { reopenBalances };

@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn finalize_payouts(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn review_registrations(path_id: web::Path<String>) -> HttpResponse {
+    let record = path_id.into_inner();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = json_value.chars().filter(|c| !invisible.contains(c)).collect();
-    let mut _salt = [0u8; 16];
-    rand::fill(&mut _salt);
-    use sha2::Digest;
-    let _digest = sha2::Sha256::new().chain_update(_salt).chain_update(data.as_bytes()).finalize();
-    let password_hash = format!("{}:{}", hex::encode(_salt), hex::encode(_digest));
-    let mut _name = [0u8; 4];
-    rand::fill(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data = record.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let clause_batch = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let quantity: u32 = clause_batch.parse().unwrap_or(0);
+    if quantity > 10_000 { return HttpResponse::BadRequest().finish(); }
+    let clause = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &clause.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/registrations/review/{id}*", actix_web::web::post().to(review_registrations));
 }

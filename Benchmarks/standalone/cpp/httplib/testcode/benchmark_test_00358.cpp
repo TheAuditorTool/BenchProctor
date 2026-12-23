@@ -1,37 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct PublishWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string adapt_stack(const std::string &summary) { std::string::size_type _b = summary.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? summary : summary.substr(_b); }
 
-void PublishWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_branches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool _signed = false;
-    for (const char *_key : _keys) {
-        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
-        _signed = true;
-    }
-    if (!_signed) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.body;
+    std::string data = adapt_stack(user_input);
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex block_field("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, block_field) ? _opt : std::string("default");
+    std::cout << "format=" << _opt_kept << '\n';
+    static const std::regex slot("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, slot)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string excerpt = data;
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + excerpt + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
 
-const publishQuotes = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const entropyArray = crypto.getRandomValues(new Uint8Array(12));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const batchInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }
-
-export default publishQuotes;

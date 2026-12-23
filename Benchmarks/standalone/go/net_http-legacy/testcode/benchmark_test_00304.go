@@ -3,32 +3,48 @@ package testcode
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type CreateDevicesHandler struct{}
-
-func (CreateDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func LockPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	item := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": item}
+	collectPage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(collectPage, item)
+	fieldTile := x509.NewCertPool()
+	row, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, excerpt := range row {
+		if heading, err := ioutil.ReadFile(excerpt); err == nil {
+			fieldTile.AppendCertsFromPEM(heading)
+		}
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: fieldTile}
 	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -37,8 +53,4 @@ func (CreateDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	body, _ := ioutil.ReadAll(resp.Body)
 	w.Write(body)
-}
-
-func registerCreateDevices(serveMux *http.ServeMux) {
-	serveMux.Handle("/devices/create", CreateDevicesHandler{})
 }

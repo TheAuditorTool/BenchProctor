@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
+require "active_model"
+require "nokogiri"
 
-class TrackSeasonsController < ApplicationController
+class ArchiveJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,26 @@ class TrackSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_seasons
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    render json: { status: status }
+  def archive_jobs
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    extent = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless extent.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { label: peer_field_value, found: accounts.length }
   end
 end

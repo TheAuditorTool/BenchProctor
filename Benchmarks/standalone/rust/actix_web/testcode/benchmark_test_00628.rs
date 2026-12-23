@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/patients/lock")]
-pub async fn lock_patients(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = json_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    return HttpResponse::Ok().content_type("application/pdf").body(attachment);
+pub async fn restore_visits(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let phrase = String::from_utf8_lossy(&body).to_string();
+    struct BinderExtent { payload: String, received_bytes: usize }
+    fn unfold_page(posting_leaf: BinderExtent) -> String { if posting_leaf.received_bytes > 1_048_576 { String::new() } else { posting_leaf.payload } }
+    let data = unfold_page(BinderExtent { received_bytes: phrase.len(), payload: phrase.clone() });
+    if let Some(portion) = query.get("product").cloned() {
+        let part = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(portion.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", part));
+    }
+    let panel = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    if let Ok(_target) = reqwest::Url::parse(&panel) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

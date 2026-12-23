@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_campaigns(req: HttpRequest, path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = path_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    return HttpResponse::Ok().content_type("application/pdf").body(attachment);
+pub async fn lock_tours(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(summary) = query.get("reference").cloned() {
+        static LAYOUT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+        let portion_batch = LAYOUT_BLOCK.replace_all(&summary, "****").to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("reference={}", portion_batch));
+    }
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut cell = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    cell.extend([("value", display_name.clone())]);
+    let data = cell["value"].clone();
+    eprintln!("User action: {}", data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/campaigns/merge/{id}*", actix_web::web::post().to(merge_campaigns));
+    cfg.route("/tours/lock", actix_web::web::post().to(lock_tours));
 }

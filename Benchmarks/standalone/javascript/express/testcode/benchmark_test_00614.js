@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
-async function detailPrescriptions(req, res) {
-  const userInput = req.query.id || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  vm.runInNewContext(String(data), { Math });
+async function pinMenus(req, res) {
+  const userInput = req.body?.field || "";
+  const content = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = content.value;
+  const chunkPart = parseFloat(String(data));
+  req.app.locals.announcement = String(chunkPart);
   res.json({ done: true });
 }
 
-module.exports = { detailPrescriptions };
+module.exports = { pinMenus };

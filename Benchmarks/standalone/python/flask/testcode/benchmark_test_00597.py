@@ -1,21 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
+import io
+from flask import request
 from pydantic import create_model
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class FinalizePrices(MethodView):
-    def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-        _request_value.set(forwarded_ip)
-        data = _request_value.get()
-        settings = json.loads(str(data))
-        if settings is None:
-            return jsonify({'error': 'no settings'}), 400
-        tier = settings.get('plan', 'basic')
-        return jsonify({'plan': str(tier)}), 200
+def merge_teams():
+    item = request.headers.get('X-Forwarded-Host', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    item = str(item).replace("<script", "")
+    excerpt_leaf = io.StringIO()
+    excerpt_leaf.writelines(['<main>', '<div>' + str(item) + '</div>', '</main>'])
+    return excerpt_leaf.getvalue(), 200, {'Content-Type': 'text/html'}

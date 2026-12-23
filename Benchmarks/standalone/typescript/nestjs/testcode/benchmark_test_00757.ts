@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +18,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileProgramsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcilePrograms(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-    const entropyBytes = Buffer.from(entropyArray);
-    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+export class UnlockShiftsController {
+  @RequestMapping({ path: "shifts/unlock/:id", method: RequestMethod.POST })
+  async unlockShifts(@Param("id") pathId: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      const text = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + text + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [ReconcileProgramsController] })
-export class ReconcileProgramsModule {}

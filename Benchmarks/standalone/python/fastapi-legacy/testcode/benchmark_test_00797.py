@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import base64
-import json
+from fastapi import Request
+import os
 from fastapi.responses import JSONResponse
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
+from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
+class LeafletTile:
+    def __init__(self, piece):
+        self._raw = piece
     @property
     def value(self):
         return self._raw if self._raw is not None else ''
 
-router = APIRouter()
-
-
-@router.post("/segments/merge/{id:path}")
-async def merge_segments(request: Request, id: str):
-    path_value = id
-    data = RequestPayload(path_value).value
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        issuer_key = serialization.load_pem_public_key(fh.read())
-    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
-        return JSONResponse({'error': 'invalid token'}, status_code=401)
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def merge_surveys(request: Request):
+    sheet_panel = ((await request.form()).getlist('tags') or [''])[0]
+    sheet_panel = create_model('_RequestModel', value=(str | None, None))(value=sheet_panel).value
+    data = LeafletTile(sheet_panel).value
+    requested = request.query_params.get('cover', 'index.html')
+    card = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(card, requested))
+    if not checked_path.startswith(card + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    os.unlink('/var/app/data/' + str(data))
+    return {"updated": True}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "digest"
 
-class FinalizeAllocationsController < ApplicationController
+class LockTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,13 @@ class FinalizeAllocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_allocations
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
-    render json: { status: "ok" }
+  def lock_teams
+    user_input = request.user_agent.to_s
+    notice = []
+    user_input.to_s.split(',', -1).each { |token| notice << token.strip }
+    data = notice.join(',')
+    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

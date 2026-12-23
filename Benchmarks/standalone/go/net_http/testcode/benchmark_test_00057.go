@@ -2,41 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyForecasts(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
+func ReviewDispatches(w http.ResponseWriter, r *http.Request) {
+	segment := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(segment)
 	var data string
-	switch trimmed := strings.TrimSpace(refererValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if len(segment) > 0 {
+		data = segment
+	} else {
+		data = "default"
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamAEAD, err := chacha20poly1305.New(keyHash[:])
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	noticePiece := make([]byte, 12)
+	copy(noticePiece[0:4], "SETL")
+	binary.BigEndian.PutUint32(noticePiece[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(noticePiece[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(noticePiece)})
 }
 
-func registerTallyForecasts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /forecasts/tally", func(w http.ResponseWriter, r *http.Request) { TallyForecasts(w, r) })
+func registerReviewDispatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /dispatches/review", func(w http.ResponseWriter, r *http.Request) { ReviewDispatches(w, r) })
 }

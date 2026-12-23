@@ -2,39 +2,28 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func RestoreRefunds(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	switch trimmed := strings.TrimSpace(graphqlVar); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+type ResumeVendorsHandler struct{}
+
+func (ResumeVendorsHandler) handle(c *gin.Context) {
+	column := c.Query("id")
+	var passageGroup strings.Builder
+	fmt.Fprintf(&passageGroup, "%s", column)
+	data := passageGroup.String()
+	resetToken := rand.Text()
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }

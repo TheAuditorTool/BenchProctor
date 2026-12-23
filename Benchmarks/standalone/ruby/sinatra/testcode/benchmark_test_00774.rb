@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class SubmitLots < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenMemberships < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +20,22 @@ class SubmitLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/lots/submit") do
+  post "/" do
     user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    entry = -> { user_input.to_s.strip }
+    data = entry.call
+    peer_field_value = request.env["HTTP_X_ALBUM"].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
+    end
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ archived: archived })
   end
 end

@@ -6,19 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RatePricesController
+class ResumeTicketsController
 {
-    #[Route(path: '/prices/rate/{id<.+>}', name: 'prices_rate', methods: ['POST'])]
-    public function ratePrices(Request $request)
+    #[Route(path: '/tickets/resume', name: 'tickets_resume', methods: ['POST'])]
+    public function resumeTickets(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

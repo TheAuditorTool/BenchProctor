@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import request, jsonify
+import os
+import hashlib
+import jsonschema
 
 
-bp = Blueprint("pin_payouts", __name__)
-
-
-@bp.post("/pin", endpoint="payouts_pin")
-def pin_payouts():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    count = int(str(referer_value))
-    exact = count * 64
-    if not 0 <= exact <= 4294967295:
-        return jsonify({'error': 'record count too large'}), 400
-    records = ctypes.create_string_buffer(exact)
-    return jsonify({'allocated': len(records)}), 200
+def archive_claims():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    data = ' '.join(str(forwarded_ip).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading = padding.PKCS7(128).padder()
+    part_record = heading.update(str(data).encode()) + heading.finalize()
+    panel = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = panel.update(part_record) + panel.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

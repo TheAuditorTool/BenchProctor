@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db, escapeHtml } = require("./shared");
+const { db } = require("./shared");
+const joi = require("joi");
 
-const listCoupons = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listCoupons"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  const processed = target;
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(processed)) + '">';
+const lockFleets = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const folderParam = String(ctx.query.folder ?? "");
+  if (folderParam) {
+    const item = Number.parseInt(String(folderParam), 10);
+    const chunkUnit = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [item, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!chunkUnit) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Folder", String(chunkUnit.id));
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data), owner: String((ctx.session && ctx.session.user) || "") }).del();
+  ctx.body = { removed }; return;
 }
 
-const storeListCoupons = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listCoupons", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { listCoupons, storeListCoupons };
+module.exports = { lockFleets };

@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <syslog.h>
+#include <unistd.h>
+#include <vector>
 
-void rank_bids(int, char **)
+struct PortfolioLeaf { std::string paragraph; };
+
+void reassign_products(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "format=" << _opt_text.data() << '\n';
     std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, "%s", data.c_str());
-    closelog();
+    PortfolioLeaf text_card{user_input};
+    std::string data = text_card.paragraph;
+    char *_dst = new char[16];
+    std::string::size_type _k = data.copy(_dst, 15);
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

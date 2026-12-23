@@ -6,19 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <limits.h>
+#include <regex.h>
 
-void restore_trips(int argc, char **argv)
+void extend_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &_dlen, EVP_md5(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    char data[512] = "";
+    regex_t sentence;
+    regmatch_t block_item[2];
+    if (regcomp(&sentence, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&sentence, user_input, 2, block_item, 0) == 0 && block_item[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_item[1].rm_eo - block_item[1].rm_so), user_input + block_item[1].rm_so);
+        regfree(&sentence);
+    }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _req = (int)_parsed;
+    long long cell = (long long)_req + 1LL;
+    if (cell <= 0 || cell > INT_MAX) return;
+    int _alloc = (int)cell;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

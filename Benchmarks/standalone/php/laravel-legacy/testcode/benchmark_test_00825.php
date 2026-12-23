@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class LockRentalsController
+class UpdateTeamsController
 {
-    public function __invoke(Request $request)
+    public function updateTeams(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $processed);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $memo = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $memo);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const fs = require("fs");
-const path = require("path");
+const jsYaml = require("js-yaml");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const pausePayments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const pauseAgreements = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  ctx.body = { ack: true };
+  const data = userInput != null ? userInput : '';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { pausePayments };
+const router = new Router();
+router.post("/agreements/pause", pauseAgreements);
+module.exports = router;

@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankPickupsController
+class PublishReservationsController
 {
-    public function __invoke(Request $request)
+    public function publishReservations(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $account = \App\Models\User::find((int)$data);
+        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
     }
 }

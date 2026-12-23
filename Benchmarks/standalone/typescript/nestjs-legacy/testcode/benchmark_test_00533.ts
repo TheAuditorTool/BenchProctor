@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,24 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenVouchersController {
-  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async reopenVouchers(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
+export class UnlockDepartmentsController {
+  @RequestMapping({ path: "departments/unlock", method: RequestMethod.POST })
+  async unlockDepartments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return res.redirect(303, String(processed));
+    const data = `${userInput}`;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReopenVouchersController] })
-export class ReopenVouchersModule {}

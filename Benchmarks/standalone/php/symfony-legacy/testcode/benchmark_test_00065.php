@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class CreateLocationsController
+#[Route('/branches/lock', methods: ['POST'])]
+class LockBranchesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $token = bin2hex(openssl_random_pseudo_bytes(32));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $element = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $element);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $paragraphPiece = escapeshellarg((string)$peerField);
+        exec('logger -t unit -- ' . $paragraphPiece);
+        $summary = popen('/bin/sh', 'w');
+        fwrite($summary, 'ping -c 1 -- ' . (string)$data . "\n");
+        $segment = pclose($summary);
+        return new JsonResponse(['exit_status' => $segment], 200);
     }
 }

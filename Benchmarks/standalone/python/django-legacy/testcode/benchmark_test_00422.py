@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
-import io
-from app_runtime import db
+import subprocess
 
 
-class PriceReceipts(View):
+class HoldProposals(View):
     def post(self, request):
-        ua_value = request.META.get('HTTP_USER_AGENT', '')
-        buffer = io.StringIO()
-        buffer.write(str(ua_value))
-        data = buffer.getvalue()
-        token = random.randbytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+        requested = request.GET.get('tool', 'date')
+        if requested not in ('ls', 'cat', 'date', 'whoami'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['tool'] = requested
+        notice = request.COOKIES.get('session_token', '')
+        def present_block(block_tile):
+            return block_tile.strip()
+        data = present_block(notice)
+        subprocess.call(['echo', data], shell=False)
+        return JsonResponse({"saved": True})

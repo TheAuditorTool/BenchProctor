@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DuplicateTenantsController
+class ArchiveProgramsController
 {
-    public function duplicateTenants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $hasher = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $segment = (string)$data;
+        if ($segment !== '' && in_array($segment[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $segment = "'" . $segment; }
+        $export = "name,status\r\n\"" . str_replace('"', '""', $segment) . "\",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

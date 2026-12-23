@@ -5,23 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-class PrioritizeDonationsController
+#[Route(name: 'forecasts_', path: '/forecasts')]
+class DetailForecastsController
 {
-    #[Route(path: '/donations/prioritize', name: 'donations_prioritize', methods: ['POST'])]
-    public function prioritizeDonations(Request $request)
+    #[Route('/detail', methods: ['POST'])]
+    public function detailForecasts(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $text = random_bytes(16);
+        $contentStack = hash_pbkdf2('sha256', (string)$userInput, $text, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($text), $contentStack);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

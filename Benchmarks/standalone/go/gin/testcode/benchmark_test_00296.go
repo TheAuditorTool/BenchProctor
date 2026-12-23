@@ -3,43 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ShowCategoriesHandler struct{}
+type LockAccountsHandler struct{}
 
-func (ShowCategoriesHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldValue)[1]
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if ownedErr != nil {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
+func (LockAccountsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	deriveSlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		c.String(http.StatusForbidden, "forbidden")
+	data := strings.Map(deriveSlip, authHeader)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := ownedRecords[position]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", processed)
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

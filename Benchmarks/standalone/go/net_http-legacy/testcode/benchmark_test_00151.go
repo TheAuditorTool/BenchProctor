@@ -2,19 +2,31 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PricePledges(w http.ResponseWriter, r *http.Request) {
+func SplitReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": forwardedHost}
-	data := strings.TrimFunc(forwardedHost, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	part, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(part)
+	summaryExtent := strings.NewReplacer("\x00", "").Replace
+	data := summaryExtent(part)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

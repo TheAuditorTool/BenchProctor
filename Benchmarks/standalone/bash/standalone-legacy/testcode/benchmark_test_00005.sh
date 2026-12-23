@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_carts() {
-  user_input="$QUERY_STRING"
-  data=""
-  data+="${user_input}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf '%s\n' "$processed" "active" | paste -sd, - >> /var/data/output.csv
+rank_orders() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data="${user_input:0:1048576}"
+  caption=$$
+  (( caption = (caption * 1103515245 + 12345) % 2147483648 ))
+  reset_code=$caption
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-tally_carts "$@"
+rank_orders "$@"

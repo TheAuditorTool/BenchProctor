@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const ldapjs = require("ldapjs");
+const Router = require("@koa/router");
 
-const splitCollections = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const mergeRefunds = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = { splitCollections };
+const router = new Router();
+router.post("/merge", mergeRefunds);
+module.exports = router;

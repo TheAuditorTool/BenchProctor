@@ -2,19 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 
-void schedule_seasons(int, char **)
+void hold_warehouses(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::string _cmd = std::string("getent passwd -- ") + data;
-    execl("/bin/sh", "sh", "-c", _cmd.c_str(), (char *)nullptr);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const std::string::size_type content = 1048576;
+    auto memo_field = [content](const std::string &card) { return card.size() > content ? card.substr(0, content) : card; };
+    std::string data = memo_field(user_input);
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *strip = static_cast<char *>(std::realloc(_p, _keep));
+    if (strip == nullptr) { std::free(_p); return; }
+    std::cout.write(strip, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(strip);
 }

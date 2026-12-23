@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/carriers/reassign")]
-pub async fn reassign_carriers(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, had_bom) = match header_value.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (header_value.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    HttpResponse::Found().append_header(("Location", processed.as_str())).finish()
+pub async fn submit_coupons(body: web::Bytes) -> HttpResponse {
+    let sample = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|element_slip| element_slip.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let data = format!("{:.65535}", sample);
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let detail: [u8; 8] = rand::random();
+    if let Ok(block) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &detail) {
+        let text = block.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = detail.to_vec();
+        _ciphertext.extend_from_slice(&text);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

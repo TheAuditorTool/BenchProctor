@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func TrackContacts(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PriceWorkorders(c *gin.Context) {
+	chunk := c.Request.Host
+	_ = jwt.MapClaims{"value": chunk}
+	fieldPage := strings.NewReplacer("\x00", "").Replace
+	data := fieldPage(chunk)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(nestedValue)
-	data := draftBuf.String()
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	block, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	if len(sealed) < block.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut, err := block.Open(nil, sealed[:block.NonceSize()], sealed[block.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

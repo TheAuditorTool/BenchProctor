@@ -6,28 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void reconcile_campaigns(int argc, char **argv)
+void restore_lots(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    char chunk[256];
+    chunk[0] = '\0';
+    FILE *quote_line = fopen("/tmp/data", "r");
+    if (quote_line != NULL) {
+        if (fgets(chunk, sizeof(chunk), quote_line) == NULL) chunk[0] = '\0';
+        fclose(quote_line);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    chunk[strcspn(chunk, "\n")] = '\0';
+    const char *user_input = chunk;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *sheet = data; *sheet; ++sheet) if (*sheet == '\t') *sheet = ' ';
+    char memo[512];
+    snprintf(memo, sizeof(memo), "/var/app/data/%s", data);
+    rename("/var/app/staging/upload.part", memo);
 }

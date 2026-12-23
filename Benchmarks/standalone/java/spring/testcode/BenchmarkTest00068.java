@@ -28,21 +28,18 @@ public class BenchmarkTest00068 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/credits/transfer")
-    public void transferCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(forwardedIp)); }
-        catch (NumberFormatException e) { data = forwardedIp; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/partners/estimate")
+    public void estimatePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("headline"), "Overview");
+        org.owasp.html.PolicyFactory panel = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String sideProcessed = panel.sanitize(sideRequested);
+        response.setHeader("X-Headline-Length", String.valueOf(sideProcessed.length()));
+        String tilePiece = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(tilePiece).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tilePiece);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

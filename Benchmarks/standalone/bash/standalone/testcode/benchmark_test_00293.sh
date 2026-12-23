@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_shipments() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  jq -rn --arg name "$processed" '[$name, "active"] | @csv' >> /var/data/output.csv
+create_forecasts() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  row=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$row" | xmlstarlet sel -t -v '//name' -
 }
 
-activate_shipments "$@"
+create_forecasts "$@"

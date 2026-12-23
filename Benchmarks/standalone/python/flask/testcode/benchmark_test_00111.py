@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import csv
+import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def reconcile_wishlists():
+    summary = request.headers.get('Origin', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    fragment_block = {'value': '', 'mode': 'plain'} | {'value': summary}
+    data = fragment_block['value']
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return jsonify({'total': int(total)}), 200
 
-class PublishReservations(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        reader = make_reader(forwarded_host)
-        data = reader()
-        page = request.args.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-            writer.writeheader()
-            writer.writerows([{'name': str(data), 'status': 'active'}])
-        return jsonify({"result": "success", "page": page})
+
+def init_app(app):
+    app.add_url_rule("/wishlists/reconcile", view_func=reconcile_wishlists, methods=["POST"])

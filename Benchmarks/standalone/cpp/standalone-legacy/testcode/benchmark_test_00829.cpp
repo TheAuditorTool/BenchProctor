@@ -2,10 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
+#include <sstream>
 
-void prioritize_receipts(int, char **)
+struct CacheEntry { const char *label; };
+
+void duplicate_donations(int argc, char **argv)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
@@ -16,15 +18,22 @@ void prioritize_receipts(int, char **)
         }
         std::fclose(_fp);
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    std::ostringstream paragraph;
+    paragraph << user_input;
+    std::string data = paragraph.str();
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "sort order: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    char *part_page = _name;
+    _name = nullptr;
+    CacheEntry _entry{part_page};
+    std::cout << _entry.label << std::endl;
+    delete[] part_page;
 }

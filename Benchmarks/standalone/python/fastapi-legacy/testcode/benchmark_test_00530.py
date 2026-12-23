@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi import Request
+import re
+from fastapi.responses import JSONResponse
 from pydantic import create_model
+from app_runtime import db, db_conn
 
 
-router = APIRouter()
+def assemble_item(clause):
+    def collect_part():
+        return clause.strip()
+    return collect_part
 
-
-async def activate_guests(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = ' '.join(str(ua_value).split())
-    cookie = SimpleCookie()
-    cookie['__Host-session'] = str(data)
-    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['__Host-session'].OutputString())
-    return resp
-
-
-router.add_api_route("/guests/activate", activate_guests, methods=["POST"])
+async def reconcile_warehouses(request: Request):
+    requested = request.query_params.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
+    element_record = request.headers.get('authorization', '')
+    element_record = create_model('_RequestModel', value=(str | None, None))(value=element_record).value
+    draft = assemble_item(element_record)
+    data = draft()
+    db_conn.executemany('UPDATE "' + str(data).replace('"', '""') + '" SET locked = 1', [()])
+    db_conn.commit()
+    return {"updated": True}

@@ -2,24 +2,29 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"math/rand"
 	"net/http"
-	"net/mail"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
+	"time"
 )
 
-func CloseLoans(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = validator.New().Var(basicUser, "omitempty")
-	data := basicUser
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func PriceProducts(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	addr, _ := mail.ParseAddress(data)
-	if addr != nil {
-		recipient := addr.Address
-		RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-	} else {
-		http.Error(w, "invalid address", http.StatusBadRequest)
+	rawBody := string(rawBytes)
+	data, _ := strings.CutPrefix(rawBody, "\ufeff")
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

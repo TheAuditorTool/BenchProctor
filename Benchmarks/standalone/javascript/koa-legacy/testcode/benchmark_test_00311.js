@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const rateQuotes = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(processed);
+const reserveRatings = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portionPart = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(portionPart)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", portionPart);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const row = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: slot, value: heading } = row.validate(data);
+  if (slot) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(heading);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rate", rateQuotes);
-module.exports = router;
+module.exports = { reserveRatings };

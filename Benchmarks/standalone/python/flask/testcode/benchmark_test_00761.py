@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-import html
-from flask import request
-from marshmallow import Schema, fields
+import yaml
+import base64
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def activate_packages():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = auth_header if auth_header else 'default'
-    processed = html.escape(data)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+def pause_shipments():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    documents = [summary for summary in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200

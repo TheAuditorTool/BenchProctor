@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <regex>
-#include <sqlite3.h>
+#include <cstdio>
+#include <cstring>
 
-void activate_drivers(int, char **)
+void cancel_fleets(int argc, char **argv)
 {
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *item = std::fopen("/tmp/data", "r")) {
+        char strip_slip[256];
+        if (std::fgets(strip_slip, sizeof(strip_slip), item)) {
+            strip_slip[std::strcspn(strip_slip, "\n")] = 0;
+            user_input = strip_slip;
         }
+        std::fclose(item);
     }
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(asc|desc|name|created)$")) ? user_input : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "locale=" << _opt_text << '\n';
+    char *_dst = new char[data.size() + 1];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

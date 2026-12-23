@@ -3,14 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
+require "active_model"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RescheduleTrips < Sinatra::Base
+class UnlockDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,13 +19,21 @@ class RescheduleTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    token = SecureRandom.hex(32)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+  post Mustermann.new("/dispatches/unlock") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    peer_field_value = (request.env["HTTP_X_BACK"] || "orders").to_s
+    outline = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    portion_column = outline.fetch(peer_field_value.to_s, "/")
+    session[:last_back] = portion_column
+    strip = data.to_s
+    unless strip.start_with?("/") && !strip.start_with?("//") && !strip.include?("\\") && !strip.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(strip.to_s) + "\">"
+    content_type :html
+    page
   end
 end

@@ -6,19 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void suspend_facilities(int argc, char **argv)
+void publish_subscriptions(int argc, char **argv)
 {
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("page size: %ld\n", 1000 / _opt_n);
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    char *_buf = malloc(8 + strlen(data));
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

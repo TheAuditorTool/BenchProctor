@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const notifyAllocations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const planUnits = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  stream.Readable.from([String(userInput)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+  const page = String(ctx.query.previous ?? "/account");
+  const panelExtent = String(page);
+  if (!panelExtent.startsWith("/") || panelExtent.startsWith("//") || panelExtent.includes("\\") || /[\x00-\x20]/.test(panelExtent)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Previous", panelExtent);
+  ctx.append("Refresh", "0; url=" + String(userInput));
+  ctx.status = 200;
 }
 
-module.exports = notifyAllocations;
+const router = new Router();
+router.post("/units/plan", planUnits);
+module.exports = router;

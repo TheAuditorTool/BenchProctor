@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00186 {
     @InitBinder
@@ -28,18 +28,13 @@ public class BenchmarkTest00186 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/lessons/notify", method = RequestMethod.GET)
-    @ResponseBody
-    public void notifyLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : headerValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @GetMapping({"/dispatches/split", "/dispatches/split/"})
+    public void splitDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = outline.replace("\u0000", "");
+        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

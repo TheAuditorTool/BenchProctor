@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
+from flask import request, jsonify
 
 
-bp = Blueprint("notify_kits", __name__)
+bp = Blueprint("track_vendors", __name__)
 
 
-@bp.post("/notify", endpoint="kits_notify")
-def notify_kits():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = options['value']
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+@bp.post("/track", endpoint="vendors_track")
+def track_vendors():
+    requested = request.args.get('locale', 'en_US')
+    element = request.headers.get('Host', '')
+    lay_record = lambda phrase_sheet: phrase_sheet.strip()
+    data = lay_record(element)
+    cookie = SimpleCookie()
+    cookie['__Host-session'] = str(data)
+    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
+    return resp

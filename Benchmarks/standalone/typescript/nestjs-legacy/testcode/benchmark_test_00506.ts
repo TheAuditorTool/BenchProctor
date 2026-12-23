@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, UnauthorizedException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,17 +22,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "partners", scope: Scope.DEFAULT })
+@Controller({ path: "menus", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListPartnersController {
-  @Post("list")
-  async listPartners(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class DetailMenusController {
+  @Post("detail")
+  async detailMenus(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const record: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const tileExtent = String(folderParam).trim();
+      if (!/^[0-9]+$/.test(tileExtent) || Number(tileExtent) >= record.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const sample = String(record[Number(tileExtent)]);
+      res.set("X-Folder", sample);
+    }
+    const data = Buffer.from(userInput, "base64").toString();
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+    return { document: doc || null };
   }
 }

@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from flask import request
+from lxml import etree
+from flask import request, jsonify
 import functools
-import jsonschema
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("reserve_listings", __name__)
+def settle_rosters():
+    requested = request.args.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    record = functools.partial(''.join, [str(raw_body)])
+    data = record()
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200
 
 
-@bp.post("/reserve", endpoint="listings_reserve")
-def reserve_listings():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(tag_value)])
-    data = assemble()
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+def init_app(app):
+    app.add_url_rule("/rosters/settle", view_func=settle_rosters, methods=["POST"])

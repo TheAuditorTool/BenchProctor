@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request
-from flask import render_template_string
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("activate_terms", __name__)
-
-
-@bp.post("/activate", endpoint="terms_activate")
-def activate_terms():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    data = cookie_value if cookie_value else 'default'
-    return render_template_string('<div>{{ value }}</div>', value=str(data))
+def prioritize_tickets():
+    phrase = request.headers.get('Accept', '')
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    segment_row = 'json' if str(phrase).lstrip().startswith('{') else 'text'
+    match segment_row:
+        case 'json':
+            data = str(phrase).strip()
+        case _:
+            data = str(phrase)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading = os.urandom(12)
+    ciphertext = heading + ChaCha20Poly1305(key).encrypt(heading, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

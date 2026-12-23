@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const estimateInvoices = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  vm.runInNewContext(String(data), { Math });
+export const closeTrainings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const sentence = crypto.getCipherInfo(String(data));
+  if (sentence) {
+    const noteExtent = sentence.keyLength;
+    res.json({ keyLength: noteExtent }); return;
+  } else { res.status(404).json({ error: "unknown cipher" }); return; }
   res.json({ accepted: true });
 }

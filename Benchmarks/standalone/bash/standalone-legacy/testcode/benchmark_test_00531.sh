@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_trainings() {
-  user_input="${HTTP_X_TAG%%, *}"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+summarize_plans() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=""
+  while IFS= read -r cell || [ -n "$cell" ]; do if [ -n "$cell" ]; then data+="$cell"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid" >&2; exit 1; fi
+  requested=$data
+  if [ "${#requested}" -gt 10 ] || [ "$requested" -lt 0 ] || [ "$requested" -gt 2147483646 ]; then echo "out of range" >&2; exit 1; fi
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-rate_trainings "$@"
+summarize_plans "$@"

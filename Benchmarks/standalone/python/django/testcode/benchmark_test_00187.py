@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.contrib import messages
-import contextvars
+import subprocess
+import sys
+import re
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def assign_bookings(request):
-    raw_body = request.body.decode('utf-8')
-    _request_value.set(raw_body)
-    data = _request_value.get()
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    messages.info(request, str(processed))
-    return JsonResponse({'queued': True}, status=200)
-
-
-urlpatterns = [
-    path("bookings/assign", assign_bookings, name="bookings-assign"),
-]
+class PauseUnits(View):
+    def post(self, request):
+        requested = request.GET.get('direction', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+            request.session['direction'] = requested
+        outline = request.GET.get('id', '')
+        data, text_strip, tile = str(outline).partition('\x00')
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return JsonResponse({"saved": True})

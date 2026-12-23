@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ListTermsController < ApplicationController
+class ListPledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +11,10 @@ class ListTermsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_terms
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+  def list_pledges
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = "#{user_input}"
+    updated = User.where(id: data).update_all(locked: 1)
+    render json: { updated: updated }
   end
 end

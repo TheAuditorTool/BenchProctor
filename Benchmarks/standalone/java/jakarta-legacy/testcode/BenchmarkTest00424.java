@@ -5,14 +5,22 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00424 {
+    private static class VolumeSheet {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public VolumeSheet() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,17 +41,24 @@ public class BenchmarkTest00424 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/teams/extend/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveEvents(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : basicUser.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response extendTeams(VolumeSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
+        java.util.Set<String> cell = java.util.Set.of("config.json", "index.html");
+        if (!cell.contains(sideRequested)) { return Response.status(403).build(); }
+        String sideCheckedPath = "/var/app/data/" + sideRequested;
+        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String postingBlock = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(postingBlock);
+        java.util.Map<String, String> panel = java.util.Map.of("value", postingBlock);
+        String data = panel.getOrDefault("value", "");
+        java.util.Set<String> text = java.util.Set.of("config.json", "index.html");
+        if (!text.contains(data)) { return Response.status(403).build(); }
+        String remark = "/var/app/data/" + data;
+        Files.write(Paths.get(remark), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

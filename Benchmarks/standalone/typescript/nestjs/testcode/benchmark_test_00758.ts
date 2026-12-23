@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "lessons", scope: Scope.DEFAULT })
+@Controller({ path: "campaigns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignLessonsController {
-  @Post("reassign")
-  async reassignLessons(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data))!;
-    return { quota };
+export class CloseCampaignsController {
+  @Post("close")
+  @UsePipes(new ValidationPipe())
+  async closeCampaigns(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const segment: string[] = [];
+    for (const fragmentColumn of String(userInput).split(',')) { if (fragmentColumn !== '') { segment.push(fragmentColumn); } }
+    const data: string = segment.join(',');
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const sample = drizzle({ client: new Database(":memory:") });
+    await sample.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+    return { created: true };
   }
 }

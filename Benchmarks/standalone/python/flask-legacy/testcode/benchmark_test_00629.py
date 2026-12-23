@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
+from flask.views import MethodView
+import httpx
+from urllib.parse import urlparse
 from flask import request, jsonify
-from pydantic import create_model
+import re
 
 
-def reopen_products():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '%s' % str(upload_text)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class MergePeriods(MethodView):
+    def post(self):
+        portion = request.headers.get('Authorization', '')
+        data = portion if portion else 'default'
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as memo_item:
+            memo_item.get('/health')
+        return jsonify({"result": "success"})

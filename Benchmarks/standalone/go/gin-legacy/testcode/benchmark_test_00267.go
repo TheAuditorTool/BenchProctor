@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"math/big"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PublishGrantsHandler struct{}
-
-func (PublishGrantsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PublishGrants").Scan(&storedValue)
-	data, _ := strings.CutPrefix(storedValue, "\ufeff")
-	inviteValue, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func PinRefunds(c *gin.Context) {
+	passage := c.Request.Header.Values("X-Tag")
+	var partPanel string
+	if len(passage) > 0 {
+		partPanel = passage[0]
 	}
-	inviteCode := inviteValue.Text(36)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	_ = jwt.MapClaims{"value": partPanel}
+	data := partPanel
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
-}
-
-type StorePublishGrantsHandler struct{}
-
-func (StorePublishGrantsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PublishGrants", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	upstream := upstreams[data]
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	} else {
+		c.String(http.StatusNotFound, "unknown service")
+	}
 }

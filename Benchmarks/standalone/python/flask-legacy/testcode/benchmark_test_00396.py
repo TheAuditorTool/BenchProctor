@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-import base64
-from flask import request, jsonify
+import random
+import string
+from flask import Blueprint, request, jsonify
+import hashlib
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReviewWorkorders(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-        profile = json.loads(str(data)).get('profile')
-        if profile is None:
-            return jsonify({'error': 'no profile'}), 400
-        name = profile['display_name'].strip()
-        return jsonify({'name': name}), 200
+bp = Blueprint("restore_carriers", __name__)
+
+
+@bp.post("/restore", endpoint="carriers_restore")
+def restore_carriers():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    data = str(multipart_value).replace('\x00', '')
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

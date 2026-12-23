@@ -28,20 +28,24 @@ public class BenchmarkTest00227 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/returns/update")
-    public void updateReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.util.Map.Entry<String, Boolean> entry = refererValue.startsWith("\uFEFF") ? java.util.Map.entry(refererValue.substring(1), true) : java.util.Map.entry(refererValue, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(targetUrl);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
+    @PostMapping("/lots/tally")
+    public void tallyLots(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Weight");
+        if (sideRequested != null) {
+            double remarkColumn;
+            try { remarkColumn = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException loadCause) { response.sendError(400); return; }
+            String element = String.valueOf(remarkColumn);
+            response.setHeader("X-Weight", element);
         }
+        String fieldValue = field != null ? field : "";
+        java.io.StringWriter block = new java.io.StringWriter();
+        new java.io.PrintWriter(block).printf("%s", fieldValue);
+        String data = block.toString();
+        String snapshot = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + snapshot + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

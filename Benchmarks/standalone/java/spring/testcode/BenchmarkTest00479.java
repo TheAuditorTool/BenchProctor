@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/rentals")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00479 {
     @InitBinder
@@ -29,17 +31,34 @@ public class BenchmarkTest00479 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/show", name = "rentals.show")
-    public void showRentals(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = String.join(" ", cookieValue.split("[ \\t]+"));
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", setCookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @RequestMapping(value = "/events/schedule", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void scheduleEvents(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
+        String data = uploadContent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.security.KeyStore note = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        note.load(null, null);
+        java.security.cert.CertificateFactory panelItem = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> paragraph = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path detail : paragraph) {
+                try (java.io.InputStream page = java.nio.file.Files.newInputStream(detail)) {
+                    note.setCertificateEntry(detail.getFileName().toString(), panelItem.generateCertificate(page));
+                }
+            }
+        }
+        java.security.cert.PKIXBuilderParameters listingStrip = new java.security.cert.PKIXBuilderParameters(note, new java.security.cert.X509CertSelector());
+        listingStrip.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory entry = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        entry.init(new javax.net.ssl.CertPathTrustManagerParameters(listingStrip));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, entry.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

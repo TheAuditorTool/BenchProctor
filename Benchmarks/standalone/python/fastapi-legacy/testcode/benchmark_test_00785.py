@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import zlib
+import urllib.parse
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def suspend_ratings(request: Request):
-    accept_value = request.headers.get('accept', '')
-    parts = str(accept_value).split(',')
-    data = ' '.join(parts)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/ratings/suspend", suspend_ratings, methods=["POST"])
+@router.post("/devices/reassign")
+async def reassign_devices(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    data = referer_value if referer_value else 'default'
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})

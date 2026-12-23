@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn track_tours(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+pub async fn reserve_receipts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
     let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
     let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", field_value).ok();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", processed)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+    fn settle_column(chunk: String) -> String { chunk.trim().to_string() }
+    let data = settle_column(field_value.clone());
+    let memo_leaf = data.parse::<f64>().unwrap_or(0.0).to_string();
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", memo_leaf).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/receipts/reserve", actix_web::web::post().to(reserve_receipts));
 }

@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
 import os
-from Crypto.Cipher import Blowfish
-import jsonschema
+from django.http import FileResponse
+from urllib.parse import unquote
+from app_runtime import db
 
 
-def reopen_batches(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class SubmitVisits(View):
+    def post(self, request, path_param):
+        requested = request.GET.get('visibility', 'own')
+        if requested == 'all' and request.session.get('role') != 'admin':
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['visibility'] = requested
+        path_value = path_param
+        data = unquote(path_value)
+        record_id = int(str(data))
+        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return JsonResponse({'error': 'not found'}, status=404)
+        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

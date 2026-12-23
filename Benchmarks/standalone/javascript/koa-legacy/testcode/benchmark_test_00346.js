@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const { db } = require("./shared");
 const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
 
-const trackLocations = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
-  ctx.body = { ack: true };
+const unlockPortfolios = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const record = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
+  const userInput = record.value;
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const galleryRecordId = Number.parseInt(String(galleryParam), 10);
+    const galleryOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [galleryRecordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!galleryOwned) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Gallery", String(galleryOwned.id));
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (serviceFailure) { data = userInput; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { trackLocations };
+module.exports = unlockPortfolios;

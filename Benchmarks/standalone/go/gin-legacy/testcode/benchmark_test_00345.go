@@ -2,44 +2,34 @@
 package testcode
 
 import (
-	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
 )
 
-func FinalizeArticles(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
-		return
+func PublishSurveys(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), bcrypt.DefaultCost)
-	if err != nil {
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	fragment := c.DefaultQuery("banner", "index.html")
+	extentSheet := filepath.Join("/var/app/data", filepath.Base(fragment))
+	if block, err := os.Stat(extentSheet); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(block.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerFinalizeArticles(r gin.IRouter) {
-	r.Group("/articles").POST("/finalize", FinalizeArticles)
+	c.JSON(200, gin.H{"code": "OK"})
 }

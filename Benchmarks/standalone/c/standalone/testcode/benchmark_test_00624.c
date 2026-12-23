@@ -6,19 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
 
-void lock_allocations(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void assign_rewards(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    srand48((long)time(NULL));
-    long _token = (long)(drand48() * 1000000.0);
-    printf("token for %s: %06ld\n", data, _token);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    EVP_MD_CTX *fragment = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int clause_leaf = 0;
+    EVP_DigestInit_ex(fragment, EVP_blake2b512(), NULL);
+    EVP_DigestUpdate(fragment, data, strlen(data));
+    EVP_DigestFinal_ex(fragment, _digest, &clause_leaf);
+    EVP_MD_CTX_free(fragment);
 }

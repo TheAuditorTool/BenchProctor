@@ -6,24 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void finalize_addresses(int argc, char **argv)
+void reconcile_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    size_t _n = strlen(data);
-    int _mode;
-    int _mode_set = 0;
-    if (_n > 64) { _mode = 2; _mode_set = 1; }
-    else if (_n > 0) { _mode = 1; _mode_set = 1; }
-    if (_mode_set) printf("%d\n", _mode);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    regex_t content;
+    const char *panel_column = "config";
+    if (regcomp(&content, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&content, data, 0, NULL, 0) == 0) panel_column = data;
+        regfree(&content);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", panel_column);
+    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
+    sqlite3_close(_db);
 }

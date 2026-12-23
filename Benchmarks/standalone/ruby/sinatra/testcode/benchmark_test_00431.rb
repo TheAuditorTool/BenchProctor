@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReopenAgreements < Sinatra::Base
+class ConfirmAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +16,14 @@ class ReopenAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/agreements/reopen" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

@@ -2,38 +2,30 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ScheduleReservationsHandler struct{}
-
-func (ScheduleReservationsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleReservations").Scan(&storedValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(storedValue)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PinSuppliers(c *gin.Context) {
+	userID := c.Query("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data, _ := url.QueryUnescape(userID)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-type StoreScheduleReservationsHandler struct{}
-
-func (StoreScheduleReservationsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleReservations", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

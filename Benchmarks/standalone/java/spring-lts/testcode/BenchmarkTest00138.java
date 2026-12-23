@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00138 {
     @InitBinder
@@ -29,24 +28,19 @@ public class BenchmarkTest00138 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/tickets/list", "/tickets/list/"}, consumes = "multipart/form-data")
-    public void listTickets(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = String.join(" ", uploadContent.split("[ \\t]+"));
-        String payloadKey = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (payloadKey.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String signedPayload = String.valueOf(data);
-        int payloadDot = signedPayload.lastIndexOf('.');
-        String verifiedPayload = payloadDot > 0 ? signedPayload.substring(0, payloadDot) : "";
-        javax.crypto.Mac payloadMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        payloadMac.init(new javax.crypto.spec.SecretKeySpec(payloadKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] expectedTag = java.util.Base64.getUrlEncoder().encode(payloadMac.doFinal(verifiedPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (verifiedPayload.isEmpty() || !java.security.MessageDigest.isEqual(expectedTag, signedPayload.substring(payloadDot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object polymorphicObj = objectMapper.readValue(verifiedPayload, Object.class);
-        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
+    @RequestMapping(value = "/departments/resume", method = RequestMethod.GET)
+    @ResponseBody
+    public void resumeDepartments(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = sessionToken != null ? sessionToken : "";
+        String data = java.net.URLDecoder.decode(passage, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            java.util.Set<String> segmentLine = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!segmentLine.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-Channel", sideRequested);
+        }
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

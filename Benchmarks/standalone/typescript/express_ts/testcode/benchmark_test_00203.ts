@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as zod from "zod";
 
-export const reconcileAddresses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileAddresses"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+export const reassignCustomers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.multipart_field as string) || "";
+  const sheet = String(req.query.timezone ?? "UTC");
+  const itemStack = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(sheet);
+  if (!itemStack.success) { res.status(400).json({error:"invalid"}); return; }
+  const entry = itemStack.data;
+  res.set("X-Timezone", entry);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
+  res.json({ accepted: true });
 }
-
-export const storeReconcileAddresses = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileAddresses", draft]);
-  res.json({ saved: true });
-};

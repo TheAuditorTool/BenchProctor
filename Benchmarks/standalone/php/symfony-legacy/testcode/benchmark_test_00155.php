@@ -3,19 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/shifts/reconcile', methods: ['POST'])]
-class ReconcileShiftsController
+#[Route(name: 'enrollments_', path: '/enrollments')]
+class RescheduleEnrollmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleEnrollments(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $topic = " \t";
+        $data = implode("\n", array_map(function (string $headingPiece) use ($topic): string { return rtrim($headingPiece, $topic); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $draft = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $sentence = $draft[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $sentence);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

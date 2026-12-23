@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import json
-from pydantic import create_model
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def submit_vendors(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    reader = make_reader(json_value)
-    data = reader()
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+def publish_warranties(request, path_param):
+    portion = path_param
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(portion) + "'", [])).first()
     return JsonResponse({"saved": True})

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller({ path: "appointments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReopenInstallmentsController {
-  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
-  async reopenInstallments(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    res.status(302).set("Location", String(data)).end(); return;
+export class ReassignAppointmentsController {
+  @Post("reassign")
+  async reassignAppointments(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((entry) => entry.length > 0)[0] ?? "";
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [ReopenInstallmentsController] })
-export class ReopenInstallmentsModule {}

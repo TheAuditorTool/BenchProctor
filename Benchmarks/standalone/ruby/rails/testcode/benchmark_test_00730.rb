@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class CreatePrescriptionsController < ApplicationController
+class DuplicateLoansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class CreatePrescriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_prescriptions
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    Rails.logger.info("Action: " + processed)
-    render json: { status: "ok" }
+  def duplicate_loans
+    user_input = cookies[:session_token].to_s
+    extent = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + extent.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

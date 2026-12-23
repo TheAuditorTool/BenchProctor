@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
-#include <vector>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void split_vendors(const httplib::Request &req, httplib::Response &res)
+void rank_menus(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Origin");
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    struct FittedProfile { int id; std::vector<char> name; };
-    FittedProfile *_prof = new FittedProfile{1, std::vector<char>(data.size() + 1)};
-    std::strcpy(_prof->name.data(), data.c_str());
-    std::cout << _prof->id << " " << _prof->name.data() << std::endl;
-    delete _prof;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int fragment = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &fragment, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_split_vendors(httplib::Server &svr)
+void register_rank_menus(httplib::Server &svr)
 {
-    svr.Post("/vendors/split", [](const httplib::Request &req, httplib::Response &res) { split_vendors(req, res); });
+    svr.Post("/menus/rank", [](const httplib::Request &req, httplib::Response &res) { rank_menus(req, res); });
 }

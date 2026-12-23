@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldContractsController
+class CloseCreditsController
 {
-    public function holdContracts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($panel) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $panelUnit = crc32((string)$data);
+        $digest = sprintf('%08x', $panelUnit);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -2,35 +2,44 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailPricesHandler struct{}
-
-func (DetailPricesHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func NotifyContracts(c *gin.Context) {
+	card := c.Request.Header.Values("X-Tag")
+	var memoUnit string
+	if len(card) > 0 {
+		memoUnit = card[0]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	_ = (&yaml.Node{}).Encode(memoUnit)
+	var data string
+	if len(memoUnit) > 0 {
+		data = memoUnit
+	} else {
+		data = "default"
+	}
+	portion := validator.New()
+	portion.RegisterValidation("schema", func(clause validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(clause.Field().String())
+	})
+	if err := portion.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := strings.Join(strings.FieldsFunc(nestedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

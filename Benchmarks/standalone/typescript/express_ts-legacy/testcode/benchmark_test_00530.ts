@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 
-const duplicateAssets = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.payload as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  res.json({ slots: offsets.length }); return;
+export const schedulePartners = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:schedulePartners"])).rows[0]?.value ?? "");
+  const fragment = String(req.query.expanded ?? "true");
+  const subjectPage = ["true", "1", "yes", "on"].includes(String(fragment).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", subjectPage);
+  const data = `${userInput}`;
+  new Function("return (" + String(data) + ");")();
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/duplicate", (req: Request, res: Response, next: NextFunction): void => { duplicateAssets(req, res).catch(next); });
-export default router;
+export const storeSchedulePartners = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:schedulePartners", draft]);
+  res.json({ saved: true });
+};

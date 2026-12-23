@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowBalances(w http.ResponseWriter, r *http.Request) {
+func NotifyItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", acceptValue)
-	data := relayBuilder.String()
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerShowBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/balances/show", func(w http.ResponseWriter, r *http.Request) { ShowBalances(w, r) })
+	clause := r.Header.Get("Referer")
+	_ = validator.New().Var(clause, "omitempty")
+	var outlineEntry bytes.Buffer
+	outlineEntry.WriteString(clause)
+	data := outlineEntry.String()
+	locale := r.URL.Query().Get("locale")
+	if locale == "" {
+		locale = "en_US"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

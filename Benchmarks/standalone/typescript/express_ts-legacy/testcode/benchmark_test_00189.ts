@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
 
-export const approveClinics = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export const priceVendors = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const tile = String(req.query.compact ?? "false");
+  const blockSlip = ["true", "1", "yes", "on"].includes(String(tile).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", blockSlip);
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
+  res.json({ accepted: true });
 }

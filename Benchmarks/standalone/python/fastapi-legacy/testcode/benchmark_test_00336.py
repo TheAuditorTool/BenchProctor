@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
+from lxml import etree
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
 
+
+class CompendiumPiece:
+    def __init__(self, subject):
+        self._raw = subject
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/plan")
-async def plan_assets(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.api_route("/warehouses/transfer", methods=["POST"])
+async def transfer_warehouses(request: Request, field: str = Form('')):
+    posting_stack = field
+    data = CompendiumPiece(posting_stack).value
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

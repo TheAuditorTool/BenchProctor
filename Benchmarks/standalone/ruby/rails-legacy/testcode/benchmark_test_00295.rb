@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ScheduleDeliveriesController < ApplicationController
+class PausePricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +14,17 @@ class ScheduleDeliveriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_deliveries
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def pause_prices
+    user_input = request.referer.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    processed = data
-    row = CSV.generate_line([processed.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+    part = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-gcm")]
+    cell_panel = ActiveSupport::MessageEncryptor.new(part, cipher: "aes-256-gcm")
+    sealed = cell_panel.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

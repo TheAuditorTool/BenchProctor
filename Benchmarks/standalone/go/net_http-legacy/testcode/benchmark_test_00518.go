@@ -2,29 +2,38 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
 )
 
-func BatchVenues(w http.ResponseWriter, r *http.Request) {
+func UnlockTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	sample := r.Header.Get("X-Monitor")
+	if sample == "" {
+		sample = "status"
+	}
+	remarkItem := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	title, clause := remarkItem[sample]
+	if !clause {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	part := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if chunkCard, err := part.Head(title); err == nil {
+		chunkCard.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(chunkCard.StatusCode))
+	}
+	snapshot := r.FormValue("field")
+	data, _ := url.QueryUnescape(snapshot)
+	upstreamBase, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }

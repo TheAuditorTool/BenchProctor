@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
+import subprocess
+from fastapi.responses import JSONResponse
+import re
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/rate")
-async def rate_allocations(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
-    return {"updated": True}
+@router.api_route("/assets/reschedule", methods=["POST"])
+async def reschedule_assets(request: Request):
+    requested = request.query_params.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    element = request.cookies.get('session_token', '')
+    data = element if element else 'default'
+    subprocess.call(['echo', data], shell=False)
+    return {"updated": True, "direction": requested}

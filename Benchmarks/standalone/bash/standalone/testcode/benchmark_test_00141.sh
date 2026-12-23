@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_menus() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+merge_timesheets() {
+  user_input="$HTTP_ACCEPT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  printf '%s' "$data" | openssl dgst -blake2b512
 }
 
-update_menus "$@"
+merge_timesheets "$@"

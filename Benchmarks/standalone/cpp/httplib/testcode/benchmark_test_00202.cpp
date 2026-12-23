@@ -2,18 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <map>
+#include <vector>
+#include <memory>
 #include "httplib.h"
 
-void restore_grants(const httplib::Request &req, httplib::Response &res)
+void list_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::cout << *_found << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "sort order=" << _opt_owner.get() << '\n';
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = nullptr;
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _buf.data() << std::endl;
     res.set_content("ok", "text/plain");
 }

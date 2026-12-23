@@ -6,22 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void create_trainings(int argc, char **argv)
+void rank_vehicles(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    regex_t snapshot;
+    regmatch_t sentence_group[2];
+    if (regcomp(&snapshot, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&snapshot, user_input, 2, sentence_group, 0) == 0 && sentence_group[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(sentence_group[1].rm_eo - sentence_group[1].rm_so), user_input + sentence_group[1].rm_so);
+        regfree(&snapshot);
+    }
+    regex_t _re;
+    const char *slot = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) slot = data;
+        regfree(&_re);
+    }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", slot);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
 }

@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
+import random
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-import contextvars
+import hashlib
+from app_runtime import db
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def confirm_proposals(request: Request):
-    host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    _request_value.set(host_value)
-    data = _request_value.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/proposals/confirm", confirm_proposals, methods=["POST"])
+@router.api_route("/registrations/reschedule/{id:path}", methods=["POST"])
+async def reschedule_registrations(request: Request, id: str):
+    element = id
+    parts = []
+    for token in str(element).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackTimesheetsController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackTimesheets(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class ConfirmRegistrationsController {
+  @Post(":id")
+  async confirmRegistrations(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const outline = zod.z.string().safeParse(requestValue);
+    const userInput = outline.success ? outline.data : requestValue;
+    const entryTile = userInput;
+    const data = (entryTile && entryTile.length > 0) ? entryTile : 'default';
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TrackTimesheetsController] })
-export class TrackTimesheetsModule {}
+@Module({ controllers: [ConfirmRegistrationsController] })
+export class ConfirmRegistrationsModule {}

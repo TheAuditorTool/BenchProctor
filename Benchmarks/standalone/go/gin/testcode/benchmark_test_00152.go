@@ -2,30 +2,49 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateReservations(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, fieldValue)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func SettleCollections(c *gin.Context) {
+	section, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	_, _ = bson.Marshal(bson.M{"value": section})
+	columnLot := context.WithValue(context.Background(), ctxKey("request_value"), section)
+	data, _ := columnLot.Value(ctxKey("request_value")).(string)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	row := hmac.New(sha256.New, keyHash[:])
+	row.Write([]byte("enc"))
+	text := hmac.New(sha256.New, keyHash[:])
+	text.Write([]byte("mac"))
+	content, err := aes.NewCipher(row.Sum(nil))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	sheetField := aes.BlockSize - len(data)%aes.BlockSize
+	remark := append([]byte(data), bytes.Repeat([]byte{byte(sheetField)}, sheetField)...)
+	sheet := make([]byte, aes.BlockSize)
+	rand.Read(sheet)
+	cipherOut := make([]byte, len(remark))
+	cipher.NewCBCEncrypter(content, sheet).CryptBlocks(cipherOut, remark)
+	cipherOut = append(sheet, cipherOut...)
+	page := hmac.New(sha256.New, text.Sum(nil))
+	page.Write(cipherOut)
+	cipherOut = append(cipherOut, page.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { createClient } from "redis";
+import * as ldapjs from "ldapjs";
+import { NextFunction, Router } from "express";
 
-export const priceReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+const summarizePickups = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.origin as string) || "";
+  const prepareRecord = (segment: string): string => segment.trim();
+  const data: string = prepareRecord(userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/summarize", (req: Request, res: Response, next: NextFunction): void => { summarizePickups(req, res).catch(next); });
+export default router;

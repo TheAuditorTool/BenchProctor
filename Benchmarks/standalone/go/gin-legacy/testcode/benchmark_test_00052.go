@@ -2,33 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewPrescriptions(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, originValue)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+func ReassignPositions(c *gin.Context) {
+	snapshot := c.GetHeader("X-Custom-Header")
+	_ = jwt.MapClaims{"value": snapshot}
+	var data string
+	if len(snapshot) > 0 {
+		data = snapshot
+	} else {
+		data = "default"
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	c.Data(200, "text/plain", usage)
+}
+
+func registerReassignPositions(r gin.IRouter) {
+	r.Group("/positions").POST("/reassign", ReassignPositions)
 }

@@ -2,38 +2,34 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func PriceAccounts(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := acceptForm(submissionForm{payload: headerValue, size: len(headerValue)})
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func AssignAddresses(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(element, "omitempty")
+	data := acceptForm(submissionForm{payload: element, size: len(element)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	textSlip, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	piece := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	outline := append([]byte(data), bytes.Repeat([]byte{byte(piece)}, piece)...)
+	tile := make([]byte, blowfish.BlockSize)
+	rand.Read(tile)
+	cipherOut := make([]byte, len(outline))
+	cipher.NewCBCEncrypter(textSlip, tile).CryptBlocks(cipherOut, outline)
+	cipherOut = append(tile, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

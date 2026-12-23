@@ -6,14 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void archive_loans(int argc, char **argv)
+void schedule_badges(int argc, char **argv)
 {
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("showing width %ld\n", 1000 / _opt_n);
     const char *user_input = (argc > 1) ? argv[1] : "";
     setenv("APP_REQUEST_VALUE", user_input, 1);
     const char *data = getenv("APP_REQUEST_VALUE");
     if (data == NULL) data = "";
-    char _dst[32] = "greeting: ";
-    if (strlen(_dst) + strlen(data) < sizeof(_dst)) strcat(_dst, data);
-    printf("%s\n", _dst);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
 }

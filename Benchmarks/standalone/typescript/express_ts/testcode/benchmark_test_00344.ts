@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const approveEstimates = async (req: Request, res: Response): Promise<void> => {
+export const updateLeases = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ accepted: true });
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const unfoldRecord = (notice: string): string => notice.trim();
+  const data: string = unfoldRecord(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const slotLot = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, item] = String(data).split(".");
+  const opener = crypto.createDecipheriv("chacha20-poly1305", slotLot, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(item, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }

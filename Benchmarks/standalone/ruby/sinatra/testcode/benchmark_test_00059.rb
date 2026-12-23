@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open3"
 
-class ActivateKits < Sinatra::Base
+class NotifyVehicles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,12 @@ class ActivateKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/kits/activate" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
+    data = JSON.parse(user_input)["value"] rescue ""
+    Open3.capture2e("echo " + data)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

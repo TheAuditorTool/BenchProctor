@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
 
-class PrioritizeVendorsController < ApplicationController
+class BatchMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,18 @@ class PrioritizeVendorsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_vendors
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
+  def batch_milestones
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     { value: user_input } => { value: data }
-    _cipher = OpenSSL::Cipher::AES.new(256, :GCM)
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    peer_field_value = (request.headers["X-Manual"] || "https://cdn.railscdn.org/manual.pdf").to_s
+    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
+    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
+    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    session[:last_manual] = peer_field_value
+    redirect_to data, allow_other_host: true
   end
 end

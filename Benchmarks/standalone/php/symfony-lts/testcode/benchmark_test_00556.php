@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'collections_', path: '/collections')]
-class ApproveCollectionsController
+class ResumeEventsController
 {
-    #[Route('/approve', methods: ['POST'])]
-    public function approveCollections(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = sprintf('%s', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

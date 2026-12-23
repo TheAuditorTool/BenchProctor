@@ -2,24 +2,39 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
 	"net/http"
-	"strings"
+	texttemplate "text/template"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-type ReopenLeasesHandler struct{}
-
-func (ReopenLeasesHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func BatchEvents(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	signoff := c.GetHeader("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
 	}
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+	var remark bytes.Buffer
+	if err := goldmark.New().Convert([]byte(signoff), &remark); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	signoffProcessed := remark.String()
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
+}
+
+func registerBatchEvents(r gin.IRouter) {
+	r.Group("/events").POST("/batch", BatchEvents)
 }

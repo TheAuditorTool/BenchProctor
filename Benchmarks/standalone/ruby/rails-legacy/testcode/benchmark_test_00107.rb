@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "rexml/document"
 
-class NotifyCoursesController < ApplicationController
+class ReopenSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,17 @@ class NotifyCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_courses
-    user_input = request.body.read
+  def reopen_surveys
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    render json: { found: !account.nil? }
+    eval(data)
+    render json: { status: "ok", compact: peer_parsed_bool }
   end
 end

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "dry/schema"
 
-class PublishChannelsController < ApplicationController
+class ConfirmShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,14 @@ class PublishChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_channels
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + user_input.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def confirm_shifts
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    peer_field_value = (request.headers["X-Region"] || "main").to_s
+    piece = ActiveRecord::Base.lease_connection.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM regions WHERE code = :code", { code: peer_field_value }]))
+    user = ActiveRecord::Base.lease_connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
+    render json: { region: piece, user: user }
   end
 end

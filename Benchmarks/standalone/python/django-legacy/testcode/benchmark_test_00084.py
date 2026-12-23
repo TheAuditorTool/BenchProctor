@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+import jsonschema
 
 
-def reserve_reviews(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = re.fullmatch(r'(.*)', str(forwarded_host), re.DOTALL).group(1)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return JsonResponse({"saved": True})
+def reserve_drivers(request):
+    extent = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    arrange_part = lambda chunk_slip: chunk_slip.strip()
+    data = arrange_part(extent)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

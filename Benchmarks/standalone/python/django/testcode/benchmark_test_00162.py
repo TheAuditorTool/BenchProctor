@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap
 import os
-import re
-import jsonschema
+import json
+from pydantic import create_model
+from app_runtime import db
 
 
-def estimate_proposals(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(forwarded_host), re.DOTALL).group(1)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+def tally_vendors(request):
+    requested = request.GET.get('manifest', 'config.json')
+    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
+    heading = json.loads(request.body or b'{}').get('payload', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = ' '.join(str(heading).split())
+    os.unlink('/var/app/data/' + str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("proposals/estimate", estimate_proposals, name="proposals-estimate"),
-]

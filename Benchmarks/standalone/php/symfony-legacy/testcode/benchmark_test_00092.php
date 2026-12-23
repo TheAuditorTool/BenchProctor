@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class EstimateTicketsController
+class PinRefundsController
 {
-    public function __invoke(Request $request)
+    public function pinRefunds(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$userInput], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $snapshot = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $snapshot . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

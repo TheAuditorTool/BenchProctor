@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "stringio"
 
-class BatchLeases < Sinatra::Base
+class RestoreContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,21 @@ class BatchLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/leases/batch") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
+    end
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", user_input.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

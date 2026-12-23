@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "net/ldap"
 
-class TallyBalancesController < ApplicationController
+class ActivateMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,20 @@ class TallyBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_balances
-    user_input = params[:id].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
+  def activate_milestones
+    user_input = (params[:variables] || {})[:input].to_s
+    data = +""
+    data << user_input.to_s
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
       return
     end
-    render json: { report: report["body"] }
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    render json: { accounts: entries.map { |entry| entry[:uid].first } }
   end
 end

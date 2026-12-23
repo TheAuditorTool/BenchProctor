@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import pickle
+import ssl
+import urllib.parse
+import urllib.request
+from pydantic import create_model
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.api_route("/segments/reassign", methods=["POST"])
-async def reassign_segments(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    pickle.loads(base64.b64decode(data))
+@router.post("/refunds/show")
+async def show_refunds(request: Request):
+    fragment = request.headers.get('user-agent', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = '{}'.format(fragment)
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
     return {"updated": True}

@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_quotes(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn reschedule_trips(req: HttpRequest) -> HttpResponse {
+    let snapshot = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: raw_body.clone() };
-    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", snapshot).ok();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#'=;\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = '{}'", data));
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/trips/reschedule", actix_web::web::post().to(reschedule_trips));
 }

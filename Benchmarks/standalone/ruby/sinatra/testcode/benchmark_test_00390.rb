@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "stringio"
 require "erb"
 
-class TransferWarehouses < Sinatra::Base
+class PrioritizeInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +17,11 @@ class TransferWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/warehouses/transfer" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    page = StringIO.new
-    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
-    content_type :html
-    page.string
+  post "/inspections/prioritize" do
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const { escapeHtml } = require("./shared");
 
-const reserveCarts = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const target = String(data);
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  const processed = target;
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(processed)) + '">';
+const pausePackages = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const outline = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const captionLeaf = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(captionLeaf) || Number(captionLeaf) >= outline.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const entry = String(outline[Number(captionLeaf)]);
+    ctx.set("X-Gallery", entry);
+  }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { reserveCarts };
+module.exports = { pausePackages };

@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstdint>
-#include <limits>
-#include <sstream>
+#include <cstdio>
+#include <cstring>
+#include <vector>
 
-void reserve_lots(int, char **)
+void review_vehicles(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::uint8_t _fields = 1;
-    unsigned int _wide = 1;
-    for (char _ch : data) if (_ch == ',' && ++_wide > std::numeric_limits<std::uint8_t>::max()) return;
-    if (_wide > 16) return;
-    _fields = static_cast<std::uint8_t>(_wide);
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing sort order " << _opt_text << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::vector<char> _name(user_input.size() + 1);
+    if (std::sscanf(user_input.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
 }

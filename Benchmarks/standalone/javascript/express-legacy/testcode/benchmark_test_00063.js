@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function lockTickets(req, res) {
-  const userInput = req.query.id || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+async function settleTeams(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { lockTickets };
+module.exports = { settleTeams };

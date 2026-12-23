@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import requests
+from urllib.parse import urlparse
 import re
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-def lock_carriers(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_carriers',)) or {'value': ''})['value']
-    data, _sep, _rest = str(stored_value).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+def notify_channels(request):
+    page = request.body.decode('utf-8')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = '{}'.format(page)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.head(str(data), allow_redirects=False, timeout=5)
     return JsonResponse({"saved": True})
-
-
-def store_lock_carriers(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_carriers', draft))
-    return JsonResponse({'saved': True}, status=200)

@@ -34,15 +34,16 @@ public class BenchmarkTest00238 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateDepartments(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = String.join(" ", pathValue.split("[ \\t]+"));
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    public Response holdDispatches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.util.List<String> passageItem = new java.util.ArrayList<>();
+        for (String part : remark.split(",")) { passageItem.add(part.trim()); }
+        String data = String.join(",", passageItem);
+        Object codeResult = new jakarta.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/articles")
 @Validated
 public class BenchmarkTest00508 {
     @InitBinder
@@ -29,18 +28,18 @@ public class BenchmarkTest00508 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/restore", name = "articles.restore", consumes = "text/plain")
-    public void restoreArticles(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data;
-        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
-        else { data = rawData; }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String auditEntry = boundedVal.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    @GetMapping("/prices/update")
+    public void updatePrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = host != null ? host : "";
+        java.util.Map<String, String> textRow = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        textRow.putAll(java.util.Map.of("value", outline));
+        String data = textRow.get("value");
+        int chunkCount = Integer.parseInt(data);
+        int sample;
+        try { sample = Math.multiplyExact(chunkCount, 64); }
+        catch (ArithmeticException readIssue) { response.sendError(422, "spool too large"); return; }
+        byte[] spoolBuffer = new byte[sample];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

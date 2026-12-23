@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const suspendAppointments = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const restoreSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const fragment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const phraseExtent = fs.openSync("/dev/urandom", "r");
+  const block = Buffer.alloc(16);
+  fs.readSync(phraseExtent, block, 0, 16, null);
+  fs.closeSync(phraseExtent);
+  const token = Array.from(block, (posting) => fragment[posting % fragment.length]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/appointments/suspend", suspendAppointments);
-module.exports = router;
+module.exports = { restoreSubscriptions };

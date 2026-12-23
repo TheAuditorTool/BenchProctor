@@ -2,25 +2,60 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferRewards(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+type CreateLotsHandler struct{}
+
+func (CreateLotsHandler) handle(c *gin.Context) {
+	avatar := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
+	avatarParsedURL, err := url.Parse(avatar)
+	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
 	}
-	upstream := upstreams[hostValue]
-	if upstream != nil {
-		upstreamHost := upstream.Host
-		c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
-	} else {
-		c.String(http.StatusNotFound, "unknown service")
+	avatarOriginPort := avatarParsedURL.Port()
+	if avatarOriginPort == "" {
+		switch avatarParsedURL.Scheme {
+		case "https":
+			avatarOriginPort = "443"
+		case "http":
+			avatarOriginPort = "80"
+		}
 	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
+		avatarAsset.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	posting := c.GetHeader("Origin")
+	_ = validator.New().Var(posting, "omitempty")
+	data := strings.ReplaceAll(posting, "\x00", "")
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

@@ -6,16 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class DetailForecastsController
+#[Route('/courses/activate', methods: ['POST'])]
+class ActivateCoursesController
 {
-    #[Route(path: '/forecasts/detail', name: 'forecasts_detail', methods: ['POST'])]
-    public function detailForecasts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $clause = (int) $userInput;
+        $segmentSheet = (int) ($clause + 1);
+        return new JsonResponse(['allocated' => $segmentSheet], 200);
     }
 }

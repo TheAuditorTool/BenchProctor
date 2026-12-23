@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
-from fastapi.responses import JSONResponse
+import io
+import defusedxml.ElementTree
+from fastapi import Form
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/suspend")
-async def suspend_warehouses(request: Request):
-    origin_value = request.headers.get('origin', '')
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+@router.post("/budgets/summarize")
+async def summarize_budgets(request: Request, field: str = Form('')):
+    requested = request.query_params.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    memo = io.StringIO()
+    memo.write(str(field_value))
+    data = memo.getvalue()
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return {"updated": True, "filters": requested}

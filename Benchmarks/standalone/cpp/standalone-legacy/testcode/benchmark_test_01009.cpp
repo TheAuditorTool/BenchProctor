@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <cstdio>
+#include <libpq-fe.h>
 
-void split_installments(int argc, char **argv)
+void split_subscriptions(int argc, char **argv)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    char *_rejected = nullptr;
-    if (std::strchr(_p, ';') != nullptr) { _rejected = _p; _p = nullptr; }
-    delete[] _p;
-    delete[] _rejected;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    const char *column[1] = { data.c_str() };
+    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, column, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
 }

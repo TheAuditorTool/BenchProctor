@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from django.http import HttpResponse
-import markdown
-import bleach
-from app_runtime import db
+import re
+from marshmallow import Schema, fields
 
 
-def rank_installments(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_installments',)) or {'value': ''})['value']
-    data, _sep, _rest = str(stored_value).partition('\x00')
-    about_text = request.GET.get('about_text', '')
-    if about_text:
-        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
+def deliver_page(topic):
+    def condense_record():
+        return topic.strip()
+    return condense_record
 
-
-def store_rank_installments(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_installments', draft))
-    return JsonResponse({'saved': True}, status=200)
+def pause_facilities(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    panel_tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    panel_tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel_tile})['value']
+    sample = deliver_page(panel_tile)
+    data = sample()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return JsonResponse({"saved": True, "order_by": requested})

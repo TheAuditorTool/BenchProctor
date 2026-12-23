@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 
-async function unlockSeasons(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockSeasons"])).rows[0]?.value ?? "");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+async function createShifts(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = `${userInput}`;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-async function storeUnlockSeasons(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockSeasons", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = unlockSeasons;
-module.exports.storeUnlockSeasons = storeUnlockSeasons;
+module.exports = (app) => {
+  app.route("/shifts/create").post((req, res, next) => createShifts(req, res).catch(next));
+};

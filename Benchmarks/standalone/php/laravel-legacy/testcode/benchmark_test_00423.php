@@ -3,29 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-enum EstimateVenuesBillingCycle: string
+class PinDonationsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function pinDonations(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class EstimateVenuesController
-{
-    public function estimateVenues(Request $request)
-    {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $cycle = EstimateVenuesBillingCycle::tryFrom((string)$data);
-        if ($cycle === null) { return response()->json(['error' => 'unknown billing cycle'], 400); }
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Caption', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

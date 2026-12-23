@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+import requests
 
 
-def batch_deposits(request):
-    user_id = request.GET.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
-    return JsonResponse({"saved": True})
+def schedule_branches(request):
+    listing = request.FILES['upload'].name
+    paragraph_unit = 'json' if str(listing).lstrip().startswith('{') else 'text'
+    match paragraph_unit:
+        case 'json':
+            data = str(listing).strip()
+        case _:
+            data = str(listing)
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
+    return JsonResponse({"saved": True, "currency": requested})

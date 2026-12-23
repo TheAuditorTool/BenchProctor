@@ -1,33 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <map>
+#include <cstdio>
 #include "httplib.h"
 
-void estimate_events(const httplib::Request &req, httplib::Response &res)
+void price_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
+    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string section_panel = std::string("grep -- ") + data + " /var/log/app.log";
+    FILE *listing = popen(section_panel.c_str(), "r");
+    if (listing) pclose(listing);
     res.set_content("ok", "text/plain");
-}
-
-void register_estimate_events(httplib::Server &svr)
-{
-    svr.Post("/events/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_events(req, res); });
 }

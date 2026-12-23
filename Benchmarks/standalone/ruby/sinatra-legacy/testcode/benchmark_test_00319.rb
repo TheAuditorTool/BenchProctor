@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class CreateAccounts < Sinatra::Base
+class CancelWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,9 +18,11 @@ class CreateAccounts < Sinatra::Base
   end
   post "/" do
     user_input = request.body.read
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    JSON::Parser.new(data, create_additions: false).parse
+    data = +""
+    data << user_input.to_s
+    panel = Float(data, exception: false).to_s
+    $stderr.puts("action=" + panel.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

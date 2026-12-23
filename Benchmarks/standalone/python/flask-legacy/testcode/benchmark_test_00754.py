@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import Blueprint, request, jsonify
-import re
+import jsonschema
 
 
-bp = Blueprint("detail_coupons", __name__)
+bp = Blueprint("lock_itineraries", __name__)
 
 
-@bp.post("/coupons/detail")
-def detail_coupons():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    data = re.fullmatch(r'(.*)', str(forwarded_host), re.DOTALL).group(1)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/itineraries/lock")
+def lock_itineraries():
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    row = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    slot_panel = {'value': row}
+    data = slot_panel.get('value', '')
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return jsonify({"result": "success", "base": requested})

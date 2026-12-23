@@ -1,13 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_customers() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:0:1048576}"
-  _bool_re='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
-  parsed_bool="$data"
-  printf 'user action: %s\n' "$parsed_bool" | tee -a /var/app/data/audit.log > /dev/null
+update_locations() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="$(cat /etc/app/config)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _hash=$(printf '%s' "$data" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-pin_customers "$@"
+update_locations "$@"

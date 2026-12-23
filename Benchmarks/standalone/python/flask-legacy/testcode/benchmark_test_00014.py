@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("archive_donations", __name__)
+bp = Blueprint("approve_estimates", __name__)
 
 
-@bp.post("/archive", endpoint="donations_archive")
-def archive_donations():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/estimates/approve")
+def approve_estimates():
+    page = request.headers.get('Authorization', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = str(page).replace('\x00', '')
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success"})

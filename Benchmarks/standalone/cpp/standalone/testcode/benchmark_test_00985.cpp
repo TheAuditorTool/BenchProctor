@@ -4,44 +4,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
 
-void notify_inspections(int, char **)
+void update_bids(int, char **)
 {
-    const char *user_input_env = std::getenv("DOTENV_VAR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { std::cerr << "salt generator unavailable" << std::endl; return; }
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _pre[32];
-    unsigned int _pre_len = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(_pwctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_pwctx, _pre, &_pre_len);
-    EVP_MD_CTX_free(_pwctx);
-    unsigned char _pre64[64];
-    EVP_EncodeBlock(_pre64, _pre, static_cast<int>(_pre_len));
-    unsigned char _dk[32];
-    if (EVP_PBE_scrypt(reinterpret_cast<const char *>(_pre64), std::strlen(reinterpret_cast<const char *>(_pre64)), _salt, sizeof(_salt), 131072, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) { std::cerr << "password hashing failed" << std::endl; return; }
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "scrypt$131072$8$1$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const int fragment = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(fragment > 0 ? static_cast<std::string::size_type>(fragment) : 0, '\0');
+    if (fragment > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
 }

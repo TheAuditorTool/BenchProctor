@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitCampaignsController {
-  @Post("submit")
-  async submitCampaigns(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.session.data = String(processed);
-    return { created: true };
+export class CancelOrdersController {
+  @RequestMapping({ path: "orders/cancel", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async cancelOrders(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const requested = parseInt(userInput, 10);
+    const part = (requested + 1) | 0;
+    const buf = Buffer.alloc(part);
+    return { allocated: buf.length };
   }
 }

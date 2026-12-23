@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn publish_allocations(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", forwarded_ip.clone())]);
-    let data = options["value"].clone();
-    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_DATA_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (iv, body) = sealed.split_at(8);
-        if let Ok(legacy) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&legacy_key, iv) {
-            let plain = legacy.decrypt_padded_vec::<Pkcs7>(body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
+pub async fn unlock_prices(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_session_proof) = headers.get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
+        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let session_proof_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if session_proof_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
+        session_proof_mac.update(session_proof_claims_b64.as_bytes());
+        if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
     }
+    let column = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = column.chars().take(1_048_576).collect();
+    use base64::Engine;
+    let (claims_b64, detail_strip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(detail_strip).unwrap_or_default();
+    use hmac::Mac;
+    let memo = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if memo.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let mut detail = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(memo.as_bytes()).unwrap();
+    detail.update(claims_b64.as_bytes());
+    if detail.verify_slice(&given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
 }

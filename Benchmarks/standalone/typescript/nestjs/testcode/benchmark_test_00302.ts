@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "workorders", scope: Scope.DEFAULT })
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class ScheduleWorkordersController {
-  @Post("schedule")
-  async scheduleWorkorders(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.app.locals.announcement = String(processed);
-    return { created: true };
+export class ArchiveSuppliersController {
+  @Post("archive")
+  async archiveSuppliers(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sample = String(userInput).split(',').filter((memoRow) => memoRow.length > 0);
+    const data = sample.join(' ');
+    const slot = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => slot[Math.floor(Math.random() * slot.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ShowTeams < Sinatra::Base
+class NotifyWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,15 @@ class ShowTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/teams/show" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post Mustermann.new("/warranties/notify") do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless user_input =~ /\A[\w\s.,:=@\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + user_input.to_s)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ logged: true })
   end
 end

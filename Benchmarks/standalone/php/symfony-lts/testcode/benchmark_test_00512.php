@@ -6,19 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class CancelBenefitsController
+class PlanMilestonesController
 {
-    #[Route(path: '/benefits/cancel', name: 'benefits_cancel', methods: ['POST'])]
-    public function cancelBenefits(Request $request)
+    #[Route(path: '/milestones/plan', name: 'milestones_plan', methods: ['POST'])]
+    public function planMilestones(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
-        $status = pclose($shell);
-        return new JsonResponse(['exit_status' => $status], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $excerpt = ['value' => $userInput];
+        $data = $excerpt['value'] ?? '';
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

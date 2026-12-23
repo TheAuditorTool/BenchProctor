@@ -2,32 +2,45 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishShifts(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(originValue)[1]
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+type ExtendReservationsHandler struct{}
+
+func (ExtendReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, part, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	dialURL, dialErr := url.Parse(processed)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	outlineLeaf := part.Filename
+	_ = (&yaml.Node{}).Encode(outlineLeaf)
+	var data string
+	if outlineLeaf != "" {
+		data = outlineLeaf
+	}
+	var paragraph int
+	if _, err := fmt.Sscanf(data, "%d", &paragraph); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	section := strconv.Itoa(max(0, min(paragraph, 2147483647)))
+	const exportRecordSize = 512
+	const card = 10000
+	recordCount, err := strconv.ParseInt(section, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > card {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
+		return
 	}
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerExtendReservations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reservations/extend", ExtendReservationsHandler{})
 }

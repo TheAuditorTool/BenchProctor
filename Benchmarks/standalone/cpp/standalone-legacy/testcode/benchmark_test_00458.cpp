@@ -3,10 +3,11 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <sstream>
+#include <limits>
 
-void pin_campaigns(int, char **)
+void suspend_balances(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,16 +17,19 @@ void pin_campaigns(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    std::istringstream _terms(data);
-    std::string _tok;
-    long _total = 0;
-    while (std::getline(_terms, _tok, ',')) {
-        long _term = std::strtol(_tok.c_str(), nullptr, 10);
-        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
-        _total += _term;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::cout << "sum=" << _total << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(_parsed);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
 }

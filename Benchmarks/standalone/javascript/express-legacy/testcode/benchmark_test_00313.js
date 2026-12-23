@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const zod = require("zod");
 
-async function transferLeads(req, res) {
-  const userInput = req.headers.accept || "";
-  const data = `${userInput}`;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
-  res.json({ done: true });
+async function reserveCarts(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentence = userInput;
+  const data = (sentence && sentence.length > 0) ? sentence : 'default';
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = { transferLeads };
+module.exports = { reserveCarts };

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "socket"
+require "open-uri"
 
-class ReassignFleets < Sinatra::Base
+class EstimateChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,12 @@ class ReassignFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fleets/reassign" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post Mustermann.new("/channels/estimate") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    target_uri = URI.parse(user_input.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !user_input.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = user_input
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(target_url.to_s).host, 8125) }
+    data = "%s" % user_input
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ size: body.bytesize })
   end
 end

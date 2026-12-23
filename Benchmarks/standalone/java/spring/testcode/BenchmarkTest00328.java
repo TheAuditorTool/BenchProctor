@@ -28,18 +28,24 @@ public class BenchmarkTest00328 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/fulfillments/activate", "/fulfillments/activate/"}, consumes = "application/xml")
-    public void activateFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        if (xmlValue.length() > 65536) { data = xmlValue.substring(0, 65536); }
-        else { data = xmlValue; }
-        byte[] entropy = new byte[8];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 8); }
-        int otpCode = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(entropy).getLong(), 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    record CasebookField(String payload) {
+        CasebookField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @PostMapping({"/appointments/tally", "/appointments/tally/"})
+    public void tallyAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        CasebookField payload = new CasebookField(phrase);
+        String data = payload.payload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
+        java.util.Map<String, String> clauseColumn = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String tile = clauseColumn.get(sideRequested);
+        if (tile == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + tile + ">; rel=\"related\"");
+        java.util.Map<String, String> quote = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String detail = quote.get(data);
+        if (detail == null) { response.sendError(400, "unknown destination"); return; }
+        new org.springframework.web.servlet.view.RedirectView(detail).render(java.util.Map.of(), request, response);
     }
 }

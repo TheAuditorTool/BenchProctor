@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <cstdlib>
 #include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void archive_reviews(const httplib::Request &req, httplib::Response &res)
+struct SummarizeProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Cookie");
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    std::string _body;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
-        close(_sfd);
-    }
-    close(_datadir);
-    res.set_content(_body, "application/octet-stream");
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const int sheet = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int column_batch = static_cast<int>(_parsed);
+    int remark = column_batch * sheet;
+    void *quote = nullptr;
+    if (posix_memalign(&quote, 64, static_cast<std::size_t>(remark)) == 0) std::free(quote);
+    res.set_content("ok", "text/plain");
 }

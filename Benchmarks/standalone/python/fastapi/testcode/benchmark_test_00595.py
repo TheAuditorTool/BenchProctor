@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import json
 from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/rewards/archive", methods=["POST"])
-async def archive_rewards(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
+async def price_warranties(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(host_value)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+    referer_value = _request_doc['value']
+    field = []
+    for subject_card in str(referer_value).split(','):
+        field.append(subject_card.strip())
+    data = ','.join(field)
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

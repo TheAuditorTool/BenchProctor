@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
 
-void suspend_trips(int, char **)
+void rank_rosters(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string memo;
+    for (char _c : data) {
+        if (_c == '&') memo += "&amp;";
+        else if (_c == '<') memo += "&lt;";
+        else if (_c == '>') memo += "&gt;";
+        else memo.push_back(_c);
     }
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    const int _need = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (_need < 0) return;
-    std::vector<char> _dst(static_cast<std::size_t>(_need) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + memo + "\">" + memo + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
 }

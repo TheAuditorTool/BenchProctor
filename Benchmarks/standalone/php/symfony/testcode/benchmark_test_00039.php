@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'ratings_', path: '/ratings')]
-class RankRatingsController
+class ApproveAllocationsController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankRatings(Request $request)
+    #[Route(path: '/allocations/approve', name: 'allocations_approve', methods: ['POST'])]
+    public function approveAllocations(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = explode(',', $userInput);
+        $data = implode(' ', $part);
+        $sentenceUnit = array_map('intval', explode(',', (string) $data));
+        $segment = (int) (array_sum($sentenceUnit) * 1999);
+        return new JsonResponse(['order_total_cents' => $segment], 200);
     }
 }

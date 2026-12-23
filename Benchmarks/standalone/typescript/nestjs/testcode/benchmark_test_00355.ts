@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,24 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("contracts")
 @UseFilters(FailureFilter)
-export class TrackSuppliersController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async trackSuppliers(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = mf || "";
+export class PublishContractsController {
+  @Post("publish")
+  @UseInterceptors(FileInterceptor("file"))
+  async publishContracts(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("Refresh", "0; url=" + String(processed)).end(); return;
+    const phrase = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(phrase)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", phrase);
+    console.info("user action: " + String(userInput));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TrackSuppliersController] })
-export class TrackSuppliersModule {}

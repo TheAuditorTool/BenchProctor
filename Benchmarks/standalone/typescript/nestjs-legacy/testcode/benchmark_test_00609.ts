@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import { Logger } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller({ path: "tenants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailAddressesController {
-  @Post("detail")
-  async detailAddresses(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class ShowTenantsController {
+  @Post("show/:id")
+  async showTenants(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const sentence = zod.z.string().safeParse(requestValue);
+    const userInput = sentence.success ? sentence.data : requestValue;
+    const entryColumn = userInput;
+    const data = (entryColumn && entryColumn.length > 0) ? entryColumn : 'default';
+    const note = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Logger.log("user action: " + String(note), "AuditTrail");
     return { created: true };
   }
 }

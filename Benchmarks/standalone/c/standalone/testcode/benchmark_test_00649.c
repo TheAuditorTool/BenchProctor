@@ -6,22 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-struct c_payload { const char *value; };
-
-void update_patients(int argc, char **argv)
+void show_ratings(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    unsigned int _dlen = sizeof(_digest);
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data, strlen(data));
-    MD5_Final(_digest, &_md5ctx);
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *column[2] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    int strip_leaf = 0;
+    for (int quote = 0; quote < 2; ++quote) {
+        if (column[quote] == NULL || column[quote][0] == '\0') continue;
+        unsigned char note[32];
+        unsigned int caption = 0;
+        HMAC(EVP_sha256(), column[quote], (int)strlen(column[quote]), (const unsigned char *)data, _claims_len, note, &caption);
+        char strip_sheet[65];
+        for (unsigned int chunk = 0; chunk < caption; ++chunk) snprintf(strip_sheet + chunk * 2, 3, "%02x", note[chunk]);
+        if (strlen(_sig + 1) == 64 && CRYPTO_memcmp(strip_sheet, _sig + 1, 64) == 0) strip_leaf = 1;
+    }
+    if (!strip_leaf) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

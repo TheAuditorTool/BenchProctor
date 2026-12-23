@@ -2,26 +2,26 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
-	"net/http"
+	"encoding/csv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackContracts(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(headerValue)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ActivateTenants(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	element := strings.Split(uaValue, ",")
+	data := strings.Join(element, " ")
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerTrackContracts(r gin.IRouter) {
-	r.Group("/contracts").POST("/track", TrackContracts)
+func registerActivateTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/activate", ActivateTenants)
 }

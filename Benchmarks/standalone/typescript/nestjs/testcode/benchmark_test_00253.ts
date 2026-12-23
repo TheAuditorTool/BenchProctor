@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -15,22 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class SplitUnitsController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitUnits(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ScheduleBudgetsController {
+  @Post("schedule")
+  async scheduleBudgets(@Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-    return { created: true };
+    const scopeParam = String(scopeQuery ?? "own");
+    if (scopeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+    const data = String(userInput).replace(/\u0000/g, "");
+    const snapshot: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const itemBlock = String(data).trim();
+    if (!/^[0-9]+$/.test(itemBlock) || Number(itemBlock) >= snapshot.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const text = String(snapshot[Number(itemBlock)]);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(text)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [SplitUnitsController] })
-export class SplitUnitsModule {}

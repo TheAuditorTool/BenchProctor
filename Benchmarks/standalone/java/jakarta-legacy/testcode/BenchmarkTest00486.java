@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,16 +35,16 @@ public class BenchmarkTest00486 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockWarranties(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", headerValue);
-        String data = fields.getOrDefault("value", "");
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response tallyVisits(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = java.util.Arrays.stream(cell.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sheetStrip = java.nio.file.Paths.get(data).normalize().toString();
+        Files.delete(Paths.get("/var/app/data/" + sheetStrip));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

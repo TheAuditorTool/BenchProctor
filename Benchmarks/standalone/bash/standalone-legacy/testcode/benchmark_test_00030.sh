@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_leases() {
-  user_input="$HTTP_ACCEPT"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+estimate_benefits() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  quote=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^locale=//p' | head -n 1`
+  quote="${quote:-en_US}"
+  topic_line='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$quote" =~ $topic_line ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "locale=$quote"
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-assign_leases "$@"
+estimate_benefits "$@"

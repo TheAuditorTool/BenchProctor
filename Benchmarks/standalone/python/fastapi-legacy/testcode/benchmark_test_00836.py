@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
+import logging
 from fastapi.responses import JSONResponse
-import io
-import jwt
+import json
+import re
 
+
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/products/batch")
-async def batch_products(request: Request, field: str = Form('')):
-    field_value = field
-    buffer = io.StringIO()
-    buffer.write(str(field_value))
-    data = buffer.getvalue()
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.api_route("/timesheets/detail", methods=["POST"])
+async def detail_timesheets(request: Request):
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    note_record = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = str(note_record).replace('\x00', '')
+    logging.info('User action: ' + str(data))
+    return {"updated": True, "sort": requested}

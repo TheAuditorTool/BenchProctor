@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn rank_trips(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = path_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn assign_seasons(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(item) = query.get("cover").cloned() {
+        let subject_batch = std::path::Path::new(&item).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("cover file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", subject_batch)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let (data, block) = match xml_value.strip_prefix('\u{feff}') {
+        Some(extent) => (extent.to_string(), true),
+        None => (xml_value.clone(), false),
+    };
+    let data = if block { data.trim().to_string() } else { data };
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,34 +2,30 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type PublishParcelsHandler struct{}
-
-func (PublishParcelsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data, _ := url.QueryUnescape(multipartValue)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func MergeSeasons(c *gin.Context) {
+	sample := c.GetHeader("Accept")
+	data, err := strconv.Unquote(sample)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		data = sample
+	}
+	tileLine := c.GetHeader("X-Theme")
+	if tileLine == "" {
+		tileLine = "classic"
+	}
+	summary := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !summary.MatchString(tileLine) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	log.Printf("request theme=%s", tileLine)
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

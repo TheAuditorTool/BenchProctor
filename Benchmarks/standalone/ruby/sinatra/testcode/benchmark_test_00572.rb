@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ShowPrescriptions < Sinatra::Base
+class TrackPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +18,15 @@ class ShowPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prescriptions/show" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    matches = DB[:users].where(Sequel.lit("name = '#{processed}'")).to_a
+  post Mustermann.new("/pickups/track") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    quote = user_input.to_s.split(',', -1)
+    title_field = []
+    title_field << quote.shift.strip until quote.empty?
+    data = title_field.join(',')
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ digest: digest })
   end
 end

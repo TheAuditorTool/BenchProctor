@@ -3,19 +3,30 @@ package testcode
 
 import (
 	"context"
-	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeReturnsHandler struct{}
-
-func (MergeReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := fmt.Sprintf("%.65536s", forwardedIP)
+func DetailProjects(w http.ResponseWriter, r *http.Request) {
+	quote := r.URL.Query().Get("region")
+	if quote == "" {
+		quote = "emea"
+	}
+	passageStrip := validator.New()
+	passageStrip.RegisterValidation("schema", func(item validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(item.Field().String())
+	})
+	if err := passageStrip.Var(quote, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Region", quote)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.ReplaceAll(headerValue, "\x00", "")
 	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /returns/merge", MergeReturnsHandler{})
 }

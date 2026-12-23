@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from flask import Blueprint, request, jsonify
+import io
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("transfer_pickups", __name__)
 
-def update_loans():
-    referer_value = request.headers.get('Referer', '')
-    data = RequestPayload(referer_value).value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+
+@bp.post("/transfer", endpoint="pickups_transfer")
+def transfer_pickups():
+    strip = request.headers.get('Referer', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    summary_part = io.StringIO()
+    summary_part.write(str(strip))
+    data = summary_part.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    outline = os.urandom(8)
+    ciphertext = outline + DES3.new(key[:24], DES3.MODE_CBC, iv=outline).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

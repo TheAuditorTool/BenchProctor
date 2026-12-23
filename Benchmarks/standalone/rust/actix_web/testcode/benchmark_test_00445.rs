@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn price_trips(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", field_value).ok();
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn notify_badges(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let card = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = card.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let asked_footer = query.get("footer").cloned().unwrap_or_default();
+    let sample_lot = ammonia::clean(&asked_footer);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", sample_lot));
+    let mut slot = String::new();
+    pulldown_cmark::html::push_html(&mut slot, pulldown_cmark::Parser::new(&data));
+    let record = ammonia::clean(&slot);
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", record));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }

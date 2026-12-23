@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from http.cookies import Morsel
-from flask import make_response
-from flask import request, jsonify
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class RescheduleFacilities(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        if auth_header:
-            data = auth_header
-        else:
-            data = ''
-        morsel = Morsel()
-        morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-        morsel['httponly'] = True
-        morsel['samesite'] = 'Strict'
-        morsel['path'] = '/'
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', morsel.OutputString())
-        return resp
+bp = Blueprint("pin_vouchers", __name__)
+
+
+@bp.post("/pin", endpoint="vouchers_pin")
+def pin_vouchers():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    page = io.StringIO()
+    page.write(str(field_value))
+    data = page.getvalue()
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return jsonify({"result": "success", "filters": requested})

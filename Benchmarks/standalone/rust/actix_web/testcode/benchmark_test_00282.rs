@@ -2,28 +2,22 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn reconcile_coupons(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+pub async fn reschedule_badges(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let piece = {
+        let mut item_part = String::new();
+        if let Some(Ok(mut element)) = payload.next().await {
+            let mut passage: Vec<u8> = Vec::new();
+            while let Some(Ok(panel)) = element.next().await {
+                passage.extend_from_slice(&panel);
             }
+            item_part = String::from_utf8_lossy(&passage).to_string();
         }
-        _fname
+        item_part
     };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let data = match upload_name.chars().next() { Some(_) => upload_name.clone(), None => "default".to_string() };
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let data: String = piece.chars().take(1_048_576).collect();
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/coupons/reconcile", actix_web::web::post().to(reconcile_coupons));
 }

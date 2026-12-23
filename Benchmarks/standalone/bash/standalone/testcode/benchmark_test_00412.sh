@@ -1,11 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_branches() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=""
-  data+="${user_input}"
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+approve_pickups() {
+  user_input="$HTTP_ACCEPT"
+  printf -v data '%s' "${user_input%$'\n'}"
+  sheet="${HTTP_X_MONITOR:-status}"
+  case "$sheet" in
+    status) element_part="https://api.example.com/status";;
+    catalog) element_part="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -T 5 -O /var/app/run/monitor.cache -- "$element_part"
+  curl -s --max-time 10 -- "$data"
 }
 
-unlock_branches "$@"
+approve_pickups "$@"

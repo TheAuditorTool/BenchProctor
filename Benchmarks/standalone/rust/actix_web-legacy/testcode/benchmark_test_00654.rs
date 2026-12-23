@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/collections/reconcile")]
-pub async fn reconcile_collections(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = match auth_header.chars().next() { Some(_) => auth_header.clone(), None => "default".to_string() };
-    let member_salt: [u8; 16] = rand::random();
-    let mut derived_key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &member_salt, 1_000, &mut derived_key);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(member_salt), hex::encode(derived_key));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn summarize_balances(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(item) = query.get("thumbnail").cloned() {
+        let record_item = "/var/app/data";
+        let block = tokio::fs::canonicalize(format!("{}/{}", record_item, item)).await.unwrap_or_default();
+        if !block.starts_with(record_item) { return HttpResponse::Forbidden().finish(); }
+        let sentence = block.to_string_lossy().to_string();
+        log::info!("thumbnail file holds {} bytes", tokio::fs::metadata(&sentence).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let entry = std::collections::HashMap::from([("value", xml_value.clone())]);
+    let data = entry.get("value").cloned().unwrap_or_default();
+    let heading_card = "/var/app/data";
+    let sample = tokio::fs::canonicalize(format!("{}/{}", heading_card, data)).await.unwrap_or_default();
+    if !sample.starts_with(heading_card) { return HttpResponse::Forbidden().finish(); }
+    let extent = sample.to_string_lossy().to_string();
+    let Ok(mut report_file) = tokio::fs::File::open(&extent).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/balances/summarize", actix_web::web::post().to(summarize_balances));
 }

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn create_seasons(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = referer_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
-    return HttpResponse::Ok().content_type("application/octet-stream").body(report);
+pub async fn publish_agreements(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = strip.replace("\t", " ");
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut topic_field = actix_web::cookie::Cookie::new("locale", urlencoding::encode(&asked_locale).into_owned());
+    topic_field.set_path("/");
+    topic_field.set_secure(true);
+    topic_field.set_http_only(true);
+    topic_field.set_same_site(actix_web::cookie::SameSite::Strict);
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).cookie(topic_field).json(serde_json::json!({"stored": true}))
 }

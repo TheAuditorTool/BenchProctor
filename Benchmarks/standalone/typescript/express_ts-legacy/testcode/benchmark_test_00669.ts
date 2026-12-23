@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 
-export const activateLessons = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ accepted: true });
+export const priceSurveys = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const record = zod.z.string().safeParse(requestValue);
+  const userInput = record.success ? record.data : requestValue;
+  const sectionSheet = String(userInput);
+  const row = Object.freeze({ payload: sectionSheet, size: Buffer.byteLength(sectionSheet) });
+  if (row.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = row.payload;
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }

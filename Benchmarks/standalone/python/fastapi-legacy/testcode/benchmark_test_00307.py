@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import re
+import requests
+from pydantic import create_model
+import contextvars
 
+
+catalog_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/budgets/reserve", methods=["POST"])
-async def reserve_budgets(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    pending = list(str(upload_text).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
+@router.post("/submit")
+async def submit_appointments(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    catalog_stack.set(tag_value)
+    data = catalog_stack.get()
+    panel = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = panel.get(str(data), 'https://status.pycdn.io/health')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return {"updated": True}

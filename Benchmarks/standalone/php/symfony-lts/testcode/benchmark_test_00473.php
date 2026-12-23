@@ -4,16 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ReopenPositionsController
+#[Route(name: 'returns_', path: '/returns')]
+class SuspendReturnsController
 {
-    public function __invoke(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendReturns(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $clause = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['view' => $peerField, 'user' => $clause], 200);
     }
 }

@@ -2,34 +2,37 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailPayments(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	data := originValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+func FinalizeInstallments(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var data string
+	switch clause := strings.TrimSpace(uploadName); {
+	case clause == "":
+		data = ""
+	case len(clause) > 65536:
+		data = clause[:65536]
+	default:
+		data = clause
+	}
+	digest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

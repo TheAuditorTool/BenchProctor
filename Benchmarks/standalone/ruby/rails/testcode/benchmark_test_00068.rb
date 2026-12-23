@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PlanPortfoliosController < ApplicationController
+class SummarizeBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,13 @@ class PlanPortfoliosController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_portfolios
-    user_input = request.headers["Accept"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    eval(data)
-    render json: { status: "ok" }
+  def summarize_budgets
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
+    slot = Float(peer_field_value, exception: false).to_s
+    extent_column = user_input.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    Rails.logger.info("Action: " + extent_column)
+    render json: { status: "ok", ratio: slot }
   end
 end

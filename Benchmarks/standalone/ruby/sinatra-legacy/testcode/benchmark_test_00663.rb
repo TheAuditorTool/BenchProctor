@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicateStores < Sinatra::Base
-  enable :sessions
+class RescheduleLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +17,13 @@ class DuplicateStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/stores/duplicate" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+  post "/lessons/reschedule" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input ? user_input : ''
+    panel = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + panel + "']")
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ found: accounts.length })
   end
 end

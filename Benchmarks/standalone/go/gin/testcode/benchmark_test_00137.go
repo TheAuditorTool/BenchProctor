@@ -3,22 +3,34 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PinTenantsHandler struct{}
+type SubmitTransfersHandler struct{}
 
-func (PinTenantsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	splitFields := strings.Split(headerValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func (SubmitTransfersHandler) handle(c *gin.Context) {
+	cell := c.Query("id")
+	_ = (&yaml.Node{}).Encode(cell)
+	data, _ := strings.CutPrefix(cell, "\ufeff")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	data := strings.Join(splitFields, ",")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

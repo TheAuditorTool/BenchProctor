@@ -3,22 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class CloseArticlesController
+class TallyInvoicesController
 {
-    public function closeArticles()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseArticles'])?->value ?? '';
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        unlink('/var/app/data/' . $data);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseArticles', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $remark = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $remark['value'];
+        $jwt = (string)$data;
+        $chunkPage = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $title = new \Firebase\JWT\Key($chunkPage, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $title);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

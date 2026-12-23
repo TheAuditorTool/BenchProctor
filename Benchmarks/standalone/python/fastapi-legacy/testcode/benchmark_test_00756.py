@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-import jsonschema
-from pydantic import create_model
-from app_runtime import db
+import jwt
 
+
+class CompendiumExtent:
+    def __init__(self, extent):
+        self._raw = extent
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/budgets/rate")
-async def rate_budgets(request: Request):
+@router.post("/branches/batch")
+async def batch_branches(request: Request):
+    requested = request.query_params.get('device_token', '')
+    if requested:
+        detail_extent = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + detail_extent + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['device_token'] = requested
     host_value = request.headers.get('host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    data = [item for item in [host_value, None] if item is not None][0]
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "page": page}
+    data = CompendiumExtent(host_value).value
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

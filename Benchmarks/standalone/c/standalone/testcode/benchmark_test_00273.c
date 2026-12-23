@@ -6,21 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-struct c_payload { const char *value; };
-
-void extend_bookings(int argc, char **argv)
+void assign_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_sep = strstr(data, "://");
+    if (_sep == NULL) return;
+    putchar(_sep[3]);
+    putchar('\n');
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const detailJobs = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+const transferInstallments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(userInput).split(',').filter((textExtent) => textExtent.length > 0);
+  const data = column.join(' ');
+  const checkedPath = path.normalize(data);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = detailJobs;
+module.exports = transferInstallments;

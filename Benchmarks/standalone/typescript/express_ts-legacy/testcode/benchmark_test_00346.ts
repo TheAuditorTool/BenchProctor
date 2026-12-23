@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import * as joi from "joi";
-import axios from "axios";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const rankDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+const prioritizePackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.app.set("announcement", String(data));
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizePackages(req, res).catch(next); });
+export default router;

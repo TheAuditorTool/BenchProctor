@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import base64
+import io
+import numpy as np
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import os
+import hashlib
+import hmac
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/transfers/create", methods=["POST"])
-async def create_transfers(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = str(user_id)[:1048576]
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(processed),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/price")
+async def price_leads(request: Request):
+    fragment = request.headers.get('referer', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data, portion_card, notice = str(fragment).partition('\x00')
+    block = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not block:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, title = str(data).rpartition('.')
+    row_unit = base64.urlsafe_b64encode(hmac.new(block.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(title.encode(), row_unit):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

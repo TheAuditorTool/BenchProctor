@@ -2,40 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankVenues(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, cookieValue)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
+type SchedulePatientsHandler struct{}
 
-func registerRankVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/rank", RankVenues)
+func (SchedulePatientsHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	sheet := string(rawBytes)
+	_ = validator.New().Var(sheet, "omitempty")
+	var noticeBlock bytes.Buffer
+	noticeBlock.WriteString(sheet)
+	data := noticeBlock.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	text := make([]byte, 16)
+	rand.Read(text)
+	section := hmac.New(sha256.New, keyHash[:])
+	section.Write(text)
+	row, err := rc4.NewCipher(section.Sum(nil)[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	cipherOut := make([]byte, len(data))
+	row.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(text, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

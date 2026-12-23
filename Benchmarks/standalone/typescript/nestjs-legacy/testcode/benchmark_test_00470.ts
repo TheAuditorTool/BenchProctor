@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rentals")
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class ApproveRentalsController {
-  @Post("approve")
-  async approveRentals(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class PinPromotionsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinPromotions(@Headers("referer") referer: string, @Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const heading = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(heading);
+    const userInput = heading.value;
+    const tileLeaf = String(zoomQuery ?? "1");
+    const piece = parseFloat(String(tileLeaf));
+    res.set("X-Zoom", String(piece));
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const row = parseFloat(String(data));
+    req.app.locals.announcement = String(row);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PinPromotionsController] })
+export class PinPromotionsModule {}

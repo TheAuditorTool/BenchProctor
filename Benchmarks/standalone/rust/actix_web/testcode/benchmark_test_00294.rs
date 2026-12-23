@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn approve_discounts(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", path_value.clone())]);
-    let data = options["value"].clone();
-    use hmac::Mac;
-    let mut _mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
-    _mac.update(data.as_bytes());
-    let _ = _mac.finalize();
+pub async fn unlock_kits(req: HttpRequest) -> HttpResponse {
+    let element = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    let data = format!("{:.65535}", element);
+    static LINEUP_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !LINEUP_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/discounts/approve/{id}*", actix_web::web::post().to(approve_discounts));
 }

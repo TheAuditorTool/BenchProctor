@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn restore_branches(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn tally_tasks(body: web::Bytes) -> HttpResponse {
+    let phrase = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let data = String::from_utf8_lossy(&hex::decode(&header_value).unwrap_or_default()).to_string();
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&data).send().await.ok();
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(phrase.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

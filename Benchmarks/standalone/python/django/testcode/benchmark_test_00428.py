@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import jsonschema
+import urllib.request
+import json
+import re
+from pydantic import create_model
 
 
-def update_periods(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = '%s' % str(tag_value)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
+class RegisterCard(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(RegisterCard))
+
+def duplicate_channels(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    posting = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(posting, timeout=10) as sample_tile:
+        sample_tile.read()
     return JsonResponse({"saved": True})

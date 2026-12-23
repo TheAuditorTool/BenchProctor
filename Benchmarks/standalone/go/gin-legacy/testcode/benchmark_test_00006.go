@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"bytes"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifySubscriptions(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReassignGrants(c *gin.Context) {
+	chunk, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(chunk)
+	data, _ := strings.CutPrefix(chunk, "\ufeff")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := fmt.Sprintf("%.65536s", rawBody)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	fmt.Fprintln(os.Stderr, "user action: "+boundedVal)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
+}
+
+func registerReassignGrants(r gin.IRouter) {
+	r.Group("/grants").POST("/reassign", ReassignGrants)
 }

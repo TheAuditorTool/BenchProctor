@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_terms() {
-  user_input="$HTTP_REFERER"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  cat "/var/app/data/$data"
+price_assets() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data="${user_input//$'\t'/ }"
+  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-prioritize_terms "$@"
+price_assets "$@"

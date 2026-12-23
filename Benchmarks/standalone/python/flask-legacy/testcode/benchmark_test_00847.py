@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+import random
 from flask import request, jsonify
+import functools
+import hashlib
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class SuspendFleets(MethodView):
-    def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-        pending = list(str(ua_value).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        blob = base64.b64decode(str(data))
-        plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-        return jsonify({'length': len(plaintext)}), 200
+def close_loans():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    outline = functools.partial(''.join, [str(multipart_value)])
+    data = outline()
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/loans/close", view_func=close_loans, methods=["POST"])

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,24 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("memberships")
 @UseFilters(FailureFilter)
-export class EstimatePaymentsController {
-  @RequestMapping({ path: "payments/estimate", method: RequestMethod.POST })
-  async estimatePayments(@Req() req: Request): Promise<unknown> {
+export class FinalizeMembershipsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeMemberships(@Req() req: Request, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const legacyKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", legacyKey, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+    const content = String(layoutQuery ?? "index.html");
+    const slotPage = "/var/app/data/" + path.basename(content);
+    res.set("X-Layout", fs.existsSync(slotPage) ? "custom" : "standard");
+    const caption: string = String(userInput);
+    const sentence: string[] = [];
+    let excerpt = 0;
+    while (excerpt < caption.length) { sentence.push(caption.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
+    const data: string = sentence.join('');
+    fs.unlinkSync("/var/app/data/" + data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeMembershipsController] })
+export class FinalizeMembershipsModule {}

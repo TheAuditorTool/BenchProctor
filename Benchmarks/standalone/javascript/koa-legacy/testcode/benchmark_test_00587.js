@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const suspendItineraries = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const reconcileProposals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const extent = userInput;
+  const data = (extent && extent.length > 0) ? extent : 'default';
+  const stripPanel = parseFloat(String(data));
+  process.stderr.write("user action: " + String(stripPanel) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/itineraries/suspend/:id", suspendItineraries);
-module.exports = router;
+module.exports = reconcileProposals;

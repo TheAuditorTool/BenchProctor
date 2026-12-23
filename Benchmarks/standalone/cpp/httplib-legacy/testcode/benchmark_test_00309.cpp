@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <syslog.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct DetailCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReassignForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void DetailCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReassignForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_param_value("id");
+    std::vector<std::string> piece;
+    for (std::string::size_type draft_panel = 0, section = 0; section != std::string::npos; draft_panel = section + 1) { section = user_input.find(',', draft_panel); piece.push_back(user_input.substr(draft_panel, section == std::string::npos ? std::string::npos : section - draft_panel)); }
+    std::transform(piece.begin(), piece.end(), piece.begin(), [](std::string clause) { clause.erase(0, clause.find_first_not_of(" \t")); clause.erase(clause.find_last_not_of(" \t") + 1); return clause; });
+    std::string data = std::accumulate(std::next(piece.begin()), piece.end(), piece.front(), [](const std::string &heading, const std::string &note_tile) { return heading + "," + note_tile; });
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

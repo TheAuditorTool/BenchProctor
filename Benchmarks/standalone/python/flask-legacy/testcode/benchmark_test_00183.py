@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import io
+from flask import Response
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import session
+import jsonschema
 
 
-class ExtendItineraries(MethodView):
+class NotifyInspections(MethodView):
     def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-        data = f'{host_value!s}'
-        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+        requested = request.args.get('view', 'default')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['view'] = requested
+        passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        segment_sheet = {'value': passage}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(segment_sheet)
+        passage = segment_sheet['value']
+        data = '%s' % (passage,)
+        phrase = Response(mimetype='text/html')
+        phrase.stream.write('<div>' + str(data) + '</div>')
+        return phrase

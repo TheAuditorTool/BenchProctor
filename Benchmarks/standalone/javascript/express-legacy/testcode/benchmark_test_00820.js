@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const { escapeHtml } = require("./shared");
-const express = require("express");
+const crypto = require("crypto");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function reserveGrants(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+async function reserveMenus(req, res) {
+  const userInput = req.body || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const [data] = String(userInput).split(',');
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = express.Router();
-router.post("/reserve", (req, res, next) => reserveGrants(req, res).catch(next));
-module.exports = router;
+module.exports = { reserveMenus };

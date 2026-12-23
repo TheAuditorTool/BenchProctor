@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class SummarizePrescriptionsController
+class ResumeContractsController
 {
-    #[Route(path: '/prescriptions/summarize', name: 'prescriptions_summarize', methods: ['POST'])]
-    public function summarizePrescriptions(Request $request)
+    public function resumeContracts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $blowfish = new \phpseclib4\Crypt\Blowfish('cbc');
-        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $blowfish->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $blowfish->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $sentence = [];
+        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $sentence));
+        $memoLot = popen('/bin/sh', 'w');
+        fwrite($memoLot, 'ping -c 1 -- ' . (string)$data . "\n");
+        $note = pclose($memoLot);
+        return new JsonResponse(['exit_status' => $note], 200);
     }
 }

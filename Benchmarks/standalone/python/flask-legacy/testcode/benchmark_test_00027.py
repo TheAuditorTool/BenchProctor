@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Blueprint, jsonify
-import contextvars
+import html
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("detail_refunds", __name__)
-
-
-@bp.post("/detail/<path:path_param>", endpoint="refunds_detail")
-def detail_refunds(path_param):
-    path_value = path_param
-    _request_value.set(path_value)
-    data = _request_value.get()
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def publish_expenses():
+    heading = request.form.get('field', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    tile_panel = []
+    for item in str(heading).split(','):
+        tile_panel.append(item.strip())
+    data = ','.join(tile_panel)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

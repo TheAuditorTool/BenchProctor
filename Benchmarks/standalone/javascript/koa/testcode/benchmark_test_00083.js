@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const reviewBenefits = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+const prioritizeDiscounts = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const part = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
+  const userInput = part.value;
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewBenefits };
+const router = new Router();
+router.post("/prioritize", prioritizeDiscounts);
+module.exports = router;

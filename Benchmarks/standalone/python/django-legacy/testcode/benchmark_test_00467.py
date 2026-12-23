@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import requests
+import yaml
+import os
+import hashlib
+import hmac
+import base64
 from marshmallow import Schema, fields
 
 
-def approve_prices(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    parts = []
-    for token in str(upload_text).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("prices/approve", approve_prices, name="prices-approve"),
-]
+def duplicate_rewards(request):
+    memo = request.GET.get('id', '')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    data = '%s' % (memo,)
+    remark_line = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not remark_line:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, slot = str(data).rpartition('.')
+    tile = base64.urlsafe_b64encode(hmac.new(remark_line.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(slot.encode(), tile):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    element = [topic_batch for topic_batch in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(element)}, status=200)

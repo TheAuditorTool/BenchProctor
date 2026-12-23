@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from lxml import etree
 from fastapi.responses import JSONResponse
-import re
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/clinics/prioritize")
-async def prioritize_clinics(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_clinics',)) or {'value': ''})['value']
-    match {'value': stored_value}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return {"updated": True}
+async def detail_contacts(request: Request):
+    remark = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    outline_slip = {'value': remark}
+    data = outline_slip.get('value', '')
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)
 
 
-@router.post("/clinics/prioritize/draft")
-async def store_prioritize_clinics(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_clinics', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+router.add_api_route("/contacts/detail", detail_contacts, methods=["POST"])

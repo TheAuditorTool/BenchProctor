@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 import numpy as np
 from flask import Blueprint, request, jsonify
 
 
-bp = Blueprint("reopen_timesheets", __name__)
+bp = Blueprint("resume_vehicles", __name__)
 
 
-@bp.post("/reopen", endpoint="timesheets_reopen")
-def reopen_timesheets():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    try:
-        data = json.loads(forwarded_host).get('value', forwarded_host)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_host
-    arr = np.array(json.loads(str(data)))
-    return jsonify({'items': int(arr.size)}), 200
+@bp.post("/resume", endpoint="vehicles_resume")
+def resume_vehicles():
+    excerpt = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    data = str(excerpt).replace('\x00', '')
+    title_leaf = str(data).split(',')
+    page = len(title_leaf)
+    if not 0 <= page <= 32767:
+        return jsonify({'error': 'too many items'}), 400
+    count = np.int16(page)
+    return jsonify({'count': int(count)}), 200

@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RankLessonsController
+class PlanReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reviews/plan', name: 'reviews_plan', methods: ['POST'])]
+    public function planReviews(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = $request->headers->get('Accept', '');
         $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $document = json_decode((string)$data, true);
+        foreach (explode(',', (string) $userInput) as $chunk) { $parts[] = trim($chunk); }
+        $data = implode(',', $parts);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(['document' => $document], 200);
     }
 }

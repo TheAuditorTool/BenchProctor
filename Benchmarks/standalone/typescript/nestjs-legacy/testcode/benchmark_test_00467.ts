@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class EstimateRefundsController {
-  @RequestMapping({ path: "refunds/estimate", method: RequestMethod.POST })
-  async estimateRefunds(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
-    return { created: true };
+export class TrackCartsController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackCarts(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = `${userInput}`;
+    const recordCount = parseInt(String(data), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }
+
+@Module({ controllers: [TrackCartsController] })
+export class TrackCartsModule {}

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00140 {
     @InitBinder
@@ -28,18 +29,14 @@ public class BenchmarkTest00140 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/payouts/update", "/payouts/update/"})
-    public void updatePayouts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedIp);
-        String data = fields.getOrDefault("value", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Secure-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+    @GetMapping(value = "/duplicate", name = "tasks.duplicate")
+    public void duplicateTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
+        java.security.MessageDigest itemExtent = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream panel = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(portion.getBytes(java.nio.charset.StandardCharsets.UTF_8)), itemExtent);
+        panel.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(itemExtent.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

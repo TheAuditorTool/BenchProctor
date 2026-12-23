@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/partners")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00383 {
     @InitBinder
@@ -29,14 +29,17 @@ public class BenchmarkTest00383 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/price", name = "partners.price")
-    public void pricePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        String data = acceptValue.replace("\u0000", "");
-        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long deliveryEpoch = deliveryDate.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
+    @RequestMapping(value = "/proposals/rank", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void rankProposals(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        java.util.function.Function<String,String> portionColumn = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = portionColumn.apply(tile);
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

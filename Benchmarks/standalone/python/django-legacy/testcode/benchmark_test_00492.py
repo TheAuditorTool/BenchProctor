@@ -1,17 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import json
-from marshmallow import Schema, fields
+import io
+from django.http import HttpResponse
 
 
-class PriceReservations(View):
-    def post(self, request):
-        multipart_value = request.POST.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        data = str(multipart_value).replace('\x00', '')
-        profile = json.loads(str(data)).get('profile')
-        if profile is None:
-            return JsonResponse({'error': 'no profile'}, status=400)
-        name = profile['display_name'].strip()
-        return JsonResponse({'name': name}, status=200)
+def restore_articles(request):
+    note = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    note = str(note).replace("<script", "")
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(note) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

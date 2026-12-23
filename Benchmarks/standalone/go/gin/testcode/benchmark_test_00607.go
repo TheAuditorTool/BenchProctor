@@ -2,29 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type RestoreMilestonesHandler struct{}
-
-func (RestoreMilestonesHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func NotifyEnrollments(c *gin.Context) {
+	slot, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var data string
-	if rawBody != "" {
-		data = rawBody
+	listingRecord := slot.Filename
+	_ = (&yaml.Node{}).Encode(listingRecord)
+	detail := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detail, r) {
+			return -1
+		}
+		return r
+	}, listingRecord)
+	block := c.GetHeader("X-Locale")
+	if block == "" {
+		block = "en_US"
 	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
+	http.SetCookie(c.Writer, &http.Cookie{Name: "locale", Value: block, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import yaml
+import ctypes
 from fastapi.responses import JSONResponse
-import jsonschema
-import contextvars
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+class LogbookLine:
+    def __init__(self, record):
+        self._raw = record
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def suspend_packages(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    _request_value.set(nested_value)
-    data = _request_value.get()
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
-
-
-router.add_api_route("/packages/suspend", suspend_packages, methods=["POST"])
+@router.post("/carriers/archive")
+async def archive_carriers(request: Request):
+    subject_strip = ((await request.form()).getlist('tags') or [''])[0]
+    subject_strip = create_model('_RequestModel', value=(str | None, None))(value=subject_strip).value
+    data = LogbookLine(subject_strip).value
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

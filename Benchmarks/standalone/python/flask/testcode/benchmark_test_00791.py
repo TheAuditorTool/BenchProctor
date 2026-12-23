@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def suspend_coupons():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = RequestPayload(nested_value).value
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+def detail_rosters():
+    segment = request.files['upload'].filename
+    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
+    data = str(segment).replace('\x00', '')
+    requested = request.args.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp
 
 
 def init_app(app):
-    app.add_url_rule("/coupons/suspend", view_func=suspend_coupons, methods=["POST"])
+    app.add_url_rule("/rosters/detail", view_func=detail_rosters, methods=["POST"])

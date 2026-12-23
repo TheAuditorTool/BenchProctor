@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function submitPayments(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function prioritizeTimesheets(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const piece = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(piece))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", piece);
+  const data = nodeUtil.format("%s", userInput);
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-const router = express.Router();
-router.post("/submit", (req, res, next) => submitPayments(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/timesheets/prioritize").post((req, res, next) => prioritizeTimesheets(req, res).catch(next));
+};

@@ -2,37 +2,25 @@
 package testcode
 
 import (
-	"log"
-	"net/http"
-	"regexp"
+	"context"
+	"html/template"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackCarriers(c *gin.Context) {
-	userID := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	var data string
-	switch trimmed := strings.TrimSpace(userID); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerTrackCarriers(r gin.IRouter) {
-	r.Group("/carriers").POST("/track", TrackCarriers)
+func ReconcileDeliveries(c *gin.Context) {
+	subject := c.DefaultQuery("signoff", "Regards")
+	redisClient.Set(context.Background(), "page:signoff", template.HTMLEscapeString(subject), time.Hour)
+	columnStack := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": columnStack})
+	sheet := strings.Split(columnStack, ",")
+	data := strings.Join(sheet, " ")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

@@ -5,15 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TrackBudgetsController
+class RankCustomersController
 {
-    public function __invoke(Request $request)
+    public function rankCustomers(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $section = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $section);
+        $peerField = (string) $request->query('template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_template' => $peerCheckedPath]);
+        }
+        unlink('/var/app/data/' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

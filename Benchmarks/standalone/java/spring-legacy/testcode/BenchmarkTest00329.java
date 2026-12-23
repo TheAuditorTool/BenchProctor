@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/shipments")
 @Validated
 public class BenchmarkTest00329 {
     @InitBinder
@@ -29,12 +28,14 @@ public class BenchmarkTest00329 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/merge", name = "shipments.merge", consumes = "application/xml")
-    public void mergeShipments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = xmlValue.isEmpty() ? "default" : xmlValue;
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(path="/purchases/reconcile", consumes="multipart/form-data")
+    public void reconcilePurchases(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = multipartField != null ? multipartField : "";
+        java.io.StringWriter columnStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(columnStrip).printf("%s", column);
+        String data = columnStrip.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -28,16 +28,15 @@ public class BenchmarkTest00571 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/articles/track", method = RequestMethod.GET)
+    @RequestMapping(value = "/jobs/settle", method = RequestMethod.GET)
     @ResponseBody
-    public void trackArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(headerValue)); }
-        catch (NumberFormatException e) { data = headerValue; }
-        int otpCode = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    public void settleJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = userAgent != null ? userAgent : "";
+        String data = passage.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        ProcessBuilder detailEntry = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        detailEntry.redirectErrorStream(true);
+        detailEntry.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

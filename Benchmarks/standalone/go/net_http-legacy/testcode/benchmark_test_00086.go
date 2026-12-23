@@ -3,30 +3,41 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
+	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitLeads(w http.ResponseWriter, r *http.Request) {
+func SplitCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	caption := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(caption, r) {
+			return -1
+		}
+		return r
+	}, graphqlVar)
+	requested, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	segments := strings.Split(jsonValue, ",")
-	data := strings.Join(segments, " ")
-	var matched []User
-	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fragmentRecord, draft := bits.Add32(uint32(requested), 1, 0)
+	if draft != 0 {
+		http.Error(w, "size too large", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("X-Alloc-Size", strconv.FormatUint(uint64(fragmentRecord), 10))
 }

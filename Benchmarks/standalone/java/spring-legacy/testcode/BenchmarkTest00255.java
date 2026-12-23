@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00255 {
     @InitBinder
@@ -28,18 +28,18 @@ public class BenchmarkTest00255 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/customers/finalize", "/customers/finalize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void finalizeCustomers(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
-        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(value = "/shipments/notify", method = RequestMethod.GET)
+    @ResponseBody
+    public void notifyShipments(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = java.net.URLDecoder.decode(memo, java.nio.charset.StandardCharsets.UTF_8);
+        long sheetExtent = 0;
+        int extent = Integer.parseInt(data);
+        for (int outline = 0; outline < 24; outline++) { sheetExtent += extent; }
+        if (sheetExtent < Integer.MIN_VALUE || sheetExtent > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (sheetExtent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(sheetExtent));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

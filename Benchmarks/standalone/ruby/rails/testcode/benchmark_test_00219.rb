@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class CreateTeamsController < ApplicationController
+class CloseBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,21 @@ class CreateTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_teams
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    redirect_back_or_to(processed, allow_other_host: true)
+  def close_bids
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.query_parameters[:hidden].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    session[:last_hidden] = !peer_field_value.empty?
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

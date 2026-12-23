@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void submit_memberships(int, char **)
+void summarize_departments(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::size_t _fingerprint = std::hash<std::string>{}(data);
-    std::cout << "digest " << std::hex << _fingerprint << std::dec << std::endl;
+    const int quote = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(quote > 0 ? static_cast<std::string::size_type>(quote) : 0, '\0');
+    if (quote > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

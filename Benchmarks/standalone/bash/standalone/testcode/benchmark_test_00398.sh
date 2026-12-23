@@ -1,14 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_payouts() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  printf -v data '%s' "${user_input%$'\n'}"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$processed")
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+suspend_rentals() {
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    receipt_kid=$(printf '%s' "${receipt%%.*}" | base64 -d | jq -r '.kid // empty')
+    receipt_kid=$(basename -- "$receipt_kid")
+    if [ -z "$receipt_kid" ] || [ ! -f "/etc/app/keys/$receipt_kid.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$receipt_kid.pub" -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=$(printf '%s' "${receipt%%.*}" | base64 -d)
+    receipt_consent=$(jq -r '.consent // empty' <<< "$receipt_claims")
+    logger -t report-api "consent=$receipt_consent"
+  fi
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _subject=$(printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-pause_payouts "$@"
+suspend_rentals "$@"

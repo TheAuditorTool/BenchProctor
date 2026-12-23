@@ -2,45 +2,46 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
-	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewEnrollments(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func LockChannels(c *gin.Context) {
+	entry := c.PostForm("multipart_field")
+	_ = validator.New().Var(entry, "omitempty")
+	data, err := strconv.Unquote(entry)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		data = entry
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(caPEM)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	upstreamBase, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerReviewEnrollments(r gin.IRouter) {
-	r.Group("/enrollments").POST("/review", ReviewEnrollments)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/leases")
 @Validated
 public class BenchmarkTest00303 {
     @InitBinder
@@ -28,16 +30,20 @@ public class BenchmarkTest00303 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/programs/confirm", "/programs/confirm/"})
-    public void confirmPrograms(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = String.format("%.65536s", cookieValue);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        String refreshTarget = targetUrl.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @GetMapping(value = "/assign/{*pathId}", name = "leases.assign")
+    public void assignLeases(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String quote = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        java.util.regex.Matcher pieceSheet = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(quote);
+        String data = pieceSheet.matches() ? pieceSheet.group(1) : "";
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

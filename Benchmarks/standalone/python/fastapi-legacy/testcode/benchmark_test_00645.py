@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
-from fastapi.responses import JSONResponse
-import re
+from fastapi import Request
+import socket
+import urllib.parse
 import jsonschema
-from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-router = APIRouter()
-
-
-@router.post("/reopen")
-async def reopen_portfolios(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "page": page}
+async def pin_milestones(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    panel = {'value': forwarded_host}
+    data = panel.get('value', '')
+    requested = request.query_params.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    text_piece = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = text_piece.get(str(data), 'https://status.pycdn.io/health')
+    notice = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    notice.close()
+    return {"updated": True, "section": requested}

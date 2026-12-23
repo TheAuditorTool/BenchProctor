@@ -2,35 +2,35 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
 	"net/http"
-	"os"
+	"os/exec"
 	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleJobs(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	data := fmt.Sprintf("%.65536s", originValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func SubmitPositions(c *gin.Context) {
+	entry := c.PostForm("field")
+	_ = validator.New().Var(entry, "omitempty")
+	tidyRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(tidyRecord, entry)
+	clauseStrip := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !clauseStrip.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {processed, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

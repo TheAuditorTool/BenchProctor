@@ -6,24 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
-#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct leaflet_item { const char *name; const char *block; };
 
-void reopen_kits(int argc, char **argv)
+void hold_branches(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char note_card[256];
+    snprintf(note_card, sizeof(note_card), "%s", data);
+    struct leaflet_item section = { NULL, NULL };
+    char *clause = NULL;
+    for (char *sample = strtok_r(note_card, ";", &clause); sample != NULL; sample = strtok_r(NULL, ";", &clause)) {
+        if (strncmp(sample, "name=", 5) == 0) section.name = sample + 5;
+        else if (strncmp(sample, "email=", 6) == 0) section.block = sample + 6;
     }
-    openlog("app", LOG_PID, LOG_AUTH);
-    syslog(LOG_WARNING, "login attempt user=%s", arg);
-    closelog();
+    if (section.name != NULL) printf("contact %s\n", section.name);
+    if (section.block == NULL) return;
+    puts(section.block);
 }

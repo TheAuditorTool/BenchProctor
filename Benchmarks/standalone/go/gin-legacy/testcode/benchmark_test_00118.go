@@ -2,33 +2,27 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeStores(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+type SummarizeProjectsHandler struct{}
+
+func (SummarizeProjectsHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	splitFields := strings.Split(uploadName, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
-	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

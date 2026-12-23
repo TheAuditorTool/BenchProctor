@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from pydantic import create_model
+from fastapi import Request
+from lxml import etree
+import io
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+class UserInput(BaseModel):
+    payload: str = ''
 
-router = APIRouter()
-
-
-@router.post("/appointments/archive")
-async def archive_appointments(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    data = RequestPayload(auth_header).value
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return {"updated": True}
+async def reserve_branches(request: Request, req: UserInput):
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
+    json_value = req.payload
+    data = f'{json_value!s}'
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

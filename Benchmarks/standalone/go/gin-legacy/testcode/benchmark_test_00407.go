@@ -2,25 +2,37 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/big"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendWarehouses(c *gin.Context) {
-	userID := c.Query("id")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ConfirmReturns(c *gin.Context) {
+	chunk := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := strings.ReplaceAll(chunk, "\x00", "")
+	cardPanel, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerExtendWarehouses(r gin.IRouter) {
-	r.Group("/warehouses").POST("/extend", ExtendWarehouses)
+	apiToken := cardPanel.Text(36)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

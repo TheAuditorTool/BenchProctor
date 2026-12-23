@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_expenses() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
+hold_segments() {
+  user_input="${PATH_INFO#/}"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-duplicate_expenses "$@"
+hold_segments "$@"

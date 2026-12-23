@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as joi from "joi";
+import * as zod from "zod";
 
-const reservePositions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+export const detailLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const snapshot = new URLSearchParams(String(data)).get("token");
+  if (snapshot === null) { res.status(400).json({ error: "token missing" }); return; }
+  const token = snapshot.trim();
+  res.json({ token }); return;
 }
-
-export default reservePositions;

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class ReopenLoans < Sinatra::Base
+class EstimatePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,14 @@ class ReopenLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = sprintf("%s", user_input)
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  post "/*id" do
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    section = -> { user_input.to_s.strip }
+    data = section.call
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    content_type :json
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import re
-import jsonschema
+import os
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def archive_badges(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = '{}'.format(multipart_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("badges/archive", archive_badges, name="badges-archive"),
-]
+class ReopenPeriods(View):
+    def post(self, request):
+        phrase = request.META.get('HTTP_AUTHORIZATION', '')
+        phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+        data = phrase if phrase else 'default'
+        token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/leads")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00226 {
+    private static class BulletinUnit {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BulletinUnit() {}
+        public BulletinUnit(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,17 +40,24 @@ public class BenchmarkTest00226 {
         }
     }
 
-    @GET
-    @Path("/archive")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(hostValue);
-        String data = dataBuilder.toString();
-        String digestHex = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response duplicateVendors(@Valid BulletinUnit req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        java.util.List<String> itemRecord = new java.util.ArrayList<>();
+        for (String strip : quote.split(",")) { itemRecord.add(strip.trim()); }
+        String data = String.join(",", itemRecord);
+        String sideRequested = request.getHeader("X-Reviewer");
+        if (sideRequested != null) {
+            java.util.List<Process> item = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            item.get(item.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

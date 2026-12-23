@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap
-import os
+from lxml import etree
 import re
 import jsonschema
+from app_runtime import db
 
 
-def review_grants(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    fields = {'value': header_value}
-    data = fields.get('value', '')
+def create_facilities(request):
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    paragraph = (request.POST.getlist('tags') or [''])[0]
+    memo_tile = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(memo_tile)
+    paragraph = memo_tile['value']
+    data = str(paragraph).replace('\x00', '')
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("grants/review", review_grants, name="grants-review"),
-]
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

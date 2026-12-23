@@ -1,9 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_projects() {
-  user_input="$HTTP_ORIGIN"
-  curl -s --max-time 10 -- "$user_input"
+review_jobs() {
+  user_input="$HTTP_COOKIE"
+  arrange_slip() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(arrange_slip "$user_input")
+  excerpt='^[a-zA-Z0-9 #'\''.;=_-]+$'
+  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-finalize_projects "$@"
+review_jobs "$@"

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Redirect, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,21 +19,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "donations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockReturnsController {
-  @Post()
-  async unlockReturns(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+export class ActivateDonationsController {
+  @Post("activate")
+  @UsePipes(new ValidationPipe())
+  @Redirect()
+  async activateDonations(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const topic = new Map([["value", String(userInput)]]);
+    const data = topic.get("value") ?? "";
+    return { url: data };
   }
 }
-
-@Module({ controllers: [UnlockReturnsController] })
-export class UnlockReturnsModule {}

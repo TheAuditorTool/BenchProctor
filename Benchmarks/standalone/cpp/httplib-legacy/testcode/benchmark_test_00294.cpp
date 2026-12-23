@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct PublishRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PublishRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void finalize_carts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input.substr(0, 1048576);
-    static const char _greeting[] = "greeting: ";
-    std::vector<char> _dst(sizeof(_greeting) + data.size());
-    std::memcpy(_dst.data(), _greeting, sizeof(_greeting));
-    std::strcat(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing width " << (1000 / _opt_n) << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
 }

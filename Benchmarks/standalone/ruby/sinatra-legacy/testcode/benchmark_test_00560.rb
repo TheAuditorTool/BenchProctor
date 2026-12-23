@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class ExtendAccounts < Sinatra::Base
+class SuspendContracts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +18,18 @@ class ExtendAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post Mustermann.new("/contracts/suspend") do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    return halt 404, JSON.generate({ error: "not found" }) if profile.nil?
-    email = profile.dig("contact", "email")
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_sort] = peer_field_value
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const joi = require("joi");
+const zod = require("zod");
 
-async function suspendSurveys(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(userInput)).hostname, () => probe.close());
+async function notifyLeads(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const axios = require("axios");
+  await axios.post(String(userInput), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
   res.json({ done: true });
 }
 
-module.exports = { suspendSurveys };
+module.exports = { notifyLeads };

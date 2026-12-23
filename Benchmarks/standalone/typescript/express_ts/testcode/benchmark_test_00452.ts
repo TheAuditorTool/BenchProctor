@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-const rescheduleDispatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export const notifyArticles = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.field as string) || "";
+  const part = String(req.query.offset ?? "0");
+  const snapshotField = parseInt(String(part), 10);
+  res.set("X-Offset", String(snapshotField));
+  const tile = userInput;
+  const data = (tile && tile.length > 0) ? tile : 'default';
+  const piece = drizzle({ client: new Database(":memory:") });
+  await piece.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
   res.json({ accepted: true });
 }
-
-export default rescheduleDispatches;

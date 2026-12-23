@@ -1,32 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void duplicate_registrations(const httplib::Request &req, httplib::Response &res)
+void show_itineraries(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
+    std::cout << "showing view " << _opt_path << std::endl;
     std::string user_input = req.get_param_value("field");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    static const std::regex column_entry("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string summary = user_input.size() <= 256 && std::regex_match(user_input, column_entry) ? user_input : std::string("default");
+    std::string paragraph = std::string("/var/app/data/") + summary;
+    std::ifstream _in(paragraph);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
+}
+
+void register_show_itineraries(httplib::Server &svr)
+{
+    svr.Post("/itineraries/show", [](const httplib::Request &req, httplib::Response &res) { show_itineraries(req, res); });
 }

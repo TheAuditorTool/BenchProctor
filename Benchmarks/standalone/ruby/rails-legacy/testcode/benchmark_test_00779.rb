@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "cgi"
-require "csv"
+require "rexml/document"
 
-class TransferClaimsController < ApplicationController
+class ReconcilePickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,12 +13,12 @@ class TransferClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_claims
-    user_input = params[:id].to_s
+  def reconcile_pickups
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+    data = format("%<value>s", value: user_input)
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

@@ -2,36 +2,30 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"encoding/csv"
 	"net/http"
-	"strings"
-	"time"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ArchiveCoursesHandler struct{}
-
-func (ArchiveCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func SplitCourses(w http.ResponseWriter, r *http.Request) {
+	record := r.Header.Values("X-Tag")
+	var subjectEntry string
+	if len(record) > 0 {
+		subjectEntry = record[0]
 	}
-	_, _ = bson.Marshal(bson.M{"value": tagHeader})
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	_ = (&yaml.Node{}).Encode(subjectEntry)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerArchiveCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /courses/archive", ArchiveCoursesHandler{})
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {subjectEntry, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

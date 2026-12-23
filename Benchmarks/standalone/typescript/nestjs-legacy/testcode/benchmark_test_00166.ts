@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,23 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignUnitsController {
-  @RequestMapping({ path: "reassign/:id", method: RequestMethod.POST })
-  async reassignUnits(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class PlanWishlistsController {
+  @RequestMapping({ path: "wishlists/plan", method: RequestMethod.POST })
+  async planWishlists(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    const sample = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", sample);
+    const data = [String(userInput), ""].filter((excerptSheet) => excerptSheet.length > 0)[0] ?? "";
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignUnitsController] })
-export class ReassignUnitsModule {}

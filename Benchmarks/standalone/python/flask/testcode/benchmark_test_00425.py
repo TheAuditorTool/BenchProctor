@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import ssl
 import urllib.parse
-from http.cookies import Morsel
-from flask import make_response
+import urllib.request
+import requests
 from flask import request, jsonify
-import jsonschema
-import contextvars
+from flask import session
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def update_promotions():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    _request_value.set(field_value)
-    data = _request_value.get()
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+class ExtendSurveys(MethodView):
+    def post(self):
+        requested = request.args.get('currency', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+            session['currency'] = requested
+        summary = request.form.get('multipart_field', '')
+        ctx = ssl._create_unverified_context()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(summary)), context=ctx, timeout=10).read()
+        return jsonify({"result": "success"})

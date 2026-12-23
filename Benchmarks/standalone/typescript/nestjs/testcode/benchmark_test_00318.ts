@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("estimates")
 @UseFilters(FailureFilter)
-export class ReviewVenuesController {
-  @RequestMapping({ path: "venues/review", method: RequestMethod.POST })
-  async reviewVenues(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class RankEstimatesController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankEstimates(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RankEstimatesController] })
+export class RankEstimatesModule {}

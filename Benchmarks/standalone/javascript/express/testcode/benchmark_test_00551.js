@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const childProcess = require("child_process");
+const joi = require("joi");
 
-async function duplicateWarranties(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateWarranties"])).rows[0]?.value ?? "");
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function scheduleWarranties(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function extendStrip(record) { return String(record).normalize("NFC"); }
+  const data = extendStrip(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-async function storeDuplicateWarranties(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateWarranties", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { duplicateWarranties, storeDuplicateWarranties };
+module.exports = { scheduleWarranties };

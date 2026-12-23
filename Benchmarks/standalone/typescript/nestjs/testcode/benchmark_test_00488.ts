@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,28 +19,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("positions")
+@Controller()
 @UseFilters(FailureFilter)
-export class SchedulePositionsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async schedulePositions(@Req() req: Request): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:schedulePositions"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const position = String(data).trim();
-    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const processed = String(ownedRecords[Number(position)]);
-    const recordId = Number.parseInt(String(processed), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
-  }
-
-  @RequestMapping({ path: "schedule/draft", method: RequestMethod.POST })
-  async storeSchedulePositions(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:schedulePositions", String(draft ?? "")]);
-    return { saved: true };
+export class MergeEstimatesController {
+  @RequestMapping({ path: "estimates/merge", method: RequestMethod.POST })
+  async mergeEstimates(@Headers("authorization") auth: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(peppered.toString("base64"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [SchedulePositionsController] })
-export class SchedulePositionsModule {}

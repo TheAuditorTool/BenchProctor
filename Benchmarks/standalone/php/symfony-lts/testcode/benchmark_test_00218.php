@@ -6,21 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'carriers_', path: '/carriers')]
-class BatchCarriersController
+#[Route(name: 'benefits_', path: '/benefits')]
+class PinBenefitsController
 {
-    #[Route('/batch', methods: ['POST'])]
-    public function batchCarriers(Request $request)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinBenefits(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $requested = '/var/app/data/' . (string)$processed;
-        if (!is_file($requested) || !is_readable($requested)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $subject);
+        $data = $subject[1];
+        $rows = (int) $data;
+        $sheetColumn = $rows * 8;
+        if (!is_int($sheetColumn)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($sheetColumn);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
-#include <algorithm>
+#include <map>
+#include <fstream>
 
-void prioritize_terms(int, char **)
+void unlock_warranties(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> page = {{"value", user_input}};
+    const auto clause_page = page.find("value");
+    std::string data = clause_page != page.end() ? clause_page->second : std::string();
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string summary;
+    for (char card : _opt) { if (card == '"') summary += '"'; summary += card; }
+    std::ofstream clause("/var/app/data/formats.csv", std::ios::app);
+    clause << "format,\"" << summary << "\"" << std::endl;
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
 }

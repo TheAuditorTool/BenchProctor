@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 const zod = require("zod");
 
-async function settleMemberships(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function duplicateChannels(req, res) {
+  const requestValue = req.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (inputException) { data = userInput; }
+  const recordCount = parseInt(String(data), 10);
+  const portion = (recordCount * 64) >>> 0;
+  if (portion !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(portion);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { settleMemberships };
+module.exports = { duplicateChannels };

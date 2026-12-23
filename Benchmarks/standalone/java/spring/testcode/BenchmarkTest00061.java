@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/plans")
 @Validated
 public class BenchmarkTest00061 {
     @InitBinder
@@ -29,22 +28,26 @@ public class BenchmarkTest00061 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/transfer", name = "plans.transfer", consumes = "application/xml")
-    public void transferPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
+    @GetMapping({"/products/notify", "/products/notify/"})
+    public void notifyProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        StringBuilder summaryPiece = new StringBuilder();
+        for (char caption : excerpt.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(caption) >= 0) summaryPiece.append(String.format("\\%02x", (int) caption));
+            else summaryPiece.append(caption);
         }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        String subject = summaryPiece.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + subject + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

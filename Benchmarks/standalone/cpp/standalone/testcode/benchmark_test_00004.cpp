@@ -3,35 +3,23 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
-#include <functional>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 
-void prioritize_events(int, char **)
+void publish_forecasts(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "view: " << _opt_text.data() << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
-    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
-    unsigned char *_wrapped_at = _wrapped.data();
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _sealed = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
-    if (_sealed == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
-    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::string::size_type content = user_input.size();
+    while (content > 0 && (user_input[content - 1] == ' ' || user_input[content - 1] == '\t')) --content;
+    std::string data = user_input.substr(0, content);
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
 }

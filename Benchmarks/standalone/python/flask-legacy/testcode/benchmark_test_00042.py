@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import importlib
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+def track_memberships():
+    sentence = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    detail_line = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(detail_line)
+    sentence = detail_line['value']
+    data, fragment, listing = str(sentence).partition('\x00')
+    items = str(data).split(',')
+    caption = len(items)
+    if not 0 <= caption <= 32767:
+        return jsonify({'error': 'too many items'}), 400
+    count = np.int16(caption)
+    return jsonify({'count': int(count)}), 200
 
-bp = Blueprint("estimate_orders", __name__)
 
-
-@bp.post("/estimate", endpoint="orders_estimate")
-def estimate_orders():
-    accept_value = request.headers.get('Accept', '')
-    data = '%s' % str(accept_value)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+def init_app(app):
+    app.add_url_rule("/memberships/track", view_func=track_memberships, methods=["POST"])

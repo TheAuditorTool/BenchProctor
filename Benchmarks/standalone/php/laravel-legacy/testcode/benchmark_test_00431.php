@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class AssignBookingsController
+class UnlockDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $tile = " \t";
+        $data = implode("\n", array_map(function (string $postingEntry) use ($tile): string { return rtrim($postingEntry, $tile); }, explode("\n", (string) $userInput)));
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

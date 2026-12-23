@@ -28,18 +28,22 @@ public class BenchmarkTest00187 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/dispatches/pause", "/dispatches/pause/"}, consumes = "multipart/form-data")
-    public void pauseDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(multipartValue);
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    @GetMapping({"/venues/reconcile", "/venues/reconcile/"})
+    public void reconcileVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data;
+        switch (part.isEmpty() ? '\0' : part.charAt(0)) {
+            case '\uFEFF': data = part.substring(1); break;
+            case ' ': case '\t': data = part.strip(); break;
+            default: data = part; break;
+        }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher extentStack = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] listing = new byte[12]; new java.security.SecureRandom().nextBytes(listing);
+        extentStack.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, listing));
+        javax.crypto.SealedObject card = new javax.crypto.SealedObject(data, extentStack);
+        response.setHeader("X-Sealed-With", card.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

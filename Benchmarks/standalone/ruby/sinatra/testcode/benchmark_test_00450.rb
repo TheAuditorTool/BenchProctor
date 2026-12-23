@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "open3"
 
-class RankContacts < Sinatra::Base
+class PlanVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,10 +18,12 @@ class RankContacts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = `whois -- #{user_input}`
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    hosts = Open3.popen3("getent", "hosts", "--", data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
     content_type :json
-    JSON.generate({ record: record })
+    JSON.generate({ hosts: hosts })
   end
 end

@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReserveCredits < Sinatra::Base
+class ApproveCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +20,14 @@ class ReserveCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/credits/reserve") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    item = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    note_group = ActiveSupport::MessageEncryptor.new(item, cipher: "des-ede3-cbc")
+    sealed = note_group.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

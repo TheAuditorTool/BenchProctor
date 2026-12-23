@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +16,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SummarizeQuotesController {
-  @RequestMapping({ path: "quotes/summarize", method: RequestMethod.POST })
-  async summarizeQuotes(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const fingerprint = crypto.hash("sha3-256", String(data));
-    return { fingerprint };
+export class PriceAddressesController {
+  @Post()
+  async priceAddresses(@Headers("authorization") auth: string, @Req() req: Request, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const excerpt = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", excerpt);
+    const data = Buffer.from(userInput, "hex").toString();
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PriceAddressesController] })
+export class PriceAddressesModule {}

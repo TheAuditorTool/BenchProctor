@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import subprocess
+from fastapi import Request
+import hashlib
 from fastapi.responses import JSONResponse
-import re
+from pydantic import create_model
 
 
-router = APIRouter()
+def extend_line(raw):
+    def deliver_column():
+        return raw.strip()
+    return deliver_column
 
-
-@router.post("/memberships/tally")
-async def tally_memberships(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data = ' '.join(str(tag_header).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return {"updated": True}
+async def list_refunds(request: Request):
+    content = (await request.form()).get('multipart_field', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    summary_slip = extend_line(content)
+    data = summary_slip()
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function suspendSubscriptions(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function submitChannels(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const extent = userInput;
+  const data = (extent && extent.length > 0) ? extent : 'default';
+  const sheetExtent = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength: sheetExtent }); return;
 }
 
-module.exports = { suspendSubscriptions };
+module.exports = submitChannels;

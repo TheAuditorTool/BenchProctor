@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class EstimateProgramsController
+class HoldPlansController
 {
-    public function estimatePrograms(Request $request)
+    public function holdPlans(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $chunk = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return response()->json(['moved' => $chunk], 200);
     }
 }

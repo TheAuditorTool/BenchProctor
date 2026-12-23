@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
+require "socket"
 
-class ReassignReservationsController < ApplicationController
+class CloseTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,14 @@ class ReassignReservationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_reservations
+  def close_tenants
     user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    ActiveModel::Type::String.new.cast(user_input)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    text = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    excerpt_entry = text.fetch(data.to_s, "https://api.intra.net/health")
+    TCPSocket.new(URI.parse(excerpt_entry.to_s).host, 80).close
     render json: { status: "ok" }
   end
 end

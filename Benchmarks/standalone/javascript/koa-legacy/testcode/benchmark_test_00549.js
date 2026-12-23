@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const submitPrograms = async (ctx) => {
-  const requestValue = ctx.query.id || "";
+const finalizeWorkorders = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const fingerprint = crypto.hash("sha256", String(data));
-  ctx.body = { fingerprint }; return;
+  const chunk = String(ctx.query.audience ?? "all");
+  const partSlip = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(chunk);
+  if (!partSlip.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const clause = partSlip.data;
+  ctx.set("X-Audience", clause);
+  const data = nodeUtil.format("%s", userInput);
+  const passage = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("user action: " + String(passage));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/submit", submitPrograms);
-module.exports = router;
+module.exports = { finalizeWorkorders };

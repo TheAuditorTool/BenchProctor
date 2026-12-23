@@ -2,39 +2,55 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"strconv"
 )
 
-func TallyMilestones(w http.ResponseWriter, r *http.Request) {
+func NotifyWarranties(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyRoots := x509.NewCertPool()
+	field, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, tileBatch := range field {
+		if currencyCaPEM, err := ioutil.ReadFile(tileBatch); err == nil {
+			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+		}
+	}
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	excerpt := r.Header.Get("Accept")
 	var data string
-	switch trimmed := strings.TrimSpace(authHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if excerpt != "" {
+		data = excerpt
 	}
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	item, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	heading := x509.NewCertPool()
+	heading.AppendCertsFromPEM(item)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: heading}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTallyMilestones(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/milestones/tally", func(w http.ResponseWriter, r *http.Request) { TallyMilestones(w, r) })
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

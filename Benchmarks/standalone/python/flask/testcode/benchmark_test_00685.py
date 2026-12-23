@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import jsonify
-from marshmallow import Schema, fields
+import json
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
 
-def create_orders(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(path_value)
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("prioritize_returns", __name__)
+
+
+@bp.post("/returns/prioritize")
+def prioritize_returns():
+    heading = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json.loads(heading).get('value', '')
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users WHERE id = ' + str(data)))
+    return jsonify({'found': row is not None}), 200

@@ -5,14 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PinEventsController
+class DuplicateDevicesController
 {
-    public function pinEvents(Request $request)
+    public function duplicateDevices(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        $userInput = $request->request->get('field', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $posting) { $data = $userInput; }
+        $fragmentExtent = new \Redis();
+        $fragmentExtent->connect('cache', 6379);
+        $fragmentExtent->set('tenant:display_name', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

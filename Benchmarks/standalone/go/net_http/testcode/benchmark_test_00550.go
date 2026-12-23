@@ -2,45 +2,40 @@
 package testcode
 
 import (
-	"math"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type SettleDonationsHandler struct{}
-
-func (SettleDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var fields []string
-	for _, field := range strings.Split(cookieValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func BatchEvents(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	element := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(element, r) {
+			return -1
 		}
-	}
-	data := strings.Join(fields, ",")
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+		return r
+	}, pathValue)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	lineTotal := uint64(quantity) * unitPriceCents
-	if lineTotal > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	contentRecord, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerSettleDonations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /donations/settle", SettleDonationsHandler{})
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(contentRecord, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

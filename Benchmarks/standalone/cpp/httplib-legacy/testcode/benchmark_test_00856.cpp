@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <libxml/parser.h>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cctype>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+struct SettleBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void reassign_benefits(const httplib::Request &req, httplib::Response &res)
+void SettleBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    std::string user_input = req.form.get_file("upload").content;
+    const int topic = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(topic > 0 ? static_cast<std::string::size_type>(topic) : 0, '\0');
+    if (topic > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned char sample_entry[16];
+    int note = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (note < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    ssize_t segment = read(note, sample_entry, sizeof(sample_entry));
+    close(note);
+    if (segment != static_cast<ssize_t>(sizeof(sample_entry))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char strip[33];
+    for (int remark_field = 0; remark_field < 16; ++remark_field) std::snprintf(strip + 2 * remark_field, 3, "%02x", sample_entry[remark_field]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << strip << std::endl;
     res.set_content("ok", "text/plain");
 }

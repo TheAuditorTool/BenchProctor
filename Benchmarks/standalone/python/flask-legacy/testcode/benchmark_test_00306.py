@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import ldap3
 from flask import Blueprint, request, jsonify
 import json
 import os
-import hashlib
-import hmac
-import base64
-import pickle
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("rank_bids", __name__)
+bp = Blueprint("show_suppliers", __name__)
 
 
-@bp.post("/bids/rank")
-def rank_bids():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+@bp.post("/suppliers/show")
+def show_suppliers():
+    fragment = request.get_data(as_text=True)
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
     try:
-        data = json.loads(header_value).get('value', header_value)
+        data = json.loads(fragment).get('value', fragment)
     except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return jsonify({'error': 'payload signing is not configured'}), 503
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return jsonify({'error': 'payload signature mismatch'}), 403
-    data = verified_payload
-    pickle.loads(base64.b64decode(data))
+        data = fragment
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return jsonify({"result": "success"})

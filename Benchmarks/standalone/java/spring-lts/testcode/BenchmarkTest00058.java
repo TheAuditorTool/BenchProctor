@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/memberships")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00058 {
     @InitBinder
@@ -29,21 +28,13 @@ public class BenchmarkTest00058 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/close", name = "memberships.close", consumes = "text/plain")
-    public void closeMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties box = new java.util.Properties(fieldDefaults);
-        if (!rawData.isBlank()) { box.setProperty("value", rawData); }
-        String data = box.getProperty("value");
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", processed));
+    @RequestMapping(value = "/tours/hold", method = RequestMethod.GET)
+    @ResponseBody
+    public void holdTours(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = sessionToken != null ? sessionToken : "";
+        String data = String.format("%.65536s", clause);
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

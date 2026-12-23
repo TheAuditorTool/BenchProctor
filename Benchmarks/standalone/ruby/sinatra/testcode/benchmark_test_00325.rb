@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class NotifyCourses < Sinatra::Base
+class PauseCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +16,13 @@ class NotifyCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/notify" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, secure: true, httponly: true, same_site: :strict }))
+  post Mustermann.new("/campaigns/pause/*id") do
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

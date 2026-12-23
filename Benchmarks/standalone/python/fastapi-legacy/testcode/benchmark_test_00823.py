@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-from pydantic import create_model
+from fastapi import Request
+import numpy as np
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
+@dataclass
+class PamphletCard:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@router.post("/badges/rank")
-async def rank_badges(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    data = '{}'.format(accept_value)
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+async def prioritize_batches(request: Request):
+    element = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    slot_part = PamphletCard(payload=element)
+    data = slot_part.payload
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

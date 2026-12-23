@@ -36,13 +36,13 @@ public class BenchmarkTest00520 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitDiscounts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : cookieValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response assignDeliveries(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        String data = String.format("%.65536s", paragraph);
+        java.util.Date draftSheet = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long segment = draftSheet.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(segment));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

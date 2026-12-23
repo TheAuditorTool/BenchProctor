@@ -3,18 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class EstimateArticlesController
+class RateUnitsController
 {
-    public function __invoke(Request $request)
+    public function rateUnits(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $cell = crc32((string)$data);
+        $digest = sprintf('%08x', $cell);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

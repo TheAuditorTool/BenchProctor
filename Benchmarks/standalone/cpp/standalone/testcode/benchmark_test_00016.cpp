@@ -1,18 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <vector>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void lock_units(int argc, char **argv)
+struct BundlePart { virtual std::string deliver_tile() const = 0; virtual ~BundlePart() = default; };
+struct LeafletGroup : BundlePart { std::string detail; explicit LeafletGroup(const std::string &s) : detail(s) {} std::string deliver_tile() const override { return detail; } };
+
+void settle_balances(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) return;
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    LeafletGroup block_card(user_input);
+    const BundlePart &column = block_card;
+    std::string data = column.deliver_tile();
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
+    std::fclose(_kf);
+    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
+    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
+    unsigned char *_wrapped_at = _wrapped.data();
+    int _wrapped_len = 0;
+    unsigned char _eiv[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int panel = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
+    if (panel == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
+    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
 }

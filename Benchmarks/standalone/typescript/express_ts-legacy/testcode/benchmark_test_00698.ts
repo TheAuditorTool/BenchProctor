@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import { NextFunction, Router } from "express";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import { serialize } from "cookie";
 
-const reserveListings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+const unlockTerms = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const languageParam = String(req.query.language ?? "en");
+  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = Buffer.from(userInput, "hex").toString();
+  res.append(
+    "Set-Cookie",
+    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveListings(req, res).catch(next); });
-export default router;
+export default unlockTerms;

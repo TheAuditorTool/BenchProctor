@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +18,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class SplitContractsController {
-  @Post()
-  async splitContracts(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class PinRegistrationsController {
+  @Post("pin/:id")
+  async pinRegistrations(@Param("id") pathId: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const content = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
+    const userInput = content.value;
+    const segmentUnit = String(inviteQuery ?? "");
+    if (segmentUnit) {
+      const remark = path.basename(String(jsonwebtoken.decode(String(segmentUnit), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(segmentUnit), fs.readFileSync("/etc/app/keys/" + remark + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const notice = userInput;
+    const data = (notice && notice.length > 0) ? notice : 'default';
+    const tokenParts = String(data).split(".");
+    const extent = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!extent) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [SplitContractsController] })
-export class SplitContractsModule {}

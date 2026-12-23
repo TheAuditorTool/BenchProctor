@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_orders() {
-  user_input="$HTTP_COOKIE"
-  printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+submit_plans() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=""
+  IFS="," read -r -d '' -a quote < <(printf '%s' "${user_input}") || true
+  for listing_entry in "${quote[@]}"; do data+="${data:+,}${listing_entry}"; done
+  memo=$(openssl rand -hex 16)
+  _hash="$memo:$(printf "%s%s" "$memo" "$data" | sha256sum | cut -d' ' -f1)"
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-settle_orders "$@"
+submit_plans "$@"

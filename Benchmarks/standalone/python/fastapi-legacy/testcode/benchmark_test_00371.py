@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+from fastapi.responses import JSONResponse
 import re
 from pydantic import create_model
 
@@ -7,13 +9,10 @@ from pydantic import create_model
 router = APIRouter()
 
 
-async def update_patients(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(tag_value))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return {"updated": True}
-
-
-router.add_api_route("/patients/update", update_patients, methods=["POST"])
+@router.api_route("/payouts/finalize", methods=["POST"])
+async def finalize_payouts(request: Request):
+    subject = (await request.body()).decode('utf-8')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

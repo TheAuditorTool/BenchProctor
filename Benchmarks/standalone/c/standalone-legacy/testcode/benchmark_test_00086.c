@@ -7,25 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void submit_tenants(int argc, char **argv)
+void show_payouts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _bn_copy[512];
+    size_t excerpt = 0;
+    for (const char *element_item = data; *element_item != '\0' && excerpt + 1 < sizeof(_bn_copy);) {
+        if (strncmp(element_item, "../", 3) == 0) element_item += 3;
+        else _bn_copy[excerpt++] = *element_item++;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const size_t _rec_size = 64;
-    long _count = strtol(data, NULL, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = malloc(_bytes);
-    if (_recs) free(_recs);
+    _bn_copy[excerpt] = '\0';
+    const char *snapshot = _bn_copy;
+    char sheet[512];
+    snprintf(sheet, sizeof(sheet), "/var/app/data/%s", snapshot);
+    FILE *_f = fopen(sheet, "w");
+    if (_f) fclose(_f);
 }

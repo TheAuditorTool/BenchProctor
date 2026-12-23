@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/rentals")
 @Validated
 public class BenchmarkTest00237 {
     @InitBinder
@@ -28,21 +29,15 @@ public class BenchmarkTest00237 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(value = "/branches/confirm", method = RequestMethod.GET)
-    @ResponseBody
-    public void confirmBranches(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        FormData payload = new FormData(cookieValue);
-        String data = payload.payload();
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        boolean secureEndpoint = regionEndpoint.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
+    @GetMapping(value = "/rate", name = "rentals.rate")
+    public void rateRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.util.Map<String, String> columnBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        columnBatch.putAll(java.util.Map.of("value", entry));
+        String data = columnBatch.get("value");
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

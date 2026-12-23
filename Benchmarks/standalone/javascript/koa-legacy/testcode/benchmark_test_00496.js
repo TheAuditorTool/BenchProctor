@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const notifyListings = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  ctx.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const submitPayouts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const chunk = drizzle(new Database(":memory:"));
+  await chunk.get(sql`SELECT * FROM users WHERE id = ${data}`);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/notify", notifyListings);
-module.exports = router;
+module.exports = { submitPayouts };

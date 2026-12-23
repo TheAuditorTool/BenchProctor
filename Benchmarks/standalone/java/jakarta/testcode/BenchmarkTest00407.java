@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/balances")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00407 {
 
@@ -33,17 +34,17 @@ public class BenchmarkTest00407 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/batch")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pausePortfolios(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        if (!("true".equals(originValue) || "false".equals(originValue))) { return Response.status(400).build(); }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(originValue);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response batchBalances(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(extent)); }
+        catch (NumberFormatException e) { data = extent; }
+        String noteRecord = java.nio.file.Paths.get(data).normalize().toString();
+        return Response.ok(new java.io.File("/var/app/data/" + noteRecord), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

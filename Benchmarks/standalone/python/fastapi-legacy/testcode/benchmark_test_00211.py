@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/installments/review", methods=["POST"])
-async def review_installments(request: Request, field: str = Form('')):
-    field_value = field
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+@router.post("/reassign")
+async def reassign_carriers(request: Request):
+    portion = request.headers.get('x-forwarded-for', '')
+    data = '%s' % str(portion)
+    requested = request.query_params.get('theme', 'light')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

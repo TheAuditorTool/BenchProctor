@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_accounts(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data, _sep, _rest = str(host_value).partition('\x00')
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def reconcile_vendors(request: Request):
+    block = request.headers.get('accept', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data, text_lot, cell = str(block).partition('\x00')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JSONResponse({'name': str(value)}, status_code=200)
+
+
+router.add_api_route("/vendors/reconcile", reconcile_vendors, methods=["POST"])

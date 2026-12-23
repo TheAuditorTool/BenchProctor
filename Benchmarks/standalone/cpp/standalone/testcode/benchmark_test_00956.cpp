@@ -2,20 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstdint>
-#include <limits>
+#include <cstring>
 
-void merge_dispatches(int, char **)
+struct CompendiumTile { std::string element; };
+
+void archive_timesheets(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    std::uint8_t _fields = 1;
-    unsigned int _wide = 1;
-    for (char _ch : data) if (_ch == ',' && ++_wide > std::numeric_limits<std::uint8_t>::max()) return;
-    if (_wide > 16) return;
-    _fields = static_cast<std::uint8_t>(_wide);
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "offset=" << _opt_rows << '\n';
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    CompendiumTile quote_row{user_input};
+    std::string data = quote_row.element;
+    int _x;
+    std::memset(&_x, 0, sizeof(_x));
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
 }

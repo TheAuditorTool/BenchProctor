@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const express = require("express");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function pinProducts(req, res) {
-  const userInput = req.params.id || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+async function listItineraries(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const section = crypto.createHash("sha256").update(keyMaterial).digest();
+  const outlineStack = crypto.randomBytes(12);
+  const entry = crypto.createCipheriv("aes-256-gcm", section, outlineStack);
+  const notice = Buffer.concat([entry.update(String(data), "utf8"), entry.final()]);
+  const snapshot = entry.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([outlineStack, snapshot, notice]));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/pin/:id", pinProducts);
-module.exports = router;
+module.exports = { listItineraries };

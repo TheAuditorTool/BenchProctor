@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const libxmljs = require("libxmljs");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const createCampaigns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+const notifyTours = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const column = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", column);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-const router = new Router();
-router.post("/campaigns/create", createCampaigns);
-module.exports = router;
+module.exports = { notifyTours };

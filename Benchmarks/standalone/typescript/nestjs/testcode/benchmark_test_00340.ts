@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,29 +17,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveBadgesController {
-  @Post()
-  async approveBadges(@Body("field") field: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class MergeDispatchesController {
+  @RequestMapping({ path: "dispatches/merge", method: RequestMethod.POST })
+  async mergeDispatches(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const recastLeaf = (page: string): string => page.trim();
+    const data: string = recastLeaf(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const partRow = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+    const content = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+    const [ivHex, sealedHex, panel] = String(data).split(".");
+    const phrase = crypto.createHmac("sha256", content).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
+    const subjectCard = Buffer.from(panel, "hex");
+    if (subjectCard.length !== phrase.length || !crypto.timingSafeEqual(subjectCard, phrase)) { throw new BadRequestException({ error: "bad record" }); }
+    const opener = crypto.createDecipheriv("aes-256-cbc", partRow, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
-
-@Module({ controllers: [ApproveBadgesController] })
-export class ApproveBadgesModule {}

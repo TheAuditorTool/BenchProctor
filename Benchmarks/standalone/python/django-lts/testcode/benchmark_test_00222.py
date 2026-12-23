@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
+import yaml
+from pydantic import create_model
 
 
-def reschedule_units(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = '{}'.format(accept_value)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JsonResponse({'status': 'ok'})
-    resp['Set-Cookie'] = morsel.OutputString()
-    return resp
+def submit_vouchers(request):
+    segment = request.body.decode('utf-8')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = '%s' % (segment,)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

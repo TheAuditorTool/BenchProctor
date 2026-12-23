@@ -2,29 +2,41 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PausePositions(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func TransferExpenses(c *gin.Context) {
+	userID := c.Query("id")
+	var posting strings.Builder
+	fmt.Fprintf(&posting, "%s", userID)
+	data := posting.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	rawBody := string(rawBytes)
-	data := rawBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerTransferExpenses(r gin.IRouter) {
+	r.Group("/expenses").POST("/transfer", TransferExpenses)
 }

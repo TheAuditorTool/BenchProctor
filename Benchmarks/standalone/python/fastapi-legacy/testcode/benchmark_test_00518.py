@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from dataclasses import dataclass
+import urllib.parse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 router = APIRouter()
 
 
-@router.post("/duplicate")
-async def duplicate_timesheets(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    form = FormData(payload=auth_header)
-    data = form.payload
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.api_route("/vendors/detail", methods=["POST"])
+async def detail_vendors(request: Request):
+    requested = request.query_params.get('view', 'default')
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    reader = make_reader(referer_value)
+    data = reader()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

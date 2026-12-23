@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const joi = require("joi");
 
-const splitCustomers = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const unlockVehicles = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const part = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = part.value;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { splitCustomers };
+module.exports = { unlockVehicles };

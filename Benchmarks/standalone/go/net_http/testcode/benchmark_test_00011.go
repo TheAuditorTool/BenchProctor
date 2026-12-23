@@ -2,28 +2,26 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/tls"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"net/url"
 )
 
-func RateVouchers(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func DuplicateBudgets(w http.ResponseWriter, r *http.Request) {
+	block := r.URL.Query().Get("id")
+	var data string
+	if block != "" {
+		data = block
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), graphqlVar)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRateVouchers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vouchers/rate", func(w http.ResponseWriter, r *http.Request) { RateVouchers(w, r) })
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
 }

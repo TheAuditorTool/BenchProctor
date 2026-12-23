@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "dry/schema"
+require "cgi"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReservePositions < Sinatra::Base
+class SettleReviews < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +19,21 @@ class ReservePositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/positions/reserve" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = "#{user_input}"
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = CGI.unescape(user_input)
+    peer_field_value = params[:theme].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_theme] = peer_checked_path
+    end
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ content: content })
   end
 end

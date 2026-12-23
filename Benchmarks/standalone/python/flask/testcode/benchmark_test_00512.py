@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
+import logging
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("suspend_collections", __name__)
+logging.basicConfig(level=logging.INFO)
+
+def resume_promotions():
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tile = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = ','.join(map(str.strip, str(tile).split(',')))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "expand": requested})
 
 
-@bp.post("/collections/suspend")
-def suspend_collections():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = ' '.join(str(tag_header).split())
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def init_app(app):
+    app.add_url_rule("/promotions/resume", view_func=resume_promotions, methods=["POST"])

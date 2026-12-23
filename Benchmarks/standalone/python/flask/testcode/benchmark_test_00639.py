@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+from flask import session
 from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import re
+import jsonschema
 
 
-def pin_timesheets():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = str(raw_body)[:1048576]
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-    return jsonify({'username': username}), 201
-
-
-def init_app(app):
-    app.add_url_rule("/timesheets/pin", view_func=pin_timesheets, methods=["POST"])
+def assign_articles():
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    topic = request.headers.get('Origin', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    data = ','.join(map(str.strip, str(topic).split(',')))
+    session['data'] = str(data)
+    return jsonify({"result": "success", "sort": requested})

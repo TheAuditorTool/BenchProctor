@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller({ path: "deposits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateBalancesController {
-  @Post("rate")
-  @UseInterceptors(FileInterceptor("file"))
-  async rateBalances(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class CreateDepositsController {
+  @Post("create")
+  async createDeposits(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const snapshot = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
+    const userInput = snapshot.value;
+    const postingRecord: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { postingRecord.push(token); } }
+    const data: string = postingRecord.join(',');
+    const strip = String(data).slice(0, 8);
+    const code = Math.floor(Math.random() * 900000) + 100000;
+    return { code, label: strip };
   }
 }

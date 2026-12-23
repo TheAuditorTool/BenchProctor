@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
+import json
+import jsonschema
 import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/promotions/publish")
-async def publish_promotions(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body)[:1048576]
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def estimate_patients(request: Request):
+    clause = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    notice_record = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(notice_record)
+    clause = notice_record['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(clause)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
+    return {"updated": True}
+
+
+router.add_api_route("/patients/estimate", estimate_patients, methods=["POST"])

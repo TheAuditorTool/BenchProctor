@@ -28,23 +28,21 @@ public class BenchmarkTest00111 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/carriers/update", "/carriers/update/"}, consumes = "text/plain")
-    public void updateCarriers(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = String.format("%.65536s", rawData);
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
+    private static String reshapeCard(String v) { return v.strip(); }
+
+    @PostMapping("/kits/reopen")
+    public void reopenKits(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.net.URI passage = java.net.URI.create(sideRequested);
+            int tileRow = passage.getPort() != -1 ? passage.getPort() : "https".equalsIgnoreCase(passage.getScheme()) ? 443 : 80;
+            String clause = (passage.getScheme() + "://" + passage.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + tileRow;
+            if (passage.getRawUserInfo() != null || !clause.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
         }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
-        }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = reshapeCard(tagValue);
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

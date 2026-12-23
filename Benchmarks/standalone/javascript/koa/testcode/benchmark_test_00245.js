@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const trackCampaigns = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  ctx.body = { status: "ok" };
+const reconcileLeads = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const passageItem = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", passageItem, null).update(String(data));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/track", trackCampaigns);
-module.exports = router;
+module.exports = reconcileLeads;

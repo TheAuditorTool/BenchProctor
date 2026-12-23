@@ -3,45 +3,33 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type TrackAllocationsHandler struct{}
-
-func (TrackAllocationsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackAllocations").Scan(&storedValue)
-	data, unquoteErr := strconv.Unquote(storedValue)
-	if unquoteErr != nil {
-		data = storedValue
-	}
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
-	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
-}
-
-type StoreTrackAllocationsHandler struct{}
-
-func (StoreTrackAllocationsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackAllocations", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func PinDeliveries(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
+	text := string(rawBytes)
+	var fieldUnit float64
+	if _, err := fmt.Sscanf(text, "%f", &fieldUnit); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	column := strconv.FormatFloat(fieldUnit, 'f', -1, 64)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", column))
 	c.JSON(200, gin.H{"code": "OK"})
 }

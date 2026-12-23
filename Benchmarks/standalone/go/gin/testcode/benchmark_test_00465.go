@@ -2,26 +2,41 @@
 package testcode
 
 import (
-	"html"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeAddressesHandler struct{}
-
-func (PrioritizeAddressesHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data := strings.TrimFunc(pathValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+func ConfirmAccounts(c *gin.Context) {
+	sheet := c.GetHeader("X-Forwarded-Host")
+	tidyBatch := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(tidyBatch, sheet)
+	remarkUnit := x509.NewCertPool()
+	column, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, slot := range column {
+		if detail, err := os.ReadFile(slot); err == nil {
+			remarkUnit.AppendCertsFromPEM(detail)
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: remarkUnit}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

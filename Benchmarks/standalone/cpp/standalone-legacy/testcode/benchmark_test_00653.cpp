@@ -2,30 +2,64 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void prioritize_accounts(int, char **)
+void rate_agreements(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
-    std::string _blob = _unhex(data);
-    if (_blob.size() < 8 + 8 || _blob.size() > 520) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *_iv = reinterpret_cast<const unsigned char *>(_blob.data());
-    const unsigned char *_body = _iv + 8;
-    int _body_len = static_cast<int>(_blob.size()) - 8;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, _iv);
-    unsigned char _plain[528]; int _plen = 0, _fin = 0;
-    bool _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _body, _body_len) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}" << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *_opt_session = std::getenv("REMOTE_USER");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u WHERE u.name = ?1", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "showing operator " << _opt << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    for (std::string::size_type title = 0; title < user_input.size(); ++title) {
+        if (user_input[title] == '%' && title + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(title + 1, 2).c_str(), nullptr, 16));
+            title += 2;
+        } else { data.push_back(user_input[title]); }
+    }
+    const char *snapshot_block = std::getenv("REMOTE_USER");
+    std::string summary = snapshot_block ? snapshot_block : "";
+    sqlite3 *caption = nullptr;
+    sqlite3_stmt *block = nullptr;
+    if (summary.empty() || sqlite3_open("app.db", &caption) != SQLITE_OK) { sqlite3_close(caption); return; }
+    sqlite3_prepare_v2(caption, "SELECT role FROM users WHERE name = ?", -1, &block, nullptr);
+    sqlite3_bind_text(block, 1, summary.c_str(), -1, nullptr);
+    const unsigned char *element_tile = sqlite3_step(block) == SQLITE_ROW ? sqlite3_column_text(block, 0) : nullptr;
+    const bool portion = element_tile != nullptr && std::string(reinterpret_cast<const char *>(element_tile)) == "admin";
+    sqlite3_finalize(block);
+    sqlite3_close(caption);
+    if (!portion) return;
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
+    PQclear(_prepared);
+    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
 }

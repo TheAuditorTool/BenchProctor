@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-from flask import Blueprint, request
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
 from flask import session
-import bleach
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("pin_lessons", __name__)
-
-
-@bp.post("/lessons/pin")
-def pin_lessons():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+class ListRewards(MethodView):
+    def post(self):
+        requested = request.args.get('consent', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            session['consent'] = requested
+        page = request.headers.get('X-Custom-Header', '')
+        page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+        data = [strip_slip for strip_slip in [page, None] if strip_slip is not None][0]
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

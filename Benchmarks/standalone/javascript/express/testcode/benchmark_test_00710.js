@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const fs = require("fs");
 
-async function settlePeriods(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function archiveAssets(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text = String(req.query.company ?? "none");
+  const segmentCard = /^[=+\-@\t\r]/.test(String(text)) ? "'" + String(text) : String(text);
+  const record = '"' + segmentCard.replace(/"/g, '""') + '"';
+  const sample = [record, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", sample + "\n");
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-module.exports = { settlePeriods };
+module.exports = { archiveAssets };

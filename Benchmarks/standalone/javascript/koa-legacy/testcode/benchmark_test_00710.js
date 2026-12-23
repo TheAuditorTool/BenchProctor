@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 const Router = require("@koa/router");
 
-const rankTickets = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const submitSegments = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const listing = String(ctx.query.label ?? "daily");
+  const partSlip = childProcess.execFileSync("echo", [listing]).toString().trim();
+  ctx.set("X-Label", partSlip);
+  const [data] = String(userInput).split(',');
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/rank", rankTickets);
+router.post("/segments/submit", submitSegments);
 module.exports = router;

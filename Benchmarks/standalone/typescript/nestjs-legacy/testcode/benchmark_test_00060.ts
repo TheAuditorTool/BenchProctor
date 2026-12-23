@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class PriceRatingsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceRatings(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = decodeURIComponent(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ReconcilePartnersController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcilePartners(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const listing = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
+    const userInput = listing.value;
+    const processed = userInput.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }
 
-@Module({ controllers: [PriceRatingsController] })
-export class PriceRatingsModule {}
+@Module({ controllers: [ReconcilePartnersController] })
+export class ReconcilePartnersModule {}

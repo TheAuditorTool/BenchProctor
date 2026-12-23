@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_bids() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  echo "`date -u +%FT%TZ`" "user action: $processed" >&2
+rate_donations() {
+  user_input="${PATH_INFO#/}"
+  chunk="${user_input}"
+  reshape_group() { printf "%s" "$chunk" | sed 's/[[:space:]]*$//'; }
+  data=`reshape_group`
+  reset_code="$RANDOM$RANDOM"
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-extend_bids "$@"
+rate_donations "$@"

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
 import * as zod from "zod";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class DuplicateBenefitsController {
-  @RequestMapping({ path: "benefits/duplicate", method: RequestMethod.POST })
-  async duplicateBenefits(@Req() req: Request): Promise<unknown> {
+export class FinalizeRentalsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeRentals(@Req() req: Request, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+    const excerpt = String(zoneQuery ?? "UTC");
+    const remarkSlip = childProcess.execFileSync("echo", [excerpt]).toString().trim();
+    res.set("X-Zone", remarkSlip);
+    function composePanel(passage: string): string { return passage.normalize("NFC"); }
+    const data: string = composePanel(userInput);
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeRentalsController] })
+export class FinalizeRentalsModule {}

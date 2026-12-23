@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from pydantic import BaseModel
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
+import os
+import hashlib
+import re
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_channels(request: Request, req: UserInput):
-    json_value = req.payload
-    data = RequestPayload(json_value).value
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/submit")
+async def submit_vehicles(request: Request):
+    section = getattr((await request.form()).get('upload'), 'filename', '')
+    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    page_panel = padding.PKCS7(128).padder()
+    clause = page_panel.update(str(data).encode()) + page_panel.finalize()
+    sample = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = sample.update(clause) + sample.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

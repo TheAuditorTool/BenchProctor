@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "digest"
 
-class ReschedulePrograms < Sinatra::Base
+class ShowDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,12 @@ class ReschedulePrograms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/programs/reschedule" do
-    user_input = request.body.read
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+  post "/departments/show" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    digest = Digest(:MD5).hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ digest: digest })
   end
 end

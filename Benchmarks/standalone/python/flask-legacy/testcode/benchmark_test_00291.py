@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, session
-from flask import request, jsonify
-import re
-import jsonschema
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("rate_tours", __name__)
+bp = Blueprint("assign_contracts", __name__)
 
 
-@bp.post("/tours/rate")
-def rate_tours():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = '%s' % str(tag_header)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session.update({'data': str(processed)})
+@bp.post("/contracts/assign")
+def assign_contracts():
+    row = request.headers.get('User-Agent', '')
+    block_part = {'value': '', 'mode': 'plain'} | {'value': row}
+    data = block_part['value']
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
     return jsonify({"result": "success"})

@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from lxml import etree
+from flask import request, jsonify
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("finalize_products", __name__)
-
-
-@bp.post("/finalize", endpoint="products_finalize")
-def finalize_products():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    reader = make_reader(user_id)
-    data = reader()
-    settings = json.loads(str(data)) or {}
-    tier = settings.get('plan', 'basic')
-    return jsonify({'plan': str(tier)}), 200
+class SplitGrants(MethodView):
+    def post(self):
+        caption = request.authorization.username if request.authorization else ''
+        if caption:
+            data = caption
+        else:
+            data = ''
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

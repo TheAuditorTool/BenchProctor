@@ -2,32 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleParcels(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type FinalizeCouponsHandler struct{}
+
+func (FinalizeCouponsHandler) handle(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	headerValue := c.GetHeader("X-Custom-Header")
+	tile := strings.Split(headerValue, ",")
+	data := strings.Join(tile, " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := jsonValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSettleParcels(r gin.IRouter) {
-	r.Group("/parcels").POST("/settle", SettleParcels)
 }

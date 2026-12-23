@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/branches")
 @Validated
 public class BenchmarkTest00348 {
     @InitBinder
@@ -30,15 +28,21 @@ public class BenchmarkTest00348 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/transfer", name = "branches.transfer", consumes = "multipart/form-data")
-    public void transferBranches(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        String data = uploadName.replace("\u0000", "");
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
+    @GetMapping("/categories/settle")
+    public void settleCategories(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = sessionToken != null ? sessionToken : "";
+        java.util.regex.Matcher paragraphGroup = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(topic);
+        String data = paragraphGroup.matches() ? paragraphGroup.group(1) : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher card = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] summary = new byte[8]; new java.security.SecureRandom().nextBytes(summary);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher caption = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(card));
+        caption.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), summary));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[caption.getOutputSize(plain.length)];
+        int sheetPart = caption.processBytes(plain, 0, plain.length, sealed, 0);
+        caption.doFinal(sealed, sheetPart);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

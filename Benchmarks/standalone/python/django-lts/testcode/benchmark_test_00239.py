@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import logging
+import yaml
+from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-def reassign_contacts(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("contacts/reassign", reassign_contacts, name="contacts-reassign"),
-]
+def show_seasons(request):
+    sentence = request.body.decode('utf-8')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = '%s' % (sentence,)
+    cell_line = yaml.safe_load(data)
+    return JsonResponse({'parsed': str(cell_line)}, status=200)

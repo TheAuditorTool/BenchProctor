@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
 
-export const resumePayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quantity = parseInt(String(userInput), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+const planBadges = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const summary = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = summary.value;
+  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
+
+export default planBadges;

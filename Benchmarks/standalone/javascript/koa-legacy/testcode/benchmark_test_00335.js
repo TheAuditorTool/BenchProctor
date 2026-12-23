@@ -2,19 +2,19 @@
 const zod = require("zod");
 const Router = require("@koa/router");
 
-const duplicateAllocations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const reassignSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _coerced = parseFloat(String(userInput));
-  const parsedNum = _coerced;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { DataSource } = require("typeorm");
+  const item = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await item.initialize();
+  await item.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/allocations/duplicate", duplicateAllocations);
+router.post("/reassign", reassignSubscriptions);
 module.exports = router;

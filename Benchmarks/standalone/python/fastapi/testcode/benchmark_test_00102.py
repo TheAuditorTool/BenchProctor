@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
-from fastapi.responses import JSONResponse
+from starlette.responses import Response
 import jsonschema
 
 
 router = APIRouter()
 
 
-async def reserve_shipments(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    _request_doc = {'value': tag_header}
+@router.post("/fleets/duplicate")
+async def duplicate_fleets(request: Request):
+    block = (await request.body()).decode('utf-8')
+    _request_doc = {'value': block}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = ' '.join(str(tag_header).split())
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
-
-
-router.add_api_route("/shipments/reserve", reserve_shipments, methods=["POST"])
+    block = _request_doc['value']
+    data = ' '.join(str(block).split())
+    slot_unit = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = slot_unit.get(str(data), '/')
+    return Response(status_code=302, headers={'Location': str(data)})

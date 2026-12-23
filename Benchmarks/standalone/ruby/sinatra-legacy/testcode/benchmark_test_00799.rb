@@ -4,12 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferDrivers < Sinatra::Base
+class CancelCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +17,13 @@ class TransferDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/drivers/transfer" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/categories/cancel" do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    data, = user_input.to_s.partition("\0")
+    draft = data.to_s.delete_prefix("/")
+    File.delete("/var/app/data/" + draft)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

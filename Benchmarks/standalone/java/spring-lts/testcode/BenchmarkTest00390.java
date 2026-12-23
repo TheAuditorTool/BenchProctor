@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/balances")
+@RequestMapping("/shifts")
 @Validated
 public class BenchmarkTest00390 {
     @InitBinder
@@ -29,11 +29,18 @@ public class BenchmarkTest00390 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/resume", name = "balances.resume")
-    public void resumeBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = java.util.Optional.ofNullable(authHeader).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> authHeader);
-        response.getWriter().print("<div>" + data + "</div>");
+    @GetMapping(value = "/pin", name = "shifts.pin")
+    public void pinShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        java.util.Properties sectionColumn = new java.util.Properties();
+        sectionColumn.setProperty("value", "");
+        java.util.Properties item = new java.util.Properties(sectionColumn);
+        if (!heading.isBlank()) { item.setProperty("value", heading); }
+        String data = item.getProperty("value");
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        System.setProperty("app.support.contact", data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

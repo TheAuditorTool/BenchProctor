@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-import hashlib
-import base64
-from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/duplicate")
-async def duplicate_jobs(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = str(basic_user).replace('\x00', '')
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/categories/price")
+async def price_categories(request: Request):
+    host_value = request.headers.get('host', '')
+    def condense_panel(extent):
+        yield extent
+    data = next(condense_panel(host_value))
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

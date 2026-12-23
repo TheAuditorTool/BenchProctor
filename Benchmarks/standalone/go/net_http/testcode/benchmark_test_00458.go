@@ -4,57 +4,27 @@ package testcode
 import (
 	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"path/filepath"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ResumeTrainingsHandler struct{}
-
-func (ResumeTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func ReschedulePatients(w http.ResponseWriter, r *http.Request) {
+	tile, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if ownedErr != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	slotItem := string(tile)
+	_ = (&yaml.Node{}).Encode(slotItem)
+	data := acceptForm(submissionForm{payload: slotItem, size: len(slotItem)})
+	record := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + record)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", processed).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerResumeTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /trainings/resume", ResumeTrainingsHandler{})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/discounts/archive")]
-pub async fn archive_discounts(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match referer_value.chars().next() { Some(_) => referer_value.clone(), None => "default".to_string() };
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    HttpResponse::Found().append_header(("Location", processed.as_str())).finish()
+pub async fn restore_partners(body: web::Bytes) -> HttpResponse {
+    let remark = String::from_utf8_lossy(&body).to_string();
+    let data = remark.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

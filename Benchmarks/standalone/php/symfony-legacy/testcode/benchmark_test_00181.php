@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class SettleTasksController
+#[Route(name: 'partners_', path: '/partners')]
+class SubmitPartnersController
 {
-    #[Route(path: '/tasks/settle', name: 'tasks_settle', methods: ['POST'])]
-    public function settleTasks(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitPartners(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $field = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $field->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

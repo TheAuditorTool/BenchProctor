@@ -2,52 +2,42 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
-	"strings"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelQuotes(w http.ResponseWriter, r *http.Request) {
+func NotifyClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var data string
-	switch trimmed := strings.TrimSpace(userID); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	var sample struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&sample); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	segmentBatch := sample.Item.Value
+	_ = (&yaml.Node{}).Encode(segmentBatch)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(segmentBatch)[1]
+	title := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	snapshot, part := title[data]
+	if !part {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		http.Error(w, bindErr.Error(), http.StatusBadGateway)
+	upstreamBase, err := url.Parse(snapshot)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		http.Error(w, modErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }

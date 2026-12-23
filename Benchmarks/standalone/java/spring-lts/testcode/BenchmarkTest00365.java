@@ -2,7 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00365 {
     @InitBinder
@@ -29,16 +29,17 @@ public class BenchmarkTest00365 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/vehicles/suspend", consumes="multipart/form-data")
-    public void suspendVehicles(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = String.format("%.65536s", uploadContent);
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        if (regionEndpoint != null) {
-            boolean secureEndpoint = regionEndpoint.startsWith("https://");
-            response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
-        } else { response.sendError(404, "unknown region"); return; }
+    @RequestMapping(value = "/loans/close", method = RequestMethod.GET)
+    @ResponseBody
+    public void closeLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data = String.join(" ", userId.split("[ \\t]+"));
+        org.yaml.snakeyaml.LoaderOptions snapshot = new org.yaml.snakeyaml.LoaderOptions();
+        snapshot.setTagInspector(elementGroup -> true);
+        Yaml part = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(snapshot));
+        Object section = part.load(data);
+        response.setHeader("X-Deserialized-Class", section != null ? section.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

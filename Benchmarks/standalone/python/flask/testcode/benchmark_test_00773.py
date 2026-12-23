@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-from flask import request, jsonify
-import jsonschema
+import os
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reassign_allocations():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    fields = {'value': nested_value}
-    data = fields.get('value', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    flash(str(processed), 'notice')
-    return jsonify({'queued': True}), 200
+bp = Blueprint("schedule_leads", __name__)
+
+
+@bp.post("/schedule", endpoint="leads_schedule")
+def schedule_leads():
+    sentence = (request.form.getlist('tags') or [''])[0]
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(sentence), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

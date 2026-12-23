@@ -1,32 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
+import re
 from fastapi.responses import JSONResponse
 import jsonschema
 
 
+class RegisterTile:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
 router = APIRouter()
 
 
-async def settle_guests(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    _request_doc = {'value': auth_header}
+@router.post("/segments/publish")
+async def publish_segments(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '{}'.format(auth_header)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    user_id = _request_doc['value']
+    data = RegisterTile(user_id).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}
-
-
-router.add_api_route("/guests/settle", settle_guests, methods=["POST"])

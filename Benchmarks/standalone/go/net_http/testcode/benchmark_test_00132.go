@@ -2,27 +2,32 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReopenRewardsHandler struct{}
+type PauseSurveysHandler struct{}
 
-func (ReopenRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func (PauseSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	draft := r.Header.Get("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": draft})
+	data, err := strconv.Unquote(draft)
+	if err != nil {
+		data = draft
+	}
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	http.Redirect(w, r, processed, http.StatusFound)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerReopenRewards(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /rewards/reopen", ReopenRewardsHandler{})
+func registerPauseSurveys(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /surveys/pause", PauseSurveysHandler{})
 }

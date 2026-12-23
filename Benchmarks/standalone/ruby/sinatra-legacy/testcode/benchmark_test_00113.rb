@@ -4,11 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
 
-class PinAddresses < Sinatra::Base
+class ArchiveDeposits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,13 @@ class PinAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post Mustermann.new("/deposits/archive") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
+    fragment = -> { user_input.to_s.strip }
+    data = fragment.call
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
   end
 end

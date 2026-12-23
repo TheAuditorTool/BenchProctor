@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"math/bits"
+	"context"
+	"io"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
 )
 
-type RateInvoicesHandler struct{}
-
-func (RateInvoicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
-	}
-	requested, err := strconv.ParseUint(data, 10, 32)
+func ReconcileWarehouses(w http.ResponseWriter, r *http.Request) {
+	summary, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid size", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	allocated, carry := bits.Add32(uint32(requested), 1, 0)
-	if carry != 0 {
-		http.Error(w, "size too large", http.StatusBadRequest)
+	summaryLot := string(summary)
+	notice := context.WithValue(context.Background(), ctxKey("request_value"), summaryLot)
+	data, _ := notice.Value(ctxKey("request_value")).(string)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Alloc-Size", strconv.FormatUint(uint64(allocated), 10))
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode != nil {
+		orderTotal := totalNode.InnerText()
+		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	} else {
+		http.Error(w, "order total missing", http.StatusBadRequest)
+	}
 }
 
-func registerRateInvoices(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /invoices/rate", RateInvoicesHandler{})
+func registerReconcileWarehouses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /warehouses/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileWarehouses(w, r) })
 }

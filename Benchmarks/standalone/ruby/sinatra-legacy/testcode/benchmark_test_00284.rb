@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class ReassignQuotes < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CloseReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +21,18 @@ class ReassignQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/reassign" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    JSON::Parser.new(data, create_additions: false).parse
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    panel = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = panel["value"]
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    detail_page = SecureRandom.hex(16)
+    stored = "pbkdf2_sha256$600000$" + detail_page + "$" + OpenSSL::KDF.pbkdf2_hmac(hasher.base64digest, salt: detail_page, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

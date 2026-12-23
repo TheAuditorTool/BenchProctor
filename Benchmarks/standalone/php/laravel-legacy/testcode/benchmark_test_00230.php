@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BatchCollectionsController
+class HoldTeamsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        file_get_contents((string)$processed, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $peerField = (string) $request->query('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

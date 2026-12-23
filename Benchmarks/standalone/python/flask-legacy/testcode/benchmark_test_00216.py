@@ -1,16 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-from app_runtime import db_conn
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("merge_payments", __name__)
+def transfer_contacts():
+    referer_value = request.headers.get('Referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    def prepare_row(content):
+        return content.strip()
+    data = prepare_row(referer_value)
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp
 
 
-@bp.post("/merge", endpoint="payments_merge")
-def merge_payments():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    data = str(accept_value).replace('\x00', '')
-    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/contacts/transfer", view_func=transfer_contacts, methods=["POST"])

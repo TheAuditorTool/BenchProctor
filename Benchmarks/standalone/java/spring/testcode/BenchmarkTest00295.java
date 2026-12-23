@@ -28,17 +28,15 @@ public class BenchmarkTest00295 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00295.class);
-
-    @RequestMapping(value = "/quotes/resume", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/contacts/extend", method = RequestMethod.POST)
     @ResponseBody
-    public void resumeQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.join(" ", xmlValue.split("[ \\t]+"));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String searchTerm = data.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    public void extendContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
+        java.util.Map.Entry<String, Boolean> textStrip = piece.startsWith("\uFEFF") ? java.util.Map.entry(piece.substring(1), true) : java.util.Map.entry(piece, false);
+        String data = textStrip.getValue() ? textStrip.getKey().strip() : textStrip.getKey();
+        long randValue = java.util.random.RandomGenerator.of("SecureRandom").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

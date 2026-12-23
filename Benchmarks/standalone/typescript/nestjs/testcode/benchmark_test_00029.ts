@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { Script } from "node:vm";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller("refunds")
 @UseFilters(FailureFilter)
-export class ExtendPurchasesController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async extendPurchases(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    http.get(data);
+export class LockRefundsController {
+  @Post("lock")
+  async lockRefunds(@Headers("user-agent") ua: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const panel = String(archivedQuery ?? "false");
+    const itemBlock = ["true", "1", "yes", "on"].includes(String(panel).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", itemBlock);
+    const data = userInput != null ? userInput : '';
+    const quote = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Script(String(quote)).runInNewContext({ Math });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendPurchasesController] })
-export class ExtendPurchasesModule {}

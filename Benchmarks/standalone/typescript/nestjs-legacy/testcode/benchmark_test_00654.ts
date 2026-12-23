@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "itineraries", scope: Scope.DEFAULT })
+@Controller({ path: "positions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyItinerariesController {
-  @Post("notify")
-  async notifyItineraries(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class SchedulePositionsController {
+  @Post("schedule")
+  async schedulePositions(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const column = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(column);
+    const userInput = column.value;
+    const processed = userInput.replace("<", "&lt;").replace(">", "&gt;");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }

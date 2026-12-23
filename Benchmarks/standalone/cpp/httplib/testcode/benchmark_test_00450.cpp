@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <algorithm>
+#include <unistd.h>
 #include "httplib.h"
 
-void duplicate_tenants(const httplib::Request &req, httplib::Response &res)
+struct SummarizeTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeTenantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    char *_owner = _p;
-    _p = nullptr;
-    std::memset(_owner, 0, _n + 1);
-    delete[] _owner;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string fragment;
+    for (char _c : data) {
+        if (_c == '&') fragment += "&amp;";
+        else if (_c == '<') fragment += "&lt;";
+        else if (_c == '>') fragment += "&gt;";
+        else fragment.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + fragment + "\">" + fragment + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

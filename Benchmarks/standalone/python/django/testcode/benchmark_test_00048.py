@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import defusedxml.ElementTree
 from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def pin_transfers(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': text}, status=200)
+class ShowPositions(View):
+    def post(self, request):
+        notice = request.GET.get('id', '')
+        notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
+        data = '%s' % str(notice)
+        db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
+        db_conn.commit()
+        return JsonResponse({"saved": True})

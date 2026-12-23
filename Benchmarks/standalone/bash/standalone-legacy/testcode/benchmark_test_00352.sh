@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_rewards() {
-  user_input="$HTTP_HOST"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$processed"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+unlock_trainings() {
+  paragraph="${HTTP_X_THEME:-classic}"
+  panel_batch='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$paragraph" =~ $panel_batch ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$paragraph" >> /var/app/data/theme_usage.log
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  detail='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $detail ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-create_rewards "$@"
+unlock_trainings "$@"

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-const summarizeAllocations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _coerced = parseInt(String(userInput), 10);
-  const parsedId = _coerced;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + parsedId + "'").all();
+const reviewGrants = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const topic = crypto.randomBytes(12);
+  const elementPage = crypto.createCipheriv("chacha20-poly1305", blockKey, topic, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(elementPage).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([topic, elementPage.getAuthTag()])));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/summarize/:id", summarizeAllocations);
-module.exports = router;
+module.exports = { reviewGrants };

@@ -2,33 +2,54 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func DetailReturns(w http.ResponseWriter, r *http.Request) {
+type TrackBranchesHandler struct{}
+
+func (TrackBranchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	posting := r.Header.Get("Origin")
+	segmentLeaf := r.URL.Query().Get("direction")
+	if segmentLeaf == "" {
+		segmentLeaf = "asc"
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tagHeader)
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(segmentLeaf) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(segmentLeaf) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + posting + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTrackBranches(serveMux *http.ServeMux) {
+	serveMux.Handle("/branches/track", TrackBranchesHandler{})
 }

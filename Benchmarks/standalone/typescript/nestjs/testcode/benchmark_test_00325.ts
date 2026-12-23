@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "credits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicateCreditsController {
-  @Post("duplicate")
-  async duplicateCredits(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateCredits"])).rows[0]?.value ?? "");
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+export class NotifyVenuesController {
+  @Post()
+  async notifyVenues(@Headers("user-agent") ua: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const panel = String(ratioQuery ?? "0.5");
+    const textLot = parseFloat(String(panel));
+    res.set("X-Ratio", String(textLot));
+    const slot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = slot.value;
+    new Function("return (" + String(data) + ");")();
     return { created: true };
   }
-
-  @Post("duplicate/draft")
-  async storeDuplicateCredits(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateCredits", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [NotifyVenuesController] })
+export class NotifyVenuesModule {}

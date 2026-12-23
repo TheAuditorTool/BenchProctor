@@ -3,21 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/purchases/pin', methods: ['POST'])]
-class PinPurchasesController
+class RankInvoicesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/invoices/rank', name: 'invoices_rank', methods: ['POST'])]
+    public function rankInvoices(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = (string) $request->getUser();
         $data = vsprintf('%1$s', [$userInput]);
-        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $processed = $destinations[(string) $data] ?? '/';
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$processed);
-        return $response;
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

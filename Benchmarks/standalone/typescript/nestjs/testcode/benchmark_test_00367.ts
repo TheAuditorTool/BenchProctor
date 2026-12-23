@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class ActivateAgreementsController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async activateAgreements(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class ReconcileParcelsController {
+  @Post("reconcile")
+  async reconcileParcels(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+    const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+    return { token };
   }
 }
-
-@Module({ controllers: [ActivateAgreementsController] })
-export class ActivateAgreementsModule {}

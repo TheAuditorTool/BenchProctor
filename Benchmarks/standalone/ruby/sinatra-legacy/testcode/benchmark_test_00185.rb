@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
 
-class CloseAgreements < Sinatra::Base
+class ReconcileTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,20 @@ class CloseAgreements < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    { value: user_input } => { value: data }
-    enc_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    mac_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    cbc = OpenSSL::Cipher::AES256.new(:CBC)
-    cbc.encrypt
-    cbc.key = enc_key
-    iv = cbc.random_iv
-    body = iv + cbc.update(data.to_s) + cbc.final
-    ciphertext = body + OpenSSL::HMAC.digest("SHA256", mac_key, body)
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
+    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
+    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
+    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    caption = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    field_column = caption.fetch(data.to_s, "/")
+    response.redirect(field_column, 303)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok", logo: peer_field_value })
   end
 end

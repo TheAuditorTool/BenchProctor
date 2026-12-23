@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn cancel_appointments(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = path_value.chars().filter(|c| !invisible.contains(c)).collect();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    Command::new("sh").arg("-c").arg(format!("cat {}", processed)).output().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn transfer_listings(req: HttpRequest) -> HttpResponse {
+    let row = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    let data = row.replace("\t", " ");
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
 }

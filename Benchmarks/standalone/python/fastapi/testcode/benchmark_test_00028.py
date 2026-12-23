@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import io
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
 
 
-async def update_payments(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id)[:1048576]
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router = APIRouter()
+
+
+async def merge_shipments(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    def resolve_extent(section):
+        return section.strip()
+    data = resolve_extent(multipart_value)
+    items = str(data).split(',')
+    count = np.int16(0)
+    for item_leaf in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)
+
+
+router.add_api_route("/shipments/merge", merge_shipments, methods=["POST"])

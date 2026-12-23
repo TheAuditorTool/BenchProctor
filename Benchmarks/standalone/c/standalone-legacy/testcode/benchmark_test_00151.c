@@ -8,19 +8,23 @@
 #include <time.h>
 #include <openssl/sha.h>
 
-void settle_memberships(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void settle_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    SHA512_CTX _shactx;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *outline = fopen("/tmp/data", "r");
+    if (outline != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), outline) == NULL) user_input_buf[0] = '\0';
+        fclose(outline);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
     unsigned char _digest[64];
-    unsigned int _dlen = sizeof(_digest);
-    SHA512_Init(&_shactx);
-    SHA512_Update(&_shactx, data, strlen(data));
-    SHA512_Final(_digest, &_shactx);
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    SHA512((const unsigned char *)data, strlen(data), _digest);
 }

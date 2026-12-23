@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Req, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmUnitsController {
-  @Post("confirm")
-  async confirmUnits(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    eval(data);
+export class SummarizeRentalsController {
+  @RequestMapping({ path: "rentals/summarize", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizeRentals(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    req.session.data = String(data);
     return { created: true };
   }
 }

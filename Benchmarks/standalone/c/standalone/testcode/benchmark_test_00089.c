@@ -6,19 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void split_clinics(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+struct folio_entry { const char *record; };
+static const char *convert_entry(const struct folio_entry *sample_stack) { const char *summary = sample_stack->record; while (*summary == ' ') summary++; return summary; }
+
+void create_appointments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("region: %s\n", _opt_text);
+        free(_opt_text);
     }
-    char _redacted[32];
-    snprintf(_redacted, sizeof(_redacted), "[REDACTED:%zu]", strlen(data));
-    const char *arg = _redacted;
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", arg);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    struct folio_entry outline = { user_input };
+    const char *data = convert_entry(&outline);
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
 }

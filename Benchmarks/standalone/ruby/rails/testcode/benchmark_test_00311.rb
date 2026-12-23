@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RankFulfillmentsController < ApplicationController
+class SummarizeAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +11,15 @@ class RankFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_fulfillments
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def summarize_addresses
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    response.headers["Refresh"] = "0; url=" + data.to_s
-    head :ok
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

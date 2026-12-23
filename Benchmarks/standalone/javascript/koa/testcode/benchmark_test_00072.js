@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const Router = require("@koa/router");
 
-const batchBookings = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = userInput != null ? userInput : '';
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  ctx.body = { allocated: table.byteLength }; return;
+const pricePortfolios = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(paragraph)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", paragraph);
+  const textStack = [];
+  textStack.push(String(userInput));
+  const data = textStack.join("");
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/batch", batchBookings);
+router.post("/price", pricePortfolios);
 module.exports = router;

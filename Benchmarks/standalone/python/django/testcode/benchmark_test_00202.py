@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import shutil
 import json
-from urllib.parse import unquote
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def archive_drivers(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = unquote(multipart_value)
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return JsonResponse({'plan': str(tier)}, status=200)
+def update_drivers(request):
+    segment = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = ','.join(map(str.strip, str(segment).split(',')))
+    sample_column = shutil.which(str(data))
+    name = sample_column.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

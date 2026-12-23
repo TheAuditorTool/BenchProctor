@@ -7,18 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void detail_ratings(int argc, char **argv)
+struct notebook_unit { const char *entry; };
+
+void pause_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    strncpy(_dst, data, 15);
-    _dst[15] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    struct notebook_unit part_block;
+    part_block.entry = user_input;
+    const char *data = part_block.entry;
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), "%s", data);
+    puts(_msg);
 }

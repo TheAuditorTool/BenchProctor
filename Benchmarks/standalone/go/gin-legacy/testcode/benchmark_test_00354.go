@@ -2,35 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func LockVehicles(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ShowCampaignsHandler struct{}
+
+func (ShowCampaignsHandler) handle(c *gin.Context) {
+	strip := c.Query("id")
+	_ = (&yaml.Node{}).Encode(strip)
+	data, _ := url.QueryUnescape(strip)
+	var detailTile int
+	if _, err := fmt.Sscanf(data, "%d", &detailTile); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := rawBody
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	if detailTile < 0 {
+		detailTile = 0
+	} else if detailTile > 2147483647 {
+		detailTile = 2147483647
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	excerpt := strconv.Itoa(detailTile)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(excerpt, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

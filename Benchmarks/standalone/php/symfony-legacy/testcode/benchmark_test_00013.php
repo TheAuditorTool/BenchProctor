@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class RescheduleLessonsController
+#[Route(name: 'pledges_', path: '/pledges')]
+class SchedulePledgesController
 {
-    #[Route(path: '/lessons/reschedule', name: 'lessons_reschedule', methods: ['POST'])]
-    public function rescheduleLessons(Request $request)
+    #[Route('/schedule/{id<.+>}', methods: ['POST'])]
+    public function schedulePledges(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $quota], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

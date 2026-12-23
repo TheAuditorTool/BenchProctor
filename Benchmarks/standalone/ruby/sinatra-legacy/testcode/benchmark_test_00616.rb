@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendBenefits < Sinatra::Base
+class ReviewPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,17 @@ class SuspendBenefits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.env["HTTP_X_THEME"] || "config.json").to_s
+    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    peer_checked_path = "/var/app/data/" + peer_field_value
+    File.delete("/var/app/data/" + data)
+    content_type :json
+    JSON.generate({ status: "ok", theme: File.file?(peer_checked_path) })
   end
 end

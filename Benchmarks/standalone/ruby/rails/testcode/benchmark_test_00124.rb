@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "csv"
 
-class AssignEstimatesController < ApplicationController
+class ArchivePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,19 @@ class AssignEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_estimates
-    user_input = cookies[:session_token].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
+  def archive_partners
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
       data = user_input
     end
-    claims, _header = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
-    render json: { sub: claims["sub"] }, status: 200
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok" }
   end
 end

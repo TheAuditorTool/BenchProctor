@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, abort
-from flask import redirect
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("finalize_rentals", __name__)
-
-
-@bp.post("/finalize", endpoint="rentals_finalize")
-def finalize_rentals():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    match {'value': upload_name}:
-        case {'value': data}:
-            pass
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    abort(redirect(str(processed)))
+def track_portfolios():
+    section = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = '%s' % (section,)
+    exec(str(data))
+    return jsonify({"result": "success"})

@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
-import jsonschema
+import lxml.html
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/donations/hold", methods=["POST"])
-async def hold_donations(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+@router.post("/stores/detail/{id:path}")
+async def detail_stores(request: Request, id: str):
+    page = id
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    def combine_extent(clause_group):
+        return clause_group.strip()
+    data = combine_extent(page)
+    fragment = lxml.html.fragment_fromstring(Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data)), create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

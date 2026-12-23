@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("hold_rentals", __name__)
+class LeafletLine:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/rentals/hold")
-def hold_rentals():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(upload_text)
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+def rate_tickets():
+    text = request.headers.get('Authorization', '')
+    data = LeafletLine(text).value
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

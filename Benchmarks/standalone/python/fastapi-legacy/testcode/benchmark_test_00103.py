@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from fastapi.responses import JSONResponse
 import os
-import hashlib
-import jsonschema
+from itsdangerous import URLSafeSerializer
+from fastapi.responses import JSONResponse
+import jwt
 
 
 router = APIRouter()
 
 
-@router.api_route("/units/resume", methods=["POST"])
-async def resume_units(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = '%s' % str(accept_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/segments/track")
+async def track_segments(request: Request):
+    requested = request.query_params.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    panel = request.headers.get('accept', '')
+    data = f'{panel!s}'
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

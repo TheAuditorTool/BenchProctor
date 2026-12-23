@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import markdown
+import bleach
+import html
+from flask import request
+from flask import render_template_string
+from flask import session
+import jsonschema
 
 
-class CreateCollections(MethodView):
+class ReassignPatients(MethodView):
     def post(self):
-        user_id = request.args.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        parts = str(user_id).split(',')
-        data = ' '.join(parts)
-        match = re.match(r'^[^@]+@([^@]+)$', str(data))
-        domain = match.group(1)
-        return jsonify({'domain': domain}), 200
+        requested = request.args.get('greeting', '')
+        if requested:
+            requested = html.escape(requested)
+            session['greeting'] = requested
+        passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        snapshot_leaf = {'value': passage}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(snapshot_leaf)
+        passage = snapshot_leaf['value']
+        phrase = []
+        for notice in str(passage).split(','):
+            phrase.append(notice.strip())
+        data = ','.join(phrase)
+        data = bleach.clean(markdown.markdown(data))
+        return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

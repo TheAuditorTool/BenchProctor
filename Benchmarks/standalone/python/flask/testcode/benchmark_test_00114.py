@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
 from flask import request, jsonify
-import os
-from pydantic import create_model
+from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class TransferTickets(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        def normalize(value):
-            return value.strip()
-        data = normalize(tag_value)
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-        return jsonify({"result": "success"})
+def close_courses():
+    requested = request.args.get('duplicate_of', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    outline = request.form.get('multipart_field', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    data = str(outline).replace('\x00', '')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

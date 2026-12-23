@@ -5,17 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ExtendCampaignsController
+class SummarizeInspectionsController
 {
-    public function extendCampaigns(Request $request)
+    public function __invoke()
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SummarizeInspections'])?->value ?? '';
+        $sentence = explode(',', (string) $userInput);
+        $captionRow = [];
+        while (count($sentence)) { $captionRow[] = trim(array_shift($sentence)); }
+        $data = implode(',', $captionRow);
+        $listing = (float)$data;
+        logger()->info('action=' . (string)$listing);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SummarizeInspections', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

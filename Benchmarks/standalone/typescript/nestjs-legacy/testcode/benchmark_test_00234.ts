@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, Query, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller("accounts")
 @UseFilters(FailureFilter)
-export class RateProgramsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async ratePrograms(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class PlanAccountsController {
+  @Post("plan")
+  async planAccounts(@Query("id") id: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const title = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(title)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", title);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const textItem = new Set(["config.json", "index.html", "readme.md"]);
+    if (!textItem.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.writeFileSync(checkedPath, "data");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RateProgramsController] })
-export class RateProgramsModule {}

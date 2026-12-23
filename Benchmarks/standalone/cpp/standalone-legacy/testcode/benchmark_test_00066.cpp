@@ -3,18 +3,21 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <ctime>
+#include <regex>
 #include <algorithm>
 
-void lock_installments(int, char **)
+void reconcile_devices(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string _part = std::string(_buf).substr(0, _span);
-    std::cout.write(_part.data(), static_cast<std::streamsize>(_part.size()));
-    std::cout << std::endl;
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string detail = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", detail.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
 }

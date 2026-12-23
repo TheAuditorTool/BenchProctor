@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00318 {
+    private static class DossierRecord {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public DossierRecord() {}
+        public DossierRecord(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,13 +35,15 @@ public class BenchmarkTest00318 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/departments/rate", "/departments/rate/"})
-    public void rateDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = java.util.stream.Stream.of(acceptValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @PostMapping("/periods/estimate")
+    public void estimatePeriods(@Valid @RequestBody DossierRecord req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data = panel.substring(0, Math.min(panel.length(), 1048576));
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

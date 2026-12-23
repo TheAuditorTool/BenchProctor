@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TallyAppointmentsController
+class ApprovePackagesController
 {
-    public function __invoke(Request $request)
+    public function approvePackages(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $checkedPath = '/var/app/data/' . basename($data);
-        return response()->download((string)$checkedPath);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

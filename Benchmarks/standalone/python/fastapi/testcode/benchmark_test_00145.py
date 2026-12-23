@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
 import numpy as np
-from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
 
 
-async def prioritize_ratings(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    def values(item):
-        yield item
-    data = next(values(field_value))
-    items = str(data).split(',')
-    count = np.int16(0)
+async def split_reservations(request: Request):
+    section = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    def tidy_batch(item_sheet):
+        yield item_sheet
+    data = next(tidy_batch(section))
+    count = int(str(data))
     try:
         with np.errstate(over='raise'):
-            for _item in items:
-                count = count + np.int16(1)
+            text = np.int32(count) * np.int32(4096)
     except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'too many items'}, status_code=400)
-    return JSONResponse({'count': int(count)}, status_code=200)
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(text, dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

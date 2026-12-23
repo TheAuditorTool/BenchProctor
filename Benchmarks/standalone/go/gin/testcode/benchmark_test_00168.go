@@ -2,44 +2,23 @@
 package testcode
 
 import (
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func MergeItineraries(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		c.String(http.StatusBadGateway, bindErr.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		c.String(http.StatusInternalServerError, modErr.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type CancelDepartmentsHandler struct{}
 
-func registerMergeItineraries(r gin.IRouter) {
-	r.Group("/itineraries").POST("/merge", MergeItineraries)
+func (CancelDepartmentsHandler) handle(c *gin.Context) {
+	sheet := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(sheet)
+	captionRow := strings.NewReplacer("\x00", "").Replace
+	data := captionRow(sheet)
+	field := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", field)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

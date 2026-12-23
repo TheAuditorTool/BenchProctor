@@ -2,39 +2,30 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RestoreProjects(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func BatchClaims(c *gin.Context) {
+	passage := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": passage})
+	var data string
+	if len(passage) > 0 {
+		data = passage
+	} else {
+		data = "default"
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	snapshotSheet := "/var/app/data"
+	listing := filepath.Clean(filepath.Join(snapshotSheet, data))
+	if listing != snapshotSheet && !strings.HasPrefix(listing, snapshotSheet+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
-}
-
-func registerRestoreProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/restore", RestoreProjects)
+	os.WriteFile(listing, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

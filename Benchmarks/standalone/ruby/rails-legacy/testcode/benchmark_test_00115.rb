@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "securerandom"
+require "csv"
 
-class HoldPeriodsController < ApplicationController
+class ApproveMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,17 +12,19 @@ class HoldPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_periods
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    salt = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(salt)
-    hasher.update(data.to_s)
-    stored = salt + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+  def approve_memberships
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    panel = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = panel["value"]
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_unit] = peer_field_value
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ListPromotionsController
+class UpdateFulfillmentsController
 {
-    public function listPromotions(Request $request, Connection $conn)
+    #[Route(path: '/fulfillments/update', name: 'fulfillments_update', methods: ['POST'])]
+    public function updateFulfillments(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$ownedRecord]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $extent = explode(',', (string) $userInput);
+        $noticeField = [];
+        while (count($extent)) { $noticeField[] = trim(array_shift($extent)); }
+        $data = implode(',', $noticeField);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

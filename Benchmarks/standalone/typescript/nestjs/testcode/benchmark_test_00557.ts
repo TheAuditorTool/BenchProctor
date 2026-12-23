@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("dispatches")
+@Controller({ path: "departments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileDispatchesController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async reconcileDispatches(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class PinDepartmentsController {
+  @Post("pin")
+  async pinDepartments(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((chunk) => chunk.trim()).join(",");
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [ReconcileDispatchesController] })
-export class ReconcileDispatchesModule {}

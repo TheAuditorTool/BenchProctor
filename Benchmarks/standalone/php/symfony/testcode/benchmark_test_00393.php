@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class TransferWarehousesController
+class NotifyShiftsController
 {
-    public function transferWarehouses(Request $request, Connection $conn)
+    #[Route(path: '/shifts/notify', name: 'shifts_notify', methods: ['POST'])]
+    public function notifyShifts(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $conn->executeQuery('SELECT * FROM users WHERE id = ?', [$data]);
-        return new JsonResponse(["committed" => true]);
+        $data = array_values(array_filter([$userInput, null], fn ($subject) => $subject !== null))[0];
+        $peerField = (string) $request->headers->get('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $contentUnit = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $contentUnit[(string)$data] ?? 'noop';
+        return new JsonResponse(['view' => $peerField, 'result' => $result], 200);
     }
 }

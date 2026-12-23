@@ -3,27 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-enum PinArticlesBillingCycle: string
+class PublishDevicesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function publishDevices(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class PinArticlesController
-{
-    public function pinArticles(Request $request)
-    {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $cycle = PinArticlesBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sheet = [];
+        $sheet[] = (string) $userInput;
+        $data = implode('', $sheet);
+        $records = (int) $data;
+        $snapshotBlock = $records * 16;
+        if (!is_int($snapshotBlock)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $snapshotBlock);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

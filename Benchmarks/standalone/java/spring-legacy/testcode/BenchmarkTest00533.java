@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00533 {
     @InitBinder
@@ -28,16 +28,16 @@ public class BenchmarkTest00533 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00533.class);
-
-    @RequestMapping(path = {"/programs/summarize", "/programs/summarize/"}, method = RequestMethod.POST)
-    public void summarizePrograms(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = tagValue.substring(0, Math.min(tagValue.length(), 1048576));
-        String processed = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String searchTerm = processed.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    @RequestMapping(value = "/collections/unlock", method = RequestMethod.GET)
+    @ResponseBody
+    public void unlockCollections(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = forwardedHost != null ? forwardedHost : "";
+        String data = memo.replace("\u0000", "");
+        int sentenceStrip = Integer.parseInt(data);
+        int extent = 0;
+        for (int item = 0; item < 24; item++) { extent += sentenceStrip; }
+        if (extent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(extent));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

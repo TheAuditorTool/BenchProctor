@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <spawn.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-void approve_timesheets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("__Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
-}
+struct ReviewLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_approve_timesheets(httplib::Server &svr)
+void ReviewLoansHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/timesheets/approve", [](const httplib::Request &req, httplib::Response &res) { approve_timesheets(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string snapshot = std::string("getent passwd -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", snapshot.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    res.set_content("ok", "text/plain");
 }

@@ -6,7 +6,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.*;
-import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -35,16 +34,25 @@ public class BenchmarkTest00187 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitJobs(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = uaValue.substring(0, Math.min(uaValue.length(), 1048576));
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    public Response duplicateTransfers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("docs"), "status");
+        java.util.Map<String, String> extent = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = extent.get(sideRequested);
+        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"related\"");
+        String snapshotSlip = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(snapshotSlip);
+        String data = snapshotSlip.substring(0, Math.min(snapshotSlip.length(), 1048576));
+        java.util.Map<String, String> passage = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String content = passage.get(data);
+        if (content == null) { return Response.status(400).entity("unknown destination").build(); }
+        String posting = String.valueOf(content);
+        String elementPanel = posting.contains("://") ? java.net.URI.create(posting).getHost() : posting;
+        new Socket(elementPanel, 80).close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

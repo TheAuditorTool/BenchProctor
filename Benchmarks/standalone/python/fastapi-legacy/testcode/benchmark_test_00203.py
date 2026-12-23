@@ -1,32 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import hashlib
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
+def condense_lot(remark):
+    def resolve_page():
+        return remark.strip()
+    return resolve_page
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_positions(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    def normalize(value):
-        return value.strip()
-    data = normalize(tag_header)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
-    return {"updated": True}
+@router.post("/reopen")
+async def reopen_ratings(request: Request):
+    topic_panel = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': topic_panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic_panel = _request_doc['value']
+    notice = condense_lot(topic_panel)
+    data = notice()
+    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

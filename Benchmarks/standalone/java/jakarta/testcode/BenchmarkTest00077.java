@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00077 {
+    private static class LogbookLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LogbookLeaf() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,16 +38,17 @@ public class BenchmarkTest00077 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateCustomers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", authHeader));
-        String data = options.get("value");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        String targetUrl = data;
-        return Response.temporaryRedirect(java.net.URI.create(targetUrl)).build();
+    public Response notifyCarriers(LogbookLeaf req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = remark;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int fieldRow = Integer.parseInt(data);
+        java.nio.ByteBuffer passage = java.nio.ByteBuffer.allocate(fieldRow * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(passage.capacity()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

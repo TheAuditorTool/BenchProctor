@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const confirmTransfers = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const transferPayouts = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((sheet) => sheet.length > 0)[0] ?? "";
+  const subjectTile = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const summary = subjectTile.get(String(data));
+  if (summary === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.redirect(summary);
 }
 
-module.exports = { confirmTransfers };
+module.exports = { transferPayouts };

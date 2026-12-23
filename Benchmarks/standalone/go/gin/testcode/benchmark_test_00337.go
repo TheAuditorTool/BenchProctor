@@ -2,28 +2,39 @@
 package testcode
 
 import (
-	"math"
+	"io"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func RestoreTickets(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	requested, err := strconv.ParseUint(data, 10, 32)
+func ArchivePartners(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid size")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	allocated := uint64(requested) + 1
-	if allocated > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "size too large")
+	detail := string(rawBytes)
+	var data string
+	switch sentencePage := strings.TrimSpace(detail); {
+	case sentencePage == "":
+		data = ""
+	case len(sentencePage) > 65536:
+		data = sentencePage[:65536]
+	default:
+		data = sentencePage
+	}
+	record := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !record.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("X-Alloc-Size", strconv.FormatUint(allocated, 10))
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import shutil
-import json
-from pydantic import create_model
+import random
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def hold_allocations(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    try:
-        data = json.loads(ua_value).get('value', ua_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = ua_value
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return JsonResponse({"saved": True})
+def create_reviews(request):
+    panel = request.POST.get('field', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(panel), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("reviews/create", create_reviews, name="reviews-create"),
+]

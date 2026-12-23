@@ -1,13 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+import base64
+import json
+from fastapi.responses import JSONResponse
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/agreements/hold", methods=["POST"])
-async def hold_agreements(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = ','.join(map(str.strip, str(header_value).split(',')))
-    return RedirectResponse(url=str(data))
+async def activate_programs(request: Request):
+    extent = request.headers.get('referer', '')
+    requested = request.query_params.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
+    header_b64, payload_b64, signature_b64 = str(extent).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        fragment_extent = serialization.load_pem_public_key(fh.read())
+    phrase = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    fragment_extent.verify(phrase, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
+        return JSONResponse({'error': 'invalid token'}, status_code=401)
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+
+
+router.add_api_route("/programs/activate", activate_programs, methods=["POST"])

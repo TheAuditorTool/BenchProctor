@@ -28,13 +28,16 @@ public class BenchmarkTest00456 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/rewards/batch", consumes="text/plain")
-    public void batchRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping({"/workorders/notify", "/workorders/notify/"})
+    public void notifyWorkorders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        java.util.List<String> memoGroup = new java.util.ArrayList<>();
+        for (String portion : panel.split(",")) { memoGroup.add(portion.trim()); }
+        String data = String.join(",", memoGroup);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

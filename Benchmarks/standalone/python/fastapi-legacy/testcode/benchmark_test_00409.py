@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
+import urllib.parse
 from fastapi.responses import JSONResponse
-import os
 import jsonschema
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 router = APIRouter()
 
 
-@router.api_route("/inspections/resume", methods=["POST"])
-async def resume_inspections(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
+@router.post("/resume")
+async def resume_fulfillments(request: Request):
+    requested = request.query_params.get('view', 'default')
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = '%s' % (cookie_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+    referer_value = _request_doc['value']
+    reader = make_reader(referer_value)
+    data = reader()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

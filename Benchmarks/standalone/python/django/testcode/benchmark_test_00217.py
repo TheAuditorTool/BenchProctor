@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
+import ctypes
+from marshmallow import Schema, fields
 
 
-def reserve_deposits(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    parts = []
-    for token in str(origin_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+def notify_tenants(request):
+    row = request.META.get('HTTP_AUTHORIZATION', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    data = bytes.fromhex(row).decode('utf-8', 'ignore')
+    count = int(str(data))
+    clause_item = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JsonResponse({'allocated': len(clause_item)}, status=200)

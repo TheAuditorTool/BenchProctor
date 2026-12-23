@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
 
-class PrioritizePartnersController < ApplicationController
+class RestoreReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,16 @@ class PrioritizePartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_partners
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def restore_reservations
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      render json: { domain: domain }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

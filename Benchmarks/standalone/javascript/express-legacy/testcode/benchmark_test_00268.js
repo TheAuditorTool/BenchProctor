@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
 
-async function mergeFacilities(req, res) {
+async function resumeShifts(req, res) {
   const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(quantity * 1999, 4);
-  res.json({ record: record.toString("hex") }); return;
+  const userInput = joi.string().validate(requestValue).value;
+  const record = String(userInput);
+  let data;
+  switch (record.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = record.normalize('NFC'); break;
+    default: data = record; break;
+  }
+  const memoItem = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const quote = fs.openSync("/dev/urandom", "r");
+  const sample = Buffer.alloc(16);
+  fs.readSync(quote, sample, 0, 16, null);
+  fs.closeSync(quote);
+  const token = Array.from(sample, (subject) => memoItem[subject % memoItem.length]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = mergeFacilities;
+module.exports = (app) => {
+  app.route("/shifts/resume").post((req, res, next) => resumeShifts(req, res).catch(next));
+};

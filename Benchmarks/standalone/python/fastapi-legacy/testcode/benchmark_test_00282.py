@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import json
 
 
-router = APIRouter()
-
-
-@router.post("/notify")
-async def notify_branches(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = f'{nested_value!s}'
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def create_forecasts(request: Request, field: str = Form('')):
+    draft = field
+    data = [entry_stack for entry_stack in [draft, None] if entry_stack is not None][0]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

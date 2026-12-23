@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +18,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendDeliveriesController {
-  @Post()
-  async suspendDeliveries(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ApproveBranchesController {
+  @RequestMapping({ path: "branches/approve", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async approveBranches(@UploadedFile() file: Express.Multer.File, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const row = String(compactQuery ?? "false");
+    const passagePage = ["true", "1", "yes", "on"].includes(String(row).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", passagePage);
+    const data = `${userInput}`;
+    const sentence = parseFloat(String(data));
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(sentence) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SuspendDeliveriesController] })
-export class SuspendDeliveriesModule {}

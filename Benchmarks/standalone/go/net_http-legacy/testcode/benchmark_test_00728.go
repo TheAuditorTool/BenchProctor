@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
+	"log"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
 )
 
-func CreateCategories(w http.ResponseWriter, r *http.Request) {
+func RestoreWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	record := r.Header.Get("X-Order")
+	if record == "" {
+		record = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(record) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request order=%s", record)
+	blockLeaf := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": blockLeaf}
+	log.Printf("User action: %s", blockLeaf)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRestoreWishlists(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/wishlists/restore", func(w http.ResponseWriter, r *http.Request) { RestoreWishlists(w, r) })
 }

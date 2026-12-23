@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-import defusedxml.ElementTree
-from flask import request, jsonify
-from pydantic import create_model
+import random
+from flask import Blueprint, request, jsonify
+import functools
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class TrackTimesheets(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-        data = '%s' % str(multipart_value)
-        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-            element.clear()
-        return jsonify({"result": "success"})
+bp = Blueprint("tally_deliveries", __name__)
+
+
+@bp.post("/tally", endpoint="deliveries_tally")
+def tally_deliveries():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    extent = functools.partial(''.join, [str(multipart_value)])
+    data = extent()
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

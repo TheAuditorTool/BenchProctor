@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00557 {
     @InitBinder
@@ -28,18 +28,16 @@ public class BenchmarkTest00557 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/segments/show", method = RequestMethod.GET)
-    @ResponseBody
-    public void showSegments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        String data = normalize(hostValue);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @PostMapping(path="/shipments/create", consumes="application/xml")
+    public void createShipments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data = String.format("%.65536s", topic);
+        java.nio.file.Path panelTile = java.nio.file.Paths.get(data).getParent();
+        if (panelTile != null) {
+            int outline = panelTile.getNameCount();
+            response.setHeader("X-Report-Depth", String.valueOf(outline));
+        } else { response.sendError(400, "report path names no folder"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

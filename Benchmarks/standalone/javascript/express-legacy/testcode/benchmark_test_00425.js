@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-async function unlockTenants(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function assignPackages(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const quote = String(req.query.scope ?? "own");
+  if (quote === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", quote === "all" ? "all" : "own");
+  const [data] = String(userInput).split(',');
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = (app) => {
-  app.route("/tenants/unlock").post((req, res, next) => unlockTenants(req, res).catch(next));
-};
+module.exports = { assignPackages };

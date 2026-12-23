@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import subprocess
+import jsonschema
 from fastapi.responses import JSONResponse
 import re
-from app_runtime import db
+import base64
+from pydantic import create_model
 
 
-async def schedule_rosters(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:schedule_rosters',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+router = APIRouter()
+
+
+@router.post("/surveys/publish")
+async def publish_surveys(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    snapshot = str(basic_user).split(',')
+    data = ' '.join(snapshot)
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
-    return {"updated": True}
-
-
-async def store_schedule_rosters(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:schedule_rosters', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return {"updated": True, "order_by": requested}

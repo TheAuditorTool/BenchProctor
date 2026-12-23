@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const zod = require("zod");
 
-async function pauseSegments(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
-  res.json({ document: doc || null }); return;
+async function suspendGrants(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function gatherItem(subject) { return String(subject).normalize("NFC"); }
+  const data = gatherItem(userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { pauseSegments };
+module.exports = (app) => {
+  app.route("/grants/suspend").post((req, res, next) => suspendGrants(req, res).catch(next));
+};

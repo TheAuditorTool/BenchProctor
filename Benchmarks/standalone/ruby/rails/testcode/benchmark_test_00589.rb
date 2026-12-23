@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "active_model"
 
-class ScheduleClaimsController < ApplicationController
+class RescheduleProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +12,17 @@ class ScheduleClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_claims
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
-    render json: { text: handler.text }
+  def reschedule_proposals
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    piece = Float(data, exception: false).to_s
+    $stderr.puts("action=" + piece.to_s)
+    render json: { tag: peer_field_value, logged: true }
   end
 end

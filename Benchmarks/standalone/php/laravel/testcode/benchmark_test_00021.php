@@ -4,17 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class HoldTrainingsController
+class CreateCreditsController
 {
-    public function holdTrainings(Request $request)
+    public function createCredits(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('Referer', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
+        return response()->json(['name' => $value], 200);
     }
 }

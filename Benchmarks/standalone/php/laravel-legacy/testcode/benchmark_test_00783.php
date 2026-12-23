@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BatchOrdersController
+class EstimateFleetsController
 {
-    public function batchOrders(Request $request)
+    public function estimateFleets(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

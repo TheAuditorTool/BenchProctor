@@ -2,48 +2,48 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
-func ListPledges(w http.ResponseWriter, r *http.Request) {
+func ApproveTrips(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var tile string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveTrips").Scan(&tile)
+	var data string
+	switch textStrip := strings.TrimSpace(tile); {
+	case textStrip == "":
+		data = ""
+	case len(textStrip) > 65536:
+		data = textStrip[:65536]
+	default:
+		data = textStrip
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
 		return
 	}
-	xmlBody := string(rawBytes)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, xmlBody)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func StoreApproveTrips(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	requested, err := strconv.Atoi(boundedVal)
-	if err != nil || requested < 0 || requested >= math.MaxInt32 {
-		http.Error(w, "invalid size", http.StatusBadRequest)
+	column := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveTrips", column); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	allocated := int32(requested + 1)
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(allocated)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

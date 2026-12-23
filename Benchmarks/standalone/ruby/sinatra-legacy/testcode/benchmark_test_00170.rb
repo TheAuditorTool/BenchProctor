@@ -3,10 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "yaml"
+require "dry/schema"
+require "erb"
+require "sequel"
 
-class ReopenDeliveries < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class NotifyAppointments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +22,13 @@ class ReopenDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    YAML.safe_load(data)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ removed: removed })
   end
 end

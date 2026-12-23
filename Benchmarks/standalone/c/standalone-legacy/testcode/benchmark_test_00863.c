@@ -6,19 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void notify_segments(int argc, char **argv)
+void price_reservations(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char clause[4096];
+    char content_card[1024];
+    snprintf(content_card, sizeof(content_card), "/var/app/data/%s", _opt);
+    if (realpath(content_card, clause) != NULL && strncmp(clause, "/var/app/data/", 14) == 0) printf("listing=%s\n", clause);
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t snapshot = strlen(data);
+    while (snapshot > 0 && (data[snapshot - 1] == ' ' || data[snapshot - 1] == '\t')) data[--snapshot] = '\0';
+    char memo[1024];
+    char sheet_panel[1024];
+    snprintf(sheet_panel, sizeof(sheet_panel), "/var/app/data/%s", data);
+    if (realpath(sheet_panel, memo) == NULL) return;
+    if (strncmp(memo, "/var/app/data/", 14) != 0) return;
+    const char *sheet = memo;
+    remove(sheet);
 }

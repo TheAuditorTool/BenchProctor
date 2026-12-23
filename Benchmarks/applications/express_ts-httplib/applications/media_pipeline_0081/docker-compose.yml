@@ -1,8 +1,8 @@
 services:
-  transcode-service:
-    build: ./services/transcode-service
+  upload-gateway:
+    build: ./services/upload-gateway
     environment:
-      - SERVICE_NAME=transcode-service
+      - SERVICE_NAME=upload-gateway
       - DATABASE_URL=postgres://app:app@db:5432/app
       - SESSION_SECRET=placeholder-not-a-real-secret-00
     ports:

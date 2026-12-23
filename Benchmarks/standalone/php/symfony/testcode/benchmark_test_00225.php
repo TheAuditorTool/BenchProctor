@@ -4,21 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/transfers/cancel', methods: ['POST'])]
-class CancelTransfersController
+class ScheduleRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function scheduleRegistrations(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = array_values(array_filter([$userInput, null], fn ($clause) => $clause !== null))[0];
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

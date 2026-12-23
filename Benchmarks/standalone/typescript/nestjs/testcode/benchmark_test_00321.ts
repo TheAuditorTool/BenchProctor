@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "products", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendProductsController {
-  @Post("extend")
-  async extendProducts(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class ReassignFulfillmentsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async reassignFulfillments(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const slot = userInput;
+    const data = (slot && slot.length > 0) ? slot : 'default';
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignFulfillmentsController] })
+export class ReassignFulfillmentsModule {}

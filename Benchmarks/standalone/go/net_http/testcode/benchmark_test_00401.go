@@ -2,29 +2,44 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CancelPickups(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var fields []string
-	for _, field := range strings.Split(authHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+type ReassignDepositsHandler struct{}
+
+func (ReassignDepositsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var topic struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Join(fields, ",")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&topic); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	detailBlock := topic.Item.Value
+	_ = (&yaml.Node{}).Encode(detailBlock)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detailBlock)[1]
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
+		return
+	}
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
+	}
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }
 
-func registerCancelPickups(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pickups/cancel", func(w http.ResponseWriter, r *http.Request) { CancelPickups(w, r) })
+func registerReassignDeposits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /deposits/reassign", ReassignDepositsHandler{})
 }

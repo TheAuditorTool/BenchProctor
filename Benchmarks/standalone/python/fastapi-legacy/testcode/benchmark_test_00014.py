@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
-import jsonschema
+from fastapi import Request
+import base64
+import json
+from fastapi.responses import JSONResponse
+import jwt
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/reconcile")
-async def reconcile_timesheets(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+async def resume_packages(request: Request):
+    phrase = request.headers.get('referer', '')
+    requested = request.query_params.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
+    header_b64, payload_b64, signature_b64 = str(phrase).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

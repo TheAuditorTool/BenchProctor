@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_coupons() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  data+="${user_input}"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
+detail_returns() {
+  user_input="$APP_INPUT"
+  data="${user_input:0:1048576}"
+  field="$data"
+  case "$field" in [=+@-]*|$'\t'*|$'\r'*) field="'$field";; esac
+  field=${field//'"'/'""'}
+  printf '"%s","data"\n' "$field" >> /var/data/output.csv
 }
 
-suspend_coupons "$@"
+detail_returns "$@"

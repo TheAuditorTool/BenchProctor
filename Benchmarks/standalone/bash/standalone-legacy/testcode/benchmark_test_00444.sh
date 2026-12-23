@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_projects() {
+split_pickups() {
   user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data="${user_input//$'\t'/ }"
-  cell="$data"
-  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
-  cell=${cell//'"'/'""'}
-  printf '"%s"\n' "$cell" "active" | paste -sd, - >> /var/data/output.csv
+  data="${user_input:0:1048576}"
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-lock_projects "$@"
+split_pickups "$@"

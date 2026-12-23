@@ -3,23 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmWarehousesController
+#[Route(name: 'vouchers_', path: '/vouchers')]
+class PlanVouchersController
 {
-    #[Route(path: '/warehouses/confirm', name: 'warehouses_confirm', methods: ['POST'])]
-    public function confirmWarehouses(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planVouchers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = $request->headers->get('Referer', '');
+        $title = explode(',', $userInput);
+        $data = implode(' ', $title);
+        $noticePage = (string)$data;
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $noticePage]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

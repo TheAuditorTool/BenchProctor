@@ -2,37 +2,37 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeTransfers(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func MergeSegments(c *gin.Context) {
+	var piece struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if err := c.ShouldBindJSON(&piece); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	listingBatch := piece.Item.Value
+	_ = (&yaml.Node{}).Encode(listingBatch)
+	resolveUnit := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	processed := data
-	reportFile, err := os.Open("/var/app/data/" + processed)
+	data := strings.Map(resolveUnit, listingBatch)
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	c.Data(200, "text/plain", content)
 }

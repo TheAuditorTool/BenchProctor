@@ -2,22 +2,21 @@
 package testcode
 
 import (
+	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitPickups(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
-	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ListEvents(w http.ResponseWriter, r *http.Request) {
+	content := r.Host
+	_ = (&yaml.Node{}).Encode(content)
+	data := fmt.Sprintf("%.65536s", content)
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

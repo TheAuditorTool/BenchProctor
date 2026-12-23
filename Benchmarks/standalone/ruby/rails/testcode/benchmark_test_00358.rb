@@ -3,11 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "erb"
-require "securerandom"
-require "digest"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class ExtendDispatchesController < ApplicationController
+class ApproveRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,12 +14,18 @@ class ExtendDispatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_dispatches
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def approve_refunds
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    token = SecureRandom.alphanumeric(24)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    data = format("%<value>s", value: user_input)
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    render json: { text: handler.content }
   end
 end

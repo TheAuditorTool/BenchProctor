@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ReviewLocations < Sinatra::Base
+class ArchiveJobs < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,12 +18,14 @@ class ReviewLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/locations/review") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post Mustermann.new("/jobs/archive") do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    eval(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

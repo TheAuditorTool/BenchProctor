@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeSerialize from "node-serialize";
+import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,25 +16,36 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "venues", scope: Scope.DEFAULT })
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class ListVenuesController {
-  @Post("list")
-  async listVenues(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ListTeamsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listTeams(@Body("variables") vars: { input?: string }, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!payloadKey) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const signedPayload = String(data);
-    const payloadDot = signedPayload.lastIndexOf(".");
-    const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-    const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-    const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-    if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    nodeSerialize.unserialize(verifiedPayload);
+    const item = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(item)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", item);
+    const fieldSlip = userInput;
+    const data = (fieldSlip && fieldSlip.length > 0) ? fieldSlip : 'default';
+    class RosterExtent {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const block = new RosterExtent();
+    block.value = String(data);
+    const panel = validateSync(block);
+    if (panel.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const field = block.value;
+    const cell = String(field);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ListTeamsController] })
+export class ListTeamsModule {}

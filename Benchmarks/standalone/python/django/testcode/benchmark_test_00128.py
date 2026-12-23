@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
-def notify_memberships(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    buffer = io.StringIO()
-    buffer.write(str(origin_value))
-    data = buffer.getvalue()
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = str(owned_records[int(position)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def approve_channels(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '{}'.format(user_id)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

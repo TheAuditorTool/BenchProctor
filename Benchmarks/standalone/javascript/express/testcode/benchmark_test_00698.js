@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const joi = require("joi");
 
-async function archiveRefunds(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveRefunds"])).rows[0]?.value ?? "");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+async function resumeContacts(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const item = String(req.query.company ?? "none");
+  const columnPiece = /^[=+\-@\t\r]/.test(String(item)) ? "'" + String(item) : String(item);
+  const text = '"' + columnPiece.replace(/"/g, '""') + '"';
+  const tile = [text, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", tile + "\n");
+  const data = String(userInput).replace(/\u0000/g, "");
+  const record = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: stripSlip, value: sample } = record.validate(data);
+  if (stripSlip) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(sample);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-async function storeArchiveRefunds(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveRefunds", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/refunds/archive").post(archiveRefunds);
-  app.route("/refunds/archive/draft").post(storeArchiveRefunds);
-};
+module.exports = resumeContacts;

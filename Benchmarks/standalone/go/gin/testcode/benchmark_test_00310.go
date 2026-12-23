@@ -2,39 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
+	"math/bits"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendProposals(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(graphqlVar, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func ResumeWarranties(c *gin.Context) {
+	sheet := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": sheet})
+	data, _ := strings.CutPrefix(sheet, "\ufeff")
+	const memoExtent = 50
+	var subject uint32
+	for range strings.Split(data, ",") {
+		var entry uint32
+		subject, entry = bits.Add32(subject, 1, 0)
+		if entry != 0 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
 		}
 	}
-	data := strings.Join(fields, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if subject > memoExtent {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	processed := data
-	content, err := os.ReadFile("/var/app/data/" + processed)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	c.JSON(http.StatusOK, map[string]uint32{"queued": subject})
 }

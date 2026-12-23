@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_deliveries() -> HttpResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:plan_deliveries'");
-    let data = stored_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+#[actix_web::post("/leads/estimate")]
+pub async fn estimate_leads(req: HttpRequest) -> HttpResponse {
+    let clause = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static LINEUP_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = LINEUP_CARD.captures(&clause).and_then(|tile_group| tile_group.get(1)).map(|strip| strip.as_str().to_string()).unwrap_or_default();
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        if recipient_count == MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+        recipient_count += 1;
+    }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_plan_deliveries(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:plan_deliveries", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/deliveries/plan", actix_web::web::post().to(plan_deliveries));
-    cfg.route("/deliveries/plan/draft", actix_web::web::post().to(store_plan_deliveries));
 }

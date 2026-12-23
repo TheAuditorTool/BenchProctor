@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function createRefunds(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  res.json({ username }); return;
+async function updateVehicles(req, res) {
+  const userInput = req.body?.item?.value || "";
+  const data = nodeUtil.format("%s", userInput);
+  const requested = parseInt(data, 10);
+  const remark = (requested + 1) | 0;
+  const buf = Buffer.alloc(remark);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { createRefunds };
+module.exports = { updateVehicles };

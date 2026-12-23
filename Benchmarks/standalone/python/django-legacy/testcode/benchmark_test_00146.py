@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+import os
+from itsdangerous import URLSafeSerializer
+from marshmallow import Schema, fields
 
 
-def rate_pickups(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def detail_memberships(request):
+    piece = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    data = '{}'.format(piece)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+
+
+urlpatterns = [
+    path("memberships/detail", detail_memberships, name="memberships-detail"),
+]

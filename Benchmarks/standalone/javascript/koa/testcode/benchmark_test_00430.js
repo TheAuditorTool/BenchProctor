@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const notifyClaims = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
-  ctx.body = { ack: true };
+const submitGuests = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const tile = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(tile);
+  const userInput = tile.value;
+  const portionRow = String(userInput);
+  const entry = Object.freeze({ payload: portionRow, size: Buffer.byteLength(portionRow) });
+  if (entry.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = entry.payload;
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = { notifyClaims };
+module.exports = { submitGuests };

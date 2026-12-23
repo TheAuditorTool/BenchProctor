@@ -1,23 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-from pydantic import BaseModel
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import json
+import re
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+@dataclass
+class ScrollBlock:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/rentals/activate", methods=["POST"])
-async def activate_rentals(request: Request, req: UserInput):
-    json_value = req.payload
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+async def approve_budgets(request: Request):
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    cell = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    page_row = ScrollBlock(payload=cell)
+    data = page_row.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}
+
+
+router.add_api_route("/budgets/approve", approve_budgets, methods=["POST"])

@@ -3,15 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class LockPatientsController
+class PublishVisitsController
 {
-    public function lockPatients(Request $request)
+    public function publishVisits(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = urldecode($userInput);
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->cookie('session_token', '');
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $userInput . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

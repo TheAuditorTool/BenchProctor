@@ -3,18 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <algorithm>
-#include <openssl/sha.h>
 #include "httplib.h"
 
-struct FinalizeBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct EstimateProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void FinalizeBadgesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void EstimateProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Accept");
+    std::string user_input = req.get_header_value("Authorization");
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string _opt = req.get_param_value("lang");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }

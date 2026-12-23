@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "articles", scope: Scope.DEFAULT })
+@Controller({ path: "estimates", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateArticlesController {
-  @Post("estimate")
-  async estimateArticles(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const quoted = '"' + cell.replace(/"/g, '""') + '"';
-    return new StreamableFile(Buffer.from("name,status\r\n" + quoted + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class AssignEstimatesController {
+  @Post("assign")
+  async assignEstimates(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const panel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", panel, null).update(String(data));
+    return { created: true };
   }
 }

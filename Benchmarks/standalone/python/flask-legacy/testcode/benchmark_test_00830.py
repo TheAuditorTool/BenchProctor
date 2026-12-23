@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
+from flask import make_response
 from flask import request, jsonify
-import io
-from pydantic import create_model
 
 
-class RescheduleProposals(MethodView):
-    def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-        buffer = io.StringIO()
-        buffer.write(str(tag_header))
-        data = buffer.getvalue()
-        digest = hashlib.new('md5', str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+def suspend_visits():
+    requested = request.args.get('tab', 'summary')
+    caption = request.headers.get('Authorization', '')
+    data = caption if caption else 'default'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/visits/suspend", view_func=suspend_visits, methods=["POST"])

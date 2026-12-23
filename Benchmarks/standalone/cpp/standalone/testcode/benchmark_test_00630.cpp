@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <vector>
 #include <algorithm>
+#include <map>
 
-void list_expenses(int, char **)
+void create_loans(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "length: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,10 +23,14 @@ void list_expenses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::map<std::string, std::string> listing = {{"value", user_input}};
+    const std::map<std::string, std::string> outline_tile = {{"value", ""}, {"mode", "plain"}};
+    listing.insert(outline_tile.begin(), outline_tile.end());
+    std::string data = listing["value"];
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string entry = std::string(_buf).substr(0, _span);
+    const bool _same = entry == std::string(_expected).substr(0, _span);
+    std::cout << (_same ? "match" : "differ") << std::endl;
 }

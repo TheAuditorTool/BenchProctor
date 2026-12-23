@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class TallyRegistrationsController
+#[Route(name: 'prices_', path: '/prices')]
+class RatePricesController
 {
-    #[Route(path: '/registrations/tally', name: 'registrations_tally', methods: ['POST'])]
-    public function tallyRegistrations(Request $request, Connection $conn)
+    #[Route('/rate', methods: ['POST'])]
+    public function ratePrices(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $tokenBytes = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sample);
+        $data = $sample[1];
+        $blockTile = base64_decode((string)$data, true) ?: '';
+        $claims = openssl_decrypt(substr($blockTile, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($blockTile, 0, 12), substr($blockTile, 12, 16));
+        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

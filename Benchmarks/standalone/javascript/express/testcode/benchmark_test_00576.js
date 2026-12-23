@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function reviewEnrollments(req, res) {
-  const userInput = req.body || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
-  res.json({ done: true });
+async function notifyBids(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }
 
-module.exports = { reviewEnrollments };
+module.exports = (app) => {
+  app.route("/bids/notify").post(notifyBids);
+};

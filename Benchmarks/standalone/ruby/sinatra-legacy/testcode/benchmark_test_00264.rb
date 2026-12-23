@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendRewards < Sinatra::Base
+class ListCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +16,13 @@ class SuspendRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+  post Mustermann.new("/customers/list") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell = { "value" => user_input }
+    data = cell.fetch("value", "")
+    Marshal.load(data)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ status: "ok" })
   end
 end

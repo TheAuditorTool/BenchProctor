@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def finalize_trips(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    parser = defusedxml.ElementTree.DefusedXMLParser()
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': text}, status=200)
+class PrioritizeAgreements(View):
+    def post(self, request):
+        accept_value = request.META.get('HTTP_ACCEPT', '')
+        data = accept_value if accept_value else 'default'
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+        return HttpResponse(page)

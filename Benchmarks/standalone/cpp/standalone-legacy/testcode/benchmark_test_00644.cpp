@@ -1,17 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 
-void merge_expenses(int argc, char **argv)
+struct PortfolioEntry { virtual std::string condense_block() const = 0; virtual ~PortfolioEntry() = default; };
+struct PortfolioStack : PortfolioEntry { std::string card; explicit PortfolioStack(const std::string &heading_row) : card(heading_row) {} std::string condense_block() const override { return card; } };
+
+void assign_courses(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_dst = new char[16];
-    std::string::size_type _k = data.copy(_dst, 15);
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    PortfolioStack note(user_input);
+    const PortfolioEntry &notice = note;
+    std::string data = notice.condense_block();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing listing " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
 }

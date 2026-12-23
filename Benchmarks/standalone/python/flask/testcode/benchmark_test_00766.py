@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
+import urllib.parse
+from flask import Blueprint, make_response
 from flask import request, jsonify
-import re
-import jsonschema
 
 
-def merge_partners():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = '%s' % str(accept_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return jsonify({"result": "success"})
+class PortfolioLot:
+    def __init__(self, summary):
+        self._raw = summary
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("close_products", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/partners/merge", view_func=merge_partners, methods=["POST"])
+@bp.post("/products/close")
+def close_products():
+    column_lot = request.headers.get('Authorization', '')
+    data = PortfolioLot(column_lot).value
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

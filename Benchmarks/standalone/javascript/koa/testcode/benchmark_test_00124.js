@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const nodeUtil = require("util");
 
-const lockTimesheets = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-  ctx.body = { ack: true };
+const reconcileAllocations = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { lockTimesheets };
+module.exports = { reconcileAllocations };

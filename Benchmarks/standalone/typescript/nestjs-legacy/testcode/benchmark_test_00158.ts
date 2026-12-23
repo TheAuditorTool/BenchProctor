@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class UpdateDonationsController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateDonations(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class RescheduleVenuesController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleVenues(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const content = userInput;
+    const data = (content && content.length > 0) ? content : 'default';
+    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength };
   }
 }
 
-@Module({ controllers: [UpdateDonationsController] })
-export class UpdateDonationsModule {}
+@Module({ controllers: [RescheduleVenuesController] })
+export class RescheduleVenuesModule {}

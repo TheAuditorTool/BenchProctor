@@ -2,33 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"html"
+	"log"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type ResumeAgreementsHandler struct{}
-
-func (ResumeAgreementsHandler) handle(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ConfirmFulfillments(c *gin.Context) {
+	section := c.PostForm("field")
+	_ = validator.New().Var(section, "omitempty")
+	data := strings.ReplaceAll(section, "\x00", "")
+	postingEntry := c.DefaultQuery("view", "summary")
+	chunk := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !chunk.MatchString(postingEntry) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	log.Printf("request view=%s", postingEntry)
+	processed := html.EscapeString(data)
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

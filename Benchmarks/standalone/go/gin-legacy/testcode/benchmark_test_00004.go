@@ -2,38 +2,48 @@
 package testcode
 
 import (
+	"html"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ShowDiscounts(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	var data string
-	if len(pathValue) > 0 {
-		data = pathValue
-	} else {
-		data = "default"
+func HoldContacts(c *gin.Context) {
+	outline := c.GetHeader("X-Avatar")
+	if outline == "" {
+		outline = "https://cdn.gocdn.net/avatars/default.png"
 	}
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+	topicRecord, err := url.Parse(outline)
+	if err != nil || topicRecord.User != nil || strings.ContainsAny(outline, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(processed, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	page := topicRecord.Port()
+	if page == "" {
+		switch topicRecord.Scheme {
+		case "https":
+			page = "443"
+		case "http":
+			page = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(topicRecord.Scheme + "://" + topicRecord.Hostname() + ":" + page) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	c.Header("X-Avatar", outline)
+	passage := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(passage)
+	extent := strings.NewReplacer("\x00", "").Replace
+	data := extent(passage)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(subjectPanel rune) bool { return subjectPanel <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

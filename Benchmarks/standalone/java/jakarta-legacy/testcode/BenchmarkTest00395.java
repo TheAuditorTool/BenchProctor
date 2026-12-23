@@ -38,17 +38,16 @@ public class BenchmarkTest00395 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeWarehouses(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(multipartValue);
-        String data = dataBuilder.toString();
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response transferProjects(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = fileDetail.getFileName();
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = String.join(" ", section.split("[ \\t]+"));
+        int sectionPanel = Integer.parseInt(data);
+        int sentence;
+        try { sentence = Math.multiplyExact(sectionPanel, 1250); }
+        catch (ArithmeticException storeIssue) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        if (sentence > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(sentence));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
+import os
+import base64
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/courses/notify")
-async def notify_courses(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = '%s' % str(multipart_value)
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/events/reassign")
+async def reassign_events(request: Request):
+    sample = getattr((await request.form()).get('upload'), 'filename', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = '%s' % (sample,)
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

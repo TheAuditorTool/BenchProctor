@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "nokogiri"
 
-class RestoreKitsController < ApplicationController
+class CloseBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,9 +12,21 @@ class RestoreKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_kits
-    user_input = request.query_parameters[:q].to_s
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: user_input.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def close_badges
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

@@ -2,46 +2,52 @@
 package testcode
 
 import (
-	"math/bits"
+	"log"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type NotifyProjectsHandler struct{}
-
-func (NotifyProjectsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TransferPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/projects/notify/")
-	_ = jwt.MapClaims{"value": pathValue}
-	var data string
-	switch trimmed := strings.TrimSpace(pathValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	tile := r.Header.Get("X-Feed")
+	if tile == "" {
+		tile = "https://api.svc.cluster/feeds/news"
 	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+	listingPiece, err := url.Parse(tile)
+	if err != nil || listingPiece.User != nil || strings.ContainsAny(tile, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	overflow, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	heading := listingPiece.Port()
+	if heading == "" {
+		switch listingPiece.Scheme {
+		case "https":
+			heading = "443"
+		case "http":
+			heading = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(listingPiece.Scheme + "://" + listingPiece.Hostname() + ":" + heading) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerNotifyProjects(serveMux *http.ServeMux) {
-	serveMux.Handle("/projects/notify/", NotifyProjectsHandler{})
+	log.Printf("request feed=%s", tile)
+	row := r.FormValue("field")
+	_ = jwt.MapClaims{"value": row}
+	summary := strings.NewReplacer("\x00", "").Replace
+	data := summary(row)
+	postingRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	item, clause := postingRecord[data]
+	if !clause {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	http.RedirectHandler(item, http.StatusFound).ServeHTTP(w, r)
 }

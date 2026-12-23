@@ -2,27 +2,54 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeVouchers(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var fields []string
-	for _, field := range strings.Split(acceptValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+type CancelPaymentsHandler struct{}
+
+func (CancelPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var excerpt struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&excerpt)
+	chunkLeaf := excerpt.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": chunkLeaf})
+	data := fmt.Sprintf("%.65536s", chunkLeaf)
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
 	}
-	data := strings.Join(fields, ",")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCancelPayments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /payments/cancel", CancelPaymentsHandler{})
 }

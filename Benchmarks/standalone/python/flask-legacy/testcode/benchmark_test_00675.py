@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from flask import jsonify
-from pydantic import create_model
+import hashlib
+import io
+from flask import request, jsonify
+import functools
 
 
-bp = Blueprint("notify_customers", __name__)
+def finalize_tours():
+    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    phrase_column = functools.partial(''.join, [str(field)])
+    data = phrase_column()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@bp.post("/customers/notify/<path:path_param>")
-def notify_customers(path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = ' '.join(str(path_value).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+def init_app(app):
+    app.add_url_rule("/tours/finalize", view_func=finalize_tours, methods=["POST"])

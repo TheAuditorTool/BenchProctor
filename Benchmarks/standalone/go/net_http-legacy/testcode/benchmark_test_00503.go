@@ -2,40 +2,44 @@
 package testcode
 
 import (
+	"bytes"
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	texttemplate "text/template"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func PlanForecasts(w http.ResponseWriter, r *http.Request) {
+func CancelDeliveries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uaValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamBlock, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	signoff := r.Header.Get("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
+	}
+	var listing bytes.Buffer
+	if err := goldmark.New().Convert([]byte(signoff), &listing); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	signoffProcessed := listing.String()
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	outlineEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !outlineEntry.MatchString(userID) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	streamAEAD, err := cipher.NewGCM(streamBlock)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	w.Write(greeting.Bytes())
 }

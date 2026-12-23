@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <cstdio>
 #include <regex>
 #include "httplib.h"
 
-void archive_plans(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
-}
+struct EstimateBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_archive_plans(httplib::Server &svr)
+void EstimateBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/plans/archive", [](const httplib::Request &req, httplib::Response &res) { archive_plans(req, res); });
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string notice = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", notice.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
 }

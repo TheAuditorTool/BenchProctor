@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-import xml.sax
-from fastapi import Form
+from fastapi import APIRouter, Request
+import ldap3
+from fastapi.responses import JSONResponse
+import os
+import re
 from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def show_positions(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = RequestPayload(field_value).value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+
+@router.post("/assets/rank")
+async def rank_assets(request: Request):
+    summary = (await request.body()).decode('utf-8')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    data = ' '.join(str(summary).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return {"updated": True}

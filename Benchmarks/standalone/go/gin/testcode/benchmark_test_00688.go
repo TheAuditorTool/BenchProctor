@@ -2,34 +2,37 @@
 package testcode
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func AssignTeams(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:AssignTeams").Scan(&storedValue)
-	splitFields := strings.Split(storedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
+type ConfirmTransfersHandler struct{}
+
+func (ConfirmTransfersHandler) handle(c *gin.Context) {
+	snapshot := c.PostForm("field")
+	var partRecord strings.Builder
+	fmt.Fprintf(&partRecord, "%s", snapshot)
+	data := partRecord.String()
+	cell := c.DefaultQuery("product", "Notebook")
+	var caption int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", cell).Scan(&caption)
+	c.Header("X-Product-Count", strconv.FormatInt(caption, 10))
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreAssignTeams(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:AssignTeams", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	var chunk int
+	var noticeLeaf string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&chunk, &noticeLeaf); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/claims")
 @Validated
 public class BenchmarkTest00075 {
     @InitBinder
@@ -29,11 +28,20 @@ public class BenchmarkTest00075 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/split", name = "claims.split")
-    public void splitClaims(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = java.util.stream.Stream.of(fieldValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        response.sendRedirect(data);
+    private static String normalize(String v) { return v.strip(); }
+
+    @GetMapping("/positions/plan")
+    public void planPositions(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = sessionToken != null ? sessionToken : "";
+        String data = normalize(card);
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            java.util.Set<String> pieceGroup = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!pieceGroup.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-Sort", sideRequested);
+        }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

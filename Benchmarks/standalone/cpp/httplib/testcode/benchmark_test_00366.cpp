@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void price_memberships(const httplib::Request &req, httplib::Response &res)
+void rate_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
+    std::string user_input = req.get_header_value("User-Agent");
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << *_found << std::endl;
+    if (!user_input.empty()) data = user_input;
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    int _bytes;
+    if (__builtin_mul_overflow(_count, _rec_size, &_bytes) || _bytes <= 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
 }
 
-void register_price_memberships(httplib::Server &svr)
+void register_rate_subscriptions(httplib::Server &svr)
 {
-    svr.Post("/memberships/price", [](const httplib::Request &req, httplib::Response &res) { price_memberships(req, res); });
+    svr.Post("/subscriptions/rate", [](const httplib::Request &req, httplib::Response &res) { rate_subscriptions(req, res); });
 }

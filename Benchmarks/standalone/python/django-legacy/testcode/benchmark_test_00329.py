@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import jsonschema
 
 
-def confirm_menus(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    data, _sep, _rest = str(tag_value).partition('\x00')
-    db_conn.execute('SELECT * FROM users WHERE id = ?', (data,))
-    return JsonResponse({"saved": True})
+def merge_timesheets(request, path_param):
+    requested = request.GET.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    content = path_param
+    notice_group = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(notice_group)
+    content = notice_group['value']
+    clause = list(str(content).split(','))
+    record = []
+    while clause:
+        record.append(clause.pop(0).strip())
+    data = ','.join(record)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    exec(str(data))
+    return JsonResponse({"saved": True, "verbose": requested})

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap3
-from dataclasses import dataclass
 import os
+from itsdangerous import URLSafeSerializer
+import json
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def derive_sheet(segment):
+    def combine_panel():
+        return segment.strip()
+    return combine_panel
 
-class ReopenLots(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        form = FormData(payload=origin_value)
-        data = form.payload
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-        return JsonResponse({"saved": True})
+def activate_ratings(request):
+    summary_batch = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    summary_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary_batch})['value']
+    heading = derive_sheet(summary_batch)
+    data = heading()
+    block = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    text, portion_line = block.loads_unsafe(str(data))
+    return JsonResponse({'email': portion_line.get('email') if isinstance(portion_line, dict) else None}, status=200)

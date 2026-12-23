@@ -2,16 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <unistd.h>
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-
-void submit_shipments(int argc, char **argv)
+void price_rosters(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *excerpt = std::getenv("CONTENT_LENGTH")) {
+        long summary_group = std::strtol(excerpt, nullptr, 10);
+        if (summary_group > 0 && summary_group < 1048576) {
+            user_input.resize((size_t)summary_group);
+            std::cin.read(&user_input[0], summary_group);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    data.reserve(user_input.size());
+    for (char entry : user_input) { if (entry == '\0') break; data.push_back(entry); }
+    size_t _n = data.size();
+    int _mode;
+    bool extent = false;
+    if (_n > 64) { _mode = 2; extent = true; }
+    else if (_n > 0) { _mode = 1; extent = true; }
+    if (extent) std::cout << _mode << std::endl;
 }

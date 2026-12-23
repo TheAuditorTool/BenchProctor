@@ -3,22 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"strconv"
 )
 
-func ArchiveDonations(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+func SummarizeUnits(w http.ResponseWriter, r *http.Request) {
+	section := r.PathValue("id")
+	var data string
+	if len(section) > 0 {
+		data = section
+	} else {
+		data = "default"
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

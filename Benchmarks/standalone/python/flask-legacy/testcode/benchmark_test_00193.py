@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+from flask.views import MethodView
+import numpy as np
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
+import contextvars
 
 
-def update_pickups():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = ' '.join(str(field_value).split())
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return jsonify({'username': username}), 201
+itinerary_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+class SplitSegments(MethodView):
+    def post(self):
+        sentence = request.args.get('id', '')
+        sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+        itinerary_leaf.set(sentence)
+        data = itinerary_leaf.get()
+        count = int(str(data))
+        buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+        return jsonify({'allocated': int(buffer.size)}), 200

@@ -29,22 +29,20 @@ public class BenchmarkTest00003 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/purchases/submit", consumes="multipart/form-data")
-    public void submitPurchases(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data;
-        if (uploadContent.length() > 65536) { data = uploadContent.substring(0, 65536); }
-        else { data = uploadContent; }
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", processed);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @PostMapping(value = {"/channels/unlock", "/channels/unlock/"}, consumes = "multipart/form-data")
+    public void unlockChannels(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> passageBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        passageBatch.putAll(java.util.Map.of("value", draft));
+        String data = passageBatch.get("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

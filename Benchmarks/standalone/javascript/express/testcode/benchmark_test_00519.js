@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const express = require("express");
 
-async function transferChannels(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  await fetch(String(data), { redirect: "manual" });
+async function summarizeCampaigns(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = String(req.query.ratio ?? "0.5");
+  const passageGroup = parseFloat(String(field));
+  res.set("X-Ratio", String(passageGroup));
+  const [data] = String(userInput).split(',');
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/channels/transfer").post(transferChannels);
-};
+const router = express.Router();
+router.post("/summarize", summarizeCampaigns);
+module.exports = router;

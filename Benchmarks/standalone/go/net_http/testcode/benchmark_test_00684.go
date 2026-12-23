@@ -2,24 +2,28 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
+	"crypto/tls"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func TallyRefunds(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data := strings.TrimFunc(uaValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ReviewJobs(w http.ResponseWriter, r *http.Request) {
+	_, section, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	tileField := section.Filename
+	data := strings.ReplaceAll(tileField, "\x00", "")
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

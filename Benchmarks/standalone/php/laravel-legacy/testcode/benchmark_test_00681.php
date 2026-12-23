@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class TrackRefundsController
+class EstimateCategoriesController
 {
-    public function trackRefunds(Request $request)
+    public function estimateCategories(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $processed . '\'');
-        return response()->json(['updated' => $updated], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = substr((string) $userInput, 0, 1048576);
+        $quantity = (int) $data;
+        $lineTotal = $quantity * 1999;
+        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

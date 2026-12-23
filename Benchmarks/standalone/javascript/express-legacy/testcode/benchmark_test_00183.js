@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function prioritizeFleets(req, res) {
-  const userInput = req.query.id || "";
-  const data = decodeURIComponent(userInput);
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function unlockReviews(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = `${userInput}`;
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { prioritizeFleets };
+module.exports = unlockReviews;

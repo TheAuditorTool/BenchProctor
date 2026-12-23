@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const https = require("https");
 const joi = require("joi");
 
-async function createGuests(req, res) {
-  const requestValue = req.body?.field || "";
+async function notifyPromotions(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const paragraph = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = paragraph.value;
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  res.json({ done: true });
 }
 
-module.exports = { createGuests };
+module.exports = { notifyPromotions };

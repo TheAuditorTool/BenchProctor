@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use url::Url;
+use axum::response::Json;
+use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn split_products(body: Bytes) -> impl IntoResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn reschedule_stores(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(topic) = params.get("job_note").cloned() {
+        let paragraph_card = shell_escape::escape(std::borrow::Cow::from(&topic)).to_string();
+        tokio::process::Command::new("sh").arg("-c").arg(format!("logger -t jobs -- {}", paragraph_card)).output().await.ok();
+    }
+    let section = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let mut data = String::with_capacity(display_name.len());
-    for ch in display_name.chars() {
+    let _ = validator::Validate::validate(&_RequestInput { value: &section });
+    let mut data = String::with_capacity(section.len());
+    for ch in section.chars() {
         if ch != '\0' { data.push(ch); }
     }
-    let Ok(parsed) = Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, target_url.clone())]).into_response()
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+        }
+        _interp.wait().await.ok();
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/stores/reschedule", axum::routing::post(reschedule_stores))
 }

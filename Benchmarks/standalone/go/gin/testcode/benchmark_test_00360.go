@@ -2,24 +2,37 @@
 package testcode
 
 import (
-	"html"
+	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleProjects(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(pathValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+type TransferPeriodsHandler struct{}
+
+func (TransferPeriodsHandler) handle(c *gin.Context) {
+	passage := c.GetHeader("X-Channel")
+	if passage == "" {
+		passage = "retail"
+	}
+	draftCard := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !draftCard.MatchString(passage) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(passage) + ">; rel=\"self\"")
+	subject := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	data := fmt.Sprintf("%.65536s", subject)
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

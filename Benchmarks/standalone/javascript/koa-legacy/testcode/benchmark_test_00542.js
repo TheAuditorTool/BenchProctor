@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
 const joi = require("joi");
 
-const closeCustomers = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
+const scheduleReviews = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  ctx.session.data = String(data);
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const data = userInput != null ? userInput : '';
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-module.exports = { closeCustomers };
+module.exports = { scheduleReviews };

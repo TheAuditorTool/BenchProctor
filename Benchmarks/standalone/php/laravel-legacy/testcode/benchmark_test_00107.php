@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ConfirmMilestonesController
+class RateLeadsController
 {
-    public function confirmMilestones(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $widenedTotal = (float) array_sum($quantities) * 1999;
-        if (abs($widenedTotal) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $orderTotal = (int) $widenedTotal;
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = array_values(array_filter([$userInput, null], fn ($piece) => $piece !== null))[0];
+        $peerField = (string) $request->query('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['label' => $peerListing !== false, 'status' => $status], 200);
     }
 }

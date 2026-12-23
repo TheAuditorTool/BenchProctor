@@ -2,27 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RateTicketsHandler struct{}
-
-func (RateTicketsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", fieldValue)
-	resetToken := rand.Text()
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+func PriceMilestones(c *gin.Context) {
+	field := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": field})
+	data := acceptForm(submissionForm{payload: field, size: len(field)})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPriceMilestones(r gin.IRouter) {
+	r.Group("/milestones").POST("/price", PriceMilestones)
 }

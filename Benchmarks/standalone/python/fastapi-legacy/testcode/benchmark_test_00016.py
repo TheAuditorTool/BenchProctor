@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import urllib.parse
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/publish")
-async def publish_rosters(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(nested_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return {"updated": True}
+@router.post("/transfer")
+async def transfer_units(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    column = request.headers.get('origin', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    data = '%s' % (column,)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

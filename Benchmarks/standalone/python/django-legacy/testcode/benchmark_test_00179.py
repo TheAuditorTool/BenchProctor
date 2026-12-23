@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+from urllib.parse import unquote
+from pydantic import create_model
 
 
-class PrioritizeSegments(View):
+class DuplicateSegments(View):
     def post(self, request):
-        cookie_value = request.COOKIES.get('session_token', '')
-        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-        if cookie_value:
-            data = cookie_value
-        else:
-            data = ''
-        resp = JsonResponse({'status': 'ok'})
-        resp.cookies['session'] = str(data)
-        resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-        return resp
+        requested = request.GET.get('zoom', '')
+        if requested:
+            try:
+                requested = float(requested)
+            except (TypeError, ValueError):
+                return JsonResponse({'error': 'invalid number'}, status=400)
+        section = request.GET.get('id', '')
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        data = unquote(section)
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True, "zoom": requested})

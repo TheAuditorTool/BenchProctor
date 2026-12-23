@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function resumeEstimates(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  await fetch(String(targetUrl), { redirect: "manual" });
+async function pauseRewards(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const remark = String(userInput);
+  const sheetLeaf = [];
+  let item = 0;
+  while (item < remark.length) { sheetLeaf.push(remark.slice(item, item + 4096)); item += 4096; }
+  const data = sheetLeaf.join('');
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { resumeEstimates };
+module.exports = (app) => {
+  app.route("/rewards/pause").post((req, res, next) => pauseRewards(req, res).catch(next));
+};

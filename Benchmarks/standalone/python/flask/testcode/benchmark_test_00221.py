@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from flask import request, jsonify
 import re
-from flask import jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class PlanRatings(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        data = '{}'.format(path_value)
-        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (processed,))
-        return jsonify({"result": "success"})
+def duplicate_lessons():
+    memo = request.files['upload'].filename
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = re.fullmatch(r'(.*)', str(memo), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

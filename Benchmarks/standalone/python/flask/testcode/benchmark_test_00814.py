@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, send_file
-import re
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, Response
+import bleach
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("submit_reservations", __name__)
+bp = Blueprint("extend_dispatches", __name__)
 
 
-@bp.post("/reservations/submit")
-def submit_reservations():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = ' '.join(str(header_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return send_file('/var/app/data/' + str(processed))
+@bp.post("/dispatches/extend")
+def extend_dispatches():
+    item = request.form.get('field', '')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    data = item if item else 'default'
+    data = bleach.clean(data)
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')

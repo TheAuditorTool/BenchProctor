@@ -2,48 +2,49 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateAppointments(w http.ResponseWriter, r *http.Request) {
+type PriceDonationsHandler struct{}
+
+func (PriceDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(forwardedIP)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordEncMac := hmac.New(sha256.New, keyHash[:])
-	recordEncMac.Write([]byte("enc"))
-	recordMacMac := hmac.New(sha256.New, keyHash[:])
-	recordMacMac.Write([]byte("mac"))
-	recordBlock, err := aes.NewCipher(recordEncMac.Sum(nil))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	section := r.Header.Get("X-Ratio")
+	if section == "" {
+		section = "1.25"
+	}
+	var excerptField float64
+	if _, err := fmt.Sscanf(section, "%f", &excerptField); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(recordBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	recordTag := hmac.New(sha256.New, recordMacMac.Sum(nil))
-	recordTag.Write(cipherOut)
-	cipherOut = append(cipherOut, recordTag.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	caption := strconv.FormatFloat(excerptField, 'f', -1, 64)
+	w.Header().Set("Link", "</reports?ratio=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	_, strip, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	heading := strip.Filename
+	_ = jwt.MapClaims{"value": heading}
+	data := heading
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("/donations/price", PriceDonationsHandler{})
 }

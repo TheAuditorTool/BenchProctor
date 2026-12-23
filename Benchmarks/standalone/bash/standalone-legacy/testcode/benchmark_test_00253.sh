@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_facilities() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  printf 'user action: %s\n' "$processed" | tee -a /var/app/data/audit.log > /dev/null
+confirm_fleets() {
+  user_input="$HTTP_COOKIE"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=$(( 0x`head -c 4 /dev/urandom | xxd -p` & 0x7fffffff ))
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-unlock_facilities "$@"
+confirm_fleets "$@"

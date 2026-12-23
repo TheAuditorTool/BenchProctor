@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,27 +28,11 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/clinics/transfer", "/clinics/transfer/"})
-    public void transferClinics(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", cookieValue);
-        String data = sw.toString();
-        String payloadKey = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (payloadKey.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String signedPayload = String.valueOf(data);
-        int payloadDot = signedPayload.lastIndexOf('.');
-        String verifiedPayload = payloadDot > 0 ? signedPayload.substring(0, payloadDot) : "";
-        javax.crypto.Mac payloadMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        payloadMac.init(new javax.crypto.spec.SecretKeySpec(payloadKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] expectedTag = java.util.Base64.getUrlEncoder().encode(payloadMac.doFinal(verifiedPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (verifiedPayload.isEmpty() || !java.security.MessageDigest.isEqual(expectedTag, signedPayload.substring(payloadDot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        byte[] serBytes = java.util.Base64.getDecoder().decode(verifiedPayload);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    @GetMapping({"/reviews/pin", "/reviews/pin/"})
+    public void pinReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = accept != null ? accept : "";
+        String portionColumn = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(card);
+        response.setHeader("X-Hash", portionColumn);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

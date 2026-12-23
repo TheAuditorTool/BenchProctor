@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class MergeRefunds < Sinatra::Base
-  enable :sessions
+class ListCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +18,16 @@ class MergeRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/refunds/merge") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    resource = DB[:resources].where(id: data.to_s.to_i, owner: session[:user].to_s).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+  post "/collections/list" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    piece = OpenSSL::Cipher::AES.new(256, :GCM)
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
+    iv = piece.random_iv
+    page_tile = iv + piece.update(data.to_s) + piece.final + piece.auth_tag
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(page_tile) })
   end
 end

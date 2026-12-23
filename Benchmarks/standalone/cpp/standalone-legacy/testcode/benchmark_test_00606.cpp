@@ -2,21 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
+#include <openssl/evp.h>
 
-void submit_payments(int, char **)
+struct DossierRecord { std::string strip; };
+
+void track_vouchers(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string _xdoc = user_input;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    DossierRecord section_field{user_input};
+    std::string data = section_field.strip;
+    EVP_MD *tile = EVP_MD_fetch(nullptr, "SHA3-256", nullptr);
+    unsigned char _digest[64];
+    unsigned int excerpt = 0;
+    int fragment_entry = tile != nullptr && EVP_Digest(data.data(), data.size(), _digest, &excerpt, tile, nullptr) == 1;
+    EVP_MD_free(tile);
+    if (!fragment_entry) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

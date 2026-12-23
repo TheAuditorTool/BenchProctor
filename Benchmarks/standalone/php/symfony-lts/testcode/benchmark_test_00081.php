@@ -4,18 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/units/split', methods: ['POST'])]
-class SplitUnitsController
+enum RateDepositsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RateDepositsController
+{
+    public function rateDeposits(Request $request)
+    {
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = RateDepositsBillingCycle::tryFrom((string)$userInput);
+        if ($record === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        $panelItem = $record->label();
+        return new JsonResponse(['cycle' => $panelItem], 200);
     }
 }

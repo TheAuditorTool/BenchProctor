@@ -2,26 +2,25 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ShowCourses(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func ConfirmAssets(w http.ResponseWriter, r *http.Request) {
+	draft := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(draft)
+	data, err := strconv.Unquote(draft)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		data = draft
+	}
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(blockItem rune) bool { return blockItem <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cookieValue)[1]
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

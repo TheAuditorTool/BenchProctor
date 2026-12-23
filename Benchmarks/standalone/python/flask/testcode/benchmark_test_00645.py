@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import logging
+from flask import request, jsonify
 from pydantic import create_model
 
 
-bp = Blueprint("reconcile_clinics", __name__)
+logging.basicConfig(level=logging.INFO)
 
-
-@bp.post("/clinics/reconcile")
-def reconcile_clinics():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': nested_value}
-    data = options['value']
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return jsonify({'items': int(arr.size)}), 200
+class ScheduleAssets(MethodView):
+    def post(self):
+        user_id = request.args.get('id', '')
+        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+        data = '{}'.format(user_id)
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success"})

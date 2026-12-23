@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class UpdateOrders < Sinatra::Base
+class ConfirmTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,12 @@ class UpdateOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.write(checked_path, "data")
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/tasks/confirm" do
+    user_input = params[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

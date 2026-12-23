@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class CreatePositionsController
+class ResumeSuppliersController
 {
-    public function __invoke(Request $request)
+    public function resumeSuppliers(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ? AND owner = ?', ['archive', (int)$data, (string) session('user', '')]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

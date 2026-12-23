@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ResumePaymentsController
+class DuplicateLoansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->input('multipart_field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $digest = sha1((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

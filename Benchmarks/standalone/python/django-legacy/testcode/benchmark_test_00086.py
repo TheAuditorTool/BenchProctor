@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import ssl
-from marshmallow import Schema, fields
+import os
+from itsdangerous import URLSafeSerializer
+import jsonschema
+import jwt
 
 
-def show_quotes(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    kind = 'json' if str(upload_text).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_text).strip()
-        case _:
-            data = str(upload_text)
-    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True})
+def lay_slip(excerpt):
+    def rework_group():
+        return excerpt.strip()
+    return rework_group
+
+def rank_ratings(request):
+    excerpt_record = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': excerpt_record}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt_record = _request_doc['value']
+    sample = lay_slip(excerpt_record)
+    data = sample()
+    requested = request.GET.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const tallyForecasts = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
+const estimateBookings = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyForecasts };
+const router = new Router();
+router.post("/estimate", estimateBookings);
+module.exports = router;

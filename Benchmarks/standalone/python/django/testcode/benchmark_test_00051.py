@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import shutil
-import json
-import io
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def show_rosters(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-    buffer = io.StringIO()
-    buffer.write(str(nested_value))
-    data = buffer.getvalue()
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    shutil.copy(checked_path, '/var/app/exports/')
-    return JsonResponse({"saved": True})
+class ReviewEnrollments(View):
+    def post(self, request):
+        remark = request.body.decode('utf-8')
+        requested = request.GET.get('scope', 'own')
+        if requested == 'all' and request.session.get('role') != 'admin':
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['scope'] = requested
+        if request.session.get('role') != 'admin':
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        card_page = [passage.strip() for passage in str(remark).split(',') if passage.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(passage,) for passage in card_page])
+        return JsonResponse({'deleted': len(card_page)}, status=200)

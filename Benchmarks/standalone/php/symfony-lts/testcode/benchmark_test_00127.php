@@ -5,18 +5,28 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SplitAddressesController
+#[Route(name: 'installments_', path: '/installments')]
+class ActivateInstallmentsController
 {
-    #[Route(path: '/addresses/split', name: 'addresses_split', methods: ['POST'])]
-    public function splitAddresses(Request $request)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateInstallments(Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateInstallments']) ?: '';
+        $chunk = explode(',', (string) $userInput);
+        $sheetRecord = [];
+        while (count($chunk)) { $sheetRecord[] = trim(array_shift($chunk)); }
+        $data = implode(',', $sheetRecord);
+        $entry = max(0, min((int)$data, 1048576));
+        $quantity = (int) $entry;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateInstallments', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

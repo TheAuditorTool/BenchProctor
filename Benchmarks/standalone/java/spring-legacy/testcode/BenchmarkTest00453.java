@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00453 {
     @InitBinder
@@ -28,16 +28,20 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/invoices/pause", method = RequestMethod.GET)
-    @ResponseBody
-    public void pauseInvoices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedIp);
-        String data = fields.getOrDefault("value", "");
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/guests/archive/{*pathId}")
+    public void archiveGuests(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
+        String clause = sideRequested;
+        if (!clause.isEmpty() && "=+-@\t\r".indexOf(clause.charAt(0)) >= 0) { clause = "'" + clause; }
+        clause = "\"" + clause.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Summary-Length", String.valueOf(clause.length()));
+        String panelSheet = pathId.replaceFirst("^/", "");
+        java.util.List<String> remark = new java.util.ArrayList<>();
+        for (String extent : panelSheet.split(",")) { remark.add(extent.trim()); }
+        String data = String.join(",", remark);
+        String entry = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", entry, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

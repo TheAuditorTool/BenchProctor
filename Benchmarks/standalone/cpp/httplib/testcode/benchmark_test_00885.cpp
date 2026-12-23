@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void reserve_deliveries(const httplib::Request &req, httplib::Response &res)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void activate_tours(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    std::string _body;
-    int _sfd = openat(_datadir, data.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
-        close(_sfd);
-    }
-    close(_datadir);
-    res.set_content(_body, "application/octet-stream");
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size=" << _opt_rows << '\n';
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string::size_type memo = 1048576;
+    auto snapshot_row = [memo](const std::string &_s) { return _s.size() > memo ? _s.substr(0, memo) : _s; };
+    std::string data = snapshot_row(user_input);
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+    res.set_content("ok", "text/plain");
 }

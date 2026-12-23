@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
+import numpy as np
+from marshmallow import Schema, fields
 
 
-class SuspendCarts(View):
-    def post(self, request):
-        referer_value = request.META.get('HTTP_REFERER', '')
-        if referer_value:
-            data = referer_value
-        else:
-            data = ''
-        subprocess.check_output('ls -l -- ' + str(data), shell=True)
-        return JsonResponse({"saved": True})
+def split_categories(request):
+    column = request.META.get('HTTP_ACCEPT', '')
+    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+    title_lot = {'value': column}
+    data = title_lot.get('value', '')
+    part = [int(clause) for clause in str(data).split(',')]
+    memo = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for panel_card in part:
+                memo = memo + np.int32(panel_card)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'total too large'}, status=400)
+    return JsonResponse({'total': int(memo)}, status=200)
+
+
+urlpatterns = [
+    path("categories/split", split_categories, name="categories-split"),
+]

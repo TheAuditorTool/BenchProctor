@@ -2,28 +2,35 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type SummarizePickupsHandler struct{}
+type ReopenRentalsHandler struct{}
 
-func (SummarizePickupsHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(refererValue)
-	data := draftBuf.String()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+func (ReopenRentalsHandler) handle(c *gin.Context) {
+	snapshot := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	data := strings.Join(strings.FieldsFunc(snapshot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		upstream = upstreams["billing"]
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

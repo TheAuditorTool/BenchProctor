@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PlanGuestsController
+class ShowAppointmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $userInput = $request->json('payload', '');
         $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $sheet = (float) array_sum($quantities) * 1999;
+        if (abs($sheet) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $orderTotal = (int) $sheet;
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

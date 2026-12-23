@@ -2,28 +2,39 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimatePurchases(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+type PlanLoansHandler struct{}
+
+func (PlanLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	quote, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	stripLeaf := string(quote)
+	_ = validator.New().Var(stripLeaf, "omitempty")
+	column := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(column, r) {
+			return -1
+		}
+		return r
+	}, stripLeaf)
+	var matched []User
+	if err := gormDB.Table(fmt.Sprintf(`"%s"`, strings.ReplaceAll(data, `"`, `""`))).Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerEstimatePurchases(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /purchases/estimate", func(w http.ResponseWriter, r *http.Request) { EstimatePurchases(w, r) })
+func registerPlanLoans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /loans/plan", PlanLoansHandler{})
 }

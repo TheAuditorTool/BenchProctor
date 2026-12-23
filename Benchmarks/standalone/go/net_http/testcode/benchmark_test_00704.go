@@ -2,36 +2,41 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"os"
+	"regexp"
+	"strconv"
+	"time"
 )
 
-type BatchVouchersHandler struct{}
-
-func (BatchVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizePrograms(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data, err := strconv.Unquote(refererValue)
+	if err != nil {
+		data = refererValue
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	extent := r.URL.Query().Get("channel")
+	if extent == "" {
+		extent = "retail"
 	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	panelRecord := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !panelRecord.MatchString(extent) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	log.Printf("request channel=%s", extent)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerBatchVouchers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vouchers/batch", BatchVouchersHandler{})
+func registerFinalizePrograms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /programs/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizePrograms(w, r) })
 }

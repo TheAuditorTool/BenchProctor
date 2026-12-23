@@ -7,29 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-void transfer_payments(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void merge_agreements(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _enc_key[32], _mac_key[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, _enc_key, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, _mac_key, NULL);
-    unsigned char _sealed[16 + 528 + 32];
-    if (RAND_bytes(_sealed, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _enc_len = 0, _fl = 0;
-    int _ok = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, _enc_key, _sealed) == 1 && EVP_EncryptUpdate(_ctx, _sealed + 16, &_enc_len, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, _sealed + 16 + _enc_len, &_fl) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!_ok) return;
-    size_t _total = 16 + (size_t)(_enc_len + _fl);
-    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _sealed, _total, _sealed + _total, NULL);
-    fwrite(_sealed, 1, _total + 32, stdout);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = c_passthrough(user_input);
+    EVP_MD_CTX *slot = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int panel_block = 0;
+    EVP_DigestInit_ex(slot, EVP_blake2b512(), NULL);
+    EVP_DigestUpdate(slot, data, strlen(data));
+    EVP_DigestFinal_ex(slot, _digest, &panel_block);
+    EVP_MD_CTX_free(slot);
+    for (unsigned int _i = 0; _i < panel_block; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

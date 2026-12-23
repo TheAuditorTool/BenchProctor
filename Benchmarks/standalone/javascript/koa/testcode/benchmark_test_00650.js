@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
 
-const planUnits = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
+const cancelDepartments = async (ctx) => {
+  const userInput = ctx.request.body || "";
   const data = userInput != null ? userInput : '';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  ctx.body = { ack: true };
+  const sheet = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const sentenceTile = String(data).trim();
+  if (!/^[0-9]+$/.test(sentenceTile) || Number(sentenceTile) >= sheet.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const strip = String(sheet[Number(sentenceTile)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(strip) }).del();
+  ctx.body = { removed }; return;
 }
 
-const router = new Router();
-router.post("/plan", planUnits);
-module.exports = router;
+module.exports = { cancelDepartments };

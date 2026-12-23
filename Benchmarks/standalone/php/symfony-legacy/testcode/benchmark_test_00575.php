@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class TrackReservationsController
+#[Route(name: 'plans_', path: '/plans')]
+class ArchivePlansController
 {
-    public function __invoke(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archivePlans(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        if ($xml === false || dom_import_simplexml($xml)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        return new JsonResponse(["committed" => true]);
+        $posting = ['value' => $userInput];
+        $data = $posting['value'] ?? '';
+        $digest = hash('md5', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

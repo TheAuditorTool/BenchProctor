@@ -2,33 +2,52 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveFacilities(w http.ResponseWriter, r *http.Request) {
+func ReassignBudgets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var fields []string
-	for _, field := range strings.Split(basicUser, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	excerpt := r.Header.Values("X-Tag")
+	var samplePiece string
+	if len(excerpt) > 0 {
+		samplePiece = excerpt[0]
 	}
-	data := strings.Join(fields, ",")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerReserveFacilities(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/facilities/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveFacilities(w, r) })
+	_ = (&yaml.Node{}).Encode(samplePiece)
+	data := strings.TrimFunc(samplePiece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

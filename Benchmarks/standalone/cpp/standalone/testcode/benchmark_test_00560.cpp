@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fstream>
+#include <sstream>
+#include <fcntl.h>
+#include <cctype>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void close_teams(int, char **)
+void lock_parcels(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string _path = std::string("/var/app/data/") + data;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
+    std::ostringstream field;
+    field << user_input;
+    std::string data = field.str();
+    unsigned char detail_group[16];
+    int row = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (row < 0) return;
+    ssize_t outline = read(row, detail_group, sizeof(detail_group));
+    close(row);
+    if (outline != static_cast<ssize_t>(sizeof(detail_group))) return;
+    char listing[33];
+    for (int topic_tile = 0; topic_tile < 16; ++topic_tile) std::snprintf(listing + 2 * topic_tile, 3, "%02x", detail_group[topic_tile]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << listing << std::endl;
 }

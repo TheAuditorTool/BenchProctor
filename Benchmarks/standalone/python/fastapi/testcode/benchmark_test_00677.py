@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.request
+import numpy as np
+from fastapi.responses import JSONResponse
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+def convert_panel(text):
+    def resolve_piece():
+        return text.strip()
+    return resolve_piece
 
 router = APIRouter()
 
 
-@router.post("/dispatches/reconcile")
-async def reconcile_dispatches(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id)[:1048576]
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    outbound = urllib.request.Request(str(processed), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+@router.post("/shifts/estimate")
+async def estimate_shifts(request: Request):
+    sentence_group = request.headers.get('host', '')
+    heading = convert_panel(sentence_group)
+    data = heading()
+    count = int(str(data))
+    sheet = count * 4096
+    if not 0 <= sheet <= 2147483647:
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(np.int32(sheet), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

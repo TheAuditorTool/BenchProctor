@@ -6,18 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void restore_patients(int argc, char **argv)
+void create_pickups(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing region %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t card;
+    regmatch_t page_lot[2];
+    if (regcomp(&card, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&card, user_input, 2, page_lot, 0) == 0 && page_lot[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(page_lot[1].rm_eo - page_lot[1].rm_so), user_input + page_lot[1].rm_so);
+        regfree(&card);
+    }
+    char _dst[32] = "greeting: ";
+    strcat(_dst, data);
+    printf("%s\n", _dst);
 }

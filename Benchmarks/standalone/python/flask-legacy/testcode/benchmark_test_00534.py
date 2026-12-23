@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
+from flask import session
 import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-class ConfirmContracts(MethodView):
-    def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        quantities = [int(q) for q in str(forwarded_ip).split(',')]
-        total = np.int32(0)
+def restore_quotes():
+    requested = request.args.get('per_page', '')
+    if requested:
         try:
-            with np.errstate(over='raise'):
-                for quantity in quantities:
-                    total = total + np.int32(quantity)
-        except (FloatingPointError, OverflowError):
-            return jsonify({'error': 'total too large'}), 400
-        return jsonify({'total': int(total)}), 200
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('per_page=' + str(requested),))
+    quote = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    data = str(quote).replace('\x00', '')
+    session.update({'data': str(data)})
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/quotes/restore", view_func=restore_quotes, methods=["POST"])

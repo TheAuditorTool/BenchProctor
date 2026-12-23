@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_locations() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  printf -v data '%.8192s' "$user_input"
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+confirm_seasons() {
+  user_input="`cat /dev/stdin`"
+  if note=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$note"
+  else
+    data="${user_input}"
+  fi
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
-archive_locations "$@"
+confirm_seasons "$@"

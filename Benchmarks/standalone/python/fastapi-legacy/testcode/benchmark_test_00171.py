@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import HTMLResponse
-import bleach
-import markdown
-from pydantic import create_model
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/guests/close", methods=["POST"])
-async def close_guests(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    about_text = request.query_params.get('about_text', '')
-    if about_text:
-        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HTMLResponse(page.getvalue())
+@router.post("/contacts/confirm")
+async def confirm_contacts(request: Request):
+    posting = request.headers.get('accept', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = str(posting).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

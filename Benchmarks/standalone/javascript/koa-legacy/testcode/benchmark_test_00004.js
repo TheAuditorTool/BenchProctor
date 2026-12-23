@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const libxmljs = require("libxmljs");
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const reconcileRentals = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileRentals"])).rows[0]?.value ?? "");
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + processed + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+const detailTerms = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const field = String(ctx.query.report ?? "date");
+  if (!["ls", "cat", "date", "whoami"].includes(field)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  ctx.set("X-Report", field);
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-const storeReconcileRentals = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileRentals", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = reconcileRentals;
-module.exports.storeReconcileRentals = storeReconcileRentals;
+const router = new Router();
+router.post("/detail", detailTerms);
+module.exports = router;

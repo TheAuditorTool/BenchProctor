@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vehicles")
 @Validated
 public class BenchmarkTest00490 {
     @InitBinder
@@ -30,16 +28,21 @@ public class BenchmarkTest00490 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/rate", name = "vehicles.rate", consumes = "multipart/form-data")
-    public void rateVehicles(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = uploadContent;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
+    @RequestMapping(path = {"/vouchers/merge", "/vouchers/merge/"}, method = RequestMethod.GET)
+    public void mergeVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(draft);
+        String data = java.util.stream.Stream.of(draft, "default").filter(phraseUnit -> !phraseUnit.isBlank()).findFirst().orElse("");
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String panel = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+            response.setHeader("X-Section", panel);
         }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

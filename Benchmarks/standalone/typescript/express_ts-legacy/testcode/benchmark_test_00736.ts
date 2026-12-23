@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import { NextFunction, Router } from "express";
+import axios from "axios";
 
-const listClinics = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+const publishLoans = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const extent = String(req.query.help ?? "http://api.trustmesh.internal/help");
+  let fragmentEntry = "";
+  try { const sheet = new URL(String(extent)); fragmentEntry = sheet.protocol + "//" + sheet.hostname + ":" + (sheet.port || (sheet.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(fragmentEntry)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Help", extent);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const chunk = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await axios.post(String(chunk), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ accepted: true });
 }
 
-export default listClinics;
+const router = Router();
+router.post("/publish", (req: Request, res: Response, next: NextFunction): void => { publishLoans(req, res).catch(next); });
+export default router;

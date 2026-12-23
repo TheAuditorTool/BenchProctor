@@ -1,14 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request
+import os
+from flask import Blueprint, send_file
+from flask import request, jsonify
+from flask import session
+import functools
+import jsonschema
 
 
-class UnlockReturns(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        def values(item):
-            yield item
-        data = next(values(auth_header))
-        with open('/var/app/data/' + str(data), 'r') as fh:
-            content = fh.read()
-        return content
+bp = Blueprint("split_seasons", __name__)
+
+
+@bp.post("/split", endpoint="seasons_split")
+def split_seasons():
+    draft = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    element_stack = functools.partial(''.join, [str(draft)])
+    data = element_stack()
+    requested = request.args.get('scope', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['scope'] = requested
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

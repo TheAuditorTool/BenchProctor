@@ -2,21 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <functional>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void suspend_carriers(const httplib::Request &req, httplib::Response &res)
+void assign_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::string _cmd = std::string("grep -- ") + data + " /var/log/app.log";
-    FILE *_p = popen(_cmd.c_str(), "r");
-    if (_p) pclose(_p);
+    std::string user_input = req.get_header_value("Origin");
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    unsigned char topic[16];
+    if (getrandom(topic, sizeof(topic), 0) != static_cast<ssize_t>(sizeof(topic))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char block_unit[33];
+    for (int segment = 0; segment < 16; ++segment) std::snprintf(block_unit + 2 * segment, 3, "%02x", topic[segment]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << block_unit << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_assign_coupons(httplib::Server &svr)
+{
+    svr.Post("/coupons/assign", [](const httplib::Request &req, httplib::Response &res) { assign_coupons(req, res); });
 }

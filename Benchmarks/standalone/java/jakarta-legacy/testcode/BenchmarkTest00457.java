@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,16 +35,22 @@ public class BenchmarkTest00457 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeInspections(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = java.util.Arrays.stream(refererValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    public Response lockInvoices(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
+        java.nio.file.Path section = java.nio.file.Paths.get(sideRequested).getFileName();
+        String sideCheckedPath = "/var/app/data/" + (section == null ? "index" : section.toString());
+        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String fieldGroup = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldGroup);
+        java.util.function.Function<String,String> cell = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cell.apply(fieldGroup);
+        String panel = data.matches("^(config|data|index|schema)$") ? data : "config";
+        String sentence = Files.readString(Paths.get("/var/app/data/" + panel), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(sentence.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

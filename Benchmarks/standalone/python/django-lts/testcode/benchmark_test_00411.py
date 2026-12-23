@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import bcrypt
-import json
-import secrets
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 from pydantic import create_model
-from app_runtime import db
 
 
-def show_menus(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '{}'.format(json_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+def tally_vendors(request):
+    card = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = str(card).replace('\x00', '')
+    item_entry = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(item_entry, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

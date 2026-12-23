@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from flask import jsonify
+import os
+import base64
+from flask import Blueprint, request, jsonify
+import json
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("transfer_loans", __name__)
+bp = Blueprint("rate_plans", __name__)
 
 
-@bp.post("/loans/transfer/<path:path_param>")
-def transfer_loans(path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = '{}'.format(path_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+@bp.post("/plans/rate")
+def rate_plans():
+    block = (request.headers.getlist('X-Tag') or [''])[0]
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    try:
+        data = json.loads(block).get('value', block)
+    except (json.JSONDecodeError, AttributeError):
+        data = block
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

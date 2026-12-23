@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchKitsController {
-  @Post("batch")
-  async batchKits(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const [data] = String(userInput).split(',');
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { created: true };
+export class CloseKitsController {
+  @RequestMapping({ path: "kits/close/:id", method: RequestMethod.POST })
+  async closeKits(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    function combineLine(text: string): string { return text.normalize("NFC"); }
+    const data: string = combineLine(userInput);
+    const fingerprint = crypto.hash("sha3-256", String(data));
+    return { fingerprint };
   }
 }

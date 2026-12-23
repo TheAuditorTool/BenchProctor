@@ -1,18 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn transfer_projects(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: host_value.clone() };
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+pub async fn hold_listings(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    if let Some(sentence) = params.get("theme").cloned() {
+        static SCHEME_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !SCHEME_PANEL.is_match(&sentence) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("theme set to {}", sentence);
+    }
+    let clause_card = {
+        let mut summary = String::new();
+        if let Ok(Some(phrase)) = multipart.next_field().await {
+            summary = phrase.text().await.unwrap_or_default();
+        }
+        summary
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause_card });
+    static PRIMER_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PRIMER_LOT.captures(&clause_card).and_then(|record| record.get(1)).map(|clause_piece| clause_piece.as_str().to_string()).unwrap_or_default();
+    static PRIMER_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PRIMER_SLIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::write_csv(&[&*data, "data"]);
     Json(serde_json::json!({"count": 0})).into_response()
 }

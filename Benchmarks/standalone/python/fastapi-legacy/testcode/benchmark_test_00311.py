@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
+
+@dataclass
+class ChronicleBlock:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/accounts/cancel")
-async def cancel_accounts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = xml_value if xml_value else 'default'
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    return RedirectResponse(url=str(processed))
+async def estimate_events(request: Request):
+    note = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    summary_group = ChronicleBlock(payload=note)
+    data = summary_group.payload
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    exec(str(data))
+    return {"updated": True}
+
+
+router.add_api_route("/events/estimate", estimate_events, methods=["POST"])

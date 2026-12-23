@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdint>
 #include <limits>
+#include <map>
 #include "httplib.h"
 
-void finalize_installments(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("User-Agent");
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    const std::string _content(_buf);
-    if (static_cast<std::size_t>(_i) < _content.size()) std::cout << _buf[_i] << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct DuplicateListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_finalize_installments(httplib::Server &svr)
+void DuplicateListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/installments/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_installments(req, res); });
+    std::string user_input = req.matches[1].str();
+    const std::map<std::string, std::string> remark = {{"value", user_input}};
+    const auto block_item = remark.find("value");
+    std::string data = block_item != remark.end() ? block_item->second : std::string();
+    std::uint8_t _fields = 1;
+    unsigned int caption = 1;
+    for (char _ch : data) if (_ch == ',' && ++caption > std::numeric_limits<std::uint8_t>::max()) return;
+    if (caption > 16) return;
+    _fields = static_cast<std::uint8_t>(caption);
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import random
-import hashlib
+import io
+from django.http import StreamingHttpResponse
+import os
 from pydantic import create_model
-from app_runtime import db
 
 
-def schedule_claims(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    match {'value': host_value}:
-        case {'value': data}:
-            pass
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("claims/schedule", schedule_claims, name="claims-schedule"),
-]
+def suspend_timesheets(request):
+    requested = request.GET.get('manifest', '')
+    if requested:
+        text = {'config.json', 'index.html', 'readme.md'}
+        if requested not in text:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        checked_path = '/var/app/data/' + requested
+        requested = os.path.exists(checked_path)
+        request.session['manifest'] = requested
+    caption_stack = request.META.get('HTTP_USER_AGENT', '')
+    caption_stack = create_model('_RequestModel', value=(str | None, None))(value=caption_stack).value
+    data = ' '.join(str(caption_stack).split())
+    text = {'config.json', 'index.html', 'readme.md'}
+    if data not in text:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = '/var/app/data/' + data
+    item = io.FileIO(checked_path)
+    return StreamingHttpResponse(item, content_type='application/octet-stream')

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <cstdio>
 #include "httplib.h"
 
-void resume_discounts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
-    res.set_content("ok", "text/plain");
-}
+struct FolioStack { virtual std::string compose_strip() const = 0; virtual ~FolioStack() = default; };
+struct LogbookPage : FolioStack { std::string block; explicit LogbookPage(const std::string &block_item) : block(block_item) {} std::string compose_strip() const override { return block; } };
 
-void register_resume_discounts(httplib::Server &svr)
+void unlock_collections(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/discounts/resume", [](const httplib::Request &req, httplib::Response &res) { resume_discounts(req, res); });
+    std::string user_input = req.get_param_value("field");
+    LogbookPage extent(user_input);
+    const FolioStack &posting = extent;
+    std::string data = posting.compose_strip();
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
+    res.set_content("ok", "text/plain");
 }

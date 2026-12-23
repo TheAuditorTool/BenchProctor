@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
 import jsonschema
 from app_runtime import db
 
 
-def submit_proposals():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
+bp = Blueprint("split_estimates", __name__)
+
+
+@bp.post("/split", endpoint="estimates_split")
+def split_estimates():
+    block = request.headers.get('Accept', '')
+    _request_doc = {'value': block}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = str(nested_value)[:1048576]
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+    block = _request_doc['value']
+    data = block if block else 'default'
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

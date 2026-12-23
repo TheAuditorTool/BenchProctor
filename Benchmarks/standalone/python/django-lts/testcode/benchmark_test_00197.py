@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import csv
-import base64
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-class PinPayouts(View):
-    def post(self, request):
-        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-            csv.writer(fh).writerow([str(basic_user), 'active'])
-        return JsonResponse({"saved": True})
+def close_trainings(request):
+    element = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    data = str(element).replace('\x00', '')
+    row_slip = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(row_slip) if row_slip else None}, status=200)

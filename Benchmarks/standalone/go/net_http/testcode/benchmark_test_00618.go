@@ -2,48 +2,44 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blowfish"
+	"gopkg.in/yaml.v3"
 )
 
-func MergeBatches(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func FinalizeBids(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	var data string
-	if len(uploadName) > 0 {
-		data = uploadName
-	} else {
-		data = "default"
-	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	piece, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		http.Error(w, bindErr.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		http.Error(w, modErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rowPage := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	listing := append([]byte(data), bytes.Repeat([]byte{byte(rowPage)}, rowPage)...)
+	tile := make([]byte, blowfish.BlockSize)
+	rand.Read(tile)
+	cipherOut := make([]byte, len(listing))
+	cipher.NewCBCEncrypter(piece, tile).CryptBlocks(cipherOut, listing)
+	cipherOut = append(tile, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerFinalizeBids(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /bids/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeBids(w, r) })
 }

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jwt
+import logging
+from flask import request, jsonify
 
 
-bp = Blueprint("restore_timesheets", __name__)
+def tidy_stack(section):
+    def arrange_piece():
+        return section.strip()
+    return arrange_piece
+logging.basicConfig(level=logging.INFO)
 
-
-@bp.post("/restore", endpoint="timesheets_restore")
-def restore_timesheets():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    data = str(tag_header)[:1048576]
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def reassign_subscriptions():
+    summary_unit = (request.form.getlist('tags') or [''])[0]
+    clause = tidy_stack(summary_unit)
+    data = clause()
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success"})

@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_pickups() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input//$'\t'/ }"
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+publish_locations() {
+  user_input="$HTTP_COOKIE"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=`uuidgen --random`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-tally_pickups "$@"
+publish_locations "$@"

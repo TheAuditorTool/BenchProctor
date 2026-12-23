@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
+import httpx
+import urllib.parse
 import jsonschema
 
 
-def reschedule_guests(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = str(tag_value).replace('\x00', '')
-    quantity = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            unit_price = np.int32(1999)
-            total_cents = np.int32(quantity) * unit_price
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'quantity too large'}, status=400)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def estimate_clinics(request):
+    card = request.META.get('HTTP_REFERER', '')
+    text_strip = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text_strip)
+    card = text_strip['value']
+    settle_entry = lambda paragraph: paragraph.strip()
+    data = settle_entry(card)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as posting:
+        posting.get('/health')
+    return JsonResponse({"saved": True})

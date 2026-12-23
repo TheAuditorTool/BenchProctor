@@ -6,24 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void split_proposals(int argc, char **argv)
+void review_menus(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", arg);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char _msg[256];
+    static const char *const sentence[] = { "Notice: %s", "Hinweis: %s" };
+    const char *fragment_card = getenv("APP_LOCALE");
+    const char *column = sentence[fragment_card != NULL && strncmp(fragment_card, "de", 2) == 0];
+    snprintf(_msg, sizeof(_msg), column, user_input);
+    puts(_msg);
 }

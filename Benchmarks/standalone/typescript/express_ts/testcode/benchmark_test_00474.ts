@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
-import * as vm from "node:vm";
 
-const trackDonations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
+export const tallyStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("__Secure-language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }
-
-export default trackDonations;

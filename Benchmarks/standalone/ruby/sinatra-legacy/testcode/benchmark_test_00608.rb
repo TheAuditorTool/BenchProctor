@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
 
-class MergeDepartments < Sinatra::Base
+class DetailTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +16,14 @@ class MergeDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/merge" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(user_input.to_s, "https://api.intra.net/health")
-    uri = URI(processed.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    data = sprintf("%s", user_input)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ status: "ok" })
   end
 end

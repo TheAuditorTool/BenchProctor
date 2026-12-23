@@ -1,34 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-import jsonschema
+from fastapi import Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+import jsonschema
 
 
-router = APIRouter()
+class LeafletPart(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/balances/pause", methods=["POST"])
-async def pause_balances(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pause_balances',)) or {'value': ''})['value']
-    data = '%s' % str(stored_value)
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
-    return {"updated": True, "page": page}
-
-
-@router.api_route("/balances/pause/draft", methods=["POST"])
-async def store_pause_balances(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pause_balances', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+async def show_expenses(request: Request, req: LeafletPart):
+    listing = req.payload
+    _request_doc = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing = _request_doc['value']
+    tile_entry = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(tile_entry, DES.MODE_ECB).encrypt(pad(str(listing).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

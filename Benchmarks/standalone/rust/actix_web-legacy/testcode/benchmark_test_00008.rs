@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/contracts/extend")]
-pub async fn extend_contracts(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: tag_header.len(), payload: tag_header.clone() });
-    let rows: u32 = data.parse().unwrap_or(0);
-    let Some(_capacity) = u32::try_from(u64::from(rows) * 512).ok().filter(|bytes| *bytes <= 1 << 21) else { return HttpResponse::BadRequest().finish(); };
-    let _records: Vec<u8> = Vec::with_capacity(_capacity as usize);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reopen_partners(body: web::Bytes) -> HttpResponse {
+    let title = String::from_utf8_lossy(&body).to_string();
+    let data = title.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,21 +19,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CreateTasksController {
-  @RequestMapping({ path: "tasks/create", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async createTasks(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(12);
-    fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-    fs.closeSync(urandomFd);
-    const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReservePledgesController {
+  @RequestMapping({ path: "pledges/reserve", method: RequestMethod.POST })
+  async reservePledges(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const entry = String(userInput);
+    const pagePart = Object.freeze({ payload: entry, size: Buffer.byteLength(entry) });
+    if (pagePart.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = pagePart.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+    return { created: true };
   }
 }

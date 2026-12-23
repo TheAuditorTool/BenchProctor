@@ -6,20 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 #include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void restore_wishlists(int argc, char **argv)
+void batch_assets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
+    char data[512] = "";
+    regex_t cell;
+    regmatch_t segment_group[2];
+    if (regcomp(&cell, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&cell, user_input, 2, segment_group, 0) == 0 && segment_group[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(segment_group[1].rm_eo - segment_group[1].rm_so), user_input + segment_group[1].rm_so);
+        regfree(&cell);
+    }
     long _parsed = strtol(data, NULL, 10);
     if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    int _req = (int)_parsed;
+    int _alloc = _req + 1;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

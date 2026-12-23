@@ -1,9 +1,12 @@
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY tsconfig.json ./
-RUN npm ci
+FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 AS build
+WORKDIR /src
+RUN apk add --no-cache build-base libxml2-dev
 COPY . .
-RUN npm run build
-USER node
-CMD ["npm", "start"]
+RUN make
+
+FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+RUN apk add --no-cache libstdc++ libxml2
+WORKDIR /app
+COPY --from=build /src/session_create /app/session_create
+USER 1000:1000
+CMD ["/app/session_create"]

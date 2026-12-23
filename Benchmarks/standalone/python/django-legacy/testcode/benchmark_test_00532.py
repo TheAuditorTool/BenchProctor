@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-from pydantic import Field, ValidationError, create_model
+from lxml import etree
+import re
+import json
+from pydantic import create_model
 
 
-def cancel_tours(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % (upload_name,)
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True, "page": page})
+def track_projects(request):
+    content = json.loads(request.body or b'{}').get('payload', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    heading_piece = str(content).split(',')
+    data = ' '.join(heading_piece)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

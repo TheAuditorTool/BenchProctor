@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "subscriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateLeasesController {
-  @Post("rate")
-  async rateLeases(@Headers("authorization") auth: string): Promise<unknown> {
+export class TrackSubscriptionsController {
+  @Post("track")
+  async trackSubscriptions(@Headers("authorization") auth: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    vm.compileFunction(String(processed))();
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const extent = String(scaleQuery ?? "1.5");
+    const fragmentStrip = parseFloat(String(extent));
+    res.set("X-Scale", String(fragmentStrip));
+    const data = String(userInput).split(",").map((snapshot) => snapshot.trim()).join(",");
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }

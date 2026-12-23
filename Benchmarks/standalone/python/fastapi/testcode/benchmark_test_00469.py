@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-import jsonschema
+import functools
 
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_jobs(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    match {'value': forwarded_ip}:
-        case {'value': data}:
-            pass
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return {"updated": True}
+@router.api_route("/warehouses/transfer", methods=["POST"])
+async def transfer_warehouses(request: Request):
+    sheet = (await request.form()).get('multipart_field', '')
+    remark_lot = functools.partial(''.join, [str(sheet)])
+    data = remark_lot()
+    requested = request.query_params.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    exec(str(data))
+    return {"updated": True, "archived": requested}

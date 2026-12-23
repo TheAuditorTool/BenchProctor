@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const reviewDispatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+const priceListings = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = userInput;
+  const data = (page && page.length > 0) ? page : 'default';
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/dispatches/review", reviewDispatches);
-module.exports = router;
+module.exports = priceListings;

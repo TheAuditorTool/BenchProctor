@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_events() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+review_venues() {
+  user_input="$HTTP_COOKIE"
+  settle_batch() { local chunk="$1"; printf "%s" "${chunk%"${chunk##*[![:space:]]}"}"; }
+  data=`settle_batch "$user_input"`
+  reset_code=`head -c 16 /dev/urandom | xxd -p`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-pin_events "$@"
+review_venues "$@"

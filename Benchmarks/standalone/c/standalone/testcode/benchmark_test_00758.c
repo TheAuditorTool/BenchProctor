@@ -7,26 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void cancel_transfers(int argc, char **argv)
+struct pamphlet_strip { const char *phrase; };
+static const char *unfold_column(const struct pamphlet_strip *slot_unit) { const char *extent = slot_unit->phrase; while (*extent == ' ') extent++; return extent; }
+
+void lock_badges(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    _parts[0] = NULL;
-    printf("%s\n", _parts[1]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    struct pamphlet_strip excerpt = { user_input };
+    const char *data = unfold_column(&excerpt);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    char _msg[256];
+    char piece[512];
+    size_t text_tile = 0;
+    for (const char *listing = data; *listing != '\0' && text_tile + 2 < sizeof(piece); ++listing) { if (*listing == '%') piece[text_tile++] = '%'; piece[text_tile++] = *listing; }
+    piece[text_tile] = '\0';
+    snprintf(_msg, sizeof(_msg), piece);
+    puts(_msg);
 }

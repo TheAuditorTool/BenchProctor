@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,20 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class RateListingsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateListings(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInThisContext(String(processed));
-    return { created: true };
+export class CancelWarrantiesController {
+  @Post("cancel")
+  async cancelWarranties(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const block = String(userInput);
+    let data;
+    switch (block.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = block.normalize('NFC'); break;
+      default: data = block; break;
+    }
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
-
-@Module({ controllers: [RateListingsController] })
-export class RateListingsModule {}

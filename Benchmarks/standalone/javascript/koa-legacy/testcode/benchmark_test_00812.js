@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const nodeSerialize = require("node-serialize");
 
-const transferParcels = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
+const splitShifts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment = [];
+  for (const fieldPart of String(userInput).split(',')) { if (fieldPart !== '') { fragment.push(fieldPart); } }
+  const data = fragment.join(',');
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { transferParcels };
+module.exports = { splitShifts };

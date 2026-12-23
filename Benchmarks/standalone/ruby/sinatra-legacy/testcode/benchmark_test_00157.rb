@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class PauseSeasons < Sinatra::Base
+class SuspendBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,12 @@ class PauseSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/seasons/pause" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post "/" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ status: "ok" })
   end
 end

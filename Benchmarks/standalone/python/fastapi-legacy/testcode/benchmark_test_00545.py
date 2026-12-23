@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
-import json
+import defusedxml.ElementTree
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/enrollments/pin", methods=["POST"])
-async def pin_enrollments(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = ','.join(map(str.strip, str(graphql_var).split(',')))
-    requested = int(str(data))
-    exact = requested + 1
-    if not -2147483648 <= exact <= 2147483647:
-        return JSONResponse({'error': 'requested size too large'}, status_code=400)
-    allocated = exact
-    return JSONResponse({'allocated': int(allocated)}, status_code=200)
+async def duplicate_portfolios(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    segment = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = segment['value']
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        request.session['widgets'] = requested
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

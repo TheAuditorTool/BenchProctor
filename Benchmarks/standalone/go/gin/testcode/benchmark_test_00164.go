@@ -2,25 +2,28 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimatePledges(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+func RateEstimates(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	note := strings.Split(authHeader, ",")
+	data := strings.Join(note, " ")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	topicColumn, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, topicColumn))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

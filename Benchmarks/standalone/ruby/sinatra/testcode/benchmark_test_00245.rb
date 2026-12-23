@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
 
-class AssignBranches < Sinatra::Base
+class UpdateArticles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,23 @@ class AssignBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    data = +""
-    data << user_input.to_s
-    hasher = Digest::SHA256.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+  post "/articles/update" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.env["HTTP_X_NEXT"] || "/orders").to_s
+    paragraph = peer_field_value.to_s
+    unless paragraph.start_with?("/") && !paragraph.start_with?("//") && !paragraph.include?("\\") && !paragraph.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    session[:last_next] = paragraph
+    phrase_strip = data.to_s
+    unless phrase_strip.start_with?("/") && !phrase_strip.start_with?("//") && !phrase_strip.include?("\\") && !phrase_strip.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    headers["Refresh"] = "0; url=" + phrase_strip.to_s
+    halt 200
   end
 end

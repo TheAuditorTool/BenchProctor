@@ -2,30 +2,60 @@
 package testcode
 
 import (
-	"math"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizePickups(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data, _ := strings.CutPrefix(authHeader, "\ufeff")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
+type ShowReceiptsHandler struct{}
+
+func (ShowReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("Origin")
+	_ = validator.New().Var(sentence, "omitempty")
+	segmentStrip := strings.NewReplacer("\x00", "").Replace
+	data := segmentStrip(sentence)
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	capacity := uint64(recordCount) * exportRecordSize
-	if capacity > math.MaxUint32 {
-		http.Error(w, "record count too large", http.StatusBadRequest)
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	section := x509.NewCertPool()
+	snapshot, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, block := range snapshot {
+		if stripBlock, err := os.ReadFile(block); err == nil {
+			section.AppendCertsFromPEM(stripBlock)
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: section}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, capacity)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerShowReceipts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /receipts/show", ShowReceiptsHandler{})
 }

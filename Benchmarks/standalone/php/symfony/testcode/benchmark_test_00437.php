@@ -4,26 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'shipments_', path: '/shipments')]
-class TrackShipmentsController
+class ResumeSurveysController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackShipments(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $salt = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $salt);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $salt . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = [];
+        foreach (explode(',', (string) $userInput) as $cellEntry) { $part[] = trim($cellEntry); }
+        $data = implode(',', $part);
+        $segment = '/var/app/data/' . basename($data);
+        $title = copy((string)$segment, '/var/app/archive/' . basename((string)$segment));
+        return new JsonResponse(['archived' => $title], 200);
     }
 }

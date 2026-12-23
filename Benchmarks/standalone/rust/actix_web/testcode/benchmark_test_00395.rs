@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_budgets(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", auth_header.clone())]);
-    let data = options["value"].clone();
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": name, "body": body}).to_string()); }
+pub async fn reserve_installments(req: HttpRequest) -> HttpResponse {
+    let subject = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
+    let mut notice_leaf = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    notice_leaf.extend([("value", subject.clone())]);
+    let data = notice_leaf["value"].clone();
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (passage, sealed_body) = sealed.split_at(8);
+        if let Ok(section) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, passage) {
+            let plain = section.decrypt_padded_vec::<Pkcs7>(sealed_body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/budgets/close", actix_web::web::post().to(close_budgets));
 }

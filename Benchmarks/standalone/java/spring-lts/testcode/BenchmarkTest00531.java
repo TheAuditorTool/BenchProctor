@@ -28,12 +28,14 @@ public class BenchmarkTest00531 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/fleets/prioritize", consumes="multipart/form-data")
-    public void prioritizeFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = multipartValue.substring(0, Math.min(multipartValue.length(), 1048576));
-        int otpCode = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    @PostMapping({"/assets/pin", "/assets/pin/"})
+    public void pinAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.Map<String, String> element = java.util.Map.of("value", fieldValue);
+        String data = element.getOrDefault("value", "");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

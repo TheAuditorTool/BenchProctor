@@ -1,19 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from sqlalchemy import text
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+from app_runtime import db_conn
 import os
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def assign_subscriptions():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = str(field_value)[:1048576]
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return jsonify({'username': username}), 201
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("schedule_badges", __name__)
+
+
+@bp.post("/schedule", endpoint="badges_schedule")
+def schedule_badges():
+    card = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    data = '%s' % (card,)
+    requested = request.args.get('product', '1')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    session['product'] = requested
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id')).params(id=data).all()
+    return jsonify({"result": "success"})

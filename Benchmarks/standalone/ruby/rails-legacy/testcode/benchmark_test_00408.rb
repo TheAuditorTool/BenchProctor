@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
+require "active_model"
 
-class SettleWarrantiesController < ApplicationController
+class ResumeFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,14 @@ class SettleWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_warranties
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def resume_fleets
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
+    render json: { expanded: peer_parsed_bool, result: result.to_s }
   end
 end

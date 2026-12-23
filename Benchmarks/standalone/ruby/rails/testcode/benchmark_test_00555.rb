@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class DetailVouchersController < ApplicationController
+class ReserveProjectsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,9 @@ class DetailVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_vouchers
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+  def reserve_projects
+    user_input = params[:id].to_s
+    data = user_input ? user_input : ''
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

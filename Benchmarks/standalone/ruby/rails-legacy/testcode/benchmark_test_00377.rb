@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "stringio"
 
-class PrioritizeParcelsController < ApplicationController
+class SubmitEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,22 +12,12 @@ class PrioritizeParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_parcels
-    user_input = request.headers["X-Custom-Header"].to_s
+  def submit_events
+    user_input = request.query_parameters[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
     data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    record = `whois -- #{data}`
-    render json: { page: page_number.to_i, record: record }
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

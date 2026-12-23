@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import logging
 from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
 
 
-bp = Blueprint("suspend_wishlists", __name__)
+def prepare_row(clause):
+    def tidy_block():
+        return clause.strip()
+    return tidy_block
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("review_installments", __name__)
 
 
-@bp.post("/suspend", endpoint="wishlists_suspend")
-def suspend_wishlists():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    fields = {'value': multipart_value}
-    data = fields.get('value', '')
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+@bp.post("/review", endpoint="installments_review")
+def review_installments():
+    detail_line = (request.form.getlist('tags') or [''])[0]
+    section = prepare_row(detail_line)
+    data = section()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    logging.info('User action: ' + str(data))
     return jsonify({"result": "success"})

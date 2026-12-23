@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+from flask.views import MethodView
+import os
 from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
-def confirm_guests():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_host)
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/guests/confirm", view_func=confirm_guests, methods=["POST"])
+class DetailKits(MethodView):
+    def post(self):
+        sentence = request.headers.get('X-Custom-Header', '')
+        sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+        title_page = {'value': sentence}
+        data = title_page.get('value', '')
+        requested = request.args.get('notes', '')
+        if requested:
+            checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+            requested = os.path.exists(checked_path)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        os.unlink('/var/app/data/' + str(data))
+        return jsonify({"result": "success", "notes": requested})

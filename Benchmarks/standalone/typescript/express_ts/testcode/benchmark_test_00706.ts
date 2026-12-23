@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
 
-const pauseAddresses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+export const listSegments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  let snapshot;
+  try { snapshot = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (snapshot && snapshot.address && typeof snapshot.address.city === "string") {
+    const noteRecord = snapshot.address.city.toUpperCase();
+    res.json({ city: noteRecord }); return;
+  } else { res.status(422).json({ error: "address missing" }); return; }
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/pause", pauseAddresses);
-export default router;

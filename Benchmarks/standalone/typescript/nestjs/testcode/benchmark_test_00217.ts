@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,14 +17,26 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeWarehousesController {
-  @RequestMapping({ path: "warehouses/finalize", method: RequestMethod.POST })
-  async finalizeWarehouses(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _coerced = parseFloat(String(userInput));
-    const parsedNum = _coerced;
-    vm.runInThisContext(String(parsedNum));
+export class TallyPickupsController {
+  @Post()
+  async tallyPickups(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const cell = String(userInput);
+    let data;
+    switch (cell.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = cell.normalize('NFC'); break;
+      default: data = cell; break;
+    }
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [TallyPickupsController] })
+export class TallyPickupsModule {}

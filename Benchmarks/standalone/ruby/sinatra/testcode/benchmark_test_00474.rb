@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "nokogiri"
 
-class BatchReceipts < Sinatra::Base
+class TallyPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,12 @@ class BatchReceipts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/receipts/batch" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+  post "/plans/tally" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_registrations() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  echo "data" > "$checked_path"
+reserve_fleets() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
+  for paragraph_leaf in "${column[@]}"; do data+="${data:+,}${paragraph_leaf}"; done
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  curl -s --max-time 10 -- "$data"
 }
 
-reassign_registrations "$@"
+reserve_fleets "$@"

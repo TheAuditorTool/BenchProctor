@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
+import os
+from app_runtime import db
 
 
-def extend_memberships(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = '{}'.format(field_value)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def reserve_segments(request):
+    topic = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_segments',)) or {'value': ''})['value']
+    reshape_item = lambda piece_column: piece_column.strip()
+    data = reshape_item(topic)
+    os.popen('ls -l -- ' + str(data)).read()
+    return JsonResponse({"saved": True})
+
+
+def store_reserve_segments(request):
+    piece = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_segments', piece))
+    return JsonResponse({'saved': True}, status=200)

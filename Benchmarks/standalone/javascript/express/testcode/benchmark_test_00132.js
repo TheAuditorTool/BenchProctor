@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const nodeUtil = require("util");
+const express = require("express");
 
-async function reassignWorkorders(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const cell = String(userInput);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ done: true });
+async function rescheduleSegments(req, res) {
+  const userInput = req.body?.item?.value || "";
+  const data = nodeUtil.format("%s", userInput);
+  const listing = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const requested = listing;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
+  const buf = Buffer.alloc(requested + 1);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = reassignWorkorders;
+const router = express.Router();
+router.post("/reschedule", rescheduleSegments);
+module.exports = router;

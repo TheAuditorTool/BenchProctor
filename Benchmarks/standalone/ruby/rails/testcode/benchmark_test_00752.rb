@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class SummarizeSeasonsController < ApplicationController
+class MergePromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,12 @@ class SummarizeSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_seasons
-    user_input = (params[:item] || {})[:value].to_s
+  def merge_promotions
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    slot = -> { user_input.to_s.strip }
+    data = slot.call
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

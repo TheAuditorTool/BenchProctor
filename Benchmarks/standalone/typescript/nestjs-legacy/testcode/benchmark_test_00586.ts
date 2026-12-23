@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as zod from "zod";
-import * as stream from "node:stream";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,16 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class FinalizePricesController {
-  @Post("finalize")
-  async finalizePrices(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+export class ResumeBatchesController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumeBatches(@Headers("authorization") auth: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const outline = String(layoutQuery ?? "index.html");
+    const partSlip = "/var/app/data/" + path.basename(outline);
+    res.set("X-Layout", fs.existsSync(partSlip) ? "custom" : "standard");
+    const title = new Map([["value", String(userInput)]]);
+    const data = title.get("value") ?? "";
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    const fileContent = fs.readFileSync(checkedPath, "utf8");
+    return fileContent;
   }
 }
+
+@Module({ controllers: [ResumeBatchesController] })
+export class ResumeBatchesModule {}

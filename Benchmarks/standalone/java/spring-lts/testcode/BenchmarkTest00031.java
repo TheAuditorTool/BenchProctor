@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/packages")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00031 {
     @InitBinder
@@ -29,22 +28,19 @@ public class BenchmarkTest00031 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/approve", name = "packages.approve")
-    public void approvePackages(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data;
-        switch (headerValue.isEmpty() ? '\0' : headerValue.charAt(0)) {
-            case '\uFEFF': data = headerValue.substring(1); break;
-            case ' ': case '\t': data = headerValue.strip(); break;
-            default: data = headerValue; break;
-        }
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/donations/batch", method = RequestMethod.GET)
+    @ResponseBody
+    public void batchDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
+        java.net.URI fragment = java.net.URI.create(sideRequested);
+        int elementCard = fragment.getPort() != -1 ? fragment.getPort() : "https".equalsIgnoreCase(fragment.getScheme()) ? 443 : 80;
+        String part = (fragment.getScheme() + "://" + fragment.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + elementCard;
+        if (fragment.getRawUserInfo() != null || !part.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        java.util.function.Function<String,String> paragraph = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = paragraph.apply(block);
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

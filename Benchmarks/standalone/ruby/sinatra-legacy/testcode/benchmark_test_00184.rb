@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "erb"
+require "rexml/document"
 
-class ScheduleSegments < Sinatra::Base
+class PauseRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,14 @@ class ScheduleSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post "/refunds/pause" do
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    subject = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + subject.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

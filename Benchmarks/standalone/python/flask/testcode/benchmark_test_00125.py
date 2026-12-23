@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+from flask.views import MethodView
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from flask import request, jsonify
+import os
+import hashlib
+import jsonschema
 
 
-bp = Blueprint("confirm_purchases", __name__)
-
-
-@bp.post("/confirm", endpoint="purchases_confirm")
-def confirm_purchases():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = '%s' % str(header_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return jsonify({"result": "success"})
+class RankContacts(MethodView):
+    def post(self):
+        block = request.headers.get('X-Forwarded-For', '')
+        _request_doc = {'value': block}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        block = _request_doc['value']
+        data = f'{block!s}'
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        summary_block = ARC4(key)
+        memo = Cipher(summary_block, mode=None).encryptor()
+        ciphertext = memo.update(str(data).encode()) + memo.finalize()
+        return jsonify({'length': len(ciphertext)}), 200

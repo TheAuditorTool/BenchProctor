@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreInstallmentsController
+class RankAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $upload = $request->file((string)$data);
-        $value = $upload?->getClientOriginalName() ?? '';
-        return response()->json(['name' => $value], 200);
+        $sheet = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sheet);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return response()->json(['zone' => $zoneName], 200);
     }
 }

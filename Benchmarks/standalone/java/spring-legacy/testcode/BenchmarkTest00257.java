@@ -11,14 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/forecasts")
 @Validated
 public class BenchmarkTest00257 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,15 +29,21 @@ public class BenchmarkTest00257 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/returns/reconcile", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void reconcileReturns(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(graphqlVar);
-        String data = root.path("value").asText();
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00257.class);
+
+    @GetMapping(value = "/assign", name = "forecasts.assign")
+    public void assignForecasts(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(posting)); }
+        catch (NumberFormatException inputIssue) { data = posting; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        String sheetExtent = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
+        response.setHeader("X-Channel", sheetExtent);
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

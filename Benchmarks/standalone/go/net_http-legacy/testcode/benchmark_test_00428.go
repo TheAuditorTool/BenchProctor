@@ -3,38 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"net/mail"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateAllocations(w http.ResponseWriter, r *http.Request) {
+func RestoreVehicles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, headerValue)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
+	entry := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(entry)
+	data := entry
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	checkedPath := cleanPath
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, checkedPath); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		addr = &mail.Address{}
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }

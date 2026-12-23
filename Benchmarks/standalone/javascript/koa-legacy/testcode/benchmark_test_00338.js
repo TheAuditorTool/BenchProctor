@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const { db } = require("./shared");
+const nunjucks = require("nunjucks");
 
-const estimateFacilities = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const [data] = String(userInput).split(',');
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const scheduleShipments = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleShipments"])).rows[0]?.value ?? "");
+  const section = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(section)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", section);
+  const data = userInput != null ? userInput : '';
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: String(data) });
+  ctx.body = page;
 }
 
-module.exports = { estimateFacilities };
+const storeScheduleShipments = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleShipments", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = scheduleShipments;
+module.exports.storeScheduleShipments = storeScheduleShipments;

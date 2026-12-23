@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_rosters() {
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+reassign_venues() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-pause_rosters "$@"
+reassign_venues "$@"

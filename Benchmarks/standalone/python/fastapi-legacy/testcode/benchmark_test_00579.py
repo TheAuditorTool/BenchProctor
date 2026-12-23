@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jsonschema
-from app_runtime import db
+from fastapi import Request
+import hashlib
+import os
+from Crypto.Cipher import AES
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.api_route("/departments/summarize/{id:path}", methods=["POST"])
-async def summarize_departments(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(path_value),))
-    return {"updated": True}
+async def assign_leads(request: Request):
+    draft = request.headers.get('user-agent', '')
+    outline_group = 'json' if str(draft).lstrip().startswith('{') else 'text'
+    match outline_group:
+        case 'json':
+            data = str(draft).strip()
+        case _:
+            data = str(draft)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    detail = AES.new(key, AES.MODE_GCM)
+    ciphertext, piece = detail.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

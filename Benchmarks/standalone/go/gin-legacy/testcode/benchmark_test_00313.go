@@ -2,39 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendItineraries(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+func PrioritizeDevices(c *gin.Context) {
+	remark := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(remark)
+	data := fmt.Sprintf("%.65536s", remark)
+	listingExtent := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	listingExtent.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", listingExtent.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerPrioritizeDevices(r gin.IRouter) {
+	r.Group("/devices").POST("/prioritize", PrioritizeDevices)
 }

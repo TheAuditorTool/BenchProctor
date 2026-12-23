@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("quotes")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class LockQuotesController {
-  @Post("lock")
-  async lockQuotes(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
-    return { created: true };
+export class ResumePortfoliosController {
+  @Post("resume")
+  async resumePortfolios(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumePortfolios"])).rows[0]?.value ?? "");
+    const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = segment.value;
+    const paragraphPage = String(data).slice(0, 8);
+    const chunk = Math.floor(Math.random() * 900000) + 100000;
+    return { code: chunk, label: paragraphPage };
+  }
+
+  @Post("resume/draft")
+  async storeResumePortfolios(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumePortfolios", String(draft ?? "")]);
+    return { saved: true };
   }
 }

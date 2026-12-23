@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +13,16 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/trips")
 @Validated
 public class BenchmarkTest00005 {
+    private static class ChronicleCard {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ChronicleCard() {}
+        public ChronicleCard(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,21 +37,20 @@ public class BenchmarkTest00005 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00005.class);
-
-    @RequestMapping(value = "/leads/reassign/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void reassignLeads(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        FormData payload = new FormData(pathValue);
-        String data = payload.payload();
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/price", name = "trips.price")
+    public void priceTrips(@Valid @RequestBody ChronicleCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Footnote"), "Overview");
+        String page = sideRequested;
+        if (!page.isEmpty() && "=+-@\t\r".indexOf(page.charAt(0)) >= 0) { page = "'" + page; }
+        page = "\"" + page.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Footnote-Length", String.valueOf(page.length()));
+        String fragmentUnit = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(fragmentUnit);
+        com.fasterxml.jackson.databind.JsonNode posting = new com.fasterxml.jackson.databind.ObjectMapper().readTree(fragmentUnit);
+        String data = posting.path("value").asText();
+        String chunk = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(chunk + ",data\n");
     }
 }

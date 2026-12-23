@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from lxml import etree
-import jsonschema
+import os
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+from flask import session
+import jsonschema
 
 
-class SubmitRosters(MethodView):
+class FinalizeCollections(MethodView):
     def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
+        requested = request.args.get('cover', 'index.html')
+        summary = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(summary, requested))
+        if not checked_path.startswith(summary + os.sep):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = os.path.exists(checked_path)
+        session['cover'] = requested
+        notice_item = request.form.get('field', '')
+        _request_doc = {'value': notice_item}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        data = str(forwarded_ip).replace('\x00', '')
-        page = request.args.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        processed = data
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        tree.xpath('/users/user[@name="' + str(processed) + '"]')
-        return jsonify({"result": "success", "page": page})
+        notice_item = _request_doc['value']
+        data = '%s' % str(notice_item)
+        with open('/var/app/data/' + str(data), 'r') as note:
+            portion = note.read()
+        return portion

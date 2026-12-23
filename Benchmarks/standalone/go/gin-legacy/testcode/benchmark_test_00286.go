@@ -2,29 +2,22 @@
 package testcode
 
 import (
-	"math/rand"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReconcileUnitsHandler struct{}
+type ReopenBookingsHandler struct{}
 
-func (ReconcileUnitsHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+func (ReopenBookingsHandler) handle(c *gin.Context) {
+	text := c.GetHeader("User-Agent")
+	_ = validator.New().Var(text, "omitempty")
+	data, _ := strings.CutPrefix(text, "\ufeff")
+	theme := c.DefaultQuery("theme", "classic")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

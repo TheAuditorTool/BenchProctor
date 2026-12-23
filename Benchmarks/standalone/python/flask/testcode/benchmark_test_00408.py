@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import re
-import jsonschema
-import contextvars
+import yaml
+from flask import request, jsonify
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("activate_lessons", __name__)
-
-
-@bp.post("/lessons/activate")
-def activate_lessons():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    _request_value.set(host_value)
-    data = _request_value.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    eval(str(processed))
+def confirm_teams():
+    quote = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    parts = str(quote).split(',')
+    data = ' '.join(parts)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/teams/confirm", view_func=confirm_teams, methods=["POST"])

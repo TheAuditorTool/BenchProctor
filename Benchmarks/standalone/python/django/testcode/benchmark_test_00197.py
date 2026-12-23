@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from pydantic import create_model
-from django.contrib.auth.models import User
+import random
+import hashlib
+from app_runtime import db
+import contextvars
 
 
-def update_programs(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data, _sep, _rest = str(forwarded_host).partition('\x00')
-    User.objects.extra(where=['id = %s'], params=[data]).first()
-    return JsonResponse({"saved": True})
+lineup_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("programs/update", update_programs, name="programs-update"),
-]
+def plan_articles(request):
+    field = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    lineup_group.set(field)
+    data = lineup_group.get()
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
+import base64
+import io
+import numpy as np
+from fastapi.responses import JSONResponse
 from pydantic import create_model
-import contextvars
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def track_units(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    _request_value.set(raw_body)
-    data = _request_value.get()
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    s = socket.create_connection((urllib.parse.urlparse(str(processed)).hostname, 80))
-    s.close()
-    return {"updated": True}
-
-
-router.add_api_route("/units/track", track_units, methods=["POST"])
+@router.post("/pickups/update")
+async def update_pickups(request: Request):
+    title = request.headers.get('referer', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data, field_line, block = str(title).partition('\x00')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
-import secrets
+from flask import Response
+from urllib.parse import urlparse
+from flask import request, jsonify
 import re
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("notify_leads", __name__)
-
-
-@bp.post("/leads/notify")
-def notify_leads():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+def reschedule_dispatches():
+    portion = request.headers.get('Host', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data, content_slip, section = str(portion).partition('\x00')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return Response(status=302, headers={'Location': str(data)})

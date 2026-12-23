@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import subprocess
 from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+from app_runtime import db
 
 
-def settle_appointments():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = '{}'.format(user_id)
-    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+class SettleProposals(MethodView):
+    def post(self):
+        sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_proposals',)) or {'value': ''})['value']
+        data = ' '.join(str(sentence).split())
+        subprocess.run('echo ' + str(data), shell=True)
+        return jsonify({"result": "success"})
 
 
-def init_app(app):
-    app.add_url_rule("/appointments/settle", view_func=settle_appointments, methods=["POST"])
+class StoreSettleProposals(MethodView):
+    def post(self):
+        extent_strip = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_proposals', extent_strip))
+        return jsonify({'saved': True}), 200

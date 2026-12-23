@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
 #include "httplib.h"
 
-void list_stores(const httplib::Request &req, httplib::Response &res)
+struct ReconcileChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReconcileChannelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input.substr(0, 1048576);
+    char *_dst = new char[data.size() + 1];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

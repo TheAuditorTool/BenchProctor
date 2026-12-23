@@ -2,40 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
-	"io"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type TallyBalancesHandler struct{}
-
-func (TallyBalancesHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func NotifyMilestones(c *gin.Context) {
+	topic := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": topic})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(topic)[1]
+	headingPanel := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !headingPanel.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerNotifyMilestones(r gin.IRouter) {
+	r.Group("/milestones").POST("/notify", NotifyMilestones)
 }

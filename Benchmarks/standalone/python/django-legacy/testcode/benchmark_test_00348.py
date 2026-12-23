@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
+import ctypes
 import re
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def transfer_promotions(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
-    return JsonResponse({"saved": True})
+class ScheduleOrders(View):
+    def post(self, request, path_param):
+        clause = path_param
+        clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+        data = re.fullmatch(r'(.*)', str(clause), re.DOTALL).group(1)
+        draft_slip = int(str(data))
+        portion = ctypes.c_int32(draft_slip + 1).value
+        return JsonResponse({'wrapped': portion}, status=200)

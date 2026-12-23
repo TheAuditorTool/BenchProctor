@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/itineraries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00207 {
 
@@ -34,20 +33,18 @@ public class BenchmarkTest00207 {
         }
     }
 
-    @GET
-    @Path("/transfer")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferItineraries(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = originValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public Response duplicateWarranties(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        String data = java.util.Optional.ofNullable(row).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> row);
+        java.util.Map<String, String> quoteLot = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String segment = java.util.Optional.ofNullable(quoteLot.get(data)).orElse("https://us-east.api.svc.local");
+        boolean notice = segment.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(notice));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

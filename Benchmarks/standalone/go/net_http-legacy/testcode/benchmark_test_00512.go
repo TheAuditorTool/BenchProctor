@@ -2,24 +2,44 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
+	"context"
 	"net/http"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func SplitFacilities(w http.ResponseWriter, r *http.Request) {
+type PauseRentalsHandler struct{}
+
+func (PauseRentalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	signoff := r.URL.Query().Get("signoff")
+	if signoff == "" {
+		signoff = "Regards"
 	}
-	w.Write(bioPage.Bytes())
+	signoffProcessed := bluemonday.UGCPolicy().Sanitize(signoff)
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	fragment := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": fragment}
+	var sheetLot []string
+	for _, paragraph := range strings.Split(fragment, ",") {
+		if paragraph != "" {
+			sheetLot = append(sheetLot, paragraph)
+		}
+	}
+	data := strings.Join(sheetLot, ",")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerPauseRentals(serveMux *http.ServeMux) {
+	serveMux.Handle("/rentals/pause", PauseRentalsHandler{})
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +23,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyCoursesController {
-  @RequestMapping({ path: "courses/tally", method: RequestMethod.POST })
-  async tallyCourses(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+export class ReassignContractsController {
+  @RequestMapping({ path: "contracts/reassign", method: RequestMethod.POST })
+  async reassignContracts(@Cookies("session_token") cookieToken: string, @Query("label") labelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const portion = String(labelQuery ?? "daily");
+    const pieceExtent = childProcess.execFileSync("echo", [portion]).toString().trim();
+    res.set("X-Label", pieceExtent);
+    const remark = String(userInput).split(',').filter((text) => text.length > 0);
+    const data = remark.join(' ');
+    const extent = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
+    if (!extent.success) { throw new BadRequestException({error:"invalid"}); }
+    const extentGroup = extent.data;
+    childProcess.spawnSync("sh", { input: "ls -l " + extentGroup, encoding: "utf8" });
+    return { created: true };
   }
 }

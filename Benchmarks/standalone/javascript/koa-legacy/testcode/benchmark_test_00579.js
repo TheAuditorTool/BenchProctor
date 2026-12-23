@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const confirmLots = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  ctx.body = escapeHtml(data);
+const submitPayments = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const heading = String(userInput);
+  let data;
+  switch (heading.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = heading.normalize('NFC'); break;
+    default: data = heading; break;
+  }
+  const noteLot = crypto.getCipherInfo(String(data));
+  if (!noteLot) { ctx.status = 404; ctx.body = { error: "unknown cipher" }; return; }
+  const field = noteLot.keyLength;
+  ctx.body = { keyLength: field }; return;
 }
 
-const router = new Router();
-router.post("/confirm", confirmLots);
-module.exports = router;
+module.exports = { submitPayments };

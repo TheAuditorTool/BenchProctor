@@ -3,26 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <stdexcept>
+#include <sstream>
+#include <limits>
 
-void track_receipts(int, char **)
+void reassign_dispatches(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string _part = std::string(_buf).substr(0, _span);
-    std::cout.write(_part.data(), static_cast<std::streamsize>(_part.size()));
-    std::cout << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int sample = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(sample > 0 ? static_cast<std::string::size_type>(sample) : 0, '\0');
+    if (sample > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
+    std::cout << "sum=" << _total << std::endl;
 }

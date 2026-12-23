@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_reservations() {
-  user_input="$QUERY_STRING"
-  data="${user_input:-default}"
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for _i in $(shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))); do reset_code+="${_alphabet:$_i:1}"; done
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+show_bids() {
+  user_input="$(cat /etc/app/config)"
+  deliver_field() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(deliver_field "$user_input")
+  text='^(asc|desc|name|created)'
+  if [[ ! "$data" =~ $text ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-price_reservations "$@"
+show_bids "$@"

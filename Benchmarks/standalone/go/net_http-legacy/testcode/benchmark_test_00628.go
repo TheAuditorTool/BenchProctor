@@ -2,31 +2,42 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"fmt"
-	"math/bits"
 	"net/http"
-	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func DetailEnrollments(w http.ResponseWriter, r *http.Request) {
+func SubmitClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		sample, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(sample))
 	}
-	overflow, capacity := bits.Mul32(uint32(recordCount), exportRecordSize)
-	if overflow != 0 {
-		http.Error(w, "record count too large", http.StatusBadRequest)
-		return
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	exportBuf := make([]byte, 0, capacity)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sectionGroup := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, sectionGroup)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -2,32 +2,47 @@
 package testcode
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseMemberships(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+func ApproveRentals(c *gin.Context) {
+	heading := c.GetHeader("X-Template")
+	if heading == "" {
+		heading = "readme.md"
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+	headingUnit := "/var/app/data"
+	subject := filepath.Clean(filepath.Join(headingUnit, heading))
+	column, err := filepath.EvalSymlinks(subject)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
-}
-
-func registerCloseMemberships(r gin.IRouter) {
-	r.Group("/memberships").POST("/close", CloseMemberships)
+	if column != headingUnit && !strings.HasPrefix(column, headingUnit+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if listing, err := os.Stat(column); err == nil {
+		c.Header("X-Template-Size", strconv.FormatInt(listing.Size(), 10))
+	}
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

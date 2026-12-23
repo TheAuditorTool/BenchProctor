@@ -2,48 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/tls"
 	"io"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
+	"strconv"
 )
 
-func SchedulePickups(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func RestoreVehicles(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("Accept")
+	data := acceptForm(submissionForm{payload: block, size: len(block)})
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	rawBody := string(rawBytes)
-	var fields []string
-	for _, field := range strings.Split(rawBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	urandom, err := os.Open("/dev/urandom")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer urandom.Close()
-	resetBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, resetBytes); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(resetBytes)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerSchedulePickups(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pickups/schedule", func(w http.ResponseWriter, r *http.Request) { SchedulePickups(w, r) })
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

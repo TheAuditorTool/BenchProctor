@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RankUnits < Sinatra::Base
+class PublishDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +16,11 @@ class RankUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/units/rank") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    content_type :html
-    "<div>" + data + "</div>"
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = format("%<value>s", value: user_input)
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

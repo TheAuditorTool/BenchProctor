@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00394 {
 
@@ -34,14 +33,21 @@ public class BenchmarkTest00394 {
         }
     }
 
-    @GET
-    @Path("/assets/track")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackAssets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = hostValue.replace("\u0000", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response reserveCourses(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portionExtent = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(portionExtent);
+        StringBuilder heading = new StringBuilder();
+        heading.append(portionExtent);
+        String data = heading.toString();
+        double outline;
+        try { outline = Double.parseDouble(data); }
+        catch (NumberFormatException storeCause) { return Response.status(400).build(); }
+        String segment = String.valueOf(outline);
+        System.err.println("user action: " + segment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

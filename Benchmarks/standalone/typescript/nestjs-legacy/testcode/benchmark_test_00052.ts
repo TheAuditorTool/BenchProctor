@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,14 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockCustomersController {
-  @RequestMapping({ path: "customers/unlock", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async unlockCustomers(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+export class ReserveEventsController {
+  @RequestMapping({ path: "events/reserve", method: RequestMethod.POST })
+  async reserveEvents(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const claims = jsonwebtoken.decode(String(userInput));
-    return { sub: claims && claims.sub };
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

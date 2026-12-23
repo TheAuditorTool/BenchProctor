@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import sys
+import uuid
 from flask import request, jsonify
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-class ArchiveSubscriptions(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        def normalize(value):
-            return value.strip()
-        data = normalize(upload_name)
-        print('user action: ' + str(data), file=sys.stderr)
-        return jsonify({"result": "success"})
+def summarize_departments():
+    extent = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = str(extent)[:1048576]
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/departments/summarize", view_func=summarize_departments, methods=["POST"])

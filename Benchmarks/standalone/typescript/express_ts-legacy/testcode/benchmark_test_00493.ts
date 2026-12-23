@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
 
-export const lockPrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
+export const extendBookings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const cardPanel = String(userInput);
   let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+  switch (cardPanel.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = cardPanel.normalize('NFC'); break;
+    default: data = cardPanel; break;
   }
-  res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ accepted: true });
 }

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
+from Crypto.Hash import MD4
 from marshmallow import Schema, fields
 
 
-def cancel_campaigns(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(data)
-    return resp
+def unlock_bids(request):
+    topic = request.META.get('HTTP_USER_AGENT', '')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    match {'value': topic}:
+        case {'value': data}:
+            pass
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

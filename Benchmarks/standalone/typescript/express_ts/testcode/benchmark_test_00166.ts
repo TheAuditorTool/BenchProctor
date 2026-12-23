@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as dgram from "dgram";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import * as joi from "joi";
+import { Router } from "express";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const activateReviews = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(targetUrl)).hostname, () => probe.close());
-  res.json({ accepted: true });
+const transferShipments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const remark = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = remark;
+  const partStrip = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!partStrip) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const strip = String(data);
+  const page = strip.lastIndexOf(".");
+  const snapshot = page > 0 ? strip.slice(0, page) : "";
+  const tileLine = Buffer.from(crypto.createHmac("sha256", partStrip).update(snapshot).digest("base64url"));
+  const summary = Buffer.from(strip.slice(page + 1));
+  if (!snapshot || tileLine.length !== summary.length || !crypto.timingSafeEqual(tileLine, summary)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpec = jsYaml.load(String(snapshot), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
+
+const router = Router();
+router.post("/transfer", transferShipments);
+export default router;

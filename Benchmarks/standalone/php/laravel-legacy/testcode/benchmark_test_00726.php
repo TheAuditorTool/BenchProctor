@@ -3,14 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CreateDiscountsController
+class TransferParcelsController
 {
-    public function createDiscounts(Request $request)
+    public function transferParcels(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = substr((string) $userInput, 0, 1048576);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $digest = hash('sha3-256', (string)$userInput);
+        return response()->json(['digest' => $digest], 200);
     }
 }

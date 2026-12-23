@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const archiveFleets = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(userInput)) });
-  ctx.body = page;
+const trackCustomers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = new Map([["value", String(userInput)]]);
+  const data = detail.get("value") ?? "";
+  const checkedPath = path.normalize(data);
+  fs.unlinkSync("/var/app/data/" + checkedPath);
+  ctx.body = { ack: true };
 }
 
-module.exports = archiveFleets;
+module.exports = { trackCustomers };

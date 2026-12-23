@@ -2,32 +2,44 @@
 package testcode
 
 import (
-	"math/rand"
+	"bytes"
+	"context"
+	"html"
+	"html/template"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func RateAccounts(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var data string
-	if forwardedIP != "" {
-		data = forwardedIP
-	}
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+type LockLocationsHandler struct{}
+
+func (LockLocationsHandler) handle(c *gin.Context) {
+	signoff := c.DefaultQuery("signoff", "Regards")
+	signoffProcessed := html.EscapeString(signoff)
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	var excerpt string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:LockLocations").Scan(&excerpt)
+	data := strings.TrimFunc(excerpt, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }
 
-func registerRateAccounts(r gin.IRouter) {
-	r.Group("/accounts").POST("/rate", RateAccounts)
+type StoreLockLocationsHandler struct{}
+
+func (StoreLockLocationsHandler) handle(c *gin.Context) {
+	noticeCard := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:LockLocations", noticeCard); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

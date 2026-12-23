@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function ratePledges(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  const name = (await _prisma.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
-  res.json({ name }); return;
+async function summarizeAllocations(req, res) {
+  const userInput = req.headers.authorization || "";
+  const piece = String(userInput).split(',').filter((notePanel) => notePanel.length > 0);
+  const data = piece.join(' ');
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+  res.json({ done: true });
 }
 
-module.exports = { ratePledges };
+module.exports = { summarizeAllocations };

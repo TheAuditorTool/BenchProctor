@@ -2,43 +2,45 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreTenants(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamEncMac := hmac.New(sha256.New, keyHash[:])
-	streamEncMac.Write([]byte("enc"))
-	streamMacMac := hmac.New(sha256.New, keyHash[:])
-	streamMacMac.Write([]byte("mac"))
-	streamBlock, err := aes.NewCipher(streamEncMac.Sum(nil))
+type SubmitRewardsHandler struct{}
+
+func (SubmitRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoverySalt := make([]byte, 16)
+		rand.Read(recoverySalt)
+		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+	}
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(streamBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	streamTag := hmac.New(sha256.New, streamMacMac.Sum(nil))
-	streamTag.Write(cipherOut)
-	cipherOut = append(cipherOut, streamTag.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	chunk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, chunk))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerSubmitRewards(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /rewards/submit", SubmitRewardsHandler{})
 }

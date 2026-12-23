@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("plans")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestorePlansController {
-  @RequestMapping({ path: "restore/:id", method: RequestMethod.POST })
-  async restorePlans(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class CreateReviewsController {
+  @Post()
+  async createReviews(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoverySalt = crypto.randomBytes(16);
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const heading = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = heading;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [RestorePlansController] })
-export class RestorePlansModule {}
+@Module({ controllers: [CreateReviewsController] })
+export class CreateReviewsModule {}

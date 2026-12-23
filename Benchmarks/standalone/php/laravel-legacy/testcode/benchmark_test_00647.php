@@ -3,13 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class UnlockDriversController
+class SettleCampaignsController
 {
-    public function unlockDrivers(Request $request)
+    public function settleCampaigns()
     {
-        $userInput = (string) $request->getUser();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SettleCampaigns'])?->value ?? '';
+        $data = substr((string) $userInput, 0, 1048576);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SettleCampaigns', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

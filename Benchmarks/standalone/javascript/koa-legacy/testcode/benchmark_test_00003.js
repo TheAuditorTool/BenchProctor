@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
-const joi = require("joi");
+const fs = require("fs");
 
-const holdItineraries = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  ctx.body = { ack: true };
+const cancelJobs = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const workspaceParam = String(ctx.query.workspace ?? "");
+  if (workspaceParam) {
+    const note = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const memoColumn = String(workspaceParam).trim();
+    if (!/^[0-9]+$/.test(memoColumn) || Number(memoColumn) >= note.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const panel = String(note[Number(memoColumn)]);
+    ctx.set("X-Workspace", panel);
+  }
+  const data = `${userInput}`;
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { holdItineraries };
+module.exports = { cancelJobs };

@@ -5,16 +5,19 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/vendors")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00282 {
+    private static class CompendiumSlip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public CompendiumSlip() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -36,18 +39,20 @@ public class BenchmarkTest00282 {
     }
 
     @POST
-    @Path("/show")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showVendors(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadName = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties store = new java.util.Properties(fieldDefaults);
-        if (!uploadName.isBlank()) { store.setProperty("value", uploadName); }
-        String data = store.getProperty("value");
-        System.err.println("user action: " + data);
+    public Response restoreCustomers(CompendiumSlip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data;
+        if (section.length() > 65536) { data = section.substring(0, 65536); }
+        else { data = section; }
+        String sectionUnit = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + sectionUnit + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

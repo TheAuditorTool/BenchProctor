@@ -3,8 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
+require "net/http"
 
-class EstimateAssetsController < ApplicationController
+class CreateTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +14,20 @@ class EstimateAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_assets
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def create_terms
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
-      return
-    end
-    pid = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(pid)
-    render json: { page: page_number.to_i, exit_status: status.exitstatus }
+    strip = user_input.split(',')
+    data = strip.join(' ')
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_file = "/etc/app/tls/ca.pem"
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { region: peer_listing.bytesize, status: status }
   end
 end

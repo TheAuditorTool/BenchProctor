@@ -1,18 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import json
-from pydantic import create_model
-from app_runtime import db
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 
 
-def tally_bids(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def archive_articles(request):
+    caption = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(caption)
+    data = str(data).replace("<script", "")
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

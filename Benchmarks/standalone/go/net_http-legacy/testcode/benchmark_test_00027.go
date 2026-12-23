@@ -2,38 +2,48 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strings"
+	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListCoupons(w http.ResponseWriter, r *http.Request) {
+type PrioritizePackagesHandler struct{}
+
+func (PrioritizePackagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	cell := r.Header.Values("X-Tag")
+	var cellStack string
+	if len(cell) > 0 {
+		cellStack = cell[0]
+	}
+	_ = jwt.MapClaims{"value": cellStack}
+	var data string
+	if cellStack != "" {
+		data = cellStack
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	uploadName := header.Filename
-	var fields []string
-	for _, field := range strings.Split(uploadName, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
+}
+
+func registerPrioritizePackages(serveMux *http.ServeMux) {
+	serveMux.Handle("/packages/prioritize", PrioritizePackagesHandler{})
 }

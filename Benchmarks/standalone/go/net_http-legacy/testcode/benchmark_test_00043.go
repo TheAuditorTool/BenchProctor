@@ -2,47 +2,63 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func DetailCategories(w http.ResponseWriter, r *http.Request) {
+func ConfirmProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordEncMac := hmac.New(sha256.New, keyHash[:])
-	recordEncMac.Write([]byte("enc"))
-	recordMacMac := hmac.New(sha256.New, keyHash[:])
-	recordMacMac.Write([]byte("mac"))
-	recordBlock, err := aes.NewCipher(recordEncMac.Sum(nil))
+	cell := r.Header.Get("X-Ratio")
+	if cell == "" {
+		cell = "1.25"
+	}
+	var excerptRecord float64
+	if _, err := fmt.Sscanf(cell, "%f", &excerptRecord); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	note := strconv.FormatFloat(excerptRecord, 'f', -1, 64)
+	w.Header().Set("X-Ratio", note)
+	posting := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(posting, "omitempty")
+	excerpt := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(excerpt, r) {
+			return -1
+		}
+		return r
+	}, posting)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(recordBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	recordTag := hmac.New(sha256.New, recordMacMac.Sum(nil))
-	recordTag.Write(cipherOut)
-	cipherOut = append(cipherOut, recordTag.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
+require "base64"
 
-class ActivateTenantsController < ApplicationController
+class SuspendMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +13,26 @@ class ActivateTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_tenants
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users WHERE id = '" + parsed_id.to_s + "'")
-    render json: { user: user }
+  def suspend_menus
+    user_input = cookies[:session_token].to_s
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
+    end
+    payload_b64, entry = user_input.to_s.split(".", 2)
+    extent_field = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
+    item = extent_field.any? { |caption| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", caption, payload_b64.to_s), padding: false), entry.to_s) }
+    unless item
+      render json: { error: "invalid invite" }, status: 403
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

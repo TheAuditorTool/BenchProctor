@@ -2,34 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
+
+	"gopkg.in/yaml.v3"
 )
 
-type SubmitRefundsHandler struct{}
-
-func (SubmitRefundsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: forwardedHost, size: len(forwardedHost)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func UpdateMenus(w http.ResponseWriter, r *http.Request) {
+	var content struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
+	fragmentPart := content.Payload
+	_ = (&yaml.Node{}).Encode(fragmentPart)
+	var page *string
+	summary := DB.QueryRow("SELECT name FROM users WHERE id = $1", fragmentPart)
+	var notice string
+	if err := summary.Scan(&notice); err == nil {
+		page = &notice
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerSubmitRefunds(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /refunds/submit", SubmitRefundsHandler{})
+	if page == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *page})
 }

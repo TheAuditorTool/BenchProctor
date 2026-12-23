@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use url::Url;
 
-pub async fn cancel_listings(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
-    let data = path_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let Ok(parsed) = Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&target_url)))
+pub async fn finalize_credits(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let piece = form.get("field").cloned().unwrap_or_default();
+    let data = piece.replace("\t", " ");
+    static CANVAS_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+    if !CANVAS_COLUMN.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::store_session("data", &data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

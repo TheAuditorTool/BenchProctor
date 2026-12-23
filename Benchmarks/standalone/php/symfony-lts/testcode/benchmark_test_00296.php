@@ -5,21 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-class DuplicateReceiptsController
+#[Route(name: 'itineraries_', path: '/itineraries')]
+class UnlockItinerariesController
 {
-    #[Route(path: '/receipts/duplicate', name: 'receipts_duplicate', methods: ['POST'])]
-    public function duplicateReceipts(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockItineraries(Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UnlockItineraries']) ?: '';
+        $data = "{$userInput}";
+        $outline = (int) $data;
+        $partPiece = (float) $outline * 16;
+        if (abs($partPiece) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $chunk = str_repeat("\0", (int) $partPiece);
+        return new JsonResponse(['frame_bytes' => strlen($chunk)], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UnlockItineraries', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

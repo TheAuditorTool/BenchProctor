@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00232 {
     @InitBinder
@@ -29,19 +28,16 @@ public class BenchmarkTest00232 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/transfers/pause", method = RequestMethod.GET)
-    @ResponseBody
-    public void pauseTransfers(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data;
-        switch (cookieValue.isEmpty() ? '\0' : cookieValue.charAt(0)) {
-            case '\uFEFF': data = cookieValue.substring(1); break;
-            case ' ': case '\t': data = cookieValue.strip(); break;
-            default: data = cookieValue; break;
-        }
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Secure-session=" + setCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @PostMapping("/agreements/transfer")
+    public void transferAgreements(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        java.util.function.Function<String,String> quoteTile = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = quoteTile.apply(sheet);
+        java.nio.file.Path card = java.nio.file.Paths.get(data).getParent();
+        if (card == null) { response.sendError(400, "report path names no folder"); return; }
+        int entry = card.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(entry));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

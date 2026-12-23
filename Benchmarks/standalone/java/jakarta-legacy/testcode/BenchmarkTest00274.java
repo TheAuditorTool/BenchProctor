@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,23 +36,21 @@ public class BenchmarkTest00274 {
         }
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-
-    @GET
-    @Path("/receipts/summarize")
+    @POST
+    @Path("/quotes/extend")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeReceipts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new org.yaml.snakeyaml.Yaml().dump(basicUser);
-        FormData payload = new FormData(basicUser);
-        String data = payload.getPayload();
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response extendQuotes(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
+        java.nio.file.Path cell = java.nio.file.Paths.get(sideRequested).getFileName();
+        String sideCheckedPath = "/var/app/data/" + (cell == null ? "index" : cell.toString());
+        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String headingPage = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(headingPage);
+        java.util.function.Function<String,String> column = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = column.apply(headingPage);
+        String section = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(section.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

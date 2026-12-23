@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/accounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00287 {
 
@@ -34,14 +33,21 @@ public class BenchmarkTest00287 {
         }
     }
 
-    @GET
-    @Path("/suspend")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendAccounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = java.util.Optional.ofNullable(authHeader).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> authHeader);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response finalizeRosters(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        java.util.List<String> titleExtent = new java.util.ArrayList<>();
+        for (String column : tile.split(",")) { titleExtent.add(column.trim()); }
+        String data = String.join(",", titleExtent);
+        java.nio.file.Path panel = java.nio.file.Paths.get(data).getParent();
+        if (panel != null) {
+            int part = panel.getNameCount();
+            response.setHeader("X-Report-Depth", String.valueOf(part));
+        } else { return Response.status(400).entity("report path names no folder").build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

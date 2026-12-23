@@ -2,28 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <sstream>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-struct ReopenMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReopenMilestonesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_rewards(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + arg + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> topic = {{"value", user_input}};
+    const std::map<std::string, std::string> paragraph_lot = {{"value", ""}, {"mode", "plain"}};
+    topic.insert(paragraph_lot.begin(), paragraph_lot.end());
+    std::string data = topic["value"];
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    int _bytes;
+    if (__builtin_mul_overflow(_count, _rec_size, &_bytes) || _bytes <= 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
 }

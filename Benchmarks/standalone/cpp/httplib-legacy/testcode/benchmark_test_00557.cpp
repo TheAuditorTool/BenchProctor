@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void price_articles(const httplib::Request &req, httplib::Response &res)
+void reserve_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string::size_type sentence = 1048576;
+    auto record_card = [sentence](const std::string &title) { return title.size() > sentence ? title.substr(0, sentence) : title; };
+    std::string data = record_card(user_input);
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_price_articles(httplib::Server &svr)
-{
-    svr.Post("/articles/price", [](const httplib::Request &req, httplib::Response &res) { price_articles(req, res); });
 }

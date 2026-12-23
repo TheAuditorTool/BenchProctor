@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const stream = require("node:stream");
 
-const pauseBranches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const transferBids = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+  const excerpt = userInput;
+  const data = (excerpt && excerpt.length > 0) ? excerpt : 'default';
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
-module.exports = { pauseBranches };
+module.exports = { transferBids };

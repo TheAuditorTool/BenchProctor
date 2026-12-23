@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class MergeEvents < Sinatra::Base
+class ReassignBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +16,12 @@ class MergeEvents < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/events/merge" do
+  post Mustermann.new("/balances/reassign") do
     user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    limit = Integer(user_input.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ page_size: page_size })
   end
 end

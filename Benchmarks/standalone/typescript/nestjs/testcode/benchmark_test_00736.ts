@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller()
 @UseFilters(FailureFilter)
-export class CreateRostersController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  async createRosters(@Headers("referer") referer: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class PrioritizeVehiclesController {
+  @Post()
+  async prioritizeVehicles(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
+    const userInput = auth || "";
+    const row = userInput;
+    const data = (row && row.length > 0) ? row : 'default';
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+    return { removed };
   }
 }
 
-@Module({ controllers: [CreateRostersController] })
-export class CreateRostersModule {}
+@Module({ controllers: [PrioritizeVehiclesController] })
+export class PrioritizeVehiclesModule {}

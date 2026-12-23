@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "yaml"
 
-class CancelLeadsController < ApplicationController
+class CreateInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,12 @@ class CancelLeadsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_leads
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    digest = Digest(:MD5).hexdigest(data.to_s)
-    render json: { digest: digest }
+  def create_inspections
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    block = { value: user_input.to_s }
+    data = block[:value]
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

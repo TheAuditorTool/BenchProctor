@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const activateBids = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const axios = require("axios");
-  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+const batchEstimates = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listing = String(ctx.query.limit ?? "20");
+  const elementField = parseInt(String(listing), 10);
+  ctx.set("X-Limit", String(elementField));
+  function layGroup(extent) { return String(extent).normalize("NFC"); }
+  const data = layGroup(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const caption = drizzle({ client: new Database(":memory:") });
+  await caption.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
   ctx.body = { ack: true };
 }
 
-module.exports = { activateBids };
+const router = new Router();
+router.post("/batch", batchEstimates);
+module.exports = router;

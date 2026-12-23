@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-const estimatePeriods = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  ctx.body = { status: "ok" };
+const summarizePrescriptions = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const record = String(userInput).split(',').filter((tileUnit) => tileUnit.length > 0);
+  const data = record.join(' ');
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = estimatePeriods;
+module.exports = { summarizePrescriptions };

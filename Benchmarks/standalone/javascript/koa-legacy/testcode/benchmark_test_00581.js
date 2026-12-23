@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const jsYaml = require("js-yaml");
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const planBenefits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(verifiedPayload), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const tallyTeams = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const topic = String(userInput);
+  const textBlock = Object.freeze({ payload: topic, size: Buffer.byteLength(topic) });
+  if (textBlock.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = textBlock.payload;
+  const panel = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const outline = String(data).trim();
+  if (!/^[0-9]+$/.test(outline) || Number(outline) >= panel.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const note = String(panel[Number(outline)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(note)]);
+  ctx.body = { cleared: true }; return;
 }
 
 const router = new Router();
-router.post("/plan", planBenefits);
+router.post("/teams/tally", tallyTeams);
 module.exports = router;

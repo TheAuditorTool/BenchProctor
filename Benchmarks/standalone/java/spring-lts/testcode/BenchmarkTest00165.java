@@ -12,9 +12,13 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/listings")
 @Validated
 public class BenchmarkTest00165 {
+    private static class ScrollLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollLeaf() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +33,17 @@ public class BenchmarkTest00165 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/cancel", name = "listings.cancel")
-    public void cancelListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(originValue);
-        String referralCode = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00165.class);
+
+    @RequestMapping(path = {"/memberships/tally", "/memberships/tally/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void tallyMemberships(@RequestBody ScrollLeaf req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = java.util.Arrays.stream(part.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        record ChronicleGroup(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String value) {}
+        jakarta.validation.Validator sectionLeaf = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sectionLeaf.validate(new ChronicleGroup(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

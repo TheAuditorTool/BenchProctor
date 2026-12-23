@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Request
+import xml.etree.ElementTree as ET
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
-async def estimate_jobs(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = ' '.join(str(header_value).split())
-    record_id = int(str(data))
-    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+router = APIRouter()
+
+
+async def close_receipts(request: Request):
+    topic = request.query_params.get('id', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    summary_extent = []
+    for sentence in str(topic).split(','):
+        summary_extent.append(sentence.strip())
+    data = ','.join(summary_extent)
+    requested = request.query_params.get('ratio', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+        request.session['ratio'] = requested
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
+
+
+router.add_api_route("/receipts/close", close_receipts, methods=["POST"])

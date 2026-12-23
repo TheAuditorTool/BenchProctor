@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
+require "redis"
 
-class EstimatePricesController < ApplicationController
+class PinBenefitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,26 +13,24 @@ class EstimatePricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_prices
-    user_input = request.headers["X-Forwarded-For"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    key_id = File.basename(JSON.parse(payload)["kid"].to_s)
-    key_file = File.join("/etc/app/keys", key_id + ".pub")
-    unless !key_id.empty? && File.file?(key_file)
-      render json: { error: "invalid signature" }, status: 403
+  def pin_benefits
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    section = user_input.to_s.split(',', -1)
+    heading_leaf = []
+    heading_leaf << section.shift.strip until section.empty?
+    data = heading_leaf.join(',')
+    peer_field_value = request.query_parameters[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    partner_key = OpenSSL::PKey.read(File.read(key_file))
-    unless partner_key.verify("SHA256", signature, payload)
-      render json: { error: "invalid signature" }, status: 403
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
       return
     end
-    order = JSON.parse(payload)
-    render json: { order: order["id"] }
+    render json: { archived: !peer_field_value.empty?, report: report["body"] }
   end
 end

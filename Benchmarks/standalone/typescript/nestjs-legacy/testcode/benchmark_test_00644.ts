@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { DataSource } from "typeorm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class BatchDispatchesController {
-  @Post()
-  async batchDispatches(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+export class PlanTasksController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async planTasks(@UploadedFile() file: Express.Multer.File, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    const sheet = String(cityQuery ?? "none");
+    const subjectTile = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await subjectTile.initialize();
+    const note = await subjectTile.query("SELECT * FROM users WHERE id = ?", [sheet]);
+    res.set("X-City", Object.keys(note ?? {}).length > 0 ? "listed" : "new");
+    await subjectTile.query("SELECT * FROM users WHERE id = '" + data + "'");
     return { created: true };
   }
 }
 
-@Module({ controllers: [BatchDispatchesController] })
-export class BatchDispatchesModule {}
+@Module({ controllers: [PlanTasksController] })
+export class PlanTasksModule {}

@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class BatchAccountsController
+class PauseReceiptsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $reader = new \XMLReader();
-        $reader->XML((string)$userInput, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['name' => $name], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('cancel', 'account');
+        $section = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $snapshotBlock = $section[(string) $peerField] ?? '/';
+        session(['last_cancel' => $snapshotBlock]);
+        return redirect($data);
     }
 }

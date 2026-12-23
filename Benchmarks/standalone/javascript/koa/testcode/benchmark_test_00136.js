@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
 const joi = require("joi");
 
-const notifyShipments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const priceWorkorders = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  if (profile && profile.address && typeof profile.address.city === "string") {
-    const city = profile.address.city.toUpperCase();
-    ctx.body = { city }; return;
-  } else { ctx.status = 422; ctx.body = { error: "address missing" }; return; }
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((element) => fs.readFileSync(path.join("/etc/app/tls/certs", element))) }) });
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((outlineItem) => fs.readFileSync(path.join("/etc/app/tls/certs", outlineItem))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-module.exports = notifyShipments;
+module.exports = { priceWorkorders };

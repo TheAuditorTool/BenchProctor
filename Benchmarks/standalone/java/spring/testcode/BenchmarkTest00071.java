@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/benefits")
 @Validated
 public class BenchmarkTest00071 {
     @InitBinder
@@ -28,15 +30,18 @@ public class BenchmarkTest00071 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/channels/suspend", "/channels/suspend/"}, method = RequestMethod.GET)
-    public void suspendChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data;
-        if (forwardedHostValue.length() > 65536) { data = forwardedHostValue.substring(0, 65536); }
-        else { data = forwardedHostValue; }
-        int otpCode = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    @GetMapping(value = "/submit", name = "benefits.submit")
+    public void submitBenefits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String memoLot = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memoLot);
+        String cookieValue = java.net.URLEncoder.encode(memoLot, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ApproveParcels < Sinatra::Base
+class PriceSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +17,14 @@ class ApproveParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:approve_parcels").get(:value).to_s
-    data = "%s" % user_input
-    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    $stderr.puts("action=" + processed.to_s)
+  post "/suppliers/price" do
+    user_input = request.cookies["session_token"].to_s
+    topic = -> { user_input.to_s.strip }
+    data = topic.call
+    peer_field_value = (params[:label] || "standard").to_s
+    system("logger", "-t", "label", "--", peer_field_value)
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
     content_type :json
-    JSON.generate({ logged: true })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:approve_parcels", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ hosts: hosts })
   end
 end

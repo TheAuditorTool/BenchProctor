@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const { db } = require("./shared");
 
-const confirmRewards = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  ctx.body = { ack: true };
+const reconcileSuppliers = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const section = [];
+  for (const titleSheet of String(userInput).split(',')) { if (titleSheet !== '') { section.push(titleSheet); } }
+  const data = section.join(',');
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { confirmRewards };
+module.exports = reconcileSuppliers;

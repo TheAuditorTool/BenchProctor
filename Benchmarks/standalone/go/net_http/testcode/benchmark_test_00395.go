@@ -2,21 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func HoldContacts(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uaValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ScheduleDevices(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("Authorization")
+	noticePiece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(noticePiece, r) {
+			return -1
+		}
+		return r
+	}, slot)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerHoldContacts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /contacts/hold", func(w http.ResponseWriter, r *http.Request) { HoldContacts(w, r) })
+func registerScheduleDevices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /devices/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleDevices(w, r) })
 }

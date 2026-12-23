@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
-import * as nodeUtil from "util";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
 
-const notifyPromotions = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+const batchAgreements = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion = String(req.query.back ?? "/");
+  const elementStack = String(portion);
+  if (!elementStack.startsWith("/") || elementStack.startsWith("//") || elementStack.includes("\\") || /[\x00-\x20]/.test(elementStack)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Back", elementStack);
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.redirect(data);
 }
 
-const router = Router();
-router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyPromotions(req, res).catch(next); });
-export default router;
+export default batchAgreements;

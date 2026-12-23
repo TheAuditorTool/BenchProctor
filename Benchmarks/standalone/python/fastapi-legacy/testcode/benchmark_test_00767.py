@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import uuid
+import os
 from fastapi.responses import JSONResponse
-import functools
-import hashlib
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/lots/create/{id:path}", methods=["POST"])
-async def create_lots(request: Request, id: str):
-    path_value = id
-    assemble = functools.partial(''.join, [str(path_value)])
-    data = assemble()
-    token = uuid.uuid4().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def suspend_patients(request: Request):
+    field = request.headers.get('referer', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = str(field)[:1048576]
+    draft_block = {'config.json', 'index.html', 'readme.md'}
+    if data not in draft_block:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + data
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return {"updated": True}
+
+
+router.add_api_route("/patients/suspend", suspend_patients, methods=["POST"])

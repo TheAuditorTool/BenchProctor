@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import jsonschema
+import html
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 
 
 router = APIRouter()
 
 
-@router.api_route("/orders/reassign", methods=["POST"])
-async def reassign_orders(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = '{}'.format(graphql_var)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.post("/devices/rank")
+async def rank_devices(request: Request):
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = html.escape(requested)
+        request.session['greeting'] = requested
+    card = request.cookies.get('session_token', '')
+    data = str(card).replace('\x00', '')
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

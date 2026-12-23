@@ -3,32 +3,44 @@ package testcode
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
-type SplitParcelsHandler struct{}
-
-func (SplitParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+func TrackDonations(w http.ResponseWriter, r *http.Request) {
+	var card string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackDonations").Scan(&card)
+	excerptTile := context.WithValue(context.Background(), ctxKey("request_value"), card)
+	data, _ := excerptTile.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }
 
-func registerSplitParcels(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /parcels/split", SplitParcelsHandler{})
+func StoreTrackDonations(w http.ResponseWriter, r *http.Request) {
+	sheet := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackDonations", sheet); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

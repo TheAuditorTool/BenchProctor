@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SummarizeDiscounts < Sinatra::Base
+class RateRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,14 @@ class SummarizeDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/summarize") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    "<div>" + processed + "</div>"
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    column = user_input.split(',')
+    data = column.join(' ')
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    content_type :json
+    JSON.generate({ email: email })
   end
 end

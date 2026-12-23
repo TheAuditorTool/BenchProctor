@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const trackBadges = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + processed + "'; ANALYZE users;");
-  ctx.body = { ack: true };
+const reviewRentals = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const recastLine = (excerpt) => String(excerpt).trim();
+  const data = recastLine(userInput);
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { trackBadges };
+module.exports = { reviewRentals };

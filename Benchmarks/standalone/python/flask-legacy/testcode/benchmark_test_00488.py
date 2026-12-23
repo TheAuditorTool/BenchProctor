@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
-from flask import request
+import yaml
+from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class BulletinCard:
+    def __init__(self, paragraph):
+        self._raw = paragraph
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-class TrackExpenses(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        reader = make_reader(nested_value)
-        data = reader()
-        return Response('<div>' + str(data) + '</div>', mimetype='text/html')
+bp = Blueprint("hold_trainings", __name__)
+
+
+@bp.post("/trainings/hold")
+def hold_trainings():
+    slot_page = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': slot_page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot_page = _request_doc['value']
+    data = BulletinCard(slot_page).value
+    documents = [doc for doc in yaml.safe_load_all(str(data))]
+    return jsonify({'documents': len(documents)}), 200

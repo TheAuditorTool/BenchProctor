@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
+import ldap
+import re
+import os
 
 
-class ReschedulePortfolios(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = str(xml_value).replace('\x00', '')
-        doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-        return JsonResponse({'root': doc.getroot().tag}, status=200)
+def estimate_suppliers(request):
+    content = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = '%s' % (content,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

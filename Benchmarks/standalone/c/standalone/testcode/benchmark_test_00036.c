@@ -6,17 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void activate_carts(int argc, char **argv)
+void hold_registrations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t strip;
+    const char *piece_panel = "info";
+    if (regcomp(&strip, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&strip, _opt, 0, NULL, 0) == 0) piece_panel = _opt;
+        regfree(&strip);
+    }
+    printf("sort order=%s\n", piece_panel);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", user_input);
 }

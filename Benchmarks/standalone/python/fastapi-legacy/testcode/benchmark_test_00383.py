@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import numpy as np
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
+class GazetteItem(BaseModel):
+    payload: str = ''
+class CasebookLot:
+    def __init__(self, slot):
+        self._raw = slot
     @property
     def value(self):
         return self._raw if self._raw is not None else ''
@@ -15,12 +18,16 @@ class RequestPayload:
 router = APIRouter()
 
 
-@router.post("/summarize")
-async def summarize_contacts(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    _request_doc = {'value': ua_value}
+@router.post("/unlock")
+async def unlock_refunds(request: Request, req: GazetteItem):
+    heading_strip = req.payload
+    _request_doc = {'value': heading_strip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = RequestPayload(ua_value).value
-    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    heading_strip = _request_doc['value']
+    data = CasebookLot(heading_strip).value
+    quantities = [int(q) for q in str(data).split(',')]
+    phrase = sum(quantities)
+    if not -2147483648 <= phrase <= 2147483647:
+        return JSONResponse({'error': 'total too large'}, status_code=400)
+    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+    return JSONResponse({'total': int(total)}, status_code=200)

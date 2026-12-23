@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizeDispatchesController
+class ReopenDepositsController
 {
-    public function prioritizeDispatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $token = bin2hex(random_bytes(16));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $extentItem) use ($draft): string { return rtrim($extentItem, $draft); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->header('X-Widget', 'catalog');
+        $record = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $record[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $passage = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $quote = new \GuzzleHttp\Client(['base_uri' => (string)$passage, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $quote->get('v1/status')->getStatusCode();
+        return response()->json(['widget' => $peerProcessed, 'status' => $status], 200);
     }
 }

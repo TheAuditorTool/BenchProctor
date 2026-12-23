@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00097 {
     @InitBinder
@@ -29,19 +28,20 @@ public class BenchmarkTest00097 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/seasons/reschedule", "/seasons/reschedule/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void rescheduleSeasons(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(uploadName);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(uploadName);
-        String data = dataBuilder.toString();
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
+    @RequestMapping(value = "/surveys/duplicate", method = RequestMethod.GET)
+    @ResponseBody
+    public void duplicateSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data;
+        switch (topic.isEmpty() ? '\0' : topic.charAt(0)) {
+            case '\uFEFF': data = topic.substring(1); break;
+            case ' ': case '\t': data = topic.strip(); break;
+            default: data = topic; break;
         }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
+        org.springframework.web.servlet.FlashMap cardStrip = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        cardStrip.put("verifiedNotice", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

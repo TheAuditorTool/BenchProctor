@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reopen_branches(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
+pub async fn merge_timesheets(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(piece) = params.get("view").cloned() {
+        static MOTIF_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+        if !MOTIF_UNIT.is_match(&piece) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", piece));
+    }
+    let subject_slip = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
-    let data = if path_value.len() <= 65_536 { path_value.clone() } else { path_value.chars().take(65_536).collect() };
-    let rows: u32 = data.parse().unwrap_or(0);
-    let Some(_capacity) = rows.checked_mul(512).filter(|bytes| *bytes <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let _records: Vec<u8> = Vec::with_capacity(_capacity as usize);
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject_slip });
+    let data: String = subject_slip.chars().take(1_048_576).collect();
+    static MOTIF_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MOTIF_EXTENT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/branches/reopen/*path_id", axum::routing::post(reopen_branches))
 }

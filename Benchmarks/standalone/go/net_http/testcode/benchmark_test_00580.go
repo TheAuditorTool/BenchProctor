@@ -3,25 +3,17 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"os/exec"
+	"net/mail"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func PauseSuppliers(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	data, _ := url.QueryUnescape(cookieValue)
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+func ReassignSeasons(w http.ResponseWriter, r *http.Request) {
+	notice := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(notice)
+	data := strings.ReplaceAll(notice, "\x00", "")
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }

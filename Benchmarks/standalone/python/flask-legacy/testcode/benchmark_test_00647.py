@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from sqlalchemy import text
-from marshmallow import Schema, fields
+import hashlib
+from flask import Blueprint, request, jsonify
 import os
-from sqlalchemy import create_engine
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+def assemble_record(quote):
+    def unfold_field():
+        return quote.strip()
+    return unfold_field
 
-def suspend_badges():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return jsonify({'found': row is not None}), 200
+bp = Blueprint("confirm_seasons", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/badges/suspend", view_func=suspend_badges, methods=["POST"])
+@bp.post("/seasons/confirm")
+def confirm_seasons():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    draft_entry = assemble_record(field_value)
+    data = draft_entry()
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

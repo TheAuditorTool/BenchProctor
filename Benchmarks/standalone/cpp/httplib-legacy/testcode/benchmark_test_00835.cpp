@@ -1,45 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sstream>
-#include <openssl/rand.h>
-#include <openssl/sha.h>
-#include <sqlite3.h>
+#include <cstring>
 #include "httplib.h"
 
-void approve_agreements(const httplib::Request &req, httplib::Response &res)
+void pause_patients(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    std::string _salted(reinterpret_cast<const char *>(_salt), sizeof(_salt));
-    _salted += data;
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(_salted.data()), _salted.size(), _digest);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(_digest, sizeof(_digest));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing format " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
     }
-    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }
 
-void register_approve_agreements(httplib::Server &svr)
+void register_pause_patients(httplib::Server &svr)
 {
-    svr.Post("/agreements/approve", [](const httplib::Request &req, httplib::Response &res) { approve_agreements(req, res); });
+    svr.Post("/patients/pause", [](const httplib::Request &req, httplib::Response &res) { pause_patients(req, res); });
 }

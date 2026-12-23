@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from jinja2 import Environment
+from starlette.responses import HTMLResponse
+import html
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/price")
-async def price_proposals(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = RequestPayload(referer_value).value
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = '/var/app/data/' + data
-    return FileResponse(checked_path)
+async def detail_registrations(request: Request):
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = html.escape(requested)
+        request.session['greeting'] = requested
+    slot_batch = request.cookies.get('session_token', '')
+    data = str(slot_batch).replace('\x00', '')
+    page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HTMLResponse(page)
+
+
+router.add_api_route("/registrations/detail", detail_registrations, methods=["POST"])

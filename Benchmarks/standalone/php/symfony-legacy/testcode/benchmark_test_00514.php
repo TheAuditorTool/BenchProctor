@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class PriceGuestsController
+#[Route(name: 'loans_', path: '/loans')]
+class PinLoansController
 {
-    #[Route(path: '/guests/price', name: 'guests_price', methods: ['POST'])]
-    public function priceGuests(Request $request)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinLoans(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $part = [];
+        foreach (explode(',', (string) $userInput) as $entryColumn) { $part[] = trim($entryColumn); }
+        $data = implode(',', $part);
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

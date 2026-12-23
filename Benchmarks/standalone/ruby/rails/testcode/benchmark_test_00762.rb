@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "open-uri"
+require "digest"
 
-class TallyTimesheetsController < ApplicationController
+class TrackRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,11 @@ class TallyTimesheetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_timesheets
-    user_input = request.referer.to_s
+  def track_rewards
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    URI.open(data, redirect: false).read
-    render json: { status: "ok" }
+    data, = user_input.to_s.partition("\0")
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

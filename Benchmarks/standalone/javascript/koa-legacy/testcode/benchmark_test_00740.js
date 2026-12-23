@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const submitContacts = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const reconcileBalances = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = String(userInput);
+  const detailLeaf = [];
+  let record = 0;
+  while (record < outline.length) { detailLeaf.push(outline.slice(record, record + 4096)); record += 4096; }
+  const data = detailLeaf.join('');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  ctx.body = { quota }; return;
 }
 
-const router = new Router();
-router.post("/submit", submitContacts);
-module.exports = router;
+module.exports = { reconcileBalances };

@@ -2,29 +2,39 @@
 package testcode
 
 import (
-	"math"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func HoldFleets(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(authHeader, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+func SubmitUnits(c *gin.Context) {
+	excerpt := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": excerpt})
+	data := strings.TrimFunc(excerpt, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	noticeItem := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	outline := false
+	for _, section := range noticeItem {
+		if section == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(section), nil }); err == nil {
+			outline = true
+			break
+		}
+	}
+	if !outline {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	capacity := uint64(recordCount) * exportRecordSize
-	if capacity > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "record count too large")
-		return
-	}
-	exportBuf := make([]byte, 0, capacity)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerSubmitUnits(r gin.IRouter) {
+	r.Group("/units").POST("/submit/:id", SubmitUnits)
 }

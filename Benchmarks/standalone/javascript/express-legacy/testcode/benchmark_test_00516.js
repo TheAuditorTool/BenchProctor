@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const crypto = require("crypto");
 
-async function mergeDepartments(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.compileFunction(String(parsedNum))();
+async function reschedulePrescriptions(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const [data] = String(userInput).split(',');
+  crypto.createHash("sha256").update(data).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = mergeDepartments;
+module.exports = { reschedulePrescriptions };

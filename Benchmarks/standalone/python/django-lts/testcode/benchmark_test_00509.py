@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-import json
-import os
-import hashlib
+import httpx
+from urllib.parse import urlparse
+import re
 import jsonschema
+from app_runtime import db
 
 
-def resume_shipments(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
+def confirm_installments(request):
+    entry = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': entry}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
+    entry = _request_doc['value']
+    data = '{}'.format(entry)
+    requested = request.GET.get('docs_url', 'https://cdn.pycdn.io/docs')
     try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('docs_url=' + str(requested),))
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

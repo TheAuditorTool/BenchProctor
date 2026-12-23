@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function restorePledges(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+async function showContacts(req, res) {
+  const requestValue = req.params.id || "";
+  const segment = zod.z.string().safeParse(requestValue);
+  const userInput = segment.success ? segment.data : requestValue;
+  const stripCard = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = stripCard.value;
+  const notice = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!notice.success) { res.status(400).json({error:"invalid"}); return; }
+  const phrase = notice.data;
+  process.stderr.write("user action: " + String(phrase) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { restorePledges };
+module.exports = (app) => {
+  app.route("/contacts/show/:id").post(showContacts);
+};

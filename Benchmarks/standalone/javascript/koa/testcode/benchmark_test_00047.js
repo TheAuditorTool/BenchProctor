@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-const duplicateClinics = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{bio}}</div>')({ bio: data });
-  ctx.body = page;
+const estimateParcels = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recastLot = (column) => String(column).trim();
+  const data = recastLot(userInput);
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-module.exports = duplicateClinics;
+module.exports = { estimateParcels };

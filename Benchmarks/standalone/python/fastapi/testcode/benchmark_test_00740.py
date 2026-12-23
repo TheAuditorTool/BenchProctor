@@ -1,31 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi.responses import JSONResponse
-import secrets
+from fastapi import Request
+import urllib.request
+import json
 from pydantic import create_model
-from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-async def create_assets(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    reader = make_reader(raw_body)
-    data = reader()
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
-
-router.add_api_route("/assets/create", create_assets, methods=["POST"])
+async def split_kits(request: Request):
+    segment = request.headers.get('accept', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    try:
+        data = json.loads(segment).get('value', segment)
+    except (json.JSONDecodeError, AttributeError):
+        data = segment
+    requested = request.query_params.get('section', 'catalog')
+    memo_group = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = memo_group.get(str(requested), 'https://status.pycdn.io/health')
+    memo_group = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = memo_group.get(str(data), 'https://status.pycdn.io/health')
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True, "section": requested}

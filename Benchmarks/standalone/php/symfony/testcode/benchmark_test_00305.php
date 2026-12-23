@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class PinQuotesController
+class SplitEnrollmentsController
 {
-    public function pinQuotes(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE role = \'' . (string)$processed . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $piece = explode(',', (string) $userInput);
+        $draftItem = [];
+        while (count($piece)) { $draftItem[] = trim(array_shift($piece)); }
+        $data = implode(',', $draftItem);
+        $peerField = (string) $request->query->get('scale', '1');
+        $clause = (float)$peerField;
+        $request->getSession()->set('last_scale', $clause);
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

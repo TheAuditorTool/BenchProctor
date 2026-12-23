@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "dry/schema"
+require "yaml"
 
-class ReschedulePatientsController < ApplicationController
+class ActivateToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,11 @@ class ReschedulePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_patients
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    claims, _header = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
-    render json: { sub: claims["sub"] }, status: 200
+  def activate_tours
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

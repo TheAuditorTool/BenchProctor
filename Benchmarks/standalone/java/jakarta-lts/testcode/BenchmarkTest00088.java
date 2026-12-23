@@ -36,17 +36,19 @@ public class BenchmarkTest00088 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseProducts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
+    public Response mergeTimesheets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = xForwardedFor != null ? xForwardedFor : "";
+        java.util.Properties detailSlip = new java.util.Properties();
+        detailSlip.setProperty("value", "");
+        java.util.Properties item = new java.util.Properties(detailSlip);
+        if (!note.isBlank()) { item.setProperty("value", note); }
+        String data = item.getProperty("value");
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] gcmNonce = new byte[12]; new java.security.SecureRandom().nextBytes(gcmNonce);
-        org.bouncycastle.crypto.modes.GCMModeCipher blockMode = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, gcmNonce));
-        byte[] plain = originValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        blockMode.doFinal(sealed, sealedLen);
+        org.bouncycastle.crypto.StreamCipher sample = new org.bouncycastle.crypto.engines.RC4Engine();
+        sample.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        sample.processBytes(plain, 0, plain.length, sealed, 0);
         response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

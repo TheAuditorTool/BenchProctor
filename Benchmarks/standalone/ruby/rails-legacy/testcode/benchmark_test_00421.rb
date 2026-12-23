@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class BatchSeasonsController < ApplicationController
+class ReserveDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,14 @@ class BatchSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_seasons
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+  def reserve_departments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

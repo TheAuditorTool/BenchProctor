@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,23 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pickups")
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class HoldPickupsController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdPickups(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdPickups"])).rows[0]?.value ?? "");
-    const data = nodeUtil.format("%s", userInput);
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
-  }
-
-  @RequestMapping({ path: "hold/draft", method: RequestMethod.POST })
-  async storeHoldPickups(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdPickups", String(draft ?? "")]);
-    return { saved: true };
+export class PriceTasksController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceTasks(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    return { total };
   }
 }
 
-@Module({ controllers: [HoldPickupsController] })
-export class HoldPickupsModule {}
+@Module({ controllers: [PriceTasksController] })
+export class PriceTasksModule {}

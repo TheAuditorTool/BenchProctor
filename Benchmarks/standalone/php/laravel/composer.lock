@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "40aa3c61ba55e1e3ee7e2fe57e3b0435",
+    "content-hash": "ad4e1748ac51b16f5079d5f8563c6752",
     "packages": [
         {
             "autoload": {
@@ -880,10 +880,10 @@
             },
             "description": "Guzzle is a PHP HTTP client library",
             "dist": {
-                "reference": "b920e5fcaf81d761b8fabe600ca90999beaefdb7",
+                "reference": "d1a26e6ce24268e740af501de8748d1c945e6f4b",
                 "shasum": "",
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/b920e5fcaf81d761b8fabe600ca90999beaefdb7"
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/d1a26e6ce24268e740af501de8748d1c945e6f4b"
             },
             "extra": {
                 "bamarni-bin": {
@@ -926,11 +926,12 @@
             },
             "require": {
                 "ext-json": "*",
-                "guzzlehttp/promises": "^3.1",
-                "guzzlehttp/psr7": "^3.2",
+                "guzzlehttp/promises": "^3.1.1",
+                "guzzlehttp/psr7": "^3.5.1",
                 "php": "^7.4 || ^8.0",
                 "psr/http-client": "^1.0",
                 "psr/http-factory": "^1.0",
+                "symfony/deprecation-contracts": "^2.5 || ^3.0",
                 "symfony/polyfill-php80": "^1.25",
                 "symfony/polyfill-php82": "^1.27"
             },
@@ -944,7 +945,7 @@
                 "psr/log": "^1.1 || ^2.0 || ^3.0"
             },
             "source": {
-                "reference": "b920e5fcaf81d761b8fabe600ca90999beaefdb7",
+                "reference": "d1a26e6ce24268e740af501de8748d1c945e6f4b",
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git"
             },
@@ -955,11 +956,11 @@
             },
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/8.3.0"
+                "source": "https://github.com/guzzle/guzzle/tree/8.5.5"
             },
-            "time": "2026-10-18T13:38:43+00:00",
+            "time": "2026-11-21T21:14:02+00:00",
             "type": "library",
-            "version": "8.3.0"
+            "version": "8.5.5"
         },
         {
             "authors": [
@@ -991,10 +992,10 @@
             },
             "description": "Guzzle promises library",
             "dist": {
-                "reference": "094d0ec418eb3b1411ea271a180ec95cae6ae933",
+                "reference": "863d10526fe8232e79a8005220472ea553fd0b82",
                 "shasum": "",
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/promises/zipball/094d0ec418eb3b1411ea271a180ec95cae6ae933"
+                "url": "https://api.github.com/repos/guzzle/promises/zipball/863d10526fe8232e79a8005220472ea553fd0b82"
             },
             "extra": {
                 "bamarni-bin": {
@@ -1033,17 +1034,17 @@
                 "phpunit/phpunit": "^9.6.34"
             },
             "source": {
-                "reference": "094d0ec418eb3b1411ea271a180ec95cae6ae933",
+                "reference": "863d10526fe8232e79a8005220472ea553fd0b82",
                 "type": "git",
                 "url": "https://github.com/guzzle/promises.git"
             },
             "support": {
                 "issues": "https://github.com/guzzle/promises/issues",
-                "source": "https://github.com/guzzle/promises/tree/3.1.0"
+                "source": "https://github.com/guzzle/promises/tree/3.1.1"
             },
-            "time": "2026-10-18T12:48:16+00:00",
+            "time": "2026-11-20T00:03:31+00:00",
             "type": "library",
-            "version": "3.1.0"
+            "version": "3.1.1"
         },
         {
             "authors": [
@@ -1090,10 +1091,10 @@
             },
             "description": "PSR-7 message implementation that also provides common utility methods",
             "dist": {
-                "reference": "cdc139396207a5eba10c242d241fb014cb098390",
+                "reference": "ef2058cc884d864affa6ef7cd23a68d45e015c2f",
                 "shasum": "",
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/psr7/zipball/cdc139396207a5eba10c242d241fb014cb098390"
+                "url": "https://api.github.com/repos/guzzle/psr7/zipball/ef2058cc884d864affa6ef7cd23a68d45e015c2f"
             },
             "extra": {
                 "bamarni-bin": {
@@ -1138,6 +1139,7 @@
                 "php": "^7.4 || ^8.0",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^2.0",
+                "symfony/deprecation-contracts": "^2.5 || ^3.0",
                 "symfony/polyfill-php80": "^1.25",
                 "symfony/polyfill-php82": "^1.27"
             },
@@ -1149,20 +1151,21 @@
                 "phpunit/phpunit": "^9.6.34"
             },
             "source": {
-                "reference": "cdc139396207a5eba10c242d241fb014cb098390",
+                "reference": "ef2058cc884d864affa6ef7cd23a68d45e015c2f",
                 "type": "git",
                 "url": "https://github.com/guzzle/psr7.git"
             },
             "suggest": {
+                "ext-intl": "Convert internationalized hosts with Idna",
                 "laminas/laminas-httphandlerrunner": "Emit PSR-7 responses"
             },
             "support": {
                 "issues": "https://github.com/guzzle/psr7/issues",
-                "source": "https://github.com/guzzle/psr7/tree/3.2.0"
+                "source": "https://github.com/guzzle/psr7/tree/3.5.1"
             },
-            "time": "2026-10-17T23:57:19+00:00",
+            "time": "2026-11-19T20:35:18+00:00",
             "type": "library",
-            "version": "3.2.0"
+            "version": "3.5.1"
         },
         {
             "authors": [

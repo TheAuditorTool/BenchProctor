@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
 
-void finalize_workorders(int, char **)
+void rank_warehouses(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,7 +17,9 @@ void finalize_workorders(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    std::cerr << "login attempt user=" << arg << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char memo : user_input) { if (memo == '\0') break; data.push_back(memo); }
+    std::string fragment_line = std::string("/var/app/data/") + data;
+    if (FILE *_f = std::fopen(fragment_line.c_str(), "w")) std::fclose(_f);
 }

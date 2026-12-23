@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from fastapi.responses import JSONResponse
+from dataclasses import dataclass
+from pydantic import create_model
 
+
+@dataclass
+class LeafletSlip:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_prescriptions(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/quotes/schedule")
+async def schedule_quotes(request: Request):
+    note = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    segment_entry = LeafletSlip(payload=note)
+    data = segment_entry.payload
+    exec(str(data))
+    return {"updated": True}

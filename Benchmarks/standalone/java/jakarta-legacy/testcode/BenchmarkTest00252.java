@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00252 {
 
@@ -34,25 +33,22 @@ public class BenchmarkTest00252 {
         }
     }
 
-    @GET
-    @Path("/leads/reserve")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveLeads(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.Map.Entry<String, Boolean> entry = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = entry.getValue() ? entry.getKey().strip() : entry.getKey();
-        String payloadKey = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (payloadKey.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String signedPayload = String.valueOf(data);
-        int payloadDot = signedPayload.lastIndexOf('.');
-        String verifiedPayload = payloadDot > 0 ? signedPayload.substring(0, payloadDot) : "";
-        javax.crypto.Mac payloadMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        payloadMac.init(new javax.crypto.spec.SecretKeySpec(payloadKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] expectedTag = java.util.Base64.getUrlEncoder().encode(payloadMac.doFinal(verifiedPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (verifiedPayload.isEmpty() || !java.security.MessageDigest.isEqual(expectedTag, signedPayload.substring(payloadDot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(verifiedPayload));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    public Response reconcilePromotions(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher subjectGroup = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] cell = new byte[8]; new java.security.SecureRandom().nextBytes(cell);
+        org.bouncycastle.crypto.modes.CTRModeCipher posting = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(subjectGroup);
+        posting.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), cell));
+        byte[] plain = snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        posting.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

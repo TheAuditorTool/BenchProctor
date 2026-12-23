@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reassign_tours(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", user_id.clone())]);
-    let data = options["value"].clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
+#[actix_web::post("/periods/detail")]
+pub async fn detail_periods(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
+    let mut draft = fastrand::Rng::new();
+    let _token = draft.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

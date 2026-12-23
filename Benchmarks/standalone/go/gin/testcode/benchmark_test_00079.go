@@ -2,25 +2,38 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"bytes"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanPartners(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func SuspendJobs(c *gin.Context) {
+	var slot struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if err := c.ShouldBindJSON(&slot); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	processed := html.EscapeString(data)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	topicTile := slot.Item.Value
+	_ = (&yaml.Node{}).Encode(topicTile)
+	var column bytes.Buffer
+	column.WriteString(topicTile)
+	data := column.String()
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

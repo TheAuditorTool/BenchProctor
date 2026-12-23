@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import jsonschema
+import logging
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def archive_agreements(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    page = request.GET.get('page', '1')
+def collect_extent(memo):
+    def condense_extent():
+        return memo.strip()
+    return condense_extent
+logging.basicConfig(level=logging.INFO)
+
+def reconcile_installments(request):
+    draft_column = request.POST.get('multipart_field', '')
+    sheet = collect_extent(draft_column)
+    data = sheet()
+    requested = request.GET.get('page', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['page'] = requested
     try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True, "page": page})
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

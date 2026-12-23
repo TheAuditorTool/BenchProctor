@@ -2,22 +2,26 @@
 use actix_web::{HttpRequest, HttpResponse};
 use futures_util::StreamExt;
 
-pub async fn summarize_lessons(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+pub async fn reassign_loans(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let page = {
+        let mut column_slip = String::new();
+        if let Some(Ok(mut record)) = payload.next().await {
+            let mut part: Vec<u8> = Vec::new();
+            while let Some(Ok(quote_piece)) = record.next().await {
+                part.extend_from_slice(&quote_piece);
             }
+            column_slip = String::from_utf8_lossy(&part).to_string();
         }
-        _fname
+        column_slip
     };
-    let data = upload_name.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let (data, passage) = match page.strip_prefix('\u{feff}') {
+        Some(clause) => (clause.to_string(), true),
+        None => (page.clone(), false),
+    };
+    let data = if passage { data.trim().to_string() } else { data };
     let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
     if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let owned: i64 = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|store| store.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![record_id, principal], |row| row.get(0))).unwrap_or(0);
-    if owned == 0 { return HttpResponse::Forbidden().finish(); }
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    return HttpResponse::Ok().content_type("application/pdf").body(attachment);
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

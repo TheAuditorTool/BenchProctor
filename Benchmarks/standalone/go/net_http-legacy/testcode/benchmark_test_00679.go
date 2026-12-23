@@ -2,35 +2,51 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleInstallments(w http.ResponseWriter, r *http.Request) {
+func EstimateTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
-	}
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	section := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(section)
+	data := strings.ReplaceAll(section, "\x00", "")
+	phraseLeaf, err := os.Open("/dev/urandom")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer phraseLeaf.Close()
+	clause := make([]byte, 16)
+	if _, err := io.ReadFull(phraseLeaf, clause); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiToken := hex.EncodeToString(clause)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }
 
-func registerRescheduleInstallments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/installments/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleInstallments(w, r) })
+func registerEstimateTeams(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/teams/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateTeams(w, r) })
 }

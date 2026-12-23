@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nunjucks = require("nunjucks");
 
-const reserveDeposits = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const fingerprint = crypto.hash("sha3-256", String(data));
-  ctx.body = { fingerprint }; return;
+const updatePrograms = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { reserveDeposits };
+module.exports = { updatePrograms };

@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TrackTenantsController
+class ShowPatientsController
 {
-    public function trackTenants(Request $request)
+    public function showPatients(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $passage = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $sentencePanel = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $fragment = $sentencePanel->send($passage);
+        return response()->json(['status' => $fragment->getStatusCode()], 200);
     }
 }

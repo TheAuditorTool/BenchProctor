@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const Router = require("@koa/router");
 
-const restoreEnrollments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const showDepartments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const { Script } = vm;
-  new Script(String(data)).runInNewContext({ Math });
+  const [data] = String(userInput).split(',');
+  const snapshot = parseInt(String(data), 10);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + snapshot + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/restore", restoreEnrollments);
-module.exports = router;
+module.exports = showDepartments;

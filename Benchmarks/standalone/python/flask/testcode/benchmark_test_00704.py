@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import numpy as np
-from dataclasses import dataclass
+from flask import flash
 from flask import request, jsonify
 import jsonschema
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class PriceDonations(MethodView):
+class ArchiveProjects(MethodView):
     def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        form = FormData(payload=tag_value)
-        data = form.payload
+        requested = request.args.get('ratio', '0.5')
         try:
-            _bounded = max(0, min(int(data), 2147483647))
+            requested = float(requested)
         except (TypeError, ValueError):
-            return jsonify({'error': 'invalid integer'}), 400
-        processed = _bounded
-        count = int(str(processed))
-        buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-        return jsonify({'allocated': int(buffer.size)}), 200
+            return jsonify({'error': 'invalid number'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('ratio=' + str(requested),))
+        text = request.headers.get('Authorization', '')
+        _request_doc = {'value': text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        text = _request_doc['value']
+        if text:
+            data = text
+        else:
+            data = ''
+        flash(str(data), 'notice')
+        return jsonify({'queued': True}), 200

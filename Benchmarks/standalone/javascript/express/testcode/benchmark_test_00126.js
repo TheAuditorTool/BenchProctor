@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const joi = require("joi");
+const zod = require("zod");
 
-async function closeReservations(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ done: true });
+async function scheduleTrips(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  res.json({ total }); return;
 }
 
-module.exports = closeReservations;
+module.exports = { scheduleTrips };

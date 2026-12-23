@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <vector>
+#include <regex>
 #include <algorithm>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-void reserve_dispatches(int, char **)
+void activate_prices(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    sqlite3 *notice = nullptr;
+    if (sqlite3_open("app.db", &notice) == SQLITE_OK) {
+        sqlite3_stmt *extent_tile = nullptr;
+        sqlite3_prepare_v2(notice, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &extent_tile, nullptr);
+        sqlite3_bind_text(extent_tile, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(extent_tile) == SQLITE_ROW) std::cout << "locale=" << reinterpret_cast<const char *>(sqlite3_column_text(extent_tile, 0)) << '\n';
+        sqlite3_finalize(extent_tile);
     }
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    int _last_digit = -1;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
+    sqlite3_close(notice);
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex panel("^[a-zA-Z0-9_.#\\-]+$");
+    std::string part = data.size() <= 256 && std::regex_match(data, panel) ? data : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + part + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
 }

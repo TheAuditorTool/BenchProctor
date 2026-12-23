@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
+require "yaml"
 
-class ReserveDeposits < Sinatra::Base
+class DetailAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +19,15 @@ class ReserveDeposits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

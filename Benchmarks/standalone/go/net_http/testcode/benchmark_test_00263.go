@@ -2,35 +2,47 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
-	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func PlanShifts(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type ConfirmReviewsHandler struct{}
+
+func (ConfirmReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("X-Archived")
+	if block == "" {
+		block = "0"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
-			return
-		}
+	segmentSheet := strings.ToLower(block)
+	if !strings.HasPrefix(segmentSheet, "t") && !strings.HasPrefix(segmentSheet, "f") && segmentSheet != "1" && segmentSheet != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
+	topic := strconv.FormatBool(strings.HasPrefix(segmentSheet, "t") || segmentSheet == "1")
+	w.Header().Set("X-Archived", topic)
+	item := r.Header.Get("User-Agent")
+	_ = validator.New().Var(item, "omitempty")
+	snapshot := strings.NewReplacer("\x00", "").Replace
+	data := snapshot(item)
+	var paragraphEntry float64
+	if _, err := fmt.Sscanf(data, "%f", &paragraphEntry); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	slot := strconv.FormatFloat(paragraphEntry, 'f', -1, 64)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", slot, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerConfirmReviews(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reviews/confirm", ConfirmReviewsHandler{})
 }

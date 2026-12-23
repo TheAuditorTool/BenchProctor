@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import os
-import json
-import jsonschema
+import csv
+from dataclasses import dataclass
+import re
+import base64
+from pydantic import create_model
 
 
-def submit_payouts(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = '%s' % str(graphql_var)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.unlink(checked_path)
-    return JsonResponse({"saved": True})
+@dataclass
+class AlbumCard:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-urlpatterns = [
-    path("payouts/submit", submit_payouts, name="payouts-submit"),
-]
+class ReviewArticles(View):
+    def post(self, request):
+        caption = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+        content_item = AlbumCard(payload=caption)
+        data = content_item.payload
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return JsonResponse({"saved": True})

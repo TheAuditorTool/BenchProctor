@@ -3,39 +3,54 @@ package testcode
 
 import (
 	"bytes"
-	"encoding/csv"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func PinAccounts(w http.ResponseWriter, r *http.Request) {
+type UnlockCoursesHandler struct{}
+
+func (UnlockCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(multipartValue)
-	data := draftBuf.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	detail := r.Header.Get("Origin")
+	var sheetStack bytes.Buffer
+	sheetStack.WriteString(detail)
+	data := sheetStack.String()
+	var slot float64
+	if _, err := fmt.Sscanf(data, "%f", &slot); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	cell := strconv.FormatFloat(slot, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {processed, "active"}}); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	roleExpr, err := xpath.Compile("//user[@name='" + cell + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockCourses(serveMux *http.ServeMux) {
+	serveMux.Handle("/courses/unlock", UnlockCoursesHandler{})
 }

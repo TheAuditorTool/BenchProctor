@@ -2,27 +2,30 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func AssignTeams(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+type RankLocationsHandler struct{}
+
+func (RankLocationsHandler) handle(c *gin.Context) {
+	snapshot := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	data := strings.Join(strings.FieldsFunc(snapshot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(rawBody)
-	data := string(decodedBytes)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerAssignTeams(r gin.IRouter) {
-	r.Group("/teams").POST("/assign", AssignTeams)
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

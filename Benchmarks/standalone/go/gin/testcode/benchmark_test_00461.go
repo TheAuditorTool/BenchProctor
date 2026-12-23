@@ -2,39 +2,69 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func PublishVisits(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(authHeader)
-	data := draftBuf.String()
-	urandom, err := os.Open("/dev/urandom")
+func ReconcilePromotions(c *gin.Context) {
+	var topic struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&topic); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	listingColumn := topic.Item.Value
+	_ = (&yaml.Node{}).Encode(listingColumn)
+	caption := strings.NewReplacer("\x00", "").Replace
+	data := caption(listingColumn)
+	paragraph := c.GetHeader("X-Archived")
+	if paragraph == "" {
+		paragraph = "0"
+	}
+	remark := strings.ToLower(paragraph)
+	if !strings.HasPrefix(remark, "t") && !strings.HasPrefix(remark, "f") && remark != "1" && remark != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	pageItem := strconv.FormatBool(strings.HasPrefix(remark, "t") || remark == "1")
+	c.Header("Link", "</reports?archived=" + url.QueryEscape(pageItem) + ">; rel=\"self\"")
+	subject := validator.New()
+	subject.RegisterValidation("schema", func(summary validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(summary.Field().String())
+	})
+	if err := subject.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer urandom.Close()
-	buf := make([]byte, 32)
-	if _, err := io.ReadFull(urandom, buf); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

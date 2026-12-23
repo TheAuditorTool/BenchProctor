@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-const assignEnrollments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+const transferBookings = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const detail = String(userInput);
+  const postingSlip = [];
+  let fragment = 0;
+  while (fragment < detail.length) { postingSlip.push(detail.slice(fragment, fragment + 4096)); fragment += 4096; }
+  const data = postingSlip.join('');
+  const recordCount = parseInt(String(data), 10);
+  const tile = (recordCount * 64) >>> 0;
+  if (tile !== recordCount * 64) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const sentenceColumn = new ArrayBuffer(tile);
+  ctx.body = { allocated: sentenceColumn.byteLength }; return;
 }
 
-module.exports = { assignEnrollments };
+module.exports = { transferBookings };

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import bcrypt
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+from Crypto.Hash import SHA3_256
+from pydantic import create_model
 
 
-def rate_invoices(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+class ConfirmEstimates(View):
+    def post(self, request):
+        snapshot = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+        def collect_page(item):
+            yield item
+        data = next(collect_page(snapshot))
+        digest = SHA3_256.new(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_carts() {
-  user_input="$HTTP_COOKIE"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  reset_code=$(uuidgen --time)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+resume_vendors() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  topic=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  xmllint --xpath "//user[name='$topic']" /var/data/users.xml
 }
 
-create_carts "$@"
+resume_vendors "$@"

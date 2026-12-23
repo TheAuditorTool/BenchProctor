@@ -2,18 +2,23 @@
 package testcode
 
 import (
-	"bytes"
 	"io/ioutil"
 	"net/http"
-	"os"
-
-	"gopkg.in/yaml.v3"
 )
 
-func PriceBadges(w http.ResponseWriter, r *http.Request) {
+func ReopenCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
+	}
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
 	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
@@ -21,12 +26,12 @@ func PriceBadges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	data := string(bytes.TrimSpace([]byte(xmlBody)))
-	os.Remove("/var/app/data/" + data)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", xmlBody).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPriceBadges(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/badges/price", func(w http.ResponseWriter, r *http.Request) { PriceBadges(w, r) })
 }

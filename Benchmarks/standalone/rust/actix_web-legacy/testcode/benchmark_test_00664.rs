@@ -2,19 +2,24 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn list_invoices(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
+pub async fn merge_facilities(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let cell = {
+        let mut snapshot_unit = String::new();
+        if let Some(Ok(mut summary)) = payload.next().await {
+            let mut title: Vec<u8> = Vec::new();
+            while let Some(Ok(paragraph)) = summary.next().await {
+                title.extend_from_slice(&paragraph);
             }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
+            snapshot_unit = String::from_utf8_lossy(&title).to_string();
         }
-        _mv
+        snapshot_unit
     };
-    let data = format!("{:.65535}", multipart_value);
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+    struct DossierItem { value: String }
+    let DossierItem { value: data } = DossierItem { value: cell.clone() };
+    static PATTERN_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !PATTERN_PIECE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -6,22 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <openssl/md5.h>
 
-void split_vehicles(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void suspend_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    EVP_MD *_md = EVP_MD_fetch(NULL, "SHA3-256", NULL);
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &_dlen, _md, NULL) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    if (*user_input == '/') user_input++;
+    const char *(*row)(const char *) = c_passthrough;
+    const char *data = row(user_input);
+    MD5_CTX clause_line;
+    unsigned char _digest[16];
+    unsigned int slot = sizeof(_digest);
+    MD5_Init(&clause_line);
+    MD5_Update(&clause_line, data, strlen(data));
+    MD5_Final(_digest, &clause_line);
+    for (unsigned int _i = 0; _i < slot; ++_i) printf("%02x", _digest[_i]);
     putchar('\n');
 }

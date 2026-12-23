@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
 	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PinLoans(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func SplitSubscriptions(c *gin.Context) {
+	userID := c.Query("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data, _ := url.QueryUnescape(userID)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }
 
-func registerPinLoans(r gin.IRouter) {
-	r.Group("/loans").POST("/pin", PinLoans)
+func registerSplitSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/split", SplitSubscriptions)
 }

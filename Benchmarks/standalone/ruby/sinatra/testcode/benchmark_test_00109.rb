@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class CancelCampaigns < Sinatra::Base
+class ReconcileFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +16,18 @@ class CancelCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/cancel") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    digest = Digest::SHA256.hexdigest(data.to_s)
+  post "/" do
+    user_input = request.body.read
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ scale: peer_parsed_num, result: result.to_s })
   end
 end

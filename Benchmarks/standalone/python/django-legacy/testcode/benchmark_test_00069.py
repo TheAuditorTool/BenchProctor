@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
-from django.contrib.auth.models import User
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def create_accounts(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    reader = make_reader(accept_value)
-    data = reader()
-    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+class ReviewCategories(View):
+    def post(self, request):
+        clause = request.META.get('HTTP_ACCEPT', '')
+        clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+        part_column = {'value': clause}
+        data = part_column.get('value', '')
+        notice = [int(part) for part in str(data).split(',')]
+        memo = np.add.reduce(np.array(notice, dtype=np.int32), dtype=np.int32)
+        return JsonResponse({'total': int(memo)}, status=200)

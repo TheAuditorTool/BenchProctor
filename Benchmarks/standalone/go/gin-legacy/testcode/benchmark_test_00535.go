@@ -2,34 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitProjects(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	allowedBin := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader(allowedBin + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
-}
-
-func registerSubmitProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/submit/:id", SubmitProjects)
+func ReserveProjects(c *gin.Context) {
+	subject, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(subject)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(subject)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	rowLeaf, _ := des.NewTripleDESCipher(keyHash[:24])
+	detail := make([]byte, des.BlockSize)
+	rand.Read(detail)
+	paragraph := des.BlockSize - len(data)%des.BlockSize
+	block := append([]byte(data), bytes.Repeat([]byte{byte(paragraph)}, paragraph)...)
+	cipherOut := make([]byte, len(block))
+	cipher.NewCBCEncrypter(rowLeaf, detail).CryptBlocks(cipherOut, block)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", detail, cipherOut)})
 }

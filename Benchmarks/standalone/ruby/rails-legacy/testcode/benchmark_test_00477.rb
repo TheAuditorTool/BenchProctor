@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ScheduleReviewsController < ApplicationController
+class RateStoresController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +11,14 @@ class ScheduleReviewsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_reviews
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def rate_stores
+    user_input = cookies[:session_token].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
       return
     end
-    processed = data
-    scope = Module.new
-    result = scope.module_eval(processed.to_s)
-    render json: { result: result.to_s }
+    IO.popen(["sh", "-c", data.to_s], &:read)
   end
 end

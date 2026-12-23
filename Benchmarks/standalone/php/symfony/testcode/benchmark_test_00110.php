@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'reviews_', path: '/reviews')]
-class SplitReviewsController
+class ReserveGrantsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $hasher = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = "{$userInput}";
+        $portion = hash_init('sha256');
+        hash_update($portion, (string)$data);
+        $digest = hash_final($portion);
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

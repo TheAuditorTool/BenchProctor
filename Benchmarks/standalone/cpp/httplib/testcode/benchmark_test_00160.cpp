@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <chrono>
+#include <vector>
+#include <algorithm>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void detail_articles(const httplib::Request &req, httplib::Response &res)
+void review_clinics(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    const std::string _member = "\"value\":\"";
-    const std::string::size_type _member_at = user_input.find(_member);
-    if (!user_input.empty() && user_input[0] == '{' && _member_at != std::string::npos) {
-        data.clear();
-        for (std::string::size_type _pos = _member_at + _member.size(); _pos < user_input.size() && user_input[_pos] != '"'; ++_pos) {
-            char _fc = user_input[_pos];
-            if (_fc == '\\' && _pos + 1 < user_input.size()) {
-                _fc = user_input[++_pos];
-                _fc = _fc == 'n' ? '\n' : _fc == 't' ? '\t' : _fc == 'r' ? '\r' : _fc;
-            }
-            data.push_back(_fc);
-        }
+    const std::vector<std::string> draft = {user_input, std::string()};
+    const auto excerpt_slip = std::find_if(draft.begin(), draft.end(), [](const std::string &content) { return !content.empty(); });
+    std::string data = excerpt_slip != draft.end() ? *excerpt_slip : std::string();
+    const std::string _opt = req.get_param_value("format");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?format=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    long long _token = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    std::cout << "token for " << data << ": " << _token << std::endl;
-    res.set_content("ok", "text/plain");
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
 }

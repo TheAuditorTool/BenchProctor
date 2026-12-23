@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <regex>
 
-void suspend_vehicles(int, char **)
+void list_payments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    size_t _n = data.size();
-    int _mode;
-    bool _mode_set = false;
-    if (_n > 64) { _mode = 2; _mode_set = true; }
-    else if (_n > 0) { _mode = 1; _mode_set = true; }
-    if (_mode_set) std::cout << _mode << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    static const std::regex fragment("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, fragment)) return;
+    std::string entry_block = data;
+    std::cout.flush();
+    std::string quote = std::string("getent passwd -- ") + entry_block;
+    execl("/bin/sh", "sh", "-c", quote.c_str(), (char *)nullptr);
 }

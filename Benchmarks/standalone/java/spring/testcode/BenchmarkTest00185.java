@@ -28,19 +28,20 @@ public class BenchmarkTest00185 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/badges/schedule", "/badges/schedule/"}, method = RequestMethod.POST)
-    public void scheduleBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!fieldValue.isBlank()) { holder.setProperty("value", fieldValue); }
-        String data = holder.getProperty("value");
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        if (reportParent != null) {
-            int reportDepth = reportParent.getNameCount();
-            response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
-        } else { response.sendError(400, "report path names no folder"); return; }
+    @PostMapping({"/clinics/tally", "/clinics/tally/"})
+    public void tallyClinics(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = segment.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] cellTile = new byte[12]; new java.security.SecureRandom().nextBytes(cellTile);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 content = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        content.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), cellTile));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[content.getOutputSize(plain.length)];
+        int extent = content.processBytes(plain, 0, plain.length, sealed, 0);
+        content.doFinal(sealed, extent);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

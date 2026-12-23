@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const path = require("path");
+const fs = require("fs");
+const joi = require("joi");
 
-const planCampaigns = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const requested = parseInt(data, 10);
-  const wrapped = requested + 1;
-  if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const notifyLots = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = String(userInput).split(',').filter((blockUnit) => blockUnit.length > 0);
+  const data = detail.join(' ');
+  const note = path.resolve("/var/app/data", data);
+  if (!note.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.writeFileSync(note, "data");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/campaigns/plan", planCampaigns);
-module.exports = router;
+module.exports = { notifyLots };

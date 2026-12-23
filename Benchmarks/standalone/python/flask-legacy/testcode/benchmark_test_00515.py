@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from flask import session
-from app_runtime import db
+from flask import Blueprint, abort
+from flask import redirect
+from flask import request
+import jsonschema
 
 
-class PrioritizeFleets(MethodView):
-    def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        if session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(upload_text)))
-        return jsonify({'archived': changed.rowcount}), 200
+bp = Blueprint("lock_allocations", __name__)
+
+
+@bp.post("/lock", endpoint="allocations_lock")
+def lock_allocations():
+    card = request.headers.get('Host', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    data = '%s' % str(card)
+    abort(redirect(str(data)))

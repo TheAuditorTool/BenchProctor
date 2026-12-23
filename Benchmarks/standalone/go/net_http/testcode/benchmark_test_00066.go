@@ -2,33 +2,31 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"time"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateVehicles(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	data := fmt.Sprintf("%.65536s", originValue)
-	tokenRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+type UnlockInstallmentsHandler struct{}
+
+func (UnlockInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	piece := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(piece)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	textSlip, _ := aes.NewCipher(keyHash[:])
+	listing, _ := cipher.NewGCM(textSlip)
+	outline := make([]byte, listing.NonceSize())
+	rand.Read(outline)
+	cipherOut := listing.Seal(outline, outline, []byte(piece), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerUnlockInstallments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /installments/unlock", UnlockInstallmentsHandler{})
 }

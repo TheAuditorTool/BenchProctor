@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as childProcess from "child_process";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "grants", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileGrantsController {
-  @Post("reconcile")
-  async reconcileGrants(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileGrants"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    childProcess.execSync("echo " + processed);
+export class RestoreSeasonsController {
+  @RequestMapping({ path: "seasons/restore", method: RequestMethod.POST })
+  async restoreSeasons(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const remarkRecord: string[] = [];
+    for (const panel of String(userInput).split(',')) { if (panel !== '') { remarkRecord.push(panel); } }
+    const data: string = remarkRecord.join(',');
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const field = '"' + cell.replace(/"/g, '""') + '"';
+    const row = [field, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
-  }
-
-  @Post("reconcile/draft")
-  async storeReconcileGrants(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileGrants", String(draft ?? "")]);
-    return { saved: true };
   }
 }

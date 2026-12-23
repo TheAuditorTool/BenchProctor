@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def review_warranties(request):
-    xml_value = request.body.decode('utf-8')
-    data = '%s' % str(xml_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
+def price_articles(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = '%s' % str(multipart_value)
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    for slot, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return JsonResponse({"saved": True})

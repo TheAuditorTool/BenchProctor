@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-struct ArchiveProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ArchiveProgramsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void price_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.matches[1].str();
+    const std::vector<std::string> memo = {user_input, std::string()};
+    const auto title_sheet = std::find_if(memo.begin(), memo.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = title_sheet != memo.end() ? *title_sheet : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

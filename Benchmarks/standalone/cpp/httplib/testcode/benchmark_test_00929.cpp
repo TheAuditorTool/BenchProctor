@@ -1,23 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void prioritize_vehicles(const httplib::Request &req, httplib::Response &res)
+struct ChronicleLot { virtual std::string get() const = 0; virtual ~ChronicleLot() = default; };
+struct VolumeLine : ChronicleLot { std::string slot; explicit VolumeLine(const std::string &element_field) : slot(element_field) {} std::string get() const override { return slot; } };
+
+void tally_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
+    std::string user_input = req.get_param_value("id");
+    VolumeLine element(user_input);
+    const ChronicleLot &caption = element;
+    std::string data = caption.get();
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing client " << _opt_owner.get() << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    char *draft = nullptr;
+    if (std::strchr(_p, ';') != nullptr) { draft = _p; _p = nullptr; }
+    delete[] _p;
+    delete[] draft;
+    res.set_content("ok", "text/plain");
+}
+
+void register_tally_memberships(httplib::Server &svr)
+{
+    svr.Post("/memberships/tally", [](const httplib::Request &req, httplib::Response &res) { tally_memberships(req, res); });
 }

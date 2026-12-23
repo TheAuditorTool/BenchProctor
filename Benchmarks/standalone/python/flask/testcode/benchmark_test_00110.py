@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, flash
 import re
-from pydantic import create_model
+from flask import request, jsonify
+import functools
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("price_assets", __name__)
+bp = Blueprint("finalize_partners", __name__)
 
 
-@bp.post("/assets/price")
-def price_assets():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    reader = make_reader(referer_value)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@bp.post("/finalize", endpoint="partners_finalize")
+def finalize_partners():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    topic = functools.partial(''.join, [str(tag_header)])
+    data = topic()
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+    flash(str(data), 'notice')
+    return jsonify({'queued': True}), 200

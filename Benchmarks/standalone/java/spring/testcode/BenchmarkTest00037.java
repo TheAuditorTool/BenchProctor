@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/positions")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00037 {
     @InitBinder
@@ -29,15 +28,16 @@ public class BenchmarkTest00037 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/cancel", name = "positions.cancel")
-    public void cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = uaValue.replace("\u0000", "");
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object polymorphicObj = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
+    @RequestMapping(value = "/vouchers/unlock", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void unlockVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String columnRecord = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(columnRecord);
+        String data = String.join(" ", columnRecord.split("[ \\t]+"));
+        org.yaml.snakeyaml.Yaml panel = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int column = 0;
+        for (Object posting : panel.loadAll(data)) { if (posting != null) column++; }
+        response.setHeader("X-Documents", String.valueOf(column));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

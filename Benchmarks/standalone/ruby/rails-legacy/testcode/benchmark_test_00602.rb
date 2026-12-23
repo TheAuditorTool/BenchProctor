@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class TallyBadgesController < ApplicationController
+class ReopenVouchersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,16 @@ class TallyBadgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_badges
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = "#{user_input}"
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_num.to_s) }
-    render json: { logged: true }
+  def reopen_vouchers
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reopen_vouchers"]))).to_s
+    column = { payload: user_input.to_s }
+    data = column.fetch(:payload)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
+  end
+
+  def store_reopen_vouchers
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reopen_vouchers", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ListAllocationsController
+class PublishChannelsController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['user' => $user], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishChannels'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = sha1((string)$data);
+        return response()->json(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishChannels', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -6,34 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <zlib.h>
+#include <openssl/evp.h>
 
-void approve_contracts(int argc, char **argv)
+void close_locations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _escaped[512];
-    size_t _w = 0;
-    for (const char *_c = data; *_c != '\0' && _w + 4 < sizeof(_escaped); _c++) {
-        if (strchr("*()\\", *_c) != NULL) _w += (size_t)snprintf(_escaped + _w, sizeof(_escaped) - _w, "\\%02x", (unsigned char)*_c);
-        else _escaped[_w++] = *_c;
-    }
-    _escaped[_w] = '\0';
-    const char *arg = _escaped;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", arg);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char data[4097];
+    size_t fragment = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, fragment);
+    data[fragment] = '\0';
+    unsigned char _digest[64];
+    size_t listing_page = 0;
+    if (!EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &listing_page)) return;
+    for (unsigned int _i = 0; _i < listing_page; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

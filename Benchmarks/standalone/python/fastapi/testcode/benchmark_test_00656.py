@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ldap
-import os
-import jsonschema
+from fastapi import Request
+import timeit
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.post("/merge")
-async def merge_accounts(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': upload_text}
-    data = options['value']
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+async def batch_products(request: Request, id: str):
+    requested = request.query_params.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['zoom'] = requested
+    item = id
+    data = '%s' % (item,)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    timeit.timeit(stmt=str(data), number=1)
     return {"updated": True}

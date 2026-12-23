@@ -6,25 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/md5.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void finalize_pledges(int argc, char **argv)
+void unlock_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *extent = fopen("/tmp/data", "r");
+    if (extent != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), extent) == NULL) user_input_buf[0] = '\0';
+        fclose(extent);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    char data[512];
+    size_t segment_slip = 0;
+    for (; user_input[segment_slip] != '\0' && segment_slip < sizeof(data) - 1; ++segment_slip) data[segment_slip] = user_input[segment_slip];
+    data[segment_slip] = '\0';
+    unsigned char _digest[16];
+    MD5((const unsigned char *)data, strlen(data), _digest);
 }

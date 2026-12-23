@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller()
 @UseFilters(FailureFilter)
-export class RateGuestsController {
-  @Post("rate")
-  async rateGuests(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ReconcileTransfersController {
+  @RequestMapping({ path: "transfers/reconcile", method: RequestMethod.POST })
+  async reconcileTransfers(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-    return { created: true };
+    const data = userInput != null ? userInput : '';
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

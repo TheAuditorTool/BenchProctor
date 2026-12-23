@@ -2,22 +2,32 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 )
 
-func TallyRentals(w http.ResponseWriter, r *http.Request) {
+func PlanPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	summary := r.Host
+	var snapshotSlip strings.Builder
+	fmt.Fprintf(&snapshotSlip, "%s", summary)
+	data := snapshotSlip.String()
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerPlanPayouts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payouts/plan", func(w http.ResponseWriter, r *http.Request) { PlanPayouts(w, r) })
 }

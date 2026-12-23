@@ -3,34 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type NotifyPickupsHandler struct{}
+func RankReceipts(c *gin.Context) {
+	text := c.DefaultQuery("view", "summary")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: text, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	hostValue := c.Request.Host
+	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (NotifyPickupsHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	splitFields := strings.Split(cookieValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+func registerRankReceipts(r gin.IRouter) {
+	r.Group("/receipts").POST("/rank", RankReceipts)
 }

@@ -28,13 +28,16 @@ public class BenchmarkTest00313 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/departments/hold", "/departments/hold/"}, consumes = "text/plain")
-    public void holdDepartments(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        byte[] raw = rawData.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(path = {"/clinics/submit", "/clinics/submit/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void submitClinics(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data;
+        if (field.length() > 65536) { data = field.substring(0, 65536); }
+        else { data = field; }
+        java.nio.file.Path chunkLine = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int outline = chunkLine.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(outline));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

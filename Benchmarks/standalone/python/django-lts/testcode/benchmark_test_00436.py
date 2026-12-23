@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+from django.core.cache import cache
+import jsonschema
 
 
-def reopen_itineraries(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = ','.join(map(str.strip, str(multipart_value).split(',')))
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+def track_channels(request):
+    requested = request.GET.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    page = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = page if page else 'default'
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True, "dry_run": requested})
+
+
+urlpatterns = [
+    path("channels/track", track_channels, name="channels-track"),
+]

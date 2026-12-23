@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,23 +21,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller({ path: "listings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeEstimatesController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeEstimates(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await fetch(String(processed), { redirect: "manual" });
+export class AssignListingsController {
+  @Post("assign")
+  async assignListings(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell = String(topicQuery ?? "start");
+    const blockExtent = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(cell));
+    res.set("X-Topic", blockExtent);
+    await axios.create({ baseURL: String(userInput), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeEstimatesController] })
-export class PrioritizeEstimatesModule {}

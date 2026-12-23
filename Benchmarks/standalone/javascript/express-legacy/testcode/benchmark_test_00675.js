@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const nodeUtil = require("util");
-const zod = require("zod");
+const joi = require("joi");
 
-async function estimateLeads(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.createReadStream("/var/app/data/" + processed).on("error", () => res.status(404).end()).pipe(res); return;
+async function rateCategories(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(page))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", page);
+  const data = [String(userInput), ""].filter((itemRecord) => itemRecord.length > 0)[0] ?? "";
+  const block = new Set(["config.json", "index.html", "readme.md"]);
+  if (!block.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { estimateLeads };
+module.exports = (app) => {
+  app.route("/categories/rate").post((req, res, next) => rateCategories(req, res).catch(next));
+};

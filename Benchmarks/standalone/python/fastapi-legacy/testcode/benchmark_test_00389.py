@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jwt
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import functools
 
 
-async def cancel_bids(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = '%s' % (forwarded_ip,)
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+async def extend_teams(request: Request):
+    element = (await request.body()).decode('utf-8')
+    note_record = functools.partial(''.join, [str(element)])
+    data = note_record()
+    items = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for outline in items:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    return JSONResponse({'count': int(count)}, status_code=200)
+
+
+router.add_api_route("/teams/extend", extend_teams, methods=["POST"])

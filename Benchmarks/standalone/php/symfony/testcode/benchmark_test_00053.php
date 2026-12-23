@@ -3,20 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class ShowUnitsController
+#[Route(name: 'customers_', path: '/customers')]
+class SettleCustomersController
 {
-    #[Route(path: '/units/show', name: 'units_show', methods: ['POST'])]
-    public function showUnits(Request $request)
+    #[Route('/settle/{id<.+>}', methods: ['POST'])]
+    public function settleCustomers(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('cancel', 'account');
+        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $recordField = $listing[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_cancel', $recordField);
+        $clause = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $text = $clause[(string) $data] ?? '/';
+        return new RedirectResponse($text);
     }
 }

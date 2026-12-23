@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
+from Crypto.Hash import SHA256
+import json
+import jsonschema
 
 
-def pause_quotes(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    data = '%s' % str(host_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return JsonResponse({"saved": True})
+class MergeWishlists(View):
+    def post(self, request):
+        summary = json.loads(request.body or b'{}').get('payload', '')
+        block_stack = {'value': summary}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(block_stack)
+        summary = block_stack['value']
+        data = '%s' % str(summary)
+        digest = SHA256.new(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

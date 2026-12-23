@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import os
+import hashlib
 
 
-async def lock_fulfillments(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_fulfillments',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+router = APIRouter()
 
 
-async def store_lock_fulfillments(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_fulfillments', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+async def finalize_stores(request: Request, field: str = Form('')):
+    quote = field
+    data = '{}'.format(quote)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    posting_item = ARC4(key)
+    sample = Cipher(posting_item, mode=None).encryptor()
+    ciphertext = sample.update(str(data).encode()) + sample.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/stores/finalize", finalize_stores, methods=["POST"])

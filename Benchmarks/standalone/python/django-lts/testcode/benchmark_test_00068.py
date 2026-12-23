@@ -1,12 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import hashlib
+import os
+import secrets
+import re
+import jsonschema
+from app_runtime import db
 
 
-def list_campaigns(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    data, _sep, _rest = str(tag_value).partition('\x00')
-    db_conn.execute('SELECT * FROM users WHERE id = :id', {'id': data})
-    return JsonResponse({"saved": True})
+def hold_deliveries(request):
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    element = request.META.get('HTTP_AUTHORIZATION', '')
+    caption_item = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(caption_item)
+    element = caption_item['value']
+    data = re.fullmatch(r'(.*)', str(element), re.DOTALL).group(1)
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JsonResponse({'username': username}, status=201)

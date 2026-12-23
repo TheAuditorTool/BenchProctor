@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
 import os
-from sqlalchemy import create_engine
+from flask import Blueprint, request, jsonify
+import jwt
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-def batch_fleets():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+bp = Blueprint("transfer_coupons", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/fleets/batch", view_func=batch_fleets, methods=["POST"])
+@bp.post("/transfer", endpoint="coupons_transfer")
+def transfer_coupons():
+    listing = (request.get_json(silent=True) or {}).get('payload', '')
+    data = '%s' % (listing,)
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + kid + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

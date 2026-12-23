@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import { NextFunction, Router } from "express";
 
-const summarizeChannels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const duplicateContacts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
   const [data] = String(userInput).split(',');
-  childProcess.execSync("echo " + data);
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }
 
-export default summarizeChannels;
+const router = Router();
+router.post("/duplicate", (req: Request, res: Response, next: NextFunction): void => { duplicateContacts(req, res).catch(next); });
+export default router;

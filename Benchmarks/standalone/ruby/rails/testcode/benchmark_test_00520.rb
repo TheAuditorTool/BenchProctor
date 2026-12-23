@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "jwt"
+require "base64"
 
-class RestoreStoresController < ApplicationController
+class ShowDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +14,32 @@ class RestoreStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_stores
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { result: result.to_s }
+  def show_departments
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    record = -> { user_input.to_s.strip }
+    data = record.call
+    peer_field_value = request.headers["X-Device-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid device token" }, status: 401
+        return
+      end
+    end
+    payload_b64, piece_block = data.to_s.split(".", 2)
+    quote = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(quote, piece_block.to_s)
+      render json: { error: "invalid invite" }, status: 403
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

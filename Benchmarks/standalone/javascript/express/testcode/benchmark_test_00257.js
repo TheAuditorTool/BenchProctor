@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function listPositions(req, res) {
-  const userInput = req.headers.host || "";
+async function closeClinics(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const section = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(quantity * 1999, 4);
-  res.json({ record: record.toString("hex") }); return;
+  switch (section.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = section.normalize('NFC'); break;
+    default: data = section; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  res.json({ done: true });
 }
 
-module.exports = { listPositions };
+module.exports = { closeClinics };

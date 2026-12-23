@@ -1,13 +1,23 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_claims() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _int_re='^-?[0-9]+$'
-  if [[ ! "$data" =~ $_int_re ]]; then echo "invalid"; exit 1; fi
-  parsed_id="$data"
-  mysql -e "SELECT * FROM users WHERE id = $parsed_id"
+restore_memberships() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  convert_column() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(convert_column "$user_input")
+  title="${HTTP_X_MONITOR:-status}"
+  case "$title" in
+    status) card_item="https://api.example.com/status";;
+    catalog) card_item="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  curl -s --max-time 5 -o /var/app/run/monitor.cache -- "$card_item"
+  case "$data" in
+    status) card="https://api.example.com/status";;
+    catalog) card="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -O - -T 10 --max-redirect=0 -- "$card"
 }
 
-notify_claims "$@"
+restore_memberships "$@"

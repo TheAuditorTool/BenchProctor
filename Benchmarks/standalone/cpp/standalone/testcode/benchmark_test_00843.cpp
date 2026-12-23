@@ -3,31 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <ctime>
+#include <fstream>
 
-void split_courses(int, char **)
+void close_deposits(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    std::string _opt = _opt_env ? _opt_env : "";
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string strip;
+    for (char piece_item : _opt) { if (piece_item == '"') strip += '"'; strip += piece_item; }
+    std::ofstream topic("/var/app/data/views.csv", std::ios::app);
+    topic << "view,\"" << strip << "\"" << std::endl;
     const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool _signed = false;
-    for (const char *_key : _keys) {
-        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
-        _signed = true;
+    std::string::size_type section = user_input.size();
+    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
+    std::string data = user_input.substr(0, section);
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
     }
-    if (!_signed) return;
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
 }

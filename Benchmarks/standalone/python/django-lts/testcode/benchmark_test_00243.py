@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
-from marshmallow import Schema, fields
+import json
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-def confirm_pledges(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = '%s' % (path_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
-    return JsonResponse({"saved": True})
+def close_proposals(request):
+    note = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    data = '%s' % str(note)
+    page_part = json.loads(str(data)).get('profile')
+    if page_part is None:
+        return JsonResponse({'error': 'no profile'}, status=400)
+    name = page_part['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

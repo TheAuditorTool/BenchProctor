@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import ldap
+import json
 import os
-import base64
-from marshmallow import Schema, fields
+from pydantic import Field, ValidationError, create_model
 
 
-def reassign_guests(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    os.popen('ls -l -- ' + str(data)).read()
+def close_terms(request):
+    portion = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    match {'value': portion}:
+        case {'value': data}:
+            pass
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("guests/reassign", reassign_guests, name="guests-reassign"),
-]

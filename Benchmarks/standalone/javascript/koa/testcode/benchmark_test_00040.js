@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const Router = require("@koa/router");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const activateForecasts = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((ctx.session && ctx.session.user) || "")])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const archiveDonations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const record = [];
+  for (const phraseExtent of String(userInput).split(',')) { if (phraseExtent !== '') { record.push(phraseExtent); } }
+  const data = record.join(',');
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-const router = new Router();
-router.post("/activate", activateForecasts);
-module.exports = router;
+module.exports = { archiveDonations };

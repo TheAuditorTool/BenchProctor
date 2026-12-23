@@ -2,28 +2,38 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"net/http"
-	"net/mail"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveRewards(w http.ResponseWriter, r *http.Request) {
+type RestoreDepartmentsHandler struct{}
+
+func (RestoreDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	sheet := r.Header.Values("X-Tag")
+	var chunkRow string
+	if len(sheet) > 0 {
+		chunkRow = sheet[0]
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	_ = jwt.MapClaims{"value": chunkRow}
+	data := chunkRow
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerRestoreDepartments(serveMux *http.ServeMux) {
+	serveMux.Handle("/departments/restore", RestoreDepartmentsHandler{})
 }

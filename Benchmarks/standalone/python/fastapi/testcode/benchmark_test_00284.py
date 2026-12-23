@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 import base64
-import io
-import numpy as np
-from fastapi.responses import JSONResponse
-import jsonschema
-import contextvars
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def split_payments(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    _request_value.set(upload_text)
-    data = _request_value.get()
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+
+@router.post("/rank")
+async def rank_agreements(request: Request):
+    piece = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = str(piece).replace('\x00', '')
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}

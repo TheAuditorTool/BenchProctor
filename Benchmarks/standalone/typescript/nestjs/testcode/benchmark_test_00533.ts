@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Req, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankBenefitsController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankBenefits(@Query("id") id: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.renderMarkdown(caption); }
-    const data = `${userInput}`;
-    const processed = shared.renderMarkdown(data);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class MergeTermsController {
+  @RequestMapping({ path: "terms/merge", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async mergeTerms(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [RankBenefitsController] })
-export class RankBenefitsModule {}

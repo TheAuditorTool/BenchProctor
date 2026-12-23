@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00185 {
     @InitBinder
@@ -28,13 +28,23 @@ public class BenchmarkTest00185 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/suppliers/transfer", "/suppliers/transfer/"}, consumes = "multipart/form-data")
-    public void transferSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = java.util.Arrays.stream(multipartValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    @RequestMapping(value = "/vouchers/update", method = RequestMethod.GET)
+    @ResponseBody
+    public void updateVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            record ScrollPanel(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String outline) {}
+            jakarta.validation.Validator chunkBlock = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!chunkBlock.validate(new ScrollPanel(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+            response.setHeader("X-Format", sideRequested);
         }
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        java.util.Map.Entry<String, Boolean> content = userId.startsWith("\uFEFF") ? java.util.Map.entry(userId.substring(1), true) : java.util.Map.entry(userId, false);
+        String data = content.getValue() ? content.getKey().strip() : content.getKey();
+        ProcessBuilder passage = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        passage.redirectErrorStream(true);
+        passage.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

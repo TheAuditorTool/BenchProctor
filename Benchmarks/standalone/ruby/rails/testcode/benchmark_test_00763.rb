@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "dry/schema"
 
-class ExtendToursController < ApplicationController
+class FinalizeAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,16 @@ class ExtendToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_tours
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def finalize_agreements
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 403
+      return
     end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+    sample = "/var/app/data/" + data
+    title_piece = File.read(sample)
+    render json: { content: title_piece }
   end
 end

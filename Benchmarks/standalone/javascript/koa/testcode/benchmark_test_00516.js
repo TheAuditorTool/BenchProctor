@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const listCollections = async (ctx) => {
+const reserveBatches = async (ctx) => {
   const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  ctx.body = { ack: true };
+  const Ajv = require("ajv");
+  const element = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+  const userInput = element.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const headingTile = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = headingTile;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-const router = new Router();
-router.post("/list/:id", listCollections);
-module.exports = router;
+module.exports = { reserveBatches };

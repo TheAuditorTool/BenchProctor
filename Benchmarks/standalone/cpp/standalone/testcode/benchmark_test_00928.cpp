@@ -2,24 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
+#include <cstdlib>
 #include <algorithm>
-#include <sqlite3.h>
 
-void split_purchases(int, char **)
+void schedule_addresses(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9_.#\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::string entry;
+    entry.reserve(data.size() * 2);
+    for (const char content_page : data) { if (content_page == '%') entry += '%'; entry += content_page; }
+    std::printf(entry.c_str());
+    std::printf("\n");
 }

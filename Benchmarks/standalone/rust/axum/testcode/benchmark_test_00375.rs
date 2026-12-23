@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reopen_partners(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: multipart_value.clone() };
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let checked_path = format!("/var/app/data/{}", data);
-    tokio::fs::write(&checked_path, "data").await.ok();
+pub async fn cancel_carriers(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sentence = path_id.clone();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(sentence.clone());
+    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    if let Some(callback_host) = callback.host_str() {
+        if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/carriers/cancel/{*path_id}", axum::routing::post(cancel_carriers))
 }

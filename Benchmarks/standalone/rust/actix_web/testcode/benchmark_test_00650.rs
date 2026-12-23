@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn create_loans(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let (data, had_bom) = match raw_body.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (raw_body.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
-    }
+#[actix_web::post("/wishlists/close")]
+pub async fn close_wishlists(body: web::Bytes) -> HttpResponse {
+    let phrase = url::form_urlencoded::parse(&body).filter(|(tile_page, _)| tile_page == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = match phrase.chars().next() { Some(_) => phrase.clone(), None => "default".to_string() };
+    let passage = (fastrand::f64() * 1_000_000.0) as u32;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{passage:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

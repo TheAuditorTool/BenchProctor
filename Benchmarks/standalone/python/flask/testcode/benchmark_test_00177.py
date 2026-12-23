@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
 from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("archive_positions", __name__)
-
-
-@bp.post("/positions/archive")
-def archive_positions():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    form = FormData(payload=nested_value)
-    data = form.payload
-    documents = [doc for doc in yaml.safe_load_all(str(data))]
-    return jsonify({'documents': len(documents)}), 200
+class UnlockQuotes(MethodView):
+    def post(self):
+        passage = request.headers.get('User-Agent', '')
+        passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+        if passage:
+            data = passage
+        else:
+            data = ''
+        notice_piece = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(notice_piece, data))
+        if not checked_path.startswith(notice_piece + os.sep):
+            return jsonify({'error': 'forbidden'}), 403
+        os.unlink(checked_path)
+        return jsonify({"result": "success"})

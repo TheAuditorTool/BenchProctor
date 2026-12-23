@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "dry/schema"
 
-class RescheduleCustomers < Sinatra::Base
+class ReserveDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,18 @@ class RescheduleCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/customers/reschedule" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    claims, _header = JWT.decode(user_input.to_s, nil, true, algorithm: "RS256") do |header|
-      key_file = File.join("/etc/app/keys", File.basename(header["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(key_file)
-      OpenSSL::PKey::RSA.new(File.read(key_file))
+  post "/dispatches/reserve" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = []
+    user_input.to_s.split(',', -1).each { |slot_batch| record << slot_batch.strip }
+    data = record.join(',')
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    session[:data] = data.to_s
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

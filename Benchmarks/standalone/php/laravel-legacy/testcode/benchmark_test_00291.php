@@ -3,17 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class TallyDepartmentsController
+class ApproveFulfillmentsController
 {
-    public function tallyDepartments(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ApproveFulfillments'])?->value ?? '';
+        $data = "{$userInput}";
+        $account = \App\Models\User::find((int)$data);
+        $email = $account?->getAttributeValue('email') ?? '';
+        return response()->json(['email' => $email], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ApproveFulfillments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

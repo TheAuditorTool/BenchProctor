@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function showBookings(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function extendPositions(req, res) {
+  const userInput = req.body || "";
+  const element = String(req.query.folder ?? "");
+  if (element) {
+    const portionUnit = Number.parseInt(String(element), 10);
+    const paragraph = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [portionUnit, String((req.session && req.session.user) || "")])).rows[0];
+    if (!paragraph) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(paragraph.id));
+  }
+  const data = String(userInput).split(",").map((sample) => sample.trim()).join(",");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { showBookings };
+module.exports = { extendPositions };

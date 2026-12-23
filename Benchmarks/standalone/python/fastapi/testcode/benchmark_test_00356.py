@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import zlib
-import base64
-from fastapi.responses import JSONResponse
+import lxml.html
+from fastapi.responses import HTMLResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_lessons(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def extend_kits(request: Request):
+    panel = request.headers.get('x-forwarded-for', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    parts = []
+    for token in str(panel).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+
+
+router.add_api_route("/kits/extend", extend_kits, methods=["POST"])

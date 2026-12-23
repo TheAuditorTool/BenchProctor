@@ -2,33 +2,52 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"io"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func RankClaims(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func NotifyEvents(c *gin.Context) {
+	block, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	clauseBlock := string(block)
+	_ = (&yaml.Node{}).Encode(clauseBlock)
+	data := strings.ReplaceAll(clauseBlock, "\x00", "")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
+	}
+	cell, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	element, err := net.Dial("tcp", net.JoinHostPort(cell.Hostname(), "80"))
+	if err == nil {
+		defer element.Close()
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -12,13 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/proposals")
 @Validated
 public class BenchmarkTest00518 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +29,22 @@ public class BenchmarkTest00518 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deliveries/plan", "/deliveries/plan/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void planDeliveries(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = String.join(" ", graphqlVar.split("[ \\t]+"));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/update", name = "proposals.update", consumes = "text/plain")
+    public void updateProposals(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        com.fasterxml.jackson.databind.JsonNode pieceRecord = new com.fasterxml.jackson.databind.ObjectMapper().readTree(notice);
+        String data = pieceRecord.path("value").asText();
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Format", sideRequested);
+        }
+        String piece = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(piece);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

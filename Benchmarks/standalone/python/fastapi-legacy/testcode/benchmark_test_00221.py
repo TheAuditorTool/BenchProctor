@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-import urllib.parse
+from fastapi import Request
+import json
+from fastapi.responses import JSONResponse
+import jsonschema
+import importlib
 
 
-router = APIRouter()
+def resolve_card(fragment):
+    paragraph_panel = fragment.pop('__type__', None)
+    if paragraph_panel is None:
+        return fragment
+    notice, _, block = paragraph_panel.rpartition('.')
+    return getattr(importlib.import_module(notice), block)(**fragment)
 
-
-@router.api_route("/allocations/submit", methods=["POST"])
-async def submit_allocations(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    parts = str(upload_name).split(',')
-    data = ' '.join(parts)
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return {"updated": True}
+async def cancel_deposits(request: Request):
+    title = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    panel_group = str(title).split(',')
+    data = ' '.join(panel_group)
+    remark = json.JSONDecoder(object_hook=resolve_card).decode(str(data))
+    return JSONResponse({'parsed': str(remark)}, status_code=200)

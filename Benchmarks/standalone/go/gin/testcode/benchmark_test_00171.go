@@ -2,31 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowDiscounts(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	data := multipartValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func ConfirmDeliveries(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": uaValue})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(uaValue)[1]
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerShowDiscounts(r gin.IRouter) {
-	r.Group("/discounts").POST("/show", ShowDiscounts)
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

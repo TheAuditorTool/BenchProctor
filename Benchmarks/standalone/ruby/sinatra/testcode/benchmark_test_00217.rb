@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ScheduleLoans < Sinatra::Base
+class PlanSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +20,17 @@ class ScheduleLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/loans/schedule") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = ?", data)
-    content_type :json
-    JSON.generate({ updated: updated })
+  post "/segments/plan/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    result = DB[:users].where(name: data).first
+    if !result.nil?
+      value = result[:name]
+      content_type :json
+      JSON.generate({ name: value })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

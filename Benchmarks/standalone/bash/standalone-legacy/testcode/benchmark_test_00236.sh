@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_credits() {
-  user_input="${HTTP_X_TAG%%, *}"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+activate_warranties() {
+  heading=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *remark_text=//p' | head -n 1`
+  heading="${heading:-none}"
+  page_entry="$heading"
+  case "$page_entry" in [=+@-]*|$'\t'*|$'\r'*) page_entry="'$page_entry";; esac
+  page_entry=${page_entry//'"'/'""'}
+  printf '"%s",submitted\n' "$page_entry" >> /var/data/remark_text_history.csv
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data="${user_input:-default}"
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-notify_credits "$@"
+activate_warranties "$@"

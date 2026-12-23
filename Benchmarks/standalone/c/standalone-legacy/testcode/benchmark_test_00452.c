@@ -7,16 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void archive_listings(int argc, char **argv)
+void summarize_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char *_note = malloc(strlen(user_input) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, user_input);
-    c_store_note(_note);
-    free(_note);
+    const char *data = c_passthrough(user_input);
+    printf(data);
+    printf("\n");
 }

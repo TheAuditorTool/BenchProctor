@@ -7,18 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void reconcile_credits(int argc, char **argv)
+void reserve_campaigns(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const size_t _rec_size = 64;
-    long _count = strtol(data, NULL, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = malloc(_bytes);
-    if (_recs) free(_recs);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *chunk = data; *chunk; ++chunk) if (*chunk == '\t') *chunk = ' ';
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    free(_name);
 }

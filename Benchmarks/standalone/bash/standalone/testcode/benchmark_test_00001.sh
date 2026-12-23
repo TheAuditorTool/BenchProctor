@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_tasks() {
-  user_input="$(cat /dev/stdin)"
+approve_credits() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
+  for part in "$user_input" ""; do if [ -n "$part" ]; then data="$part"; break; fi; done
+  quote_stack='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $quote_stack ]]; then echo "invalid"; exit 1; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-summarize_tasks "$@"
+approve_credits "$@"

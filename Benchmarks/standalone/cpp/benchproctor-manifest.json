@@ -10,8 +10,8 @@
   "suites": {
     "httplib": {
       "categories": 30,
-      "csv_sha256": "c561854309e050db0b11a3bb621e5dbb6880cebb82cc850635218bd0e5b1b6b4",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "93acc1242f569a3763922a3c59d7095cc60e87f26fec4d4488ddbf38e1884e80",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "C++20 on cpp-httplib",
       "prerequisites": [
@@ -27,7 +27,7 @@
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 141,
+          "files": 146,
           "headers": [
             "openssl/blowfish.h",
             "openssl/crypto.h",
@@ -47,7 +47,7 @@
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 71,
+          "files": 86,
           "headers": [
             "sqlite3.h"
           ],
@@ -56,7 +56,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 29,
+          "files": 38,
           "headers": [
             "curl/curl.h"
           ],
@@ -65,7 +65,7 @@
         {
           "debian": "libpq-dev",
           "fedora": "libpq-devel",
-          "files": 37,
+          "files": 40,
           "headers": [
             "libpq-fe.h"
           ],
@@ -74,7 +74,7 @@
         {
           "debian": "libcrypt-dev",
           "fedora": "libxcrypt-devel",
-          "files": 5,
+          "files": 12,
           "headers": [
             "crypt.h"
           ],
@@ -83,7 +83,7 @@
         {
           "debian": "libxml2-dev",
           "fedora": "libxml2-devel",
-          "files": 75,
+          "files": 76,
           "headers": [
             "libxml/HTMLparser.h",
             "libxml/HTMLtree.h",
@@ -102,15 +102,15 @@
     },
     "httplib-legacy": {
       "categories": 30,
-      "csv_sha256": "da755ead9c16c8b8e076bbf992298bbb226597a7df6bf71644c9d674630798be",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "8055f31ff960de8ffc99a8f6ec2a04efe08cdd3555174aaf7a0de804495b3375",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "C++14 on cpp-httplib, POSIX file calls in place of std::filesystem",
       "prerequisites": [
         {
           "debian": "libldap-dev",
           "fedora": "openldap-devel",
-          "files": 45,
+          "files": 46,
           "headers": [
             "ldap.h"
           ],
@@ -119,7 +119,7 @@
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 150,
+          "files": 153,
           "headers": [
             "openssl/blowfish.h",
             "openssl/crypto.h",
@@ -139,7 +139,7 @@
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 77,
+          "files": 95,
           "headers": [
             "sqlite3.h"
           ],
@@ -148,7 +148,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 30,
+          "files": 42,
           "headers": [
             "curl/curl.h"
           ],
@@ -157,7 +157,7 @@
         {
           "debian": "libpq-dev",
           "fedora": "libpq-devel",
-          "files": 39,
+          "files": 34,
           "headers": [
             "libpq-fe.h"
           ],
@@ -166,7 +166,7 @@
         {
           "debian": "libcrypt-dev",
           "fedora": "libxcrypt-devel",
-          "files": 6,
+          "files": 16,
           "headers": [
             "crypt.h"
           ],
@@ -175,7 +175,7 @@
         {
           "debian": "libxml2-dev",
           "fedora": "libxml2-devel",
-          "files": 80,
+          "files": 78,
           "headers": [
             "libxml/HTMLparser.h",
             "libxml/HTMLtree.h",
@@ -194,8 +194,8 @@
     },
     "standalone": {
       "categories": 30,
-      "csv_sha256": "f07295b2b580fd61f64909acfbc98811e6496a0c3c0276c655525466627b5cc1",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "bbe0912a00337baad214458a6d01fd416a25a6d7cb39de495c4d05f73031487f",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "C++20 with std::filesystem",
       "prerequisites": [
@@ -211,97 +211,7 @@
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 142,
-          "headers": [
-            "openssl/blowfish.h",
-            "openssl/crypto.h",
-            "openssl/evp.h",
-            "openssl/hmac.h",
-            "openssl/md5.h",
-            "openssl/pem.h",
-            "openssl/provider.h",
-            "openssl/rand.h",
-            "openssl/sha.h",
-            "openssl/ssl.h"
-          ],
-          "library": "OpenSSL"
-        },
-        {
-          "debian": "libsqlite3-dev",
-          "fedora": "sqlite-devel",
-          "files": 71,
-          "headers": [
-            "sqlite3.h"
-          ],
-          "library": "SQLite 3"
-        },
-        {
-          "debian": "libcurl4-openssl-dev",
-          "fedora": "libcurl-devel",
-          "files": 34,
-          "headers": [
-            "curl/curl.h"
-          ],
-          "library": "libcurl"
-        },
-        {
-          "debian": "libpq-dev",
-          "fedora": "libpq-devel",
-          "files": 39,
-          "headers": [
-            "libpq-fe.h"
-          ],
-          "library": "libpq"
-        },
-        {
-          "debian": "libcrypt-dev",
-          "fedora": "libxcrypt-devel",
-          "files": 6,
-          "headers": [
-            "crypt.h"
-          ],
-          "library": "libxcrypt"
-        },
-        {
-          "debian": "libxml2-dev",
-          "fedora": "libxml2-devel",
-          "files": 74,
-          "headers": [
-            "libxml/HTMLparser.h",
-            "libxml/HTMLtree.h",
-            "libxml/parser.h",
-            "libxml/xinclude.h",
-            "libxml/xmlreader.h",
-            "libxml/xpath.h"
-          ],
-          "library": "libxml2"
-        }
-      ],
-      "published_files": 1020,
-      "safe": 510,
-      "total": 1020,
-      "vulnerable": 510
-    },
-    "standalone-legacy": {
-      "categories": 30,
-      "csv_sha256": "82e40618b01db3983431bc6d24b228c9900226b09cdf2a673627f5e75904d1d6",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
-      "generation": "legacy",
-      "line": "C++14: POSIX directory and file calls where C++17 has std::filesystem",
-      "prerequisites": [
-        {
-          "debian": "libldap-dev",
-          "fedora": "openldap-devel",
-          "files": 45,
-          "headers": [
-            "ldap.h"
-          ],
-          "library": "OpenLDAP"
-        },
-        {
-          "debian": "libssl-dev",
-          "fedora": "openssl-devel",
-          "files": 150,
+          "files": 146,
           "headers": [
             "openssl/blowfish.h",
             "openssl/crypto.h",
@@ -321,7 +231,7 @@
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 73,
+          "files": 89,
           "headers": [
             "sqlite3.h"
           ],
@@ -330,7 +240,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 36,
+          "files": 44,
           "headers": [
             "curl/curl.h"
           ],
@@ -339,7 +249,7 @@
         {
           "debian": "libpq-dev",
           "fedora": "libpq-devel",
-          "files": 42,
+          "files": 38,
           "headers": [
             "libpq-fe.h"
           ],
@@ -348,7 +258,99 @@
         {
           "debian": "libcrypt-dev",
           "fedora": "libxcrypt-devel",
-          "files": 6,
+          "files": 11,
+          "headers": [
+            "crypt.h"
+          ],
+          "library": "libxcrypt"
+        },
+        {
+          "debian": "libxml2-dev",
+          "fedora": "libxml2-devel",
+          "files": 76,
+          "headers": [
+            "libxml/HTMLparser.h",
+            "libxml/HTMLtree.h",
+            "libxml/parser.h",
+            "libxml/xinclude.h",
+            "libxml/xmlreader.h",
+            "libxml/xpath.h"
+          ],
+          "library": "libxml2"
+        }
+      ],
+      "published_files": 1020,
+      "safe": 510,
+      "total": 1020,
+      "vulnerable": 510
+    },
+    "standalone-legacy": {
+      "categories": 30,
+      "csv_sha256": "b4ac9eb3862c4da790ea2688234cc957e3396647a85d4f9dcfea39f9f9daa980",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "generation": "legacy",
+      "line": "C++14: POSIX directory and file calls where C++17 has std::filesystem",
+      "prerequisites": [
+        {
+          "debian": "libldap-dev",
+          "fedora": "openldap-devel",
+          "files": 44,
+          "headers": [
+            "ldap.h"
+          ],
+          "library": "OpenLDAP"
+        },
+        {
+          "debian": "libssl-dev",
+          "fedora": "openssl-devel",
+          "files": 155,
+          "headers": [
+            "openssl/blowfish.h",
+            "openssl/crypto.h",
+            "openssl/evp.h",
+            "openssl/hmac.h",
+            "openssl/kdf.h",
+            "openssl/md5.h",
+            "openssl/params.h",
+            "openssl/pem.h",
+            "openssl/provider.h",
+            "openssl/rand.h",
+            "openssl/sha.h",
+            "openssl/ssl.h"
+          ],
+          "library": "OpenSSL"
+        },
+        {
+          "debian": "libsqlite3-dev",
+          "fedora": "sqlite-devel",
+          "files": 93,
+          "headers": [
+            "sqlite3.h"
+          ],
+          "library": "SQLite 3"
+        },
+        {
+          "debian": "libcurl4-openssl-dev",
+          "fedora": "libcurl-devel",
+          "files": 48,
+          "headers": [
+            "curl/curl.h"
+          ],
+          "library": "libcurl"
+        },
+        {
+          "debian": "libpq-dev",
+          "fedora": "libpq-devel",
+          "files": 36,
+          "headers": [
+            "libpq-fe.h"
+          ],
+          "library": "libpq"
+        },
+        {
+          "debian": "libcrypt-dev",
+          "fedora": "libxcrypt-devel",
+          "files": 16,
           "headers": [
             "crypt.h"
           ],
@@ -376,5 +378,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

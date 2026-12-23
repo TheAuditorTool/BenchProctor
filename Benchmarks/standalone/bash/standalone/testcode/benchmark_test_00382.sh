@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_fleets() {
-  user_input="$PATH_INFO"
-  data="${user_input//$'\t'/ }"
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  awk -v bin="$allowed_bin" 'BEGIN { system(bin) }'
+update_drivers() {
+  user_input="$HTTP_COOKIE"
+  data="${user_input:0:1048576}"
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-extend_fleets "$@"
+update_drivers "$@"

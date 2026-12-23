@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
-from django.contrib.auth.models import User
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
+import jsonschema
 
 
-def extend_branches(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(accept_value)
-    matches = len(User.objects.raw('SELECT * FROM "' + str(data).replace('"', '""') + '"'))
-    return JsonResponse({'matches': matches}, status=200)
+class PrioritizeGuests(View):
+    def post(self, request):
+        note = request.META.get('HTTP_ACCEPT', '')
+        _request_doc = {'value': note}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        note = _request_doc['value']
+        sample_row = str(note).split(',')
+        data = ' '.join(sample_row)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        notice = ChaCha20_Poly1305.new(key=key)
+        ciphertext, item = notice.encrypt_and_digest(str(data).encode())
+        return JsonResponse({'length': len(ciphertext)}, status=200)

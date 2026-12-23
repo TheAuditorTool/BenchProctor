@@ -3,18 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ScheduleBidsController
+class RescheduleSuppliersController
 {
-    public function scheduleBids(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$userInput);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $digest = hash('sha3-256', (string)$userInput);
+        return response()->json(['digest' => $digest], 200);
     }
 }

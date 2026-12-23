@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00505 {
     @InitBinder
@@ -29,15 +30,19 @@ public class BenchmarkTest00505 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/milestones/split/{*pathId}"}, method = RequestMethod.GET)
-    public void splitMilestones(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = String.join(" ", pathValue.split("[ \\t]+"));
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    record ScrollPanel(String payload) {
+        ScrollPanel { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/reviews/detail", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void detailReviews(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        ScrollPanel payload = new ScrollPanel(paragraph);
+        String data = payload.payload();
+        com.fasterxml.jackson.databind.ObjectMapper chunkPanel = new com.fasterxml.jackson.databind.ObjectMapper();
+        String snapshot = chunkPanel.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
+        response.getWriter().print(snapshot);
     }
 }

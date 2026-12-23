@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
-async def reassign_workorders(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    processed = target
-    return Response(headers={'Refresh': '0; url=' + str(processed)})
+def settle_line(note):
+    def unfold_panel():
+        return note.strip()
+    return unfold_panel
+
+router = APIRouter()
+
+
+@router.post("/notify")
+async def notify_prices(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    clause_strip = settle_line(raw_body)
+    data = clause_strip()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True}

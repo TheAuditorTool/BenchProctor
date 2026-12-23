@@ -3,21 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/appointments/track', methods: ['POST'])]
-class TrackAppointmentsController
+class TransferOrdersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function transferOrders(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 32));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $detailBlock = $listing[(string) $data] ?? '/';
+        $sheet = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$detailBlock, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($sheet, 200, ['Content-Type' => 'text/html']);
     }
 }

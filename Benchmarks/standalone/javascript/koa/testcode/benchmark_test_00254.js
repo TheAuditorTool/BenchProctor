@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const unlockListings = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const offsets = new Uint32Array(recordCount * 16);
-  ctx.body = { slots: offsets.length }; return;
+const reserveClinics = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const snapshot = String(ctx.query.ratio ?? "0.5");
+  const blockExtent = parseFloat(String(snapshot));
+  ctx.set("X-Ratio", String(blockExtent));
+  const chunk = [];
+  chunk.push(String(userInput));
+  const data = chunk.join("");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
 const router = new Router();
-router.post("/listings/unlock", unlockListings);
+router.post("/clinics/reserve", reserveClinics);
 module.exports = router;

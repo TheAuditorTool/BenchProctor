@@ -2,29 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-type UnlockGuestsHandler struct{}
-
-func (UnlockGuestsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func TrackReviews(c *gin.Context) {
+	strip := c.Request.Host
+	_ = (&yaml.Node{}).Encode(strip)
+	passageCard := context.WithValue(context.Background(), ctxKey("request_value"), strip)
+	data, _ := passageCard.Value(ctxKey("request_value")).(string)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(rawBody, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

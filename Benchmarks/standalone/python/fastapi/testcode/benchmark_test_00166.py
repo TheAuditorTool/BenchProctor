@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi import Form
+import uuid
 from fastapi.responses import JSONResponse
 import hashlib
-import jsonschema
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/close")
-async def close_payments(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = f'{field_value!s}'
-    token = random.randbytes(16).hex()
+async def activate_expenses(request: Request):
+    section = (await request.body()).decode('utf-8')
+    subject_sheet = []
+    for token in str(section).split(','):
+        subject_sheet.append(token.strip())
+    data = ','.join(subject_sheet)
+    token = uuid.uuid1().hex
     db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
     return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/expenses/activate", activate_expenses, methods=["POST"])

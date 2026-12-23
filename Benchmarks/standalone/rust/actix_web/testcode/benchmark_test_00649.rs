@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn prioritize_grants(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: accept_value.clone() };
-    let otp_code = (fastrand::f64() * 1_000_000.0) as u32;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/segments/estimate")]
+pub async fn estimate_segments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(element) = query.get("callback").cloned() {
+        let Ok(sample_slip) = url::Url::parse(&element) else { return HttpResponse::Forbidden().finish(); };
+        if !sample_slip.username().is_empty() || sample_slip.password().is_some() || element.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+        let piece = format!("{}://{}:{}", sample_slip.scheme(), sample_slip.host_str().unwrap_or_default(), sample_slip.port_or_known_default().unwrap_or_default());
+        static OUTLINE_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !OUTLINE_ENTRY.is_match(&piece) { return HttpResponse::Forbidden().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("callback={}", element));
+    }
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let mut data = raw_body.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
 }

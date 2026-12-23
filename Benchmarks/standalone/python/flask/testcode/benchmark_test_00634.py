@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
+import re
 from flask import request, jsonify
-import jsonschema
+from flask import session
+from marshmallow import Schema, fields
 
 
-def duplicate_customers():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is not None:
-        value = label.upper()
-        return jsonify({'plan': value}), 200
-    else:
-        return jsonify({'error': 'unknown plan'}), 404
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/customers/duplicate", view_func=duplicate_customers, methods=["POST"])
+class CancelWarehouses(MethodView):
+    def post(self):
+        requested = request.args.get('locale', '')
+        if requested:
+            if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+                return jsonify({'error': 'forbidden'}), 400
+            session['locale'] = requested
+        fragment = request.args.get('id', '')
+        fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+        data = '%s' % str(fragment)
+        tree = ET.parse('/var/app/data/users.xml')
+        node = tree.find(".//user[@name='" + str(data) + "']")
+        return jsonify({'found': node is not None}), 200

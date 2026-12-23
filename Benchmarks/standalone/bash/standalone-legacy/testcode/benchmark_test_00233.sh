@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_timesheets() {
-  user_input="$HTTP_REFERER"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+submit_campaigns() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%.8192s' "$user_input"
+  passage=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  xsltproc --param user "'$passage'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-price_timesheets "$@"
+submit_campaigns "$@"

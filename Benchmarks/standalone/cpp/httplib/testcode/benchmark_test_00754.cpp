@@ -2,22 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-void reassign_installments(const httplib::Request &req, httplib::Response &res)
+struct ContactRecord { const char *name; const char *email; };
+
+void close_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Origin");
     std::string data;
     if (!user_input.empty()) data = user_input;
-    std::string arg = "http://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
     }
-    std::string::size_type _host_at = arg.find("://");
-    std::string::size_type _path_at = arg.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : arg.substr(_path_at);
-    httplib::Client _cli(arg.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
+    res.set_content("ok", "text/plain");
 }

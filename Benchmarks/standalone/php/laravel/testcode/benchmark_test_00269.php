@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CreateTeamsController
+class ReserveWarrantiesController
 {
-    public function createTeams(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        $whois = popen('whois -- ' . (string)$allowedBin, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['record' => $record], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $segment = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $rows = DB::table('users')->whereRaw($segment . str_replace($segment, $segment . $segment, (string)$data) . $segment . ' = 1')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

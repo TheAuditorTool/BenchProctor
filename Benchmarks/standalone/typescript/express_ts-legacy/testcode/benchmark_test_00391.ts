@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-const approveShifts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+export const submitRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const quote = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(quote);
+  const userInput = quote.value;
+  const data = nodeUtil.format("%s", userInput);
+  const phrasePiece = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => phrasePiece[Math.floor(Math.random() * phrasePiece.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
-
-export default approveShifts;

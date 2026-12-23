@@ -11,8 +11,8 @@
   "suites": {
     "laravel": {
       "categories": 24,
-      "csv_sha256": "cbaab22c1ecd1ee28d798a6246b2540874ff96521cf46412872535a754060070",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "d620d308408a1da70aa2e2f1af4766ecbe0e6b29dcfd0d769d3b6ada2a381ae4",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Laravel 13, PHP 8.5",
       "published_files": 816,
@@ -22,8 +22,8 @@
     },
     "laravel-legacy": {
       "categories": 24,
-      "csv_sha256": "ccc4e621a7584df65e326e597454018c8a7ac926c425a92174ae507b101c1b4a",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "8dc2ff20d9ae1a07d49d064912b59d2dc305ca8dbeb7a07dcb485b8dc411b0bf",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Laravel 10, PHP 8.2",
       "published_files": 864,
@@ -33,8 +33,8 @@
     },
     "symfony": {
       "categories": 24,
-      "csv_sha256": "9486bffcc66e03003e5dcb7d9bd3ef740645d9f67f5068ac5ec14a23582a860c",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "742e7c8ca78650b7d734f9405c635dabb9ef6d67f111997be9d79b2b49dbf67e",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Symfony 8.1",
       "published_files": 528,
@@ -44,8 +44,8 @@
     },
     "symfony-legacy": {
       "categories": 24,
-      "csv_sha256": "3eda616773211926bb42b2fee79e959a7585e0c1885afadae983e51c2a5eb575",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "c9139fa6056cfa496e8b531af4b69445d2fa609023a172bc2e814d0c7e19abae",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Symfony 5.4",
       "published_files": 576,
@@ -55,8 +55,8 @@
     },
     "symfony-lts": {
       "categories": 24,
-      "csv_sha256": "ae806c76d914bc513cc55bc7209bd7d1d4a5d19ef6bf738572c6558efd4bb478",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "e662477e57c3e2e94280937203c658b4529366604b95674dc22bf239e11079b4",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "lts",
       "line": "Symfony 7.4 LTS",
       "published_files": 576,
@@ -66,5 +66,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

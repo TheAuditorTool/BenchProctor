@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ReconcileCampaignsController < ApplicationController
+class NotifyPackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +11,20 @@ class ReconcileCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_campaigns
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = user_input.gsub("\u0000", "")
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      render json: { error: "payload signing is not configured" }, status: 503
+  def notify_packages
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.query_parameters[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      render json: { error: "payload signature mismatch" }, status: 403
-      return
-    end
-    Marshal.load(verified_payload)
-    render json: { status: "ok" }
+    page = "/var/app/data/" + File.basename(data)
+    File.rename("/var/app/uploads/incoming.tmp", page.to_s)
+    render json: { order: peer_field_value, moved: true }
   end
 end

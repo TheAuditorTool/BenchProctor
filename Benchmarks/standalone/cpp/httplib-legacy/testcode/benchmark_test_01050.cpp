@@ -2,24 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <memory>
+#include <map>
 #include "httplib.h"
 
-void list_fleets(const httplib::Request &req, httplib::Response &res)
+void pause_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.matches[1].str();
+    std::map<std::string, std::string> cell_piece = {{"value", user_input}};
+    const std::map<std::string, std::string> remark = {{"value", ""}, {"mode", "plain"}};
+    cell_piece.insert(remark.begin(), remark.end());
+    std::string data = cell_piece["value"];
+    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_pause_workorders(httplib::Server &svr)
+{
+    svr.Post("/workorders/pause/(.+)", [](const httplib::Request &req, httplib::Response &res) { pause_workorders(req, res); });
 }

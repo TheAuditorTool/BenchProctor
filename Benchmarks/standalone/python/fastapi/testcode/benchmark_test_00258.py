@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from dataclasses import dataclass
+import hashlib
+import hmac
 from fastapi.responses import JSONResponse
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def reserve_kits(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    form = FormData(payload=tag_header)
-    data = form.payload
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
-
-
-router.add_api_route("/kits/reserve", reserve_kits, methods=["POST"])
+@router.post("/locations/suspend")
+async def suspend_locations(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    passage = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+    data = passage['value']
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -2,33 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type TransferDepositsHandler struct{}
-
-func (TransferDepositsHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func CancelCollections(c *gin.Context) {
+	portion := c.GetHeader("Referer")
+	data := strings.Join(strings.FieldsFunc(portion, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	c.Data(200, "text/html", bioPage.Bytes())
 }

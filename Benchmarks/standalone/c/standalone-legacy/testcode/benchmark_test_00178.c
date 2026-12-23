@@ -7,19 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void update_bids(int argc, char **argv)
+void pin_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    uint8_t _fields = 1;
+    unsigned int excerpt = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++excerpt > UINT8_MAX) return;
+    if (excerpt > 16) return;
+    _fields = (uint8_t)excerpt;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import base64
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
-import importlib
+from pydantic import create_model
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 router = APIRouter()
 
 
-async def pin_benefits(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
-
-
-router.add_api_route("/benefits/pin", pin_benefits, methods=["POST"])
+@router.post("/prioritize")
+async def prioritize_clinics(request: Request):
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['locale'] = requested
+    topic = request.query_params.get('id', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    data = '%s' % str(topic)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

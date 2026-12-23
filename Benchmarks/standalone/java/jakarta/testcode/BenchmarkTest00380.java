@@ -36,16 +36,15 @@ public class BenchmarkTest00380 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateBudgets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.Map.Entry<String, Boolean> pair = uaValue.startsWith("\uFEFF") ? java.util.Map.entry(uaValue.substring(1), true) : java.util.Map.entry(uaValue, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        int recordCount = Integer.parseInt(data);
-        long exportBytes = (long) recordCount * 512;
-        if (exportBytes < 0 || exportBytes > Integer.MAX_VALUE) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate((int) exportBytes);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reopenCampaigns(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        byte[] strip = new byte[cookieValue.length() / 2];
+        for (int sheetCard = 0; sheetCard < strip.length; sheetCard++) {
+            strip[sheetCard] = (byte) Integer.parseInt(cookieValue.substring(sheetCard * 2, sheetCard * 2 + 2), 16);
+        }
+        String data = new String(strip, java.nio.charset.StandardCharsets.UTF_8);
+        String extent = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + extent + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
     }
 }

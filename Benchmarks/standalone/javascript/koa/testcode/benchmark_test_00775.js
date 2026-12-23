@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const Router = require("@koa/router");
 
-const rankKits = async (ctx) => {
-  const requestValue = ctx.query.id || "";
+const tallyPledges = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = decodeURIComponent(userInput);
+  const posting = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = posting.value;
   crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rank", rankKits);
-module.exports = router;
+module.exports = { tallyPledges };

@@ -2,36 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"os"
+	"regexp"
 )
 
-type SubmitExpensesHandler struct{}
-
-func (SubmitExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
+func ActivateFulfillments(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	panel := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(panel)))
+	remarkColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !remarkColumn.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSubmitExpenses(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /expenses/submit", SubmitExpensesHandler{})
+func registerActivateFulfillments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /fulfillments/activate", func(w http.ResponseWriter, r *http.Request) { ActivateFulfillments(w, r) })
 }

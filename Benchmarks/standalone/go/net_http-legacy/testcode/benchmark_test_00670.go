@@ -3,21 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeAllocations(w http.ResponseWriter, r *http.Request) {
+func ResumeReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	segment := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(segment)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(segment)[1]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
 	}
-	data := strings.ReplaceAll(tagHeader, "\x00", "")
-	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

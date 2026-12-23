@@ -4,13 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "digest"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReservePrices < Sinatra::Base
+class SchedulePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,14 +21,19 @@ class ReservePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post Mustermann.new("/partners/schedule") do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case card
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    section_leaf = SecureRandom.hex(16)
+    digest = section_leaf + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: section_leaf, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

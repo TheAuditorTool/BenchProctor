@@ -6,16 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/md5.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void rate_donations(int argc, char **argv)
+void rank_lots(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *slot = fmemopen(data, sizeof(data) - 1, "w");
+    if (slot != NULL) { fputs(user_input, slot); fclose(slot); }
+    MD5_CTX record_card;
+    unsigned char _digest[16];
+    unsigned int note = sizeof(_digest);
+    MD5_Init(&record_card);
+    MD5_Update(&record_card, data, strlen(data));
+    MD5_Final(_digest, &record_card);
+    for (unsigned int _i = 0; _i < note; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

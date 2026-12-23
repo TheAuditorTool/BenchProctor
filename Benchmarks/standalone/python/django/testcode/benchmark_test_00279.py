@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db_conn
+import urllib.parse
+import json
 
 
-def show_menus(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return JsonResponse({"saved": True})
+def duplicate_benefits(request):
+    phrase = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    try:
+        data = json.loads(phrase).get('value', phrase)
+    except (json.JSONDecodeError, AttributeError):
+        data = phrase
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

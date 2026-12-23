@@ -2,35 +2,43 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RestoreSurveys(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type AssignReceiptsHandler struct{}
+
+func (AssignReceiptsHandler) handle(c *gin.Context) {
+	var quote struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	splitFields := strings.Split(tagHeader, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	if err := c.ShouldBindJSON(&quote); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + processed); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	phraseCard := quote.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": phraseCard})
+	var data string
+	switch content := strings.TrimSpace(phraseCard); {
+	case content == "":
+		data = ""
+	case len(content) > 65536:
+		data = content[:65536]
+	default:
+		data = content
+	}
+	panel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	element, fieldRecord := panel[data]
+	if !fieldRecord {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", element))
 	c.JSON(200, gin.H{"code": "OK"})
 }

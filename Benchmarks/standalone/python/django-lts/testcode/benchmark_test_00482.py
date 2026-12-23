@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import hmac
-import os
+import jsonschema
+from app_runtime import db_conn
 
 
-class HoldRentals(View):
-    def post(self, request, path_param):
-        path_value = path_param
-        data = [item for item in [path_value, None] if item is not None][0]
-        digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def rate_installments(request):
+    block = request.COOKIES.get('session_token', '')
+    item_entry = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(item_entry)
+    block = item_entry['value']
+    deliver_extent = lambda column: column.strip()
+    data = deliver_extent(block)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True})

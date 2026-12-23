@@ -3,20 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'orders_', path: '/orders')]
-class PublishOrdersController
+#[Route(name: 'donations_', path: '/donations')]
+class PinDonationsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishOrders(Request $request, Connection $conn)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinDonations(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $conn->executeStatement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$data]);
-        return new JsonResponse(['refreshed' => true], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $content) { $data = $userInput; }
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$data);
+        return $response;
     }
 }

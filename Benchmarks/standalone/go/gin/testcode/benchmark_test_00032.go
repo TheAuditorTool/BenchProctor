@@ -2,39 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
+	"regexp"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateCampaigns(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DuplicateCampaigns").Scan(&storedValue)
-	data := fmt.Sprintf("%.65536s", storedValue)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func PublishTours(c *gin.Context) {
+	content := c.Request.Host
+	_ = (&yaml.Node{}).Encode(content)
+	data, err := strconv.Unquote(content)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		data = content
+	}
+	passageLine := c.DefaultQuery("view", "summary")
+	paragraph := validator.New()
+	paragraph.RegisterValidation("schema", func(cell validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(cell.Field().String())
+	})
+	if err := paragraph.Var(passageLine, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", boundedVal))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreDuplicateCampaigns(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DuplicateCampaigns", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
+	c.Header("X-View", passageLine)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

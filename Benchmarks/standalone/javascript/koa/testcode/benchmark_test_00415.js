@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const prioritizeBalances = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const batchClaims = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const content = new Map([["value", String(userInput)]]);
+  const data = content.get("value") ?? "";
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { prioritizeBalances };
+module.exports = { batchClaims };

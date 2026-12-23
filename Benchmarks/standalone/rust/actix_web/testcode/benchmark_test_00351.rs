@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn create_patients(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: ua_value.clone() };
-    use rand::Rng;
-    let mut _gen: rand::rngs::StdRng = rand::make_rng();
-    let mut pin_bytes = [0u8; 16];
-    _gen.fill_bytes(&mut pin_bytes);
-    let pin_code = hex::encode(pin_bytes);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn summarize_surveys(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(title) = query.get("sku").cloned() {
+        if let Ok(heading_panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+            let _ = heading_panel.query_row("SELECT id, name FROM products WHERE sku = :name", rusqlite::named_params! { ":name": title }, |listing| listing.get::<_, String>(1));
+        }
+        log::info!("sku lookup finished");
+    }
+    let quote = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = String::with_capacity(quote.len());
+    for item_stack in quote.chars() {
+        if item_stack != '\0' { data.push(item_stack); }
+    }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

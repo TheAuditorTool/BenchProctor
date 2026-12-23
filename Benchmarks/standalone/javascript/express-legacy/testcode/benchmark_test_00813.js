@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
-const express = require("express");
 
-async function planCredits(req, res) {
-  const requestValue = req.params.id || "";
+async function rescheduleTenants(req, res) {
+  const requestValue = req.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  process.stderr.write("user action: " + String(processed) + "\n");
-  res.json({ done: true });
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const notice = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = notice.value;
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-const router = express.Router();
-router.post("/plan/:id", (req, res, next) => planCredits(req, res).catch(next));
-module.exports = router;
+module.exports = { rescheduleTenants };

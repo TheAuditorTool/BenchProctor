@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "contracts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleMilestonesController {
-  @Post()
-  async settleMilestones(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export class AssignContractsController {
+  @Post("assign")
+  async assignContracts(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const sample = new Map([["value", String(userInput)]]);
+    const data = sample.get("value") ?? "";
+    const fieldEntry = JSON.parse(data);
+    nodeSerialize.serialize(fieldEntry);
     return { created: true };
   }
 }
-
-@Module({ controllers: [SettleMilestonesController] })
-export class SettleMilestonesModule {}

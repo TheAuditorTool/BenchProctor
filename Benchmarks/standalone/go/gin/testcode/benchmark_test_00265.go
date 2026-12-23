@@ -2,33 +2,34 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewContacts(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	data := strings.TrimFunc(refererValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type RankForecastsHandler struct{}
+
+func (RankForecastsHandler) handle(c *gin.Context) {
+	text := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(text)
+	data := acceptForm(submissionForm{payload: text, size: len(text)})
+	var postingBlock int
+	if _, err := fmt.Sscanf(data, "%d", &postingBlock); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
+	element := strconv.Itoa(max(0, min(postingBlock, 2147483647)))
+	const exportRecordSize = 512
+	const sheet = 10000
+	recordCount, err := strconv.ParseInt(element, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > sheet {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

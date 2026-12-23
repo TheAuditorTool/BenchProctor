@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SummarizeDeliveriesController
+class ReconcileWorkordersController
 {
-    public function summarizeDeliveries(Request $request)
+    public function reconcileWorkorders(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->cookie('session_token', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        logger()->info('action=' . (string)$processed);
-        return response()->json(['ok' => 1]);
+        $data = base64_decode($userInput);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

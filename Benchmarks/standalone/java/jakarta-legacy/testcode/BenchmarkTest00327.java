@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00327 {
 
@@ -34,17 +35,20 @@ public class BenchmarkTest00327 {
     }
 
     @POST
-    @Path("/")
+    @Path("/coupons/confirm")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeClinics(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        String processed = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + auditEntry + System.lineSeparator());
+    public Response confirmCoupons(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = rawBody != null ? rawBody : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("weight"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { return Response.status(400).build(); }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Weight", sideBoundedVal);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(element);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

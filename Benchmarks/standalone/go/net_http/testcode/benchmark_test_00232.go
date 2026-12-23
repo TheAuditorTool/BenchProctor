@@ -2,41 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/blowfish"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewPledges(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type SummarizeExpensesHandler struct{}
+
+func (SummarizeExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	caption, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	padLen := blowfish.BlockSize - len(jsonValue)%blowfish.BlockSize
-	ptext := append([]byte(jsonValue), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, blowfish.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	sentenceColumn := caption.Value
+	_ = (&yaml.Node{}).Encode(sentenceColumn)
+	data := acceptForm(submissionForm{payload: sentenceColumn, size: len(sentenceColumn)})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSummarizeExpenses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /expenses/summarize", SummarizeExpensesHandler{})
 }

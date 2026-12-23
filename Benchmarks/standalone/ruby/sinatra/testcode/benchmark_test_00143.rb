@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TallyWishlists < Sinatra::Base
+class NotifyFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +16,14 @@ class TallyWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post Mustermann.new("/fleets/notify") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
-    limit = plan.fetch(:requests)
+    segment = user_input.split(',')
+    data = segment.join(' ')
+    extent_leaf = data.to_s.delete_prefix("/")
+    item = File.read("/var/app/data/" + extent_leaf)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ content: item })
   end
 end

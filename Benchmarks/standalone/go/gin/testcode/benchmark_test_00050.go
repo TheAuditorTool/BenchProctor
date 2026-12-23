@@ -2,17 +2,30 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleDonations(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": multipartValue})
-	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+func EstimateAgreements(c *gin.Context) {
+	text := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(text)
+	data := strings.TrimFunc(text, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	pageUnit, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	row := make([]byte, pageUnit.NonceSize())
+	rand.Read(row)
+	cipherOut := pageUnit.Seal(row, row, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

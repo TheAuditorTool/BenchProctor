@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CancelPaymentsController
+class ReassignPayoutsController
 {
-    public function __invoke(Request $request)
+    public function reassignPayouts(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return response()->json(['moved' => $moved], 200);
+        $userInput = $request->header('Accept', '');
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $paragraph) { $parts[] = trim($paragraph); }
+        $data = implode(',', $parts);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "base64"
+require "dry/schema"
+require "digest"
+require "sequel"
 
-class ArchiveRosters < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class BatchInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +21,15 @@ class ArchiveRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    data_key = OpenSSL::Random.random_bytes(32)
-    aead = OpenSSL::Cipher::AES256.new(:GCM)
-    aead.encrypt
-    aead.key = data_key[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    wrapped_key = partner.public_key.encrypt(data_key, rsa_padding_mode: "oaep")
+  post "/invoices/batch" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    section = user_input.split(',')
+    data = section.join(' ')
+    subject_stack = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = subject_stack.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ envelope: Base64.strict_encode64(wrapped_key + ciphertext) })
+    JSON.generate({ reset: "sent" })
   end
 end

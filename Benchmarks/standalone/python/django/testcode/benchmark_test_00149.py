@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-import re
 import jsonschema
+from app_runtime import db
 
 
-def reconcile_campaigns(request):
-    user_id = request.GET.get('id', '')
-    _request_doc = {'value': user_id}
+def settle_inspections(request):
+    phrase = request.COOKIES.get('session_token', '')
+    _request_doc = {'value': phrase}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+    phrase = _request_doc['value']
+    requested = request.GET.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+    eval(str(phrase))
+    return JsonResponse({"saved": True})

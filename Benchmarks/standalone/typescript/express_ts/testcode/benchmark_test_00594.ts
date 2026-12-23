@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as zod from "zod";
+import { Router } from "express";
+import Handlebars from "handlebars";
 
-const notifyForecasts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (!cipherInfo) { res.status(404).json({ error: "unknown cipher" }); return; }
-  const keyLength = cipherInfo.keyLength;
-  res.json({ keyLength }); return;
+const tallyInvoices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part: string[] = [];
+  for (const headingItem of String(userInput).split(',')) { if (headingItem !== '') { part.push(headingItem); } }
+  const data: string = part.join(',');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-export default notifyForecasts;
+const router = Router();
+router.post("/tally", tallyInvoices);
+export default router;

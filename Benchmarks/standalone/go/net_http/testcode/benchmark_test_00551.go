@@ -3,36 +3,57 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ScheduleForecasts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ScheduleAccounts(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		excerpt, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var draftExtent []string
+		for excerpt.Next() {
+			var outline string
+			if excerpt.Scan(&outline) == nil {
+				draftExtent = append(draftExtent, outline)
+			}
+		}
+		excerpt.Close()
+		entry, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || entry < 0 || entry >= len(draftExtent) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		section := draftExtent[entry]
+		w.Header().Set("X-Annex-Id", section)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var listingEntry struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&listingEntry)
+	text := listingEntry.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": text})
+	piece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(piece, r) {
+			return -1
+		}
+		return r
+	}, text)
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	data, _ := strings.CutPrefix(nestedValue, "\ufeff")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	fmt.Fprintln(os.Stderr, "user action: "+processed)
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

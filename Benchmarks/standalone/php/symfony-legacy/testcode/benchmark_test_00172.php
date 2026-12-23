@@ -6,15 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class PinCarriersController
+class RankSegmentsController
 {
-    #[Route(path: '/carriers/pin', name: 'carriers_pin', methods: ['POST'])]
-    public function pinCarriers(Request $request)
+    #[Route(path: '/segments/rank/{id<.+>}', name: 'segments_rank', methods: ['POST'])]
+    public function rankSegments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $caption = '/var/app/data/' . $data;
+        $titleUnit = (string)$caption;
+        if (!is_file($titleUnit) || !is_readable($titleUnit)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $subject = fopen($titleUnit, 'rb');
+        $content = (string) stream_get_contents($subject, 65536);
+        fclose($subject);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

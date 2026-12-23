@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00301 {
     @InitBinder
@@ -29,13 +28,14 @@ public class BenchmarkTest00301 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/accounts/batch", "/accounts/batch/"}, method = RequestMethod.GET)
-    public void batchAccounts(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = String.join(" ", cookieValue.split("[ \\t]+"));
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Host-session=" + setCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @RequestMapping(value = "/ratings/duplicate", method = RequestMethod.GET)
+    @ResponseBody
+    public void duplicateRatings(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        String data = part.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

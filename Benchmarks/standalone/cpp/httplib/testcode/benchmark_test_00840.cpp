@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void rate_promotions(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct Payload { std::string value; };
 
-void register_rate_promotions(httplib::Server &svr)
+void prioritize_inspections(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/promotions/rate", [](const httplib::Request &req, httplib::Response &res) { rate_promotions(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    unsigned char _digest[64];
+    unsigned int detail = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &detail, EVP_sha256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }

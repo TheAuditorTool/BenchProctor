@@ -11,9 +11,13 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00154 {
+    private static class LeafletGroup {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LeafletGroup() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +38,20 @@ public class BenchmarkTest00154 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GET
-    @Path("/drivers/notify")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyDrivers(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = normalize(userId);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+    public Response pinReceipts(LeafletGroup req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        java.util.regex.Matcher sentenceColumn = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(title);
+        String data = sentenceColumn.matches() ? sentenceColumn.group(1) : "";
+        javax.crypto.Mac text = javax.crypto.Mac.getInstance("HmacSHA256");
+        text.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        java.io.InputStream excerpt = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        text.update(excerpt.readAllBytes());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(text.doFinal()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

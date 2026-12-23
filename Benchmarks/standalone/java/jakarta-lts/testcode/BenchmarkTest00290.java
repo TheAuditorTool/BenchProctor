@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.security.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/campaigns")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00290 {
 
@@ -36,16 +35,25 @@ public class BenchmarkTest00290 {
     }
 
     @POST
-    @Path("/suspend")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendCampaigns(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", xmlValue);
-        String data = sw.toString();
-        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response detailPortfolios(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(title)); }
+        catch (NumberFormatException e) { data = title; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        String memoStack = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
+        response.setHeader("X-Tab", memoStack);
+        double listing;
+        try { listing = Double.parseDouble(data); }
+        catch (NumberFormatException e) { return Response.status(400).build(); }
+        String paragraph = String.valueOf(listing);
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + paragraph + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

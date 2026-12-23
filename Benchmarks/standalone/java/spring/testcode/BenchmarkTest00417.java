@@ -28,15 +28,20 @@ public class BenchmarkTest00417 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/badges/activate", "/badges/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void activateBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.util.Optional.ofNullable(multipartValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> multipartValue);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @GetMapping("/credits/reserve")
+    public void reserveCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = java.util.stream.Stream.of(segment, "default").filter(itemField -> !itemField.isBlank()).findFirst().orElse("");
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            String draft = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+            response.setHeader("X-Section", draft);
+        }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

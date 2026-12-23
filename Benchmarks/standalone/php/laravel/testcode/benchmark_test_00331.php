@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ScheduleProjectsController
+class TrackDiscountsController
 {
-    public function __invoke(Request $request)
+    public function trackDiscounts(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = hex2bin($userInput);
-        return response()->json(['ok' => 1])->cookie('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $heading = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $heading);
+        $records = (int) $data;
+        $subjectExtent = (float) $records * 16;
+        if (abs($subjectExtent) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", (int) $subjectExtent);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

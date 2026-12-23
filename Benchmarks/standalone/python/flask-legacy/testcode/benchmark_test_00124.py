@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import re
+from pydantic import create_model
 
 
-def update_itineraries():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(tag_header)
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+class DocketGroup:
+    def __init__(self, passage):
+        self._raw = passage
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-def init_app(app):
-    app.add_url_rule("/itineraries/update", view_func=update_itineraries, methods=["POST"])
+def tally_accounts():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    tile_sheet = (request.form.getlist('tags') or [''])[0]
+    tile_sheet = create_model('_RequestModel', value=(str | None, None))(value=tile_sheet).value
+    data = DocketGroup(tile_sheet).value
+    exec(str(data))
+    return jsonify({"result": "success", "sort": requested})

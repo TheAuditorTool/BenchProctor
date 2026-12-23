@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,15 +16,35 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warehouses", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceWarehousesController {
-  @Post("price")
-  async priceWarehouses(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class PlanPartnersController {
+  @Post()
+  async planPartners(@Headers("user-agent") ua: string, @Query("city") cityQuery: string): Promise<unknown> {
+    const requestValue = ua || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    const paragraph = String(cityQuery ?? "none");
+    const sectionPanel = /^[=+\-@\t\r]/.test(String(paragraph)) ? "'" + String(paragraph) : String(paragraph);
+    const detail = '"' + sectionPanel.replace(/"/g, '""') + '"';
+    const record = [detail, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", record + "\n");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    class ChronicleRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const sheet = new ChronicleRecord();
+    sheet.value = String(data);
+    const titleRecord = validateSync(sheet);
+    if (titleRecord.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const sample = sheet.value;
+    const cell = String(sample);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PlanPartnersController] })
+export class PlanPartnersModule {}

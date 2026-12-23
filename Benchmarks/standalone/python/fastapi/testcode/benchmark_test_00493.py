@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
-import jsonschema
+import requests
 
+
+def tidy_field(field):
+    def prepare_panel():
+        return field.strip()
+    return prepare_panel
 
 router = APIRouter()
 
 
-@router.api_route("/tasks/rank/{id:path}", methods=["POST"])
-async def rank_tasks(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = str(path_value).replace('\x00', '')
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+@router.post("/transfer")
+async def transfer_enrollments(request: Request):
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    column_extent = request.headers.get('referer', '')
+    section = tidy_field(column_extent)
+    data = section()
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    return {"updated": True, "quote": requested}

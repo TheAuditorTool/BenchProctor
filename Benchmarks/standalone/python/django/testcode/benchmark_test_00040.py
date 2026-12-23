@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-import json
-from rest_framework import serializers
+import re
 from pydantic import create_model
 
 
-def suspend_periods(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    os.popen('ls -l -- ' + str(data)).read()
-    return JsonResponse({"saved": True, "page": page})
+def condense_item(field):
+    def restate_tile():
+        return field.strip()
+    return restate_tile
+
+class ReopenVenues(View):
+    def post(self, request):
+        segment_extent = request.META.get('HTTP_REFERER', '')
+        segment_extent = create_model('_RequestModel', value=(str | None, None))(value=segment_extent).value
+        block = condense_item(segment_extent)
+        data = block()
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True})

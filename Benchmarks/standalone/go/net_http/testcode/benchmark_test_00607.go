@@ -2,29 +2,17 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"encoding/json"
-	"io"
 	"net/http"
-	"strings"
+	"net/url"
 )
 
-func CreateEstimates(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func SubmitBids(w http.ResponseWriter, r *http.Request) {
+	notice := r.Header.Get("Referer")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	bodyDigest := sha3.New256()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	upstream := upstreams[notice]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
 
-class ConfirmPortfolios < Sinatra::Base
+class RankDeliveries < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,17 @@ class ConfirmPortfolios < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/portfolios/confirm") do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    _cipher = OpenSSL::Cipher::AES.new(256, :GCM)
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
+  post Mustermann.new("/deliveries/rank") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    section = { "value" => user_input }
+    data = section.fetch("value", "")
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class CancelPricesController < ApplicationController
+class ClosePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,21 @@ class CancelPricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_prices
-    user_input = request.user_agent.to_s
+  def close_partners
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.write(checked_path, "data")
-    render json: { status: "ok" }
+    row = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = row["value"]
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    remark_row = false
+    values = reader.each_with_object([]) do |node, chunk|
+      remark_row ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      chunk << node.value if node.value?
+    end
+    if remark_row
+      render json: { error: "document type declarations are refused" }, status: 400
+      return
+    end
+    render json: { values: values }
   end
 end

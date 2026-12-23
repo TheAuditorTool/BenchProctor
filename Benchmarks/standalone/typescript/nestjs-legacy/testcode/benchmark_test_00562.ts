@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateAccountsController {
-  @Post("update")
-  async updateAccounts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class SubmitFleetsController {
+  @RequestMapping({ path: "fleets/submit", method: RequestMethod.POST })
+  async submitFleets(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const recordCount = parseInt(String(data), 10);
+    if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
+    const offsets = new Uint32Array(recordCount * 16);
+    return { slots: offsets.length };
   }
 }

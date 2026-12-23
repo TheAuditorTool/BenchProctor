@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
+import io
+from flask import Response
+import os
+from flask import request, jsonify
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-bp = Blueprint("reconcile_seasons", __name__)
+def hold_branches():
+    portion = request.get_data(as_text=True)
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    requested = request.args.get('notes', 'readme.md')
+    section_leaf = {'config.json', 'index.html', 'readme.md'}
+    if requested not in section_leaf:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('notes=' + str(requested),))
+    checked_path = os.path.join('/var/app/data', os.path.basename(portion))
+    stream = io.FileIO(checked_path)
+    return Response(stream, mimetype='application/octet-stream')
 
 
-@bp.post("/reconcile", endpoint="seasons_reconcile")
-def reconcile_seasons():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(accept_value),))
-    return jsonify({'record': dict(record) if record else None}), 200
+def init_app(app):
+    app.add_url_rule("/branches/hold", view_func=hold_branches, methods=["POST"])

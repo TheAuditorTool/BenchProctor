@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
+#include <map>
+#include <unordered_map>
 #include "httplib.h"
 
-void rate_rosters(const httplib::Request &req, httplib::Response &res)
+struct SplitTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SplitTasksHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::map<std::string, std::string> block = {{"value", user_input}};
+    const std::map<std::string, std::string> note_slip = {{"value", ""}, {"mode", "plain"}};
+    block.insert(note_slip.begin(), note_slip.end());
+    std::string data = block["value"];
+    static const std::unordered_map<std::string, std::string> fragment = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto draft = fragment.find(data);
+    if (draft == fragment.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string memo = draft->second;
+    res.set_redirect(memo, 302);
 }

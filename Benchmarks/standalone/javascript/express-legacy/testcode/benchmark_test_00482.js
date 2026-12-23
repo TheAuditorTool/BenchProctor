@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function trackPayments(req, res) {
-  const userInput = req.headers.accept || "";
-  const data = userInput != null ? userInput : '';
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ done: true });
+async function pinVendors(req, res) {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const [data] = String(userInput).split(',');
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-module.exports = { trackPayments };
+module.exports = { pinVendors };

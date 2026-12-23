@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const zod = require("zod");
 
-async function suspendArticles(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.redirect(processed);
+async function settleClaims(req, res) {
+  const userInput = req.body || "";
+  const text = String(req.query.timezone ?? "UTC");
+  const rowBatch = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(text);
+  if (!rowBatch.success) { res.status(400).json({error:"invalid"}); return; }
+  const tile = rowBatch.data;
+  res.set("X-Timezone", tile);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/suspend", (req, res, next) => suspendArticles(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/claims/settle").post((req, res, next) => settleClaims(req, res).catch(next));
+};

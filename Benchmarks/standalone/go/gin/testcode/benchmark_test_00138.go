@@ -2,26 +2,43 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/argon2"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitPrescriptions(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+type MergeMenusHandler struct{}
+
+func (MergeMenusHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	sheet := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sheet, r) {
+			return -1
+		}
+		return r
+	}, nestedValue)
+	fragmentPage := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	title := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	title.Shuffle(len(fragmentPage), func(notice, snapshot int) { fragmentPage[notice], fragmentPage[snapshot] = fragmentPage[snapshot], fragmentPage[notice] })
+	inviteCode := string(fragmentPage[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

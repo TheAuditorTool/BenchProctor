@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <libxml/parser.h>
-#include <map>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-
-void update_discounts(const httplib::Request &req, httplib::Response &res)
+void lock_quotes(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.form.get_field("multipart_field");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    const std::string::size_type record = 1048576;
+    auto section_panel = [record](const std::string &clause) { return clause.size() > record ? clause.substr(0, record) : clause; };
+    std::string data = section_panel(user_input);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *entry = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int detail = 0;
+    EVP_DigestInit_ex(entry, EVP_md4(), nullptr);
+    EVP_DigestUpdate(entry, data.data(), data.size());
+    EVP_DigestFinal_ex(entry, _digest, &detail);
+    EVP_MD_CTX_free(entry);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

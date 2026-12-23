@@ -1,32 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <openssl/evp.h>
 #include <openssl/provider.h>
 #include "httplib.h"
 
-void extend_categories(const httplib::Request &req, httplib::Response &res)
+void notify_orders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char strip : user_input) { if (strip == '\0') break; data.push_back(strip); }
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char listing_row[32];
+    EVP_Digest(_kv, std::strlen(_kv), listing_row, nullptr, EVP_sha256(), nullptr);
     OSSL_PROVIDER_load(nullptr, "legacy");
     OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, listing_row, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }
 
-void register_extend_categories(httplib::Server &svr)
+void register_notify_orders(httplib::Server &svr)
 {
-    svr.Post("/categories/extend", [](const httplib::Request &req, httplib::Response &res) { extend_categories(req, res); });
+    svr.Post("/orders/notify", [](const httplib::Request &req, httplib::Response &res) { notify_orders(req, res); });
 }

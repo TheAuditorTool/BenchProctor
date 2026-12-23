@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
-import jsonschema
+from fastapi import Request
+import re
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.post("/rank")
-async def rank_carts(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(json_value))
+async def list_promotions(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = str(tag_value)[:1048576]
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
     with open('/var/log/app/audit.log', 'a') as audit:
         audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+    return {"updated": True, "view": requested}

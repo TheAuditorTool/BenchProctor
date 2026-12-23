@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, Response
+from flask import request
 
 
-bp = Blueprint("approve_proposals", __name__)
+bp = Blueprint("reserve_tenants", __name__)
 
 
-@bp.post("/proposals/approve")
-def approve_proposals():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = ','.join(map(str.strip, str(multipart_value).split(',')))
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+@bp.post("/reserve", endpoint="tenants_reserve")
+def reserve_tenants():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    if tag_value:
+        data = tag_value
+    else:
+        data = ''
+    data = str(data).replace("<script", "")
+    chunk = Response(mimetype='text/html')
+    chunk.stream.write('<div>' + str(data) + '</div>')
+    return chunk

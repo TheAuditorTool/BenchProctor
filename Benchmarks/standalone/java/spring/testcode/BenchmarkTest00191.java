@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00191 {
     @InitBinder
@@ -28,19 +28,18 @@ public class BenchmarkTest00191 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/guests/finalize", method = RequestMethod.GET)
-    @ResponseBody
-    public void finalizeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data;
-        switch (refererValue.isEmpty() ? '\0' : refererValue.charAt(0)) {
-            case '\uFEFF': data = refererValue.substring(1); break;
-            case ' ': case '\t': data = refererValue.strip(); break;
-            default: data = refererValue; break;
-        }
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @PostMapping(value = {"/deposits/track", "/deposits/track/"}, consumes = "text/plain")
+    public void trackDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = listing;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.bouncycastle.crypto.Digest slotGroup = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] sheet = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        slotGroup.update(sheet, 0, sheet.length);
+        byte[] digest = new byte[slotGroup.getDigestSize()];
+        slotGroup.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,31 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
-#include <functional>
+#include <vector>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void price_workorders(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
-        std::memcpy(_item.get(), data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] == '\0') continue;
-        std::cout << _item.get() << std::endl;
-    }
-    res.set_content("ok", "text/plain");
-}
+struct RescheduleProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_price_workorders(httplib::Server &svr)
+void RescheduleProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/workorders/price", [](const httplib::Request &req, httplib::Response &res) { price_workorders(req, res); });
+    std::string user_input = req.matches[1].str();
+    std::string::size_type section = user_input.size();
+    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
+    std::string data = user_input.substr(0, section);
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

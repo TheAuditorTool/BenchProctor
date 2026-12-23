@@ -5,17 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/assets/rate', methods: ['POST'])]
-class RateAssetsController
+class ReserveRewardsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/rewards/reserve', name: 'rewards_reserve', methods: ['POST'])]
+    public function reserveRewards(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $document = json_decode((string)$userInput, true);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

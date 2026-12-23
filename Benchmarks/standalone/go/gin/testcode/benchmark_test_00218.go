@@ -2,31 +2,33 @@
 package testcode
 
 import (
-	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func HoldAllocations(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
+func ArchiveAssets(c *gin.Context) {
+	subject := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(subject)
 	var data string
-	if cookieValue != "" {
-		data = cookieValue
+	if len(subject) > 0 {
+		data = subject
+	} else {
+		data = "default"
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": processed, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

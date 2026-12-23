@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,22 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicatePortfoliosController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async duplicatePortfolios(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    Logger.log("user action: " + String(processed), "AuditTrail");
+export class ShowTicketsController {
+  @RequestMapping({ path: "tickets/show", method: RequestMethod.POST })
+  async showTickets(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const combineGroup = (listing: string): string => listing.trim();
+    const data: string = combineGroup(userInput);
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const titlePanel = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await titlePanel.select("id", "name").from("users").orderByRaw(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [DuplicatePortfoliosController] })
-export class DuplicatePortfoliosModule {}

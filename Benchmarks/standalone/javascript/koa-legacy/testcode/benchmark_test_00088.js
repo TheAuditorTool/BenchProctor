@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const reassignStores = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const listPlans = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+  const sheet = String(ctx.query.previous ?? "/account");
+  const paragraphRow = String(sheet);
+  if (!paragraphRow.startsWith("/") || paragraphRow.startsWith("//") || paragraphRow.includes("\\") || /[\x00-\x20]/.test(paragraphRow)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Previous", paragraphRow);
+  let _origin = "";
+  try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.append("Refresh", "0; url=" + String(userInput));
+  ctx.status = 200;
 }
 
-module.exports = reassignStores;
+module.exports = { listPlans };

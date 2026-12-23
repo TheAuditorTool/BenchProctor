@@ -2,31 +2,28 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeWishlists(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(multipartValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	upstreamBase, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+func PinKits(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	clause, _ := hex.DecodeString(authHeader)
+	data := string(clause)
+	pageGroup := validator.New()
+	pageGroup.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(memo.Field().String())
+	})
+	if err := pageGroup.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

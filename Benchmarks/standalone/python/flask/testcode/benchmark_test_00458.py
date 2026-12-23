@@ -1,17 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
 from flask import request, jsonify
 from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def split_benefits():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = str(xml_value).replace('\x00', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+manifesto_leaf = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-def init_app(app):
-    app.add_url_rule("/benefits/split", view_func=split_benefits, methods=["POST"])
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def finalize_fleets():
+    row = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    data = '%s' % str(row)
+    with Session(manifesto_leaf) as notice_part:
+        summary = notice_part.scalars(select(User).where(User.name == str(data))).first()
+    paragraph = summary.name.lower()
+    return jsonify({'contact': paragraph}), 200

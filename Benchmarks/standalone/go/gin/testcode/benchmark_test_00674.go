@@ -2,16 +2,39 @@
 package testcode
 
 import (
-	"net/url"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func EstimateCarriers(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+type NotifyProposalsHandler struct{}
+
+func (NotifyProposalsHandler) handle(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	view := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", view).Run()
+	passage := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !passage[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

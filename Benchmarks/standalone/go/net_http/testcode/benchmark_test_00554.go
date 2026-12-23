@@ -2,29 +2,43 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"context"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockPlans(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	var data string
-	if acceptValue != "" {
-		data = acceptValue
+func ConfirmShifts(w http.ResponseWriter, r *http.Request) {
+	quote := r.URL.Query().Get("region")
+	if quote == "" {
+		quote = "emea"
 	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	titleField := validator.New()
+	titleField.RegisterValidation("schema", func(topic validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(topic.Field().String())
+	})
+	if err := titleField.Var(quote, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("X-Region", quote)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.ReplaceAll(headerValue, "\x00", "")
+	item := validator.New()
+	item.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(snapshot.Field().String())
+	})
+	if err := item.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockPlans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /plans/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockPlans(w, r) })
+func registerConfirmShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /shifts/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmShifts(w, r) })
 }

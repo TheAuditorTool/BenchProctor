@@ -2,37 +2,53 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func SuspendSurveys(w http.ResponseWriter, r *http.Request) {
+func ListEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/surveys/suspend/")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pathValue)[1]
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
+	fragment := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(fragment)
+	data := strings.TrimFunc(fragment, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	cellTile := validator.New()
+	cellTile.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(posting.Field().String())
+	})
+	if err := cellTile.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {cell, "active"}}); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerListEstimates(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/estimates/list", func(w http.ResponseWriter, r *http.Request) { ListEstimates(w, r) })
 }

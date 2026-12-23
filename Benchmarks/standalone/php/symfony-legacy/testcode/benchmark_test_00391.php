@@ -6,18 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'carts_', path: '/carts')]
-class RateCartsController
+class PlanPositionsController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateCarts(Request $request, Connection $conn)
+    #[Route(path: '/positions/plan', name: 'positions_plan', methods: ['POST'])]
+    public function planPositions(Request $request, Connection $conn, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $token = bin2hex(random_bytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = function ($portionStrip): string { return trim((string) $portionStrip); };
+        $data = $passage($userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'main');
+        $memo = $conn->fetchAllAssociative('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
+        $caption = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $quote = $caption->setMaxResults(20)->getResult();
+        return new JsonResponse(['region' => $memo, 'matches' => count($quote)], 200);
     }
 }

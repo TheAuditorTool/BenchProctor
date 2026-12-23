@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_proposals() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
+reserve_positions() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _schema_re='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-summarize_proposals "$@"
+reserve_positions "$@"

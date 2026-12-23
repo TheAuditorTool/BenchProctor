@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 import numpy as np
 from flask import Blueprint, request, jsonify
+import json
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("publish_payouts", __name__)
+bp = Blueprint("rank_terms", __name__)
 
 
-@bp.post("/payouts/publish")
-def publish_payouts():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    quantities = [int(q) for q in str(forwarded_host).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return jsonify({'total': int(total)}), 200
+@bp.post("/rank", endpoint="terms_rank")
+def rank_terms():
+    sentence = request.files['upload'].read().decode('utf-8', 'ignore')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    try:
+        data = json.loads(sentence).get('value', sentence)
+    except (json.JSONDecodeError, AttributeError):
+        data = sentence
+    items = str(data).split(',')
+    count = np.int16(0)
+    for part_unit in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

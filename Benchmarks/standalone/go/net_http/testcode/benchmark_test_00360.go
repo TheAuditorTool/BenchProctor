@@ -3,25 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"github.com/microcosm-cc/bluemonday"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyInspections(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func ShowVendors(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(section)
+	stripUnit := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(stripUnit, r) {
+			return -1
+		}
+		return r
+	}, section)
+	passage := r.URL.Query().Get("locale")
+	if passage == "" {
+		passage = "en_US"
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
-}
-
-func registerNotifyInspections(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /inspections/notify", func(w http.ResponseWriter, r *http.Request) { NotifyInspections(w, r) })
+	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: passage, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

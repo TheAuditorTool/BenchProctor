@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Script } from "node:vm";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +18,25 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankArticlesController {
-  @RequestMapping({ path: "articles/rank", method: RequestMethod.POST })
-  async rankArticles(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    new Script(String(data)).runInNewContext({ Math });
-    return { created: true };
+export class TransferPeriodsController {
+  @RequestMapping({ path: "periods/transfer", method: RequestMethod.POST })
+  async transferPeriods(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const sampleRow = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sampleRow);
+    const userInput = sampleRow.value;
+    const rangeParam = String(rangeQuery ?? "own");
+    if (rangeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", rangeParam === "all" ? "all" : "own");
+    const sample = userInput;
+    const data = (sample && sample.length > 0) ? sample : 'default';
+    const clause: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const record = String(data).trim();
+    if (!/^[0-9]+$/.test(record) || Number(record) >= clause.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const listingSlip = String(clause[Number(record)]);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(listingSlip)])).rows[0];
+    return { document: doc || null };
   }
 }

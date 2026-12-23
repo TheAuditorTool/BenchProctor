@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+import bleach
 from flask import request, jsonify
-import secrets
-import jsonschema
 from app_runtime import db
 
 
-def extend_fleets():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = str(auth_header)[:1048576]
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return jsonify({'username': username}), 201
+def split_packages():
+    item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_packages',)) or {'value': ''})['value']
+    field_part = []
+    for paragraph in str(item).split(','):
+        field_part.append(paragraph.strip())
+    data = ','.join(field_part)
+    data = bleach.clean(data)
+    return '<div>' + str(data) + '</div>'
 
 
-def init_app(app):
-    app.add_url_rule("/fleets/extend", view_func=extend_fleets, methods=["POST"])
+def store_split_packages():
+    listing = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_packages', listing))
+    return jsonify({'saved': True}), 200

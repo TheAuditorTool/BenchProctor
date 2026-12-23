@@ -3,13 +3,26 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ReopenPayouts(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	c.Redirect(http.StatusFound, pathValue)
+func UnlockLots(c *gin.Context) {
+	strip := c.GetHeader("Referer")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[strip]
+	if upstream == nil {
+		c.String(http.StatusNotFound, "unknown service")
+		return
+	}
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerUnlockLots(r gin.IRouter) {
+	r.Group("/lots").POST("/unlock", UnlockLots)
 }

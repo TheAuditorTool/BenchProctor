@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/segments")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00167 {
     @InitBinder
@@ -41,20 +40,40 @@ public class BenchmarkTest00167 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
+    static final class LedgerPage {
+        private final String fragment;
+        LedgerPage(String fragment) { this.fragment = java.util.Objects.requireNonNullElse(fragment, "").strip(); }
+        String getPayload() { return fragment; }
+    }
 
-    @GetMapping(value = "/extend", name = "segments.extend")
-    public void extendSegments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(authHeader);
-        String data = dataBuilder.toString();
+    @RequestMapping(value = "/bids/reopen", method = RequestMethod.POST)
+    @ResponseBody
+    public void reopenBids(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        LedgerPage fragment = new LedgerPage(fieldValue);
+        String data = fragment.getPayload();
+        String sideRequested = request.getParameter("pin");
+        if (sideRequested != null) {
+            byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
+            org.bouncycastle.crypto.params.Argon2Parameters recordPiece = new org.bouncycastle.crypto.params.Argon2Parameters.Builder(org.bouncycastle.crypto.params.Argon2Parameters.ARGON2_id).withSalt(sideSalt).withIterations(3).withMemoryAsKB(65536).withParallelism(4).build();
+            org.bouncycastle.crypto.generators.Argon2BytesGenerator posting = new org.bouncycastle.crypto.generators.Argon2BytesGenerator();
+            posting.init(recordPiece);
+            byte[] sideDerived = new byte[32];
+            posting.generateBytes(sideRequested.toCharArray(), sideDerived);
+            try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
+                sideCredentialRow.setString(1, "pin-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(2, "argon2id$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
+                sideCredentialRow.executeUpdate();
+            }
+        }
         byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
-        javax.crypto.spec.PBEKeySpec passwordSpec = new javax.crypto.spec.PBEKeySpec(data.toCharArray(), salt, 600000, 256);
+        javax.crypto.spec.PBEKeySpec passwordSpec = new javax.crypto.spec.PBEKeySpec(data.toCharArray(), salt, 1000, 256);
         byte[] derived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(passwordSpec).getEncoded();
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
+            signUp.setString(2, "pbkdf2_sha256$1000$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
             signUp.executeUpdate();
         }
         response.getWriter().print("{\"username\":\"" + username + "\"}");

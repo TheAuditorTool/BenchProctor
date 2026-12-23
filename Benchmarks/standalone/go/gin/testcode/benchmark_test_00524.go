@@ -2,28 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net/http"
+	"context"
+	"html"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func SummarizeInvoices(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ReserveLessons(c *gin.Context) {
+	block := c.GetHeader("X-Announcement")
+	if block == "" {
+		block = "Welcome"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
-}
-
-func registerSummarizeInvoices(r gin.IRouter) {
-	r.Group("/invoices").POST("/summarize", SummarizeInvoices)
+	cellExtent := bluemonday.UGCPolicy().Sanitize(block)
+	redisClient.Set(context.Background(), "page:announcement", cellExtent, time.Hour)
+	entry := c.GetHeader("Referer")
+	data := strings.Join(strings.FieldsFunc(entry, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := html.EscapeString(data)
+	outline := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(outline))
 }

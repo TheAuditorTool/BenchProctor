@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+from fastapi import HTTPException
+import io
 
 
 router = APIRouter()
 
 
-@router.post("/merge")
-async def merge_milestones(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = ' '.join(str(header_value).split())
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+@router.api_route("/receipts/reassign", methods=["POST"])
+async def reassign_receipts(request: Request):
+    quote = ((await request.form()).getlist('tags') or [''])[0]
+    record_group = io.StringIO()
+    record_group.write(str(quote))
+    data = record_group.getvalue()
+    sample = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = sample.get(str(data), '/')
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

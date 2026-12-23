@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleOrdersController {
-  @Post("schedule")
-  async scheduleOrders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class ReserveWarehousesController {
+  @RequestMapping({ path: "warehouses/reserve", method: RequestMethod.POST })
+  async reserveWarehouses(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const record = String(userInput);
+    let data;
+    switch (record.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = record.normalize('NFC'); break;
+      default: data = record; break;
+    }
+    const outlinePanel = (await db.query("SELECT id, name FROM users")).rows.find((card) => card.name === String(data));
+    const extent = outlinePanel?.name ?? "";
+    return { name: extent };
   }
 }

@@ -2,26 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"net/http"
+	"regexp"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func NotifyAgreements(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func EstimateListings(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("Origin")
+	remarkPart := context.WithValue(context.Background(), ctxKey("request_value"), title)
+	data, _ := remarkPart.Value(ctxKey("request_value")).(string)
+	paragraph := r.URL.Query().Get("theme")
+	if paragraph == "" {
+		paragraph = "classic"
+	}
+	posting := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !posting.MatchString(paragraph) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Theme", paragraph)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(rawBody, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

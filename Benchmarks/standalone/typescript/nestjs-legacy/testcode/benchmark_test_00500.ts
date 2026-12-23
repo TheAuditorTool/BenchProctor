@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,19 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class SubmitBalancesController {
-  @Post("submit")
-  async submitBalances(@Cookies("session_token") cookieToken: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class SplitCarriersController {
+  @Post("split")
+  async splitCarriers(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const [data] = String(userInput).split(',');
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+    const snapshot: string[] = [];
+    const collectLine = (entryStack: string): void => { snapshot.push(entryStack); };
+    String(userInput).split("\n").forEach(collectLine);
+    const data: string = snapshot.join("\n");
+    const caption = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + caption + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

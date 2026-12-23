@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const joi = require("joi");
 
-async function summarizeAddresses(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function trackRentals(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+  const listing = [];
+  listing.push(String(userInput));
+  const data = listing.join("");
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { summarizeAddresses };
+module.exports = { trackRentals };

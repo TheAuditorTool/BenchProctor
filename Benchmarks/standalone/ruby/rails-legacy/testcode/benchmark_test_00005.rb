@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class SubmitUnitsController < ApplicationController
+class SplitCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,12 @@ class SubmitUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_units
-    user_input = request.headers["Origin"].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def split_carriers
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    strip = ->(sentence_lot) { sentence_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = strip.call(user_input)
+    matches = User.where("name = ?", data).to_a
+    render json: { matches: matches.size }
   end
 end

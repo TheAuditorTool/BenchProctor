@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class ApproveClinicsController
+class ApproveSurveysController
 {
-    #[Route(path: '/clinics/approve', name: 'clinics_approve', methods: ['POST'])]
-    public function approveClinics(Request $request)
+    public function approveSurveys(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->headers->get('Origin', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $digest = md5((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sample['value'];
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

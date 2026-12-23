@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Scope, StreamableFile } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "locations", scope: Scope.DEFAULT })
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinLocationsController {
-  @Post("pin")
-  async pinLocations(@Body("item") item: { value?: string }, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.renderMarkdown(caption); }
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class ConfirmPrescriptionsController {
+  @Post("confirm")
+  async confirmPrescriptions(@Query("id") id: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const extent = String(zoomQuery ?? "1");
+    const sectionCard = parseFloat(String(extent));
+    res.set("X-Zoom", String(sectionCard));
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    new Script(String(data)).runInNewContext({ Math });
+    return { created: true };
   }
 }

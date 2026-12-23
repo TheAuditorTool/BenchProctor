@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <map>
 
-void settle_allocations(int, char **)
+static std::string gather_extent(const std::string &listing) { std::string::size_type topic_record = listing.find_first_not_of(" \t\r\n"); return topic_record == std::string::npos ? listing : listing.substr(topic_record); }
+
+void show_facilities(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -17,13 +18,17 @@ void settle_allocations(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    std::string data = gather_extent(user_input);
+    std::string field;
+    for (char _c : data) {
+        if (_c == '&') field += "&amp;";
+        else if (_c == '<') field += "&lt;";
+        else if (_c == '>') field += "&gt;";
+        else if (_c == '"') field += "&quot;";
+        else if (_c == '\'') field += "&#39;";
+        else field.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + field + "\">" + field + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
 }

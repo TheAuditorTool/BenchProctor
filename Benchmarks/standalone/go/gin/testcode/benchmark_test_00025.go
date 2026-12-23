@@ -2,33 +2,44 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchivePromotions(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
+func PauseInvoices(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cell := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": cell})
 	var fields []string
-	for _, field := range strings.Split(forwardedIP, ",") {
+	for _, field := range strings.Split(cell, ",") {
 		if field != "" {
 			fields = append(fields, field)
 		}
 	}
 	data := strings.Join(fields, ",")
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	var textPanel int
+	if _, err := fmt.Sscanf(data, "%d", &textPanel); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	posting := strconv.Itoa(textPanel)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", posting).Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

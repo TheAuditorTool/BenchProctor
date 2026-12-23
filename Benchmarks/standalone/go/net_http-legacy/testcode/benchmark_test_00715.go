@@ -2,26 +2,41 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateRegistrations(w http.ResponseWriter, r *http.Request) {
+type ReviewPortfoliosHandler struct{}
+
+func (ReviewPortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := acceptForm(submissionForm{payload: uaValue, size: len(uaValue)})
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	if _, err := DB.Exec(fmt.Sprintf(`UPDATE "%s" SET locked = 1 WHERE id = 1`, strings.ReplaceAll(data, `"`, `""`))); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewPortfolios(serveMux *http.ServeMux) {
+	serveMux.Handle("/portfolios/review", ReviewPortfoliosHandler{})
 }

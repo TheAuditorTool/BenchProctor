@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const joi = require("joi");
 
-async function publishTours(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(processed)).hostname, () => probe.close());
+async function notifyTasks(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const listing = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
+  const userInput = listing.value;
+  const itemSheet = String(req.query.zoom ?? "1");
+  const tile = parseFloat(String(itemSheet));
+  res.set("X-Zoom", String(tile));
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  req.app.locals.announcement = String(data);
   res.json({ done: true });
 }
 
-module.exports = publishTours;
+module.exports = { notifyTasks };

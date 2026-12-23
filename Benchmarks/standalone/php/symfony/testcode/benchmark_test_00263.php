@@ -4,26 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'patients_', path: '/patients')]
-class SchedulePatientsController
+class ActivateAccountsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function schedulePatients(Request $request)
+    public function activateAccounts(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return new JsonResponse(['page' => (int) $pageNumber, 'exported' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $text) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Next', '/orders');
+        $fragmentField = (string) $peerField;
+        if (!str_starts_with($fragmentField, '/') || str_starts_with($fragmentField, '//') || str_contains($fragmentField, '\\') || preg_match('/[\x00-\x20]/', $fragmentField)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_next', $fragmentField);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 
-const reopenFacilities = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const archiveItineraries = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-  ctx.body = { username }; return;
+  const chunk = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
+  let postingPiece = "";
+  try { const entry = new URL(String(chunk)); postingPiece = entry.protocol + "//" + entry.hostname + ":" + (entry.port || (entry.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(postingPiece)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Docs", chunk);
+  const cell = String(userInput);
+  const text = Object.freeze({ payload: cell, size: Buffer.byteLength(cell) });
+  if (text.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = text.payload;
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = { reopenFacilities };
+module.exports = { archiveItineraries };

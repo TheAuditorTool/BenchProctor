@@ -7,20 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void show_collections(int argc, char **argv)
+struct docket_field { const char *field; };
+static void collect_strip(char **field_column) { free(*field_column); }
+
+void extend_transfers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    _p = NULL;
-    printf("%s\n", _cleanup_ptr);
-    free(_p);
-    free(_cleanup_ptr);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy __attribute__((cleanup(collect_strip))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct docket_field sample;
+    sample.field = user_input;
+    const char *data = sample.field;
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+    }
 }

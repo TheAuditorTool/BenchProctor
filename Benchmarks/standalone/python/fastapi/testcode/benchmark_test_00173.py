@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-async def reassign_branches(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-    data = options['value']
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/grants/reschedule", methods=["POST"])
+async def reschedule_grants(request: Request):
+    section = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = str(section).replace('\x00', '')
+    items = str(data).split(',')
+    count = np.int16(0)
+    for sentence_extent in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)

@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/partners")
 @Validated
 public class BenchmarkTest00166 {
     @InitBinder
@@ -28,15 +29,14 @@ public class BenchmarkTest00166 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rosters/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        String data = String.join(" ", originValue.split("[ \\t]+"));
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
+    @GetMapping(value = "/approve", name = "partners.approve")
+    public void approvePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        java.util.List<String> piecePart = new java.util.ArrayList<>();
+        for (String fragment : sample.split(",")) { piecePart.add(fragment.trim()); }
+        String data = String.join(",", piecePart);
+        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

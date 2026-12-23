@@ -4,25 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/menus/notify', methods: ['POST'])]
-class NotifyMenusController
+class MergeToursController
 {
-    public function __invoke(Request $request)
+    public function mergeTours(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = urldecode($userInput);
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $segment = array_map('intval', explode(',', (string) $data));
+        $chunkUnit = (int) (array_sum($segment) * 1999);
+        return new JsonResponse(['order_total_cents' => $chunkUnit], 200);
     }
 }

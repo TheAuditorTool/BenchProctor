@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-struct UnlockTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void UnlockTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void plan_warranties(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    const int piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(piece > 0 ? static_cast<std::string::size_type>(piece) : 0, '\0');
+    if (piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char _first = _p[0];
+    delete[] _p;
+    std::cout << _first << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_plan_warranties(httplib::Server &svr)
+{
+    svr.Post("/warranties/plan", [](const httplib::Request &req, httplib::Response &res) { plan_warranties(req, res); });
 }

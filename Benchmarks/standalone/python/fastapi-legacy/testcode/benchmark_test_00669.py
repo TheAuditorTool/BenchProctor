@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import ldap
+import jsonschema
+import re
 from fastapi.responses import JSONResponse
-import ctypes
+import os
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/articles/batch")
-async def batch_articles(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:batch_articles',)) or {'value': ''})['value']
-    data = ' '.join(str(stored_value).split())
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
-
-
-@router.post("/articles/batch/draft")
-async def store_batch_articles(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:batch_articles', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/pickups/list", methods=["POST"])
+async def list_pickups(request: Request):
+    posting = request.headers.get('x-forwarded-host', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = '%s' % (posting,)
+    requested = request.query_params.get('locale', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class RestoreBookingsController {
-  @RequestMapping({ path: "restore/:id", method: RequestMethod.POST })
-  async restoreBookings(@Param("id") pathId: string): Promise<unknown> {
+export class ReviewParcelsController {
+  @RequestMapping({ path: "review/:id", method: RequestMethod.POST })
+  async reviewParcels(@Param("id") pathId: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const userInput = pathId;
-    const data = nodeUtil.format("%s", userInput);
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+    const piece = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(piece)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", piece);
+    const segmentStrip = String(userInput);
+    let data;
+    switch (segmentStrip.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = segmentStrip.normalize('NFC'); break;
+      default: data = segmentStrip; break;
+    }
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
 
-@Module({ controllers: [RestoreBookingsController] })
-export class RestoreBookingsModule {}
+@Module({ controllers: [ReviewParcelsController] })
+export class ReviewParcelsModule {}

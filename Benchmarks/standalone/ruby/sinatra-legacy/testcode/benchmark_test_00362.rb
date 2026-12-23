@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class CreateBookings < Sinatra::Base
+class BatchCourses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +20,17 @@ class CreateBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bookings/create" do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/courses/batch" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = [user_input, nil].compact.first
+    peer_field_value = request.env["HTTP_X_HIDDEN"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ hidden: !peer_field_value.empty?, removed: removed })
   end
 end

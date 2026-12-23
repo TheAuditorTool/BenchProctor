@@ -2,40 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
+#include <cstdlib>
+#include <limits>
 #include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 #include "httplib.h"
 
-void suspend_courses(const httplib::Request &req, httplib::Response &res)
+void pause_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
+    std::string user_input = req.form.get_file("file").filename;
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!_kf) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_recipient) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
-    unsigned char *_wrapped_at = _wrapped.data();
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _sealed = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
-    if (_sealed == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
-    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
-    res.set_content(_wire, "application/octet-stream");
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const int piece = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int slot_item = static_cast<int>(_parsed);
+    const long long excerpt = static_cast<long long>(slot_item) * piece;
+    if (excerpt <= 0 || excerpt > std::numeric_limits<int>::max()) return;
+    const int sheet = static_cast<int>(excerpt);
+    void *quote = nullptr;
+    if (posix_memalign(&quote, 64, static_cast<std::size_t>(sheet)) == 0) std::free(quote);
+    res.set_content("ok", "text/plain");
 }
 
-void register_suspend_courses(httplib::Server &svr)
+void register_pause_vouchers(httplib::Server &svr)
 {
-    svr.Post("/courses/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_courses(req, res); });
+    svr.Post("/vouchers/pause", [](const httplib::Request &req, httplib::Response &res) { pause_vouchers(req, res); });
 }

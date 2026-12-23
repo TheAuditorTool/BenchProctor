@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-async def tally_credits(request: Request, id: str):
-    path_value = id
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+router = APIRouter()
+
+
+@router.post("/terms/list")
+async def list_terms(request: Request):
+    field = request.query_params.get('id', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = field if field else 'default'
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return {"updated": True}

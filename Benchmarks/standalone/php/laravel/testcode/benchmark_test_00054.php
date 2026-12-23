@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveFacilitiesController
+class PrioritizeGrantsController
 {
-    public function reserveFacilities(Request $request)
+    public function prioritizeGrants(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $slot = explode(',', $userInput);
+        $data = implode(' ', $slot);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const extendClaims = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  crypto.createHash("blake2b512").update(data).digest("hex");
-  ctx.body = { ack: true };
+const mergeRegistrations = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { extendClaims };
+module.exports = { mergeRegistrations };

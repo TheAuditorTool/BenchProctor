@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const approveForecasts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+const summarizeMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = new Map([["value", String(userInput)]]);
+  const data = caption.get("value") ?? "";
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
+
+const router = Router();
+router.post("/summarize", (req: Request, res: Response, next: NextFunction): void => { summarizeMemberships(req, res).catch(next); });
+export default router;

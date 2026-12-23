@@ -1,13 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_balances() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$processed'"
+update_bids() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="$(cat /etc/app/config)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-unlock_balances "$@"
+update_bids "$@"

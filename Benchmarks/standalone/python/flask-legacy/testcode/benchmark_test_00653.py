@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, jsonify
+import subprocess
+from flask import request, jsonify
 from flask import session
-import json
-from app_runtime import db
 
 
-bp = Blueprint("activate_batches", __name__)
+def submit_fleets():
+    heading = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    parts = str(heading).split(',')
+    data = ' '.join(parts)
+    requested = request.args.get('member', 'nobody')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    session['member'] = requested
+    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+    return jsonify({"result": "success"})
 
 
-@bp.post("/batches/activate/<path:path_param>")
-def activate_batches(path_param):
-    path_value = path_param
-    try:
-        data = json.loads(path_value).get('value', path_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = path_value
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    for item in ids:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
+def init_app(app):
+    app.add_url_rule("/fleets/submit", view_func=submit_fleets, methods=["POST"])

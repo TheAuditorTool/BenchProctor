@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_itineraries() {
-  user_input="`cat /dev/stdin`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _hash=`printf "%s" "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+suspend_pledges() {
+  user_input="${HTTP_X_TAG%%, *}"
+  passage="${user_input}"
+  assemble_card() { printf "%s" "$passage" | sed 's/[[:space:]]*$//'; }
+  data=`assemble_card`
+  chunk_record="$data"
+  case "$chunk_record" in [=+@-]*|$'\t'*|$'\r'*) chunk_record="'$chunk_record";; esac
+  chunk_record=${chunk_record//'"'/'""'}
+  printf '"%s"\n' "$chunk_record" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-reconcile_itineraries "$@"
+suspend_pledges "$@"

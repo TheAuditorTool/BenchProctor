@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn duplicate_carriers(body: web::Bytes) -> HttpResponse {
+pub async fn confirm_prices(body: web::Bytes) -> HttpResponse {
     let raw_body = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
     let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let fields = std::collections::HashMap::from([("value", raw_body.clone())]);
-    let data = fields.get("value").cloned().unwrap_or_default();
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
+    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
+    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/carriers/duplicate", actix_web::web::post().to(duplicate_carriers));
 }

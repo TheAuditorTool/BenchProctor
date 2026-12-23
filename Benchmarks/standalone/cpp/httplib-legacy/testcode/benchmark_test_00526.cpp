@@ -2,34 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-
-void rank_vehicles(const httplib::Request &req, httplib::Response &res)
+void notify_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::puts(_rec.email);
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_rank_vehicles(httplib::Server &svr)
+void register_notify_stores(httplib::Server &svr)
 {
-    svr.Post("/vehicles/rank", [](const httplib::Request &req, httplib::Response &res) { rank_vehicles(req, res); });
+    svr.Post("/stores/notify", [](const httplib::Request &req, httplib::Response &res) { notify_stores(req, res); });
 }

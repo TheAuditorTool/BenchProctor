@@ -2,18 +2,25 @@
 package testcode
 
 import (
-	"net/url"
-	"strconv"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankListings(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	data, unquoteErr := strconv.Unquote(basicUser)
-	if unquoteErr != nil {
-		data = basicUser
-	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+func ListBenefits(c *gin.Context) {
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	segment := c.GetHeader("Origin")
+	_ = validator.New().Var(segment, "omitempty")
+	data, _ := strings.CutPrefix(segment, "\ufeff")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

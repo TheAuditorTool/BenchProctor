@@ -2,35 +2,56 @@
 package testcode
 
 import (
-	"fmt"
-	"math/bits"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeProposals(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var orderTotal uint32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		var carry uint32
-		orderTotal, carry = bits.Add32(orderTotal, lineQty, 0)
-		if carry != 0 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
-			return
-		}
+type LockBudgetsHandler struct{}
+
+func (LockBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var excerpt struct {
+		Payload string `json:"payload"`
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
+	if err := json.NewDecoder(r.Body).Decode(&excerpt); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	noticeTile := excerpt.Payload
+	_, _ = bson.Marshal(bson.M{"value": noticeTile})
+	data := strings.Join(strings.FieldsFunc(noticeTile, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	avatar := r.Header.Get("X-Avatar")
+	if avatar == "" {
+		avatar = "default.png"
+	}
+	content := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(content); err == nil {
+		avatarAsset.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerSummarizeProposals(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /proposals/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeProposals(w, r) })
+func registerLockBudgets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /budgets/lock", LockBudgetsHandler{})
 }

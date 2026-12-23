@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,14 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "projects", scope: Scope.DEFAULT })
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class EstimateProjectsController {
-  @Post("estimate")
-  async estimateProjects(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
+export class PublishForecastsController {
+  @Post("publish")
+  async publishForecasts(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+    let cell = (Date.now() % 2147483646) + 1;
+    const adaptRecord = () => { cell = (cell * 48271) % 2147483647; return cell; };
+    const token = adaptRecord().toString(36) + adaptRecord().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

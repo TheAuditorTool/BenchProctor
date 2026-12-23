@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ExtendItinerariesController < ApplicationController
+class SubmitCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class ExtendItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_itineraries
-    user_input = request.body.read
+  def submit_categories
+    user_input = (params[:item] || {})[:value].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.rename("/var/app/uploads/incoming.tmp", checked_path.to_s)
-    render json: { moved: true }
+    data = format("%<value>s", value: user_input)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

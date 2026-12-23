@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("segments")
+@Controller("appointments")
 @UseFilters(FailureFilter)
-export class SummarizeSegmentsController {
-  @RequestMapping({ path: "summarize/:id", method: RequestMethod.POST })
-  async summarizeSegments(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    return { quantity, totalCents };
+export class MergeAppointmentsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeAppointments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const heading = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    await heading.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", userInput);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SummarizeSegmentsController] })
-export class SummarizeSegmentsModule {}
+@Module({ controllers: [MergeAppointmentsController] })
+export class MergeAppointmentsModule {}

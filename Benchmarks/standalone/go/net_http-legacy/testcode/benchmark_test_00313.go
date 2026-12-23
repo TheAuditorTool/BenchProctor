@@ -2,30 +2,47 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/md5"
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleAgreements(w http.ResponseWriter, r *http.Request) {
+type DuplicateGuestsHandler struct{}
+
+func (DuplicateGuestsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	var strip struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&strip); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(uploadName)
-	data := draftBuf.String()
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	quotePage := strip.Item.Value
+	_ = (&yaml.Node{}).Encode(quotePage)
+	var data string
+	if len(quotePage) > 0 {
+		data = quotePage
+	} else {
+		data = "default"
+	}
+	card := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !card.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDuplicateGuests(serveMux *http.ServeMux) {
+	serveMux.Handle("/guests/duplicate", DuplicateGuestsHandler{})
 }

@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "dry/schema"
 
-class ResumeListings < Sinatra::Base
+class LockProjects < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,19 @@ class ResumeListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/listings/resume") do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+  post "/projects/lock" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [processed, "data"] }
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
     JSON.generate({ status: "ok" })
   end

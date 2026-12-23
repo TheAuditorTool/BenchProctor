@@ -2,28 +2,31 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"os"
 	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeSurveys(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+func ActivateVendors(c *gin.Context) {
+	draft := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(draft)
+	var data string
+	if draft != "" {
+		data = draft
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", processed); err != nil {
+	snapshotPage := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
+	rows, err := DB.Query(snapshotPage)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

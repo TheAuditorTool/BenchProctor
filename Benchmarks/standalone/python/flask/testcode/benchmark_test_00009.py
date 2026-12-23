@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import ldap
+import os
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def assign_partners():
+    segment = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = str(segment)[:1048576]
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})
 
-bp = Blueprint("pause_quotes", __name__)
 
-
-@bp.post("/pause", endpoint="quotes_pause")
-def pause_quotes():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    reader = make_reader(basic_user)
-    data = reader()
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def init_app(app):
+    app.add_url_rule("/partners/assign", view_func=assign_partners, methods=["POST"])

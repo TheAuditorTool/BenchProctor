@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <sstream>
+#include <cstdio>
 #include "httplib.h"
 
-void update_credits(const httplib::Request &req, httplib::Response &res)
+struct ResumeCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ResumeCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    delete[] _p;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
 }

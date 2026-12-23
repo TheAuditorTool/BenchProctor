@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function transferPackages(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferPackages"])).rows[0]?.value ?? "");
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
-  res.json({ done: true });
+async function rescheduleInvoices(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = [];
+  phrase.push(String(userInput));
+  const data = phrase.join("");
+  const partPage = String(data);
+  if (!partPage.startsWith("/") || partPage.startsWith("//") || partPage.includes("\\") || /[\x00-\x20]/.test(partPage)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.redirect(partPage);
 }
 
-async function storeTransferPackages(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferPackages", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { transferPackages, storeTransferPackages };
+module.exports = { rescheduleInvoices };

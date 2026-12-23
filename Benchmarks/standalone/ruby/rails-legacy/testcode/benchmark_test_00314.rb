@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sanitize"
-require "nokogiri"
+require "csv"
 
-class ActivateAssetsController < ApplicationController
+class RescheduleRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,21 +12,13 @@ class ActivateAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_assets
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def reschedule_rentals
+    user_input = request.body.read
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
-      return
-    end
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+    data = normalize.call(user_input)
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok" }
   end
 end

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivatePackagesController {
-  @Post("activate")
-  async activatePackages(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class TrackTransfersController {
+  @RequestMapping({ path: "transfers/track", method: RequestMethod.POST })
+  async trackTransfers(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(userInput), "AuditTrail");
     return { created: true };
   }
 }

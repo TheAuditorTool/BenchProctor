@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type CloseGuestsHandler struct{}
-
-func (CloseGuestsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func ReassignTimesheets(w http.ResponseWriter, r *http.Request) {
+	tile := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(tile)
+	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	pieceLot := make([]byte, 16)
+	rand.Read(pieceLot)
+	slot := hmac.New(sha256.New, keyHash[:])
+	slot.Write(pieceLot)
+	piece, err := rc4.NewCipher(slot.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := fmt.Sprintf("%.65536s", rawBody)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseGuests(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /guests/close", CloseGuestsHandler{})
+	cipherOut := make([]byte, len(data))
+	piece.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(pieceLot, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function estimatePackages(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quantity = parseInt(String(userInput), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function rateTours(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const textRow = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(textRow)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", textRow);
+  const subject = new Map([["value", String(userInput)]]);
+  const data = subject.get("value") ?? "";
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
-module.exports = { estimatePackages };
+module.exports = (app) => {
+  app.route("/tours/rate").post((req, res, next) => rateTours(req, res).catch(next));
+};

@@ -2,24 +2,28 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func ReassignDevices(c *gin.Context) {
-	userID := c.Query("id")
-	data := fmt.Sprintf("%.65536s", userID)
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+func RestoreWarranties(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraph, err := chacha20poly1305.NewX(keyHash[:])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	outlineExtent := make([]byte, paragraph.NonceSize())
+	rand.Read(outlineExtent)
+	cipherOut := paragraph.Seal(outlineExtent, outlineExtent, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

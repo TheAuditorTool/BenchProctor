@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller("installments")
 @UseFilters(FailureFilter)
-export class TrackDonationsController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackDonations(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+export class BatchInstallmentsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async batchInstallments(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const data = decodeURIComponent(userInput);
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
 
-@Module({ controllers: [TrackDonationsController] })
-export class TrackDonationsModule {}
+@Module({ controllers: [BatchInstallmentsController] })
+export class BatchInstallmentsModule {}

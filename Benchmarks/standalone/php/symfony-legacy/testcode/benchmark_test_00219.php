@@ -4,24 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class SuspendUnitsController
+enum ReschedulePurchasesBillingCycle: string
 {
-    #[Route(path: '/units/suspend', name: 'units_suspend', methods: ['POST'])]
-    public function suspendUnits(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$targetUrl);
-        return $response;
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class ReschedulePurchasesController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $card = ReschedulePurchasesBillingCycle::tryFrom((string)$userInput) ?? ReschedulePurchasesBillingCycle::Monthly;
+        $remarkPiece = $card->label();
+        return new JsonResponse(['cycle' => $remarkPiece], 200);
     }
 }

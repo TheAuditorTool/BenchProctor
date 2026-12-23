@@ -33,17 +33,23 @@ public class BenchmarkTest00222 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00222.class);
+    record RegisterUnit(String payload) {
+        RegisterUnit { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeAccounts(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String processed = pathValue.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String searchTerm = processed.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response listDiscounts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        RegisterUnit payload = new RegisterUnit(part);
+        String data = payload.payload();
+        String contentStrip = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(contentStrip + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

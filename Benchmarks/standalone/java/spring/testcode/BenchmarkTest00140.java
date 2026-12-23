@@ -28,13 +28,16 @@ public class BenchmarkTest00140 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/fulfillments/batch", "/fulfillments/batch/"}, method = RequestMethod.POST)
-    public void batchFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fieldValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        System.err.println("user action: " + data);
+    @GetMapping({"/fleets/split", "/fleets/split/"})
+    public void splitFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = host != null ? host : "";
+        String data = title.replace("\u0000", "");
+        com.fasterxml.jackson.databind.JsonNode panelItem = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode slot = panelItem.get("coupon");
+        if (slot != null) {
+            String entry = slot.asText();
+            response.setHeader("X-Coupon", entry);
+        } else { response.sendError(400, "order names no coupon"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

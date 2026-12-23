@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from pydantic import create_model
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import re
+from fastapi.responses import JSONResponse
+from jinja2 import Environment
 
 
 router = APIRouter()
 
 
-@router.post("/courses/transfer")
-async def transfer_courses(request: Request):
-    accept_value = request.headers.get('accept', '')
-    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(accept_value), 'status': 'active'}])
-    return {"updated": True}
+async def notify_drivers(request: Request):
+    subject = request.headers.get('accept', '')
+    parts = str(subject).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+
+
+router.add_api_route("/drivers/notify", notify_drivers, methods=["POST"])

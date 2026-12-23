@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "digest"
 
-class SummarizeAppointments < Sinatra::Base
+class ReopenCredits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +17,15 @@ class SummarizeAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    unless partner_key.verify("SHA256", signature, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    order = JSON.parse(payload)
+  post "/credits/reopen" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    topic = ->(tile_block) { tile_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = topic.call(user_input)
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ digest: digest })
   end
 end

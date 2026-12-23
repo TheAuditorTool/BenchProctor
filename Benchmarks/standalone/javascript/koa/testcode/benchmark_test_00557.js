@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const vm = require("node:vm");
 
-const confirmDonations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  const domain = emailMatch[1];
-  ctx.body = { domain }; return;
+const assignVendors = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const section = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(section))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", section);
+  const data = String(userInput).split(",").map((memoRow) => memoRow.trim()).join(",");
+  vm.runInThisContext(String(data));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/donations/confirm/:id", confirmDonations);
-module.exports = router;
+module.exports = assignVendors;

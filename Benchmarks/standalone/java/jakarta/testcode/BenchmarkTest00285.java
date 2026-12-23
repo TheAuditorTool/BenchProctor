@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/donations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00285 {
+    private static class UserInput {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public UserInput() {}
+        public UserInput(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -48,23 +54,31 @@ public class BenchmarkTest00285 {
     }
 
     @POST
-    @Path("/approve")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveDonations(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fieldValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        byte[] pepper = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/run/secrets/password_pepper"));
-        javax.crypto.Mac pepperMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        pepperMac.init(new javax.crypto.spec.SecretKeySpec(pepper, "HmacSHA256"));
-        pepperMac.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] peppered = pepperMac.doFinal();
+    public Response confirmWarranties(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String jsonValue = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
+        String data = String.format("%.65536s", jsonValue);
+        String sideRequested = request.getParameter("pin");
+        if (sideRequested != null) {
+            byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
+            javax.crypto.spec.PBEKeySpec sidePasswordSpec = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
+            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(sidePasswordSpec).getEncoded();
+            try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
+                sideCredentialRow.setString(1, "pin-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
+                sideCredentialRow.executeUpdate();
+            }
+        }
+        byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
+        javax.crypto.spec.PBEKeySpec slotStack = new javax.crypto.spec.PBEKeySpec(data.toCharArray(), salt, 600000, 256);
+        byte[] derived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(slotStack).getEncoded();
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, java.util.Base64.getEncoder().encodeToString(peppered));
+            signUp.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
             signUp.executeUpdate();
         }
         return Response.ok("{\"username\":\"" + username + "\"}", MediaType.APPLICATION_JSON).build();

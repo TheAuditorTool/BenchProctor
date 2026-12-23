@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_programs() {
-  user_input="`cat /dev/stdin`"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  local -a _cmd=("printf" "%s" "$data")
-  flock -w 10 /run/app/report.lock "${_cmd[@]}"
+unlock_contacts() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-pin_programs "$@"
+unlock_contacts "$@"

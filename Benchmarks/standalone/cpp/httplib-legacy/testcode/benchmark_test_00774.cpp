@@ -2,21 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void list_promotions(const httplib::Request &req, httplib::Response &res)
+void rate_addresses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = cpp_own(user_input);
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string caption = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << caption << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_list_promotions(httplib::Server &svr)
+void register_rate_addresses(httplib::Server &svr)
 {
-    svr.Post("/promotions/list", [](const httplib::Request &req, httplib::Response &res) { list_promotions(req, res); });
+    svr.Post("/addresses/rate", [](const httplib::Request &req, httplib::Response &res) { rate_addresses(req, res); });
 }

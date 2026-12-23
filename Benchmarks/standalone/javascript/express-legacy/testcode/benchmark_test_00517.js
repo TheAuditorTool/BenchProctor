@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
 const joi = require("joi");
 
-async function reserveCarts(req, res) {
-  const requestValue = req.body.field || "";
+async function restoreSegments(req, res) {
+  const requestValue = req.body || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + processed], (_err, stdout) => console.log(stdout));
+  const item = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(item))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", item);
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  const outlineField = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  process.stderr.write("user action: " + String(outlineField) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { reserveCarts };
+module.exports = { restoreSegments };

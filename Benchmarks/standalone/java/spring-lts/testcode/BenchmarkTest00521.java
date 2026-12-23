@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/proposals")
 @Validated
 public class BenchmarkTest00521 {
     @InitBinder
@@ -28,25 +29,17 @@ public class BenchmarkTest00521 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/categories/notify")
-    public void notifyCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        byte[] hexBytes = new byte[userId.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(userId.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
+    @GetMapping(value = "/reconcile", name = "proposals.reconcile")
+    public void reconcileProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        java.io.StringWriter summaryPart = new java.io.StringWriter();
+        new java.io.PrintWriter(summaryPart).printf("%s", note);
+        String data = summaryPart.toString();
+        org.springframework.core.io.Resource sheet = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream phrase = sheet.getInputStream()) {
+            phrase.transferTo(response.getOutputStream());
         }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher desedeEngine = new org.bouncycastle.crypto.engines.DESedeEngine();
-        byte[] ctrIv = new byte[8]; new java.security.SecureRandom().nextBytes(ctrIv);
-        org.bouncycastle.crypto.modes.CTRModeCipher ctrMode = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(desedeEngine);
-        ctrMode.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), ctrIv));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        ctrMode.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

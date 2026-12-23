@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "nokogiri"
 
-class ReopenBookings < Sinatra::Base
+class PinShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +17,15 @@ class ReopenBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
+  post "/shipments/pin" do
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:ratio] || "0.5").to_s
+    detail = Float(peer_field_value, exception: false).to_s
+    paragraph_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + paragraph_line + "']")
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ ratio: detail, found: accounts.length })
   end
 end

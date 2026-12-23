@@ -2,27 +2,32 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SplitChannels(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ListArticles(c *gin.Context) {
+	snapshot := c.DefaultQuery("shortcut", "orders")
+	draftPart := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	extent, slot := draftPart[snapshot]
+	if !slot {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	c.Header("X-Shortcut", extent)
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	_ = jwt.MapClaims{"value": cookieValue}
+	outline := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	paragraphLeaf, passage := outline[cookieValue]
+	if !passage {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Redirect(http.StatusFound, paragraphLeaf)
 }

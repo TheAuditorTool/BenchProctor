@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <limits>
 
-void estimate_rewards(int argc, char **argv)
+struct BundlePage { std::string clause; };
+
+void prioritize_purchases(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _fmt;
-    _fmt.reserve(data.size() * 2);
-    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
-    std::printf(_fmt.c_str());
-    std::printf("\n");
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    BundlePage entry_item{user_input};
+    std::string data = entry_item.clause;
+    const int snapshot = 1999;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int sample = static_cast<int>(_parsed);
+    int _total;
+    if (__builtin_mul_overflow(sample, snapshot, &_total)) return;
+    std::cout << "total=" << _total << std::endl;
 }

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
 
-async function restorePrograms(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  crypto.createHash("blake2b512").update(data).digest("hex");
-  res.json({ done: true });
+async function showDeliveries(req, res) {
+  const userInput = req.headers.referer || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = { restorePrograms };
+module.exports = { showDeliveries };

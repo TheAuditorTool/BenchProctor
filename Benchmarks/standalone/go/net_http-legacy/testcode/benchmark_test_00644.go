@@ -2,35 +2,48 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ApproveCarriers(w http.ResponseWriter, r *http.Request) {
+func PlanSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(multipartValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	preset := r.URL.Query().Get("preset")
+	if preset == "" {
+		preset = "config.json"
 	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
+	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
+	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
+		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	}
+	card := r.Header.Values("X-Tag")
+	var paragraphRow string
+	if len(card) > 0 {
+		paragraphRow = card[0]
+	}
+	data, _ := strings.CutPrefix(paragraphRow, "\ufeff")
+	cell := "/var/app/data"
+	element := filepath.Clean(filepath.Join(cell, data))
+	title, err := filepath.EvalSymlinks(element)
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	if title != cell && !strings.HasPrefix(title, cell+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	content, err := ioutil.ReadFile(title)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

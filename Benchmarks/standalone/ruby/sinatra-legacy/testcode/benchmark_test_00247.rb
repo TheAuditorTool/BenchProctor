@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "nokogiri"
 
-class CreatePrices < Sinatra::Base
+class BatchRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class CreatePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+  post "/refunds/batch/*id" do
+    user_input = params[:id].to_s
+    subject = []
+    user_input.to_s.split(',', -1).each { |notice_record| subject << notice_record.strip }
+    data = subject.join(',')
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: accounts.length })
   end
 end

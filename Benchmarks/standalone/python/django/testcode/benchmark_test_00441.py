@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import base64
-from marshmallow import Schema, fields, validate, ValidationError
+import jsonschema
+import re
+import json
+from pydantic import Field, ValidationError, create_model
 
 
-def settle_guests(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    page = request.GET.get('page', '1')
+def merge_contacts(request):
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = '%s' % str(block)
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
     except ValidationError:
         return JsonResponse({'error': 'invalid input'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True, "page": page})
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True, "tab": requested})

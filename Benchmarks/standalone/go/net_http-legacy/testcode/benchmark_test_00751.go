@@ -2,29 +2,53 @@
 package testcode
 
 import (
-	"html"
+	"encoding/csv"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenVisits(w http.ResponseWriter, r *http.Request) {
+type FinalizeAddressesHandler struct{}
+
+func (FinalizeAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, forwardedIP)
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	subject, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	memoLot := subject.Value
+	_ = jwt.MapClaims{"value": memoLot}
+	data, _ := url.QueryUnescape(memoLot)
+	strip := validator.New()
+	strip.RegisterValidation("schema", func(draft validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(draft.Field().String())
+	})
+	if err := strip.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReopenVisits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/visits/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenVisits(w, r) })
+func registerFinalizeAddresses(serveMux *http.ServeMux) {
+	serveMux.Handle("/addresses/finalize", FinalizeAddressesHandler{})
 }

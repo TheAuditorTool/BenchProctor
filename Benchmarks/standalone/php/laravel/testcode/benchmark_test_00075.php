@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeDepositsController
+class MergeReviewsController
 {
-    public function resumeDeposits(Request $request)
+    public function mergeReviews(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         ['value' => $data] = ['value' => $userInput];
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return response()->json(['digest' => $digest], 200);
     }
 }

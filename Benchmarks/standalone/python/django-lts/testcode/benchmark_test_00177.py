@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import timeit
+import json
+import re
 from pydantic import create_model
 from app_runtime import db
 
 
-def prioritize_warranties(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def publish_appointments(request):
+    extent = json.loads(request.body or b'{}').get('payload', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    portion_item = {'value': extent}
+    data = portion_item.get('value', '')
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    timeit.timeit(stmt=str(data), number=1)
+    return JsonResponse({"saved": True})

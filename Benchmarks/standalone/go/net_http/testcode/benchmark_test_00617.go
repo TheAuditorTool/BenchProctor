@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ResumePaymentsHandler struct{}
+type BatchTenantsHandler struct{}
 
-func (ResumePaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func (BatchTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	var fields []string
-	for _, field := range strings.Split(rawBody, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	http.SetCookie(w, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	passage := r.Header.Get("Accept")
+	var data string
+	if len(passage) > 0 {
+		data = passage
+	} else {
+		data = "default"
 	}
-	data := strings.Join(fields, ",")
-	w.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerResumePayments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /payments/resume", ResumePaymentsHandler{})
+func registerBatchTenants(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tenants/batch", BatchTenantsHandler{})
 }

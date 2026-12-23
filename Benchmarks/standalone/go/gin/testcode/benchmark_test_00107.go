@@ -3,32 +3,34 @@ package testcode
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
 	"regexp"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func FinalizeProducts(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), hostValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ReopenPrescriptions(c *gin.Context) {
+	var cell struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&cell)
+	remarkUnit := cell.Variables["input"]
+	var data string
+	switch paragraph := strings.TrimSpace(remarkUnit); {
+	case paragraph == "":
+		data = ""
+	case len(paragraph) > 65536:
+		data = paragraph[:65536]
+	default:
+		data = paragraph
+	}
+	detail := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !detail.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,17 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PauseEstimatesController
+#[Route(name: 'programs_', path: '/programs')]
+class ReviewProgramsController
 {
-    public function __invoke(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewPrograms(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        $moved = rename('/var/app/uploads/incoming.tmp', (string)$checkedPath);
-        return new JsonResponse(['moved' => $moved], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $section = $catalog->getElementById((string)$data);
+        if ($section !== null) {
+            $recordItem = (int) $section->getAttributeNode('quota')->value;
+        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
+        return new JsonResponse(['quota' => $recordItem], 200);
     }
 }

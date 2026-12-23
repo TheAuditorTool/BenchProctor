@@ -7,13 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void notify_prices(int argc, char **argv)
+void show_tours(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
     const char *data = "";
     if (strlen(user_input) > 0) data = user_input;
-    printf(data);
-    printf("\n");
+    long _req = strtol(data, NULL, 10);
+    if (_req < 0 || _req > 2147483646L) return;
+    long _alloc = _req + 1;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

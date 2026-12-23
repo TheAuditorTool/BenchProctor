@@ -2,38 +2,38 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type CreateBenefitsHandler struct{}
-
-func (CreateBenefitsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ActivateQuotes(c *gin.Context) {
+	draft := c.DefaultQuery("region", "emea")
+	textEntry := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !textEntry.MatchString(draft) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	log.Printf("request region=%s", draft)
+	posting, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	remark := string(posting)
+	var data string
+	if remark != "" {
+		data = remark
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

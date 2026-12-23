@@ -2,17 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
-#include <algorithm>
+#include <cstring>
+#include <syslog.h>
+#include <functional>
 
-void create_vouchers(int argc, char **argv)
+void cancel_loans(int argc, char **argv)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input;
+    if (FILE *strip = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), strip)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(strip);
+    }
+    auto chunk_part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = chunk_part(user_input);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
 }

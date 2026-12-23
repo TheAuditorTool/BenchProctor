@@ -2,32 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"time"
+	"os"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func NotifySegments(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func EstimateLocations(w http.ResponseWriter, r *http.Request) {
+	excerpt := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	quoteStrip := strings.Split(excerpt, ",")
+	data := strings.Join(quoteStrip, " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	var data string
-	if tagHeader != "" {
-		data = tagHeader
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
-}
-
-func registerNotifySegments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /segments/notify", func(w http.ResponseWriter, r *http.Request) { NotifySegments(w, r) })
+	var text int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&text)
+	if text == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

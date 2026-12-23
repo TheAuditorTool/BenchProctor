@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask.views import MethodView
+import logging
+import re
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
+import contextvars
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+series_column: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+logging.basicConfig(level=logging.INFO)
 
-def schedule_bookings():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = RequestPayload(raw_body).value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/bookings/schedule", view_func=schedule_bookings, methods=["POST"])
+class ConfirmPromotions(MethodView):
+    def post(self):
+        requested = request.args.get('greeting', '')
+        if requested:
+            requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        outline = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+        series_column.set(outline)
+        data = series_column.get()
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success", "greeting": requested})

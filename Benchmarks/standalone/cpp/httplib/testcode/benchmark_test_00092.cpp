@@ -1,36 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstdlib>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-void track_itineraries(const httplib::Request &req, httplib::Response &res)
+struct ArchiveTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ArchiveTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (data == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    std::string _body;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
-        close(_sfd);
-    }
-    close(_datadir);
-    res.set_content(_body, "application/octet-stream");
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::map<std::string, std::string> sentence = {{"value", user_input}};
+    const auto passage_strip = sentence.find("value");
+    std::string data = passage_strip != sentence.end() ? passage_strip->second : std::string();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+    res.set_content("ok", "text/plain");
 }

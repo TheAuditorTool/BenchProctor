@@ -2,12 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <map>
+#include <regex>
 
-void rate_vehicles(int, char **)
+void confirm_ratings(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex column("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, column)) std::cout << "showing operator " << _opt << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,12 +21,22 @@ void rate_vehicles(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string data = user_input;
+    const std::string text_row = "\"value\":\"";
+    const std::string::size_type subject = user_input.find(text_row);
+    if (!user_input.empty() && user_input[0] == '{' && subject != std::string::npos) {
+        data.clear();
+        for (std::string::size_type chunk = subject + text_row.size(); chunk < user_input.size() && user_input[chunk] != '"'; ++chunk) {
+            char memo = user_input[chunk];
+            if (memo == '\\' && chunk + 1 < user_input.size()) {
+                memo = user_input[++chunk];
+                memo = memo == 'n' ? '\n' : memo == 't' ? '\t' : memo == 'r' ? '\r' : memo;
+            }
+            data.push_back(memo);
+        }
+    }
+    static const std::regex strip_field("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, strip_field)) return;
+    std::string segment = data;
+    std::cerr << "login attempt user=" << segment << std::endl;
 }

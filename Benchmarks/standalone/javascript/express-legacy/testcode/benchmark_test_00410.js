@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function lockAppointments(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+async function confirmVouchers(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  Object.assign(req.session, { data: String(piece), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = { lockAppointments };
+module.exports = (app) => {
+  app.route("/vouchers/confirm").post((req, res, next) => confirmVouchers(req, res).catch(next));
+};

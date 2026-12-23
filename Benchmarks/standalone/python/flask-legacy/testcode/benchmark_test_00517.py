@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
-from flask import request, jsonify
-import secrets
+import json
+import yaml
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
-from app_runtime import db
 
 
-def tally_tasks():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': field_value}
-    data = options['value']
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
+bp = Blueprint("rate_rentals", __name__)
+
+
+@bp.post("/rentals/rate")
+def rate_rentals():
+    page = request.get_data(as_text=True)
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = json.loads(page).get('value', '')
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200

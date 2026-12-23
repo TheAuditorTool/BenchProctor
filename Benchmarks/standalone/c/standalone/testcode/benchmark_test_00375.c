@@ -6,19 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void finalize_kits(int argc, char **argv)
+void create_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    regex_t strip;
+    const char *card_leaf = "config";
+    if (regcomp(&strip, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&strip, data, 0, NULL, 0) == 0) card_leaf = data;
+        regfree(&strip);
+    }
     FILE *_exp = fopen("/var/app/exports/users.csv", "a");
     if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fprintf(_exp, "%s,%s,%ld\n", "user", card_leaf, (long)time(NULL));
         fclose(_exp);
     }
 }

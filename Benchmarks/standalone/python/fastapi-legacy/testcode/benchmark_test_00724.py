@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi import HTTPException
-from pydantic import create_model
-import contextvars
+from fastapi import Request
+import uuid
+from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-router = APIRouter()
-
-
-@router.post("/finalize/{id:path}")
-async def finalize_payments(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    _request_value.set(path_value)
-    data = _request_value.get()
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+async def reassign_installments(request: Request):
+    snapshot = (await request.body()).decode('utf-8')
+    data = '{}'.format(snapshot)
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

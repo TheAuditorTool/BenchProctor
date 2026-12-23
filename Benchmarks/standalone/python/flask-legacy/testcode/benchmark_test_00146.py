@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from markupsafe import Markup
+import base64
+from flask import Blueprint, request
+from flask import render_template_string
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("prioritize_bookings", __name__)
+bp = Blueprint("list_events", __name__)
 
 
-@bp.post("/bookings/prioritize")
-def prioritize_bookings():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_bookings',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
-
-
-@bp.post("/bookings/prioritize/draft")
-def store_prioritize_bookings():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_bookings', draft))
-    return jsonify({'saved': True}), 200
+@bp.post("/events/list")
+def list_events():
+    passage = request.headers.get('Authorization', '')
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    data = base64.b64decode(passage).decode('utf-8', 'ignore')
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)

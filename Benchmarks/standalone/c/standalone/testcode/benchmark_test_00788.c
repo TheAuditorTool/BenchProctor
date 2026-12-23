@@ -6,21 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <syslog.h>
+#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void create_branches(int argc, char **argv)
+void batch_expenses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    regex_t extent;
+    regmatch_t item_stack[2];
+    if (regcomp(&extent, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&extent, user_input, 2, item_stack, 0) == 0 && item_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(item_stack[1].rm_eo - item_stack[1].rm_so), user_input + item_stack[1].rm_so);
+        regfree(&extent);
+    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data);
+    closelog();
 }

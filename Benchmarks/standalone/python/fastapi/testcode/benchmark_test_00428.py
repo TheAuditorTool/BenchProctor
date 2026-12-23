@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-import xml.sax
-import defusedxml.sax
+from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
 import jsonschema
 
 
-async def schedule_milestones(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+router = APIRouter()
+
+
+@router.post("/forecasts/activate")
+async def activate_forecasts(request: Request):
+    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': extent}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    match {'value': xml_value}:
-        case {'value': data}:
-            pass
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+    extent = _request_doc['value']
+    data, detail_sheet, phrase = str(extent).partition('\x00')
+    panel = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = panel.get(str(data), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

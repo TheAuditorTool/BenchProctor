@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+import ssl
+import urllib.parse
+import urllib.request
 from flask import Blueprint, request, jsonify
-import os
-import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("publish_customers", __name__)
+bp = Blueprint("notify_rosters", __name__)
 
 
-@bp.post("/publish", endpoint="customers_publish")
-def publish_customers():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(nested_value) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success", "page": page})
+@bp.post("/notify", endpoint="rosters_notify")
+def notify_rosters():
+    title = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:notify_rosters',)) or {'value': ''})['value']
+    settle_extent = lambda topic_extent: topic_extent.strip()
+    data = settle_extent(title)
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return jsonify({"result": "success"})
+
+
+@bp.post("/notify/draft")
+def store_notify_rosters():
+    slot = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:notify_rosters', slot))
+    return jsonify({'saved': True}), 200

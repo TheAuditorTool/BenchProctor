@@ -6,25 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex.h>
 
-void transfer_vouchers(int argc, char **argv)
+struct portfolio_entry { const char *sheet; };
+static const char *settle_sheet(const struct portfolio_entry *field_panel) { const char *phrase = field_panel->sheet; while (*phrase == ' ') phrase++; return phrase; }
+
+void merge_shifts(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(NULL, "default");
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    if (_default != NULL) OSSL_PROVIDER_unload(_default);
-    if (_legacy != NULL) OSSL_PROVIDER_unload(_legacy);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    struct portfolio_entry remark = { user_input };
+    const char *data = settle_sheet(&remark);
+    regex_t _re;
+    const char *heading = "api.internal.svc";
+    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) heading = data;
+        regfree(&_re);
+    }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(heading, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

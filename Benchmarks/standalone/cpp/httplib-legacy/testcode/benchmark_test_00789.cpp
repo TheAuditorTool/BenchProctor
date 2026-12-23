@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
 #include "httplib.h"
 
-void submit_trips(const httplib::Request &req, httplib::Response &res)
+void detail_leads(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = user_input.substr(0, 1048576);
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = static_cast<long>(drand48() * 1000000.0);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "locale=" << _opt_copy.get() << '\n';
+    std::unique_ptr<char[]> _p(new char[16]);
+    std::strcpy(_p.get(), "pending");
+    std::cout << _p.get() << std::endl;
+    _p.reset(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
     res.set_content("ok", "text/plain");
 }

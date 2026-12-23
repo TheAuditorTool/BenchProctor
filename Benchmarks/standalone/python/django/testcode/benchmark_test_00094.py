@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import sys
-import jsonschema
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from pydantic import create_model
 
 
-def publish_estimates(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    print('user action: ' + str(data), file=sys.stderr)
-    return JsonResponse({"saved": True})
+def confirm_rentals(request):
+    caption = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    data = caption if caption else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestorePayoutsController {
-  @RequestMapping({ path: "restore/:id", method: RequestMethod.POST })
-  async restorePayouts(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    process.stderr.write("user action: " + String(data) + "\n");
+export class RescheduleCampaignsController {
+  @RequestMapping({ path: "campaigns/reschedule", method: RequestMethod.POST })
+  async rescheduleCampaigns(@Query("id") id: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const passage = String(zoomQuery ?? "1");
+    const phraseLeaf = parseFloat(String(passage));
+    res.set("X-Zoom", String(phraseLeaf));
+    const data = nodeUtil.format("%s", userInput);
+    new Script(String(data)).runInNewContext({ Math });
     return { created: true };
   }
 }
-
-@Module({ controllers: [RestorePayoutsController] })
-export class RestorePayoutsModule {}

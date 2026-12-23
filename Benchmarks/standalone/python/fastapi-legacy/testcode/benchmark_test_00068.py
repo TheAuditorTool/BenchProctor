@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
-import functools
-import jsonschema
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
 
 
-async def activate_fulfillments(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(xml_value)])
-    data = assemble()
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': cell, 'status': 'active'}])
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/benefits/schedule", methods=["POST"])
+async def schedule_benefits(request: Request):
+    snapshot = request.headers.get('authorization', '')
+    data = str(snapshot).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    tile_stack = os.urandom(8)
+    ciphertext = tile_stack + Blowfish.new(key, Blowfish.MODE_OFB, iv=tile_stack).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

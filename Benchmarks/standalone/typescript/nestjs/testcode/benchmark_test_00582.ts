@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailBookingsController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  async detailBookings(@Headers("user-agent") ua: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
+export class LockRegistrationsController {
+  @Post()
+  async lockRegistrations(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    return { created: true };
+    const segment = String(userInput);
+    const recordLeaf = Object.freeze({ payload: segment, size: Buffer.byteLength(segment) });
+    if (recordLeaf.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = recordLeaf.payload;
+    const posting = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...posting]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [DetailBookingsController] })
-export class DetailBookingsModule {}
+@Module({ controllers: [LockRegistrationsController] })
+export class LockRegistrationsModule {}

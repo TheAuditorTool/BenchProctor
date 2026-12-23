@@ -3,49 +3,48 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"context"
+	"html/template"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func RescheduleBalances(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = jwt.MapClaims{"value": hostValue}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func RestoreContracts(c *gin.Context) {
+	note := c.GetHeader("Accept")
+	var data string
+	if len(note) > 0 {
+		data = note
+	} else {
+		data = "default"
 	}
-	data := strings.Map(toPlainSpace, hostValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordEncMac := hmac.New(sha256.New, keyHash[:])
-	recordEncMac.Write([]byte("enc"))
-	recordMacMac := hmac.New(sha256.New, keyHash[:])
-	recordMacMac.Write([]byte("mac"))
-	recordBlock, err := aes.NewCipher(recordEncMac.Sum(nil))
-	if err != nil {
+	signoff := c.GetHeader("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
+	}
+	var fieldPanel bytes.Buffer
+	if err := goldmark.New().Convert([]byte(signoff), &fieldPanel); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	signoffProcessed := fieldPanel.String()
+	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(recordBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	recordTag := hmac.New(sha256.New, recordMacMac.Sum(nil))
-	recordTag.Write(cipherOut)
-	cipherOut = append(cipherOut, recordTag.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Data(200, "text/html", bioPage.Bytes())
+}
+
+func registerRestoreContracts(r gin.IRouter) {
+	r.Group("/contracts").POST("/restore", RestoreContracts)
 }

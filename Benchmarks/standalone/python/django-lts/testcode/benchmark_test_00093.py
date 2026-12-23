@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import jsonschema
+import re
+from app_runtime import db, db_conn
 
 
-class UnlockTerms(View):
-    def post(self, request):
-        upload_name = request.FILES['upload'].name
-        _request_doc = {'value': upload_name}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_name = _request_doc['value']
-        data = '%s' % str(upload_name)
-        digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def reschedule_registrations(request):
+    slot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_registrations',)) or {'value': ''})['value']
+    data = slot if slot else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
+    return JsonResponse({"saved": True})
+
+
+def store_reschedule_registrations(request):
+    portion_piece = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_registrations', portion_piece))
+    return JsonResponse({'saved': True}, status=200)

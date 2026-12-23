@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
-import os
+import ldap
 from fastapi.responses import JSONResponse
+import os
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/tours/batch/{id:path}", methods=["POST"])
-async def batch_tours(request: Request, id: str):
-    path_value = id
-    fields = {'value': path_value}
-    data = fields.get('value', '')
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/reschedule")
+async def reschedule_visits(request: Request):
+    element = request.headers.get('x-custom-header', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    sample_lot = 'json' if str(element).lstrip().startswith('{') else 'text'
+    match sample_lot:
+        case 'json':
+            data = str(element).strip()
+        case _:
+            data = str(element)
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True, "sort": requested}

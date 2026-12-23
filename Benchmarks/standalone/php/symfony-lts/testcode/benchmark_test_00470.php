@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class SettleOrdersController
+class RateLoansController
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $salt = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($salt), hash_pbkdf2('sha256', (string)$data, $salt, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_album', (int) $peerField);
+        }
+        $phrase = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $userInput]);
+        return new JsonResponse(['document' => $phrase], 200);
     }
 }

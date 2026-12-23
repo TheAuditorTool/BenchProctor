@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_segments() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+create_packages() {
+  user_input="$HTTP_REFERER"
+  if segment=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$segment"
+  else
+    data="${user_input}"
+  fi
+  entry_line=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$entry_line" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  cat "$entry_line"
 }
 
-suspend_segments "$@"
+create_packages "$@"

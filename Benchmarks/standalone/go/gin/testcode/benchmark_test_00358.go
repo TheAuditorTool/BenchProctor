@@ -2,39 +2,24 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveWorkorders(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(refererValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(processed)
+type ResumeCollectionsHandler struct{}
+
+func (ResumeCollectionsHandler) handle(c *gin.Context) {
+	detail, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerArchiveWorkorders(r gin.IRouter) {
-	r.Group("/workorders").POST("/archive", ArchiveWorkorders)
+	_ = (&yaml.Node{}).Encode(detail)
+	data := acceptForm(submissionForm{payload: detail, size: len(detail)})
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

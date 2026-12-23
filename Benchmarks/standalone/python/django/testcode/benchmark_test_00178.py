@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ctypes
-import jsonschema
+from lxml import etree
+from app_runtime import db
 
 
-class FinalizeCampaigns(View):
-    def post(self, request):
-        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        _request_doc = {'value': forwarded_ip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        requested = int(str(forwarded_ip))
-        wrapped = ctypes.c_int32(requested + 1).value
-        return JsonResponse({'wrapped': wrapped}, status=200)
+def reassign_ratings(request):
+    extent = request.META.get('HTTP_REFERER', '')
+    entry_block = []
+    for segment in str(extent).split(','):
+        entry_block.append(segment.strip())
+    data = ','.join(entry_block)
+    requested = request.GET.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('verbose=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

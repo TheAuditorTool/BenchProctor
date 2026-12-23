@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller({ path: "orders", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishTermsController {
-  @Post("publish")
-  async publishTerms(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    process.stderr.write("user action: " + String(processed) + "\n");
-    return { created: true };
+export class CreateOrdersController {
+  @Post("create")
+  async createOrders(@Req() req: Request, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const extent = String(audienceQuery ?? "all");
+    const sentenceSheet = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(extent));
+    if (!sentenceSheet.success) { throw new BadRequestException({error:"invalid"}); }
+    const column = sentenceSheet.data;
+    res.set("X-Audience", column);
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }

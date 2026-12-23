@@ -6,19 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void archive_credits(int argc, char **argv)
+void restore_courses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    int _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; _total += (int)_term; }
-    printf("sum=%d\n", _total);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing operator %s\n", _opt_text);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long outline = 0;
+    const char *element_extent = getenv("CONTENT_LENGTH");
+    if (element_extent != NULL) outline = strtol(element_extent, NULL, 10);
+    if (outline > 0) {
+        size_t heading = (size_t)outline < sizeof(user_input_buf) - 1 ? (size_t)outline : sizeof(user_input_buf) - 1;
+        size_t item = fread(user_input_buf, 1, heading, stdin);
+        user_input_buf[item] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *note = fmemopen(data, sizeof(data) - 1, "w");
+    if (note != NULL) { fputs(user_input, note); fclose(note); }
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
 }

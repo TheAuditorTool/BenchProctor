@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const fs = require("fs");
+const zod = require("zod");
 
-const pricePayments = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.session.data = String(processed);
+const estimateDonations = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const card = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = card.value;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/price", pricePayments);
-module.exports = router;
+module.exports = estimateDonations;

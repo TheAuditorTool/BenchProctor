@@ -2,35 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmBranches(w http.ResponseWriter, r *http.Request) {
+func ExtendEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	block, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(block)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	data, _ := strings.CutPrefix(nestedValue, "\ufeff")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
-}
-
-func registerConfirmBranches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/branches/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmBranches(w, r) })
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

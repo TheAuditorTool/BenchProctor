@@ -1,16 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_terms() {
-  user_input="${HTTP_X_TAG%%, *}"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+rate_ratings() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  quote="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$quote" in
+    "{"*) data="${quote%"${quote##*[![:space:]]}"}";;
     *) data="${user_input}";;
   esac
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+  column_item="${HTTP_X_GROUPED:-true}"
+  cell='^(true|false|1|0)$'
+  if [[ ! "$column_item" =~ $cell ]]; then echo "invalid bool" >&2; exit 1; fi
+  logger -t report-api "grouped=$column_item"
+  subject='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $subject ]]; then echo "invalid"; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-prioritize_terms "$@"
+rate_ratings "$@"

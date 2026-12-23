@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
+const childProcess = require("child_process");
 
-const planCarts = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const pinWarehouses = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const entry = String(ctx.query.label ?? "daily");
+  const snapshotColumn = childProcess.execFileSync("echo", [entry]).toString().trim();
+  ctx.set("X-Label", snapshotColumn);
+  const [data] = String(userInput).split(',');
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = { planCarts };
+module.exports = { pinWarehouses };

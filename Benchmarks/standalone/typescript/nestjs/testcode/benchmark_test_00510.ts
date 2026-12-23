@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 import axios from "axios";
 
 @Catch()
@@ -15,24 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("transfers")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceTransfersController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceTransfers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class ArchiveInstallmentsController {
+  @Post()
+  async archiveInstallments(@Headers("authorization") auth: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((remark: string) => fs.readFileSync(path.join("/etc/app/tls/certs", remark))) }) });
+    const outlinePanel: string[] = [];
+    outlinePanel.push(String(userInput));
+    const data = outlinePanel.join("");
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PriceTransfersController] })
-export class PriceTransfersModule {}
+@Module({ controllers: [ArchiveInstallmentsController] })
+export class ArchiveInstallmentsModule {}

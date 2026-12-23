@@ -5,17 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class BatchAssetsController
+#[Route(name: 'projects_', path: '/projects')]
+class RestoreProjectsController
 {
-    #[Route(path: '/assets/batch', name: 'assets_batch', methods: ['POST'])]
-    public function batchAssets(Request $request, Connection $conn)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreProjects(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TallyGrantsController
+class ExtendPortfoliosController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = ($userInput !== null) ? $userInput : '';
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $section = explode(',', (string) $userInput);
+        $phraseColumn = [];
+        while (count($section)) { $phraseColumn[] = trim(array_shift($section)); }
+        $data = implode(',', $phraseColumn);
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

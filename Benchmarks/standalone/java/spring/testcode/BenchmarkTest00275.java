@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00275 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,19 +28,15 @@ public class BenchmarkTest00275 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/balances/finalize")
-    public void finalizeBalances(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(jsonValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        int chunkCount = Integer.parseInt(data);
-        int spoolBytes;
-        try { spoolBytes = Math.multiplyExact(chunkCount, 64); }
-        catch (ArithmeticException overflow) { response.sendError(422, "spool too large"); return; }
-        byte[] spoolBuffer = new byte[spoolBytes];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/products/track", "/products/track/"})
+    public void trackProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = xCustomHeader != null ? xCustomHeader : "";
+        java.io.StringWriter cardField = new java.io.StringWriter();
+        new java.io.PrintWriter(cardField).printf("%s", sheet);
+        String data = cardField.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

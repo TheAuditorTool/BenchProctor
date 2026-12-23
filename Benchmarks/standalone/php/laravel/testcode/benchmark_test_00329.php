@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PriceTasksController
+class FinalizeDriversController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = function ($contentGroup): string { return trim((string) $contentGroup); };
+        $data = $paragraph($userInput);
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

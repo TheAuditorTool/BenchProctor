@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
+require "csv"
 
-class RestoreReviewsController < ApplicationController
+class BatchAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,9 +13,13 @@ class RestoreReviewsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_reviews
-    user_input = request.referer.to_s
-    data = CGI.unescape(user_input)
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+  def batch_appointments
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    listing = data.to_s
+    listing = "'" + listing if listing.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [listing, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

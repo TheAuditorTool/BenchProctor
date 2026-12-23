@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-submit_deposits() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
+update_channels() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
   data=""
-  data+="${user_input}"
-  checked_path="/var/app/data/`basename -- "$data"`"
-  cp -- "$checked_path" /var/app/outbox/
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-submit_deposits "$@"
+update_channels "$@"

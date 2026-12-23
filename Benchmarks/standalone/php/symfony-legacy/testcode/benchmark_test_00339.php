@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UnlockCartsController
+#[Route(name: 'enrollments_', path: '/enrollments')]
+class UpdateEnrollmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/update', methods: ['POST'])]
+    public function updateEnrollments(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $chacha = new \phpseclib3\Crypt\ChaCha20();
-        $chacha->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $chacha->setNonce($nonce = random_bytes(12));
-        $chacha->enablePoly1305();
-        $ciphertext = $nonce . $chacha->encrypt((string)$data) . $chacha->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $sample = ['value' => $userInput];
+        $data = $sample['value'] ?? '';
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

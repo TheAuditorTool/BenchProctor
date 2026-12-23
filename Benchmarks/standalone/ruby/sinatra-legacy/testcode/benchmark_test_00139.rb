@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "nokogiri"
 
-class RestoreShifts < Sinatra::Base
+class NotifyTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,16 @@ class RestoreShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    Open3.capture2e("echo " + data)
+  post Mustermann.new("/timesheets/notify") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    panel = []
+    user_input.to_s.split(',', -1).each { |column_entry| panel << column_entry.strip }
+    data = panel.join(',')
+    subject = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + subject.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

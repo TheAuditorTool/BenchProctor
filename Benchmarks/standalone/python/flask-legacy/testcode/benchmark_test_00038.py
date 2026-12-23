@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-from app_runtime import db
+import io
+from flask import Response
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("track_benefits", __name__)
+def tally_leases():
+    content = request.args.get('id', '')
+    def regroup_group(block_item):
+        yield block_item
+    data = next(regroup_group(content))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return Response(stream, mimetype='application/octet-stream')
 
 
-@bp.post("/track", endpoint="benefits_track")
-def track_benefits():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(forwarded_ip)))
-    return jsonify({'archived': changed.rowcount}), 200
+def init_app(app):
+    app.add_url_rule("/leases/tally", view_func=tally_leases, methods=["POST"])

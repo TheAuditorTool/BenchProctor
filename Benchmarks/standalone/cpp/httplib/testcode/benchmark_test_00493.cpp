@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct ChronicleLine { int id; char name[16]; };
+struct ExtendExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void review_events(const httplib::Request &req, httplib::Response &res)
+void ExtendExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.body;
+    std::ostringstream record;
+    record << user_input;
+    std::string data = record.str();
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing view " << _opt_text << std::endl;
+    ChronicleLine *_prof = new ChronicleLine();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
-}
-
-void register_review_events(httplib::Server &svr)
-{
-    svr.Post("/events/review", [](const httplib::Request &req, httplib::Response &res) { review_events(req, res); });
 }

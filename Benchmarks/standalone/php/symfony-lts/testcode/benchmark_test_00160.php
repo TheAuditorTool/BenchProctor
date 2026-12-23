@@ -6,20 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'seasons_', path: '/seasons')]
-class LockSeasonsController
+class NotifyLocationsController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockSeasons(Request $request)
+    #[Route(path: '/locations/notify', name: 'locations_notify', methods: ['POST'])]
+    public function notifyLocations(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $subject = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $subject->value();
+        $remarkGroup = array_map('intval', explode(',', (string) $data));
+        $summary = (float) array_sum($remarkGroup) * 1999;
+        if (abs($summary) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $chunk = (int) $summary;
+        return new JsonResponse(['order_total_cents' => $chunk], 200);
     }
 }

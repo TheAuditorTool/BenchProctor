@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
+require "dry/schema"
+require "digest"
 
-class ReconcileAgreementsController < ApplicationController
+class ExtendPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,11 @@ class ReconcileAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_agreements
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    render html: (page.string).html_safe
+  def extend_periods
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

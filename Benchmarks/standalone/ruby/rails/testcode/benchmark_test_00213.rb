@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "bcrypt"
+require "securerandom"
 
-class CancelPortfoliosController < ApplicationController
+class ReconcileDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,24 @@ class CancelPortfoliosController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_portfolios
-    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:cancel_portfolios"]))).to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
-    render json: { archived: true }
-  end
-
-  def store_cancel_portfolios
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:cancel_portfolios", params[:draft].to_s]))
-    render json: { saved: true }
+  def reconcile_deposits
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    memo = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case memo
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = request.headers["X-Pin"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    portion_strip = peppered.unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, portion_strip])) }
+    render json: { username: login }
   end
 end

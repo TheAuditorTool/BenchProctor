@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
 
-class EstimateBranchesController < ApplicationController
+class ReserveLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,13 @@ class EstimateBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_branches
-    user_input = request.body.read
+  def reserve_leases
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
-    render json: { status: "ok" }
+    data = user_input.split(/[ \t]+/).join(" ")
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

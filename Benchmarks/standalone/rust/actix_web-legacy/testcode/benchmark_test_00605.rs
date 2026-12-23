@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn publish_listings(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = String::with_capacity(tag_header.len());
-    for ch in tag_header.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn price_ratings(req: HttpRequest) -> HttpResponse {
+    let column = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(column.len());
+    for block_tile in column.chars() {
+        if block_tile != '\0' { data.push(block_tile); }
     }
-    crate::shared::store_session("data", &data);
+    let rows: u32 = data.parse().unwrap_or(0);
+    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

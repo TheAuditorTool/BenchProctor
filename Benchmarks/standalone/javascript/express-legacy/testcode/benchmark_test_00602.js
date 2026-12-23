@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function reopenClinics(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+async function publishPackages(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const note = [];
+  for (const topicStrip of String(userInput).split(',')) { if (topicStrip !== '') { note.push(topicStrip); } }
+  const data = note.join(',');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const page = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", page, null).update(String(data));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/clinics/reopen").post((req, res, next) => reopenClinics(req, res).catch(next));
-};
+module.exports = { publishPackages };

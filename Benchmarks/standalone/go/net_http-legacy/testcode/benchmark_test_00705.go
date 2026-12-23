@@ -2,33 +2,60 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinPackages(w http.ResponseWriter, r *http.Request) {
+type NotifyBadgesHandler struct{}
+
+func (NotifyBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	_ = jwt.MapClaims{"value": hostValue}
-	data := strings.TrimFunc(hostValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveAEAD, err := chacha20poly1305.New(keyHash[:])
+	column := r.Header.Get("X-Direction")
+	if column == "" {
+		column = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(column) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Direction", column)
+	entryField := r.Header.Values("X-Tag")
+	var excerpt string
+	if len(entryField) > 0 {
+		excerpt = entryField[0]
+	}
+	_ = validator.New().Var(excerpt, "omitempty")
+	var data string
+	if excerpt != "" {
+		data = excerpt
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, archiveAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerNotifyBadges(serveMux *http.ServeMux) {
+	serveMux.Handle("/badges/notify", NotifyBadgesHandler{})
 }

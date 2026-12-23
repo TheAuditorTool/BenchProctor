@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import json
-import jsonschema
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/positions/reopen")
-async def reopen_positions(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    if nested_value:
-        data = nested_value
-    else:
-        data = ''
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return {"updated": True}
+@router.post("/summarize")
+async def summarize_workorders(request: Request):
+    paragraph = request.headers.get('x-forwarded-for', '')
+    data = '%s' % str(paragraph)
+    requested = request.query_params.get('theme', 'light')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

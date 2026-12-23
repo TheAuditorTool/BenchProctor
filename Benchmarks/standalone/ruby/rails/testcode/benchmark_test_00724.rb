@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class FinalizeCoursesController < ApplicationController
+class PrioritizePayoutsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,12 @@ class FinalizeCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_courses
-    user_input = request.user_agent.to_s
-    data = user_input.gsub("\u0000", "")
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { result: result.to_s }
+  def prioritize_payouts
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    caption = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = caption["value"]
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

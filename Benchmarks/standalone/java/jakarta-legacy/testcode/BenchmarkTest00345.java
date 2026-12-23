@@ -37,12 +37,13 @@ public class BenchmarkTest00345 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pausePatients(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", fieldValue);
-        String data = sw.toString();
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response publishCustomers(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        java.nio.file.Path postingBlock = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path panel = postingBlock.resolve(cell).normalize();
+        if (!panel.startsWith(postingBlock)) { return Response.status(403).build(); }
+        String section = panel.toString();
+        return Response.ok(new java.io.File(section), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

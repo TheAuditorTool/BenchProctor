@@ -2,45 +2,43 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func LockDevices(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func TallyPayments(c *gin.Context) {
+	var posting string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TallyPayments").Scan(&posting)
+	var data string
+	switch stripTile := strings.TrimSpace(posting); {
+	case stripTile == "":
+		data = ""
+	case len(stripTile) > 65536:
+		data = stripTile[:65536]
+	default:
+		data = stripTile
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
-	data := relayBuilder.String()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }
 
-func registerLockDevices(r gin.IRouter) {
-	r.Group("/devices").POST("/lock", LockDevices)
+func registerTallyPayments(r gin.IRouter) {
+	r.Group("/payments").POST("/tally", TallyPayments)
+	r.Group("/payments").POST("/tally/draft", StoreTallyPayments)
+}
+
+func StoreTallyPayments(c *gin.Context) {
+	quote := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TallyPayments", quote); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeReviewsController
+class DetailFleetsController
 {
-    public function resumeReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $sheet = random_bytes(16);
+        $columnBlock = new \phpseclib3\Crypt\RC4();
+        $columnBlock->setKey(hash_hmac('sha256', $sheet, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $sheet . $columnBlock->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

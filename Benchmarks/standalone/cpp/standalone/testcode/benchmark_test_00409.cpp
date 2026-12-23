@@ -2,25 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstring>
+#include <memory>
 
-void extend_budgets(int, char **)
+void confirm_reviews(int argc, char **argv)
 {
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *field = std::fopen("/etc/app/config", "r")) {
+        char text_batch[256];
+        if (std::fgets(text_batch, sizeof(text_batch), field)) {
+            text_batch[std::strcspn(text_batch, "\n")] = 0;
+            user_input = text_batch;
         }
+        std::fclose(field);
     }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + user_input + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "region: " << _opt_copy.get() << std::endl;
+    std::string::size_type _start = 0;
+    while (_start <= user_input.size()) {
+        std::string::size_type _end = user_input.find(',', _start);
+        if (_end == std::string::npos) _end = user_input.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, user_input.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
     }
 }

@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const reassignInspections = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const summarizeDiscounts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeDiscounts"])).rows[0]?.value ?? "");
+  const clause = userInput;
+  const data = (clause && clause.length > 0) ? clause : 'default';
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const itemUnit = '"' + cell.replace(/"/g, '""') + '"';
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(itemUnit + ",active\n");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/reassign", reassignInspections);
-module.exports = router;
+const storeSummarizeDiscounts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeDiscounts", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { summarizeDiscounts, storeSummarizeDiscounts };

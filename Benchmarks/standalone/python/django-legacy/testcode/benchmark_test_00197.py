@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from django.contrib import messages
-from marshmallow import Schema, fields
+import jwt
+import os
 
 
-class ReviewPeriods(View):
-    def post(self, request):
-        cookie_value = request.COOKIES.get('session_token', '')
-        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-        data = '%s' % (cookie_value,)
-        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        processed = _coerced
-        messages.info(request, str(processed))
-        return JsonResponse({'queued': True}, status=200)
+def finalize_programs(request):
+    paragraph = request.META.get('HTTP_HOST', '')
+    def values(item):
+        yield item
+    data = next(values(paragraph))
+    requested = request.GET.get('consent', '')
+    if requested:
+        part_tile = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + part_tile + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("programs/finalize", finalize_programs, name="programs-finalize"),
+]

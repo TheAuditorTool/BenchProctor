@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
+from flask.views import MethodView
+import re
 from flask import request, jsonify
-import hashlib
-from app_runtime import db
+from flask import render_template_string
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def rate_warranties():
-    header_value = request.headers.get('X-Custom-Header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class PrioritizeListings(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': nested_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        nested_value = _request_doc['value']
+        def normalize(value):
+            return value.strip()
+        data = normalize(nested_value)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

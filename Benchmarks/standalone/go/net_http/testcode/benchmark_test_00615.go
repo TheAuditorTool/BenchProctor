@@ -2,24 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
-	"time"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReserveAddresses(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_, _ = bson.Marshal(bson.M{"value": basicUser})
-	data := acceptForm(submissionForm{payload: basicUser, size: len(basicUser)})
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+func SettleTrips(w http.ResponseWriter, r *http.Request) {
+	var record struct {
+		Variables map[string]string `json:"variables"`
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	json.NewDecoder(r.Body).Decode(&record)
+	sampleLeaf := record.Variables["input"]
+	_ = validator.New().Var(sampleLeaf, "omitempty")
+	var data string
+	switch card := strings.TrimSpace(sampleLeaf); {
+	case card == "":
+		data = ""
+	case len(card) > 65536:
+		data = card[:65536]
+	default:
+		data = card
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

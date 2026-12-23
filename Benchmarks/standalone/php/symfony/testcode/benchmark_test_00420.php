@@ -5,24 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-class UpdateSeasonsController
+#[Route(name: 'packages_', path: '/packages')]
+class PausePackagesController
 {
-    #[Route(path: '/seasons/update', name: 'seasons_update', methods: ['POST'])]
-    public function updateSeasons(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pausePackages(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = (string) $request->getUser();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%\\-]+$#D')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$processed . "\n", FILE_APPEND);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $heading = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $heading);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $noteLine = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $item = $noteLine->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $item], 200);
     }
 }

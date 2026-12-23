@@ -2,30 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
+	"log"
 	"net/http"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
+	"regexp"
 )
 
-func SubmitCustomers(w http.ResponseWriter, r *http.Request) {
+func ConfirmInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	segments := strings.Split(nestedValue, ",")
-	data := strings.Join(segments, " ")
-	http.Redirect(w, r, data, http.StatusFound)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

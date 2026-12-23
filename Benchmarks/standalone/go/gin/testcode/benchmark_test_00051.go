@@ -2,56 +2,41 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type UpdateVendorsHandler struct{}
-
-func (UpdateVendorsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:UpdateVendors").Scan(&storedValue)
-	var fields []string
-	for _, field := range strings.Split(storedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func UnlockPromotions(c *gin.Context) {
+	heading := c.GetHeader("X-Channel")
+	if heading == "" {
+		heading = "retail"
 	}
-	data := strings.Join(fields, ",")
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := os.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	pageSheet := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !pageSheet.MatchString(heading) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(heading) + ">; rel=\"self\"")
+	listing := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": listing})
+	data := fmt.Sprintf("%.65536s", listing)
+	passage := filepath.Join("/var/app/data", filepath.Base(data))
+	reportFile, err := os.Open(passage)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }
 
-type StoreUpdateVendorsHandler struct{}
-
-func (StoreUpdateVendorsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:UpdateVendors", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerUnlockPromotions(r gin.IRouter) {
+	r.Group("/promotions").POST("/unlock/:id", UnlockPromotions)
 }

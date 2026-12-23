@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PlanParcelsController
+class ListSubscriptionsController
 {
-    public function planParcels(Request $request)
+    public function listSubscriptions(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $hasher = new \phpseclib3\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $memo = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $memo['value'];
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

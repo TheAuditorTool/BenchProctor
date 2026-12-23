@@ -2,42 +2,59 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ArchiveTicketsHandler struct{}
-
-func (ArchiveTicketsHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	data := fmt.Sprintf("%.65536s", basicUser)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func TrackCarts(c *gin.Context) {
+	var caption struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&caption); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	slotSlip := caption.Item.Value
+	_ = (&yaml.Node{}).Encode(slotSlip)
+	data := slotSlip
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	memo := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !memo.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+boundedVal+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
 		return
 	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTrackCarts(r gin.IRouter) {
+	r.Group("/carts").POST("/track", TrackCarts)
 }

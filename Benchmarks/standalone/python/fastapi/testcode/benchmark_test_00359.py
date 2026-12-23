@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
+from fastapi.responses import FileResponse
+import os
+import re
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/registrations/transfer/{id:path}")
-async def transfer_registrations(request: Request, id: str):
-    path_value = id
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
+@router.post("/rate")
+async def rate_positions(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['channel'] = requested
+    paragraph = request.headers.get('x-forwarded-host', '')
+    data, clause_page, clause = str(paragraph).partition('\x00')
+    excerpt = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(excerpt, data))
+    if not checked_path.startswith(excerpt + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    return FileResponse(checked_path)

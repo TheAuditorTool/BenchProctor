@@ -28,15 +28,18 @@ public class BenchmarkTest00081 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/promotions/schedule/{*pathId}"}, method = RequestMethod.GET)
-    public void schedulePromotions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        java.util.Map.Entry<String, Boolean> tuple = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha3_256Hex(data);
-        response.setHeader("X-Hash", digestHex);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/donations/rank")
+    public void rankDonations(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(chunk)); }
+        catch (NumberFormatException messageFailure) { data = chunk; }
+        String textStack = data;
+        if (!textStack.isEmpty() && "=+-@\t\r".indexOf(textStack.charAt(0)) >= 0) { textStack = "'" + textStack; }
+        textStack = "\"" + textStack.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", textStack, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

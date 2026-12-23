@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn cancel_coupons(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let mut data = String::with_capacity(multipart_value.len());
-    for ch in multipart_value.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn rank_invoices(Path(path_id): Path<String>) -> impl IntoResponse {
+    let portion = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
+    tokio::task_local! { static CHAPTER_UNIT: String; }
+    let data = CHAPTER_UNIT.scope(portion.clone(), async { CHAPTER_UNIT.with(|value| value.clone()) }).await;
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        recipient_count += 1;
     }
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let city = profile.address.unwrap().city;
-    if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if recipient_count > MAX_RECIPIENTS { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/coupons/cancel", axum::routing::post(cancel_coupons))
 }

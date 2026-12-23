@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import json
-import jsonschema
+import re
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("rate_products", __name__)
+def close_fulfillments():
+    draft = (request.form.getlist('tags') or [''])[0]
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    content_field = str(draft).split(',')
+    data = ' '.join(content_field)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success"})
 
 
-@bp.post("/products/rate")
-def rate_products():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    items = str(data).split(',')
-    exact = len(items)
-    if not 0 <= exact <= 32767:
-        return jsonify({'error': 'too many items'}), 400
-    count = np.int16(exact)
-    return jsonify({'count': int(count)}), 200
+def init_app(app):
+    app.add_url_rule("/fulfillments/close", view_func=close_fulfillments, methods=["POST"])

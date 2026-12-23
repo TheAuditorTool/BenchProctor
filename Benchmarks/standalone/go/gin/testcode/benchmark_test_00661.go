@@ -2,39 +2,49 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PriceLocations(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	data := basicUser
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type RankPlansHandler struct{}
+
+func (RankPlansHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	block := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": block})
+	var noteStrip []string
+	for _, segment := range strings.Split(block, ",") {
+		if segment != "" {
+			noteStrip = append(noteStrip, segment)
+		}
+	}
+	data := strings.Join(noteStrip, ",")
+	card := validator.New()
+	card.RegisterValidation("schema", func(entry validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(entry.Field().String())
+	})
+	if err := card.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&owned)
-	if owned == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	c.Data(200, "text/plain", usage)
 }

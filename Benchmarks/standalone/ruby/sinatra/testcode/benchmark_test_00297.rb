@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class SummarizeKits < Sinatra::Base
+class SplitBenefits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,20 @@ class SummarizeKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/kits/summarize") do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    sealed = Base64.strict_decode64(data.to_s)
-    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    legacy.decrypt
-    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
-    legacy.iv = sealed[0, 8]
-    record = legacy.update(sealed[8..]) + legacy.final
-    content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_tag] = peer_field_value
+    send_file("/var/app/data/" + data.to_s)
   end
 end

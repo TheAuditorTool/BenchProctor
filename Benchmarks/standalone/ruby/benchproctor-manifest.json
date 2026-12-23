@@ -10,8 +10,8 @@
   "suites": {
     "rails": {
       "categories": 23,
-      "csv_sha256": "db52713c1e7ea0ad198d759060a24961d854bc3a44d114d69367d93226e6187e",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "fd15baf859c788648e1ca3d02300003c91e8b58fa67f4c1e8849370b7d418b73",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Rails 8.1, Ruby 4.0",
       "published_files": 782,
@@ -21,8 +21,8 @@
     },
     "rails-legacy": {
       "categories": 23,
-      "csv_sha256": "d98e0c30a85f753d583ed85dbc6afba2a439fb0d335d9474968e2a554636b1f5",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "6cc4686e3d6177e0770a3e3ab3126f862c1971caacead5c1a2257a261cfb8dca",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Rails 7.1, Ruby 3.2",
       "published_files": 828,
@@ -32,8 +32,8 @@
     },
     "sinatra": {
       "categories": 23,
-      "csv_sha256": "7feb7e1f4853ecf3136237a5aa5402401fce19a1f64599f61ab105a675e63939",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "9153cc19615ef01076b9fd0944e731df3cb920118cf4868792c2d94f384d6aba",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Sinatra 4, Rack 3",
       "published_files": 782,
@@ -43,8 +43,8 @@
     },
     "sinatra-legacy": {
       "categories": 23,
-      "csv_sha256": "14fee3f09810c0972376c6f11ae360cfd871abfd1104514477b03d43ca1e5ee2",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "3745df58a372ec12143ad1b63ecc8b7cd21f8216e0e63cedbc902cde3ac07051",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Sinatra 3, Rack 2",
       "published_files": 828,
@@ -54,5 +54,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

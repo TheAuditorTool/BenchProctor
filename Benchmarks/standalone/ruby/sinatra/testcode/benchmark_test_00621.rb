@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "net/http"
 
-class ReconcileProducts < Sinatra::Base
+class ReassignRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +18,15 @@ class ReconcileProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
+  post "/rewards/reassign" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_num.to_s) }
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ unit: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

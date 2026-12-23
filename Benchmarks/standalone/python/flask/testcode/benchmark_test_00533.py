@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-import os
-from flask import Blueprint, request, jsonify
+from flask import Response
+from flask import request, jsonify
+from flask import session
+from marshmallow import Schema, fields, validate, ValidationError
 from pydantic import create_model
 
 
-bp = Blueprint("confirm_campaigns", __name__)
+def resume_rewards():
+    extent = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data, panel_block, portion = str(extent).partition('\x00')
+    requested = request.args.get('per_page', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['per_page'] = requested
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-@bp.post("/campaigns/confirm")
-def confirm_campaigns():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = ','.join(map(str.strip, str(ua_value).split(',')))
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = full_path
-    shutil.copy(checked_path, '/var/app/exports/')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/rewards/resume", view_func=resume_rewards, methods=["POST"])

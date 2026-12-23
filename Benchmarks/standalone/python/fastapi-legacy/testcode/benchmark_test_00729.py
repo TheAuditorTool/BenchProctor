@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from sqlalchemy import text
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import jwt
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-async def reassign_locations(request: Request, req: UserInput):
-    json_value = req.payload
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '{}'.format(json_value)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
-    return {"updated": True}
+@router.post("/reopen")
+async def reopen_rewards(request: Request):
+    chunk = ((await request.form()).getlist('tags') or [''])[0]
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = '%s' % str(chunk)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

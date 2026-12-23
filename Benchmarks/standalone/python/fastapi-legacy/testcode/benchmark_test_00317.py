@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-from fastapi.responses import JSONResponse
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/summarize")
-async def summarize_budgets(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+@router.api_route("/deposits/prioritize", methods=["POST"])
+async def prioritize_deposits(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = '%s' % str(multipart_value)
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True}

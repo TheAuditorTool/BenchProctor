@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
 from pydantic import create_model
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/addresses/unlock/{id:path}")
-async def unlock_addresses(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = RequestPayload(path_value).value
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+async def summarize_memberships(request: Request):
+    posting = (await request.form()).get('multipart_field', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = ' '.join(str(posting).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}
+
+
+router.add_api_route("/memberships/summarize", summarize_memberships, methods=["POST"])

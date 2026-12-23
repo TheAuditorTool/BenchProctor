@@ -3,17 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class SplitCouponsController
+#[Route(name: 'registrations_', path: '/registrations')]
+class RestoreRegistrationsController
 {
-    #[Route(path: '/coupons/split', name: 'coupons_split', methods: ['POST'])]
-    public function splitCoupons(Request $request)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreRegistrations(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = "{$userInput}";
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["committed" => true]);
     }
 }

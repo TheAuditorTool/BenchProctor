@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import lxml.html
+import html
+from flask import request
 
 
-bp = Blueprint("approve_badges", __name__)
-
-
-@bp.post("/approve", endpoint="badges_approve")
-def approve_badges():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % str(ua_value)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return jsonify({"result": "success"})
+class MergeAgreements(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        data = '%s' % str(tag_value)
+        data = html.escape(data)
+        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

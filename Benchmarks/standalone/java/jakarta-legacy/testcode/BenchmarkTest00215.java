@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00215 {
 
@@ -35,18 +34,15 @@ public class BenchmarkTest00215 {
     }
 
     @GET
-    @Path("/enrollments/review")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewEnrollments(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String data = java.net.URLDecoder.decode(userId, java.nio.charset.StandardCharsets.UTF_8);
-        int contractTotalCents = 0;
-        int installmentCents = Integer.parseInt(data);
-        try { for (int month = 0; month < 24; month++) { contractTotalCents = Math.addExact(contractTotalCents, installmentCents); } }
-        catch (ArithmeticException overflow) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    public Response priceTickets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = forwardedHost != null ? forwardedHost : "";
+        String data = String.join(" ", remark.split("[ \\t]+"));
+        String topicColumn = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Path sentence = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(sentence, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(sentence, java.nio.file.Paths.get("/var/app/data/" + topicColumn), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,32 +2,33 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
 	"strings"
-	texttemplate "text/template"
 
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeReservations(w http.ResponseWriter, r *http.Request) {
+type SplitMilestonesHandler struct{}
+
+func (SplitMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, acceptValue)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	w.Write(greeting.Bytes())
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerSplitMilestones(serveMux *http.ServeMux) {
+	serveMux.Handle("/milestones/split", SplitMilestonesHandler{})
 }

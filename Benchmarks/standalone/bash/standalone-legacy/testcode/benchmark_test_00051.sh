@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_bookings() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  printf -v data '%.8192s' "$user_input"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+settle_fulfillments() {
+  user_input="`cat /dev/stdin`"
+  paragraph="${user_input}"
+  combine_record() { printf "%s" "$paragraph" | sed 's/[[:space:]]*$//'; }
+  data=`combine_record`
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-reassign_bookings "$@"
+settle_fulfillments "$@"

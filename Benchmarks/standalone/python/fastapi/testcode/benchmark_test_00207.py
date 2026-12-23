@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jwt
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import os
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/discounts/review")
-async def review_discounts(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    parts = str(forwarded_host).split(',')
-    data = ' '.join(parts)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def close_jobs(request: Request):
+    draft = request.headers.get('x-forwarded-host', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = '{}'.format(draft)
+    os.system('echo ' + str(data))
+    return {"updated": True}

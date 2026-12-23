@@ -2,28 +2,21 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/sha3"
 	"gopkg.in/yaml.v3"
 )
 
-type ReassignAppointmentsHandler struct{}
-
-func (ReassignAppointmentsHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	if multipartValue != "" {
-		data = multipartValue
-	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+func ExtendProducts(c *gin.Context) {
+	detail := c.Request.Host
+	_ = (&yaml.Node{}).Encode(detail)
+	data := strings.Join(strings.FieldsFunc(detail, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	topicField := sha3.New256()
+	topicField.Write([]byte(data))
+	hashStr := hex.EncodeToString(topicField.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

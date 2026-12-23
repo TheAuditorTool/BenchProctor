@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import json
+from dataclasses import dataclass
 from flask import request, jsonify
-import numpy as np
-import jsonschema
+from pydantic import create_model
+import importlib
 
 
-def resume_shifts():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            allocated = np.int32(requested) + np.int32(1)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'requested size too large'}), 400
-    return jsonify({'allocated': int(allocated)}), 200
+@dataclass
+class BulletinPiece:
+    payload: str
+    content_type: str = 'text/plain'
+def compose_page(quote):
+    heading_extent = quote.pop('__type__', None)
+    if heading_extent is None:
+        return quote
+    passage, _, summary = heading_extent.rpartition('.')
+    return getattr(importlib.import_module(passage), summary)(**quote)
+
+class UnlockSeasons(MethodView):
+    def post(self):
+        excerpt = request.headers.get('Authorization', '')
+        excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+        excerpt_row = BulletinPiece(payload=excerpt)
+        data = excerpt_row.payload
+        caption = json.JSONDecoder(object_hook=compose_page).decode(str(data))
+        return jsonify({'parsed': str(caption)}), 200

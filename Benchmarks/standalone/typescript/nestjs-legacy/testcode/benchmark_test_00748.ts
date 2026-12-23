@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,16 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "discounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleLeasesController {
-  @Post("schedule")
-  async scheduleLeases(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class UpdateDiscountsController {
+  @Post("update")
+  async updateDiscounts(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+    const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = passage.value;
+    const slotGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.compileFunction(String(slotGroup))();
+    return { created: true };
   }
 }

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
-const express = require("express");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function trackInspections(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function submitPackages(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const segment = crypto.getCipherInfo(String(data));
+  if (segment) {
+    const portionStrip = segment.keyLength;
+    res.json({ keyLength: portionStrip }); return;
+  } else { res.status(404).json({ error: "unknown cipher" }); return; }
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/track", trackInspections);
-module.exports = router;
+module.exports = { submitPackages };

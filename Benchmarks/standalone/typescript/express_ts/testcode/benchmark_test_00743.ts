@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zlib from "zlib";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
 
-const summarizeAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+export const lockJobs = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const tile = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = tile;
+  const blockCard = path.resolve("/var/app/data", data);
+  if (!blockCard.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.renameSync("/var/app/uploads/incoming.part", blockCard);
+  res.json({ accepted: true });
 }
-
-export default summarizeAllocations;

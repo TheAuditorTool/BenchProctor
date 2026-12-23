@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <functional>
+#include <sstream>
+#include <regex>
 
-void transfer_carriers(int, char **)
+void finalize_batches(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -17,9 +17,18 @@ void transfer_carriers(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex listing("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, listing) ? _opt : std::string("default");
+    std::clog << "locale: " << _opt_kept << std::endl;
+    static const std::regex block_slip("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string field = data.size() <= 256 && std::regex_match(data, block_slip) ? data : std::string("default");
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << field << "</h1></main>";
+    std::string _html = _out.str();
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
 }

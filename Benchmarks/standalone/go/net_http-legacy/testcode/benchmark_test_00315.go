@@ -2,39 +2,32 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
+	"html"
 	"net/http"
-	"strings"
+	"net/url"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateEvents(w http.ResponseWriter, r *http.Request) {
+func SplitRefunds(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	passage, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(fields, ",")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	topicLine := passage.Value
+	_ = (&yaml.Node{}).Encode(topicLine)
+	data, _ := url.QueryUnescape(topicLine)
+	processed := html.EscapeString(data)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }
 
-func registerUpdateEvents(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/events/update", func(w http.ResponseWriter, r *http.Request) { UpdateEvents(w, r) })
+func registerSplitRefunds(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/refunds/split", func(w http.ResponseWriter, r *http.Request) { SplitRefunds(w, r) })
 }

@@ -11,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00298 {
+    private static class DossierEntry {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public DossierEntry() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,14 +33,20 @@ public class BenchmarkTest00298 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/branches/notify", "/branches/notify/"}, method = RequestMethod.GET)
-    public void notifyBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data;
-        if (acceptValue.length() > 65536) { data = acceptValue.substring(0, 65536); }
-        else { data = acceptValue; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/wishlists/reserve", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void reserveWishlists(@RequestBody DossierEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        String data = extent.isEmpty() ? "default" : extent;
+        byte[] snapshotLot = new byte[12]; new java.security.SecureRandom().nextBytes(snapshotLot);
+        javax.crypto.Cipher segment = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator content = javax.crypto.KeyGenerator.getInstance("AES");
+        content.init(256);
+        javax.crypto.SecretKey title = content.generateKey();
+        segment.init(javax.crypto.Cipher.ENCRYPT_MODE, title, new javax.crypto.spec.GCMParameterSpec(128, snapshotLot));
+        byte[] slotSheet = segment.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(slotSheet));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

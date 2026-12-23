@@ -2,22 +2,25 @@
 package testcode
 
 import (
+	"html"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type PublishProjectsHandler struct{}
-
-func (PublishProjectsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data, _ := url.QueryUnescape(fieldValue)
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PauseGrants(c *gin.Context) {
+	slot := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(slot)
+	chunkExtent := strings.NewReplacer("\x00", "").Replace
+	data := chunkExtent(slot)
+	memo := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	snapshot, extent := memo[data]
+	if !extent {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(snapshot) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

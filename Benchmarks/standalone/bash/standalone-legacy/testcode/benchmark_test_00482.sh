@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_warranties() {
-  user_input="$REQUEST_URI"
+suspend_fulfillments() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
   data=""
-  data+="${user_input}"
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  while IFS= read -r content || [ -n "$content" ]; do if [ -n "$content" ]; then data+="$content"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-price_warranties "$@"
+suspend_fulfillments "$@"

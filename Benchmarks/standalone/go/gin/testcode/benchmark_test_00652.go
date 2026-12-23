@@ -2,31 +2,42 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldLocations(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func SuspendLoans(c *gin.Context) {
+	var portion struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&portion); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	memoExtent := portion.Item.Value
+	_ = (&yaml.Node{}).Encode(memoExtent)
+	var detail bytes.Buffer
+	detail.WriteString(memoExtent)
+	data := detail.String()
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerSuspendLoans(r gin.IRouter) {
+	r.Group("/loans").POST("/suspend", SuspendLoans)
 }

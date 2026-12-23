@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "cgi/escape"
 
-class ApproveChannelsController < ApplicationController
+class CloseDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,11 @@ class ApproveChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_channels
-    user_input = cookies[:session_token].to_s
+  def close_discounts
+    user_input = request.referer.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    matches = User.where("name = '#{data}'").to_a
-    render json: { matches: matches.size }
+    data = CGI.unescape(user_input)
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

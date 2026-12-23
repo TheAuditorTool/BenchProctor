@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <openssl/evp.h>
+#include <map>
+#include <unordered_map>
 #include "httplib.h"
 
-struct PinVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RatePlan { int limit; };
 
-void PinVisitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void unlock_wishlists(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string::size_type _dot = user_input.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = user_input.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> outline = {{"value", user_input}};
+    const std::map<std::string, std::string> section_page = {{"value", ""}, {"mode", "plain"}};
+    outline.insert(section_page.begin(), section_page.end());
+    std::string data = outline["value"];
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+    res.set_content("ok", "text/plain");
 }

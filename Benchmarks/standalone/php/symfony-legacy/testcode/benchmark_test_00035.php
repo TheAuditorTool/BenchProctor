@@ -5,14 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class MergeBatchesController
+class LockMilestonesController
 {
-    public function mergeBatches(Request $request)
+    public function lockMilestones(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $passageGroup);
+        $data = $passageGroup[1];
+        $peerField = (string) $request->headers->get('X-Template', 'index.html');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['template' => is_file($peerCheckedPath), 'content' => $content], 200);
     }
 }

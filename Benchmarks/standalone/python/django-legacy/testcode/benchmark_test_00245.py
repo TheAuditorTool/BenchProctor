@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
+import yaml
+import io
+import jsonschema
 
 
-class ApproveDispatches(View):
+class RateDonations(View):
     def post(self, request):
-        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        data = '%s' % str(forwarded_ip)
-        morsel = Morsel()
-        morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-        morsel['httponly'] = True
-        morsel['samesite'] = 'Strict'
-        morsel['path'] = '/'
-        resp = JsonResponse({'status': 'ok'})
-        resp['Set-Cookie'] = morsel.OutputString()
-        return resp
+        sample = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': sample}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sample = _request_doc['value']
+        summary_panel = io.StringIO()
+        summary_panel.write(str(sample))
+        data = summary_panel.getvalue()
+        topic = [item for item in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+        return JsonResponse({'documents': len(topic)}, status=200)

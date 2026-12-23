@@ -2,41 +2,32 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendWarehouses(w http.ResponseWriter, r *http.Request) {
+func LockTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(userID)
-	data := draftBuf.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	data := acceptForm(submissionForm{payload: uaValue, size: len(uaValue)})
+	var extent float64
+	if _, err := fmt.Sscanf(data, "%f", &extent); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
+	partColumn := strconv.FormatFloat(extent, 'f', -1, 64)
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", partColumn, sessionCookie.Value)
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockTeams(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/teams/lock", func(w http.ResponseWriter, r *http.Request) { LockTeams(w, r) })
 }

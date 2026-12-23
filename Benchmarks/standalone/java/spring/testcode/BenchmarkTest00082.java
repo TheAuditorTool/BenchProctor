@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00082 {
     @InitBinder
@@ -28,15 +28,14 @@ public class BenchmarkTest00082 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/agreements/reopen", method = RequestMethod.GET)
-    @ResponseBody
-    public void reopenAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.replace("\u0000", "");
-        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
+    @PostMapping(value = {"/proposals/activate", "/proposals/activate/"}, consumes = "application/xml")
+    public void activateProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        com.fasterxml.jackson.databind.ObjectMapper fieldUnit = new com.fasterxml.jackson.databind.ObjectMapper();
+        fieldUnit.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object detail = fieldUnit.readValue(panel, Object.class);
+        response.setHeader("X-Deserialized-Class", detail != null ? detail.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

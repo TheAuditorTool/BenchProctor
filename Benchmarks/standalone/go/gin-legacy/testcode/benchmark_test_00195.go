@@ -4,49 +4,79 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type PinLeadsHandler struct{}
+type SubmitEstimatesHandler struct{}
 
-func (PinLeadsHandler) handle(c *gin.Context) {
+func (SubmitEstimatesHandler) handle(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		record, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var fragmentCard []string
+		for record.Next() {
+			var paragraph string
+			if record.Scan(&paragraph) == nil {
+				fragmentCard = append(fragmentCard, paragraph)
+			}
+		}
+		record.Close()
+		sample, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || sample < 0 || sample >= len(fragmentCard) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		tile := fragmentCard[sample]
+		c.Header("X-Contract-Id", tile)
+	}
 	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	xmlBody := string(rawBytes)
+	data := xmlBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	memoBatch, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if err != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	var content []string
+	for memoBatch.Next() {
+		var caption string
+		if memoBatch.Scan(&caption) == nil {
+			content = append(content, caption)
+		}
+	}
+	memoBatch.Close()
+	sheet, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || sheet < 0 || sheet >= len(content) {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	noticeCard := content[sheet]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
+	recordID, err := strconv.Atoi(noticeCard)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	matched := usersNode.SelectElements("user[@name='" + parsedBool + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

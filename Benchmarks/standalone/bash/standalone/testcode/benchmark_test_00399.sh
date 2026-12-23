@@ -1,9 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_campaigns() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$user_input"
+review_vendors() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  posting="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$posting" in
+    "{"*) data="${posting%"${posting##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  subject_item=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$subject_item" | xmlstarlet sel -t -v '//name' -
 }
 
-rate_campaigns "$@"
+review_vendors "$@"

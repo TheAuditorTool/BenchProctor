@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pydantic import create_model
+from django.http import HttpResponse
 
 
-def extend_timesheets(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    def values(item):
-        yield item
-    data = next(values(host_value))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
-    return JsonResponse({'length': len(plaintext)}, status=200)
+class PublishCampaigns(View):
+    def post(self, request):
+        paragraph = request.GET.get('id', '')
+        data = '%s' % str(paragraph)
+        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(section_piece) <= 32 for section_piece in data):
+            return JsonResponse({'error': 'invalid redirect'}, status=400)
+        resp = HttpResponse()
+        resp['Refresh'] = '0; url=' + str(data)
+        return resp

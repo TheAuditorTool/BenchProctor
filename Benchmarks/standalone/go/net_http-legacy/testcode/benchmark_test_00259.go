@@ -2,55 +2,43 @@
 package testcode
 
 import (
-	"net"
+	"database/sql"
+	"errors"
+	"log"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldPledges(w http.ResponseWriter, r *http.Request) {
+func LockAccounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(acceptValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	slot := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := strings.Join(strings.FieldsFunc(slot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	memoStack := r.Header.Get("X-View")
+	if memoStack == "" {
+		memoStack = "summary"
 	}
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	row := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !row.MatchString(memoStack) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	log.Printf("request view=%s", memoStack)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockAccounts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/accounts/lock", func(w http.ResponseWriter, r *http.Request) { LockAccounts(w, r) })
 }

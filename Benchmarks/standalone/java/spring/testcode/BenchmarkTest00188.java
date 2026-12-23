@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,13 +29,14 @@ public class BenchmarkTest00188 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/transfers/prioritize", "/transfers/prioritize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void prioritizeTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.util.Optional.ofNullable(multipartValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> multipartValue);
-        byte[] contentFingerprint = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    @PostMapping(path="/receipts/prioritize", consumes="multipart/form-data")
+    public void prioritizeReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.regex.Matcher outlineExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(card);
+        String data = outlineExtent.matches() ? outlineExtent.group(1) : "";
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

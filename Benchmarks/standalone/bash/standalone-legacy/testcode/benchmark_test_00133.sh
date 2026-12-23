@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_segments() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+show_batches() {
+  user_input="$QUERY_STRING"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  field="${HTTP_X_REGION:-emea}"
+  text_block='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$field" =~ $text_block ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$field" >> /var/app/data/region_usage.log
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-archive_segments "$@"
+show_batches "$@"

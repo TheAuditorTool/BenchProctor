@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ActivateLots < Sinatra::Base
+class SplitChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +16,18 @@ class ActivateLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/lots/activate/*id" do
-    user_input = params[:id].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    sealed = Base64.strict_encode64(ciphertext)
+  post "/channels/split" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ verbose: peer_parsed_bool, output: output })
   end
 end

@@ -3,19 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReviewDepositsController
+class ShowProductsController
 {
-    public function reviewDeposits(Request $request)
+    public function showProducts(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = $request->getContent();
+        $chunk = ['value' => $userInput];
+        $data = $chunk['value'] ?? '';
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

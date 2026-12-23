@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_payouts(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let (data, had_bom) = match raw_body.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (raw_body.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
+pub async fn summarize_quotes(req: HttpRequest) -> HttpResponse {
+    let passage = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use hmac::Mac;
+    let mut draft_group = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    draft_group.update(passage.as_bytes());
+    let _ = draft_group.finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

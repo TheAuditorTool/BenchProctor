@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-from dataclasses import dataclass
+import io
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def list_proposals(request):
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['columns'] = requested
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    title = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
+    return JsonResponse({'root': title.getroot().tag}, status=200)
 
-def hold_budgets(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    form = FormData(payload=forwarded_host)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+urlpatterns = [
+    path("proposals/list", list_proposals, name="proposals-list"),
+]

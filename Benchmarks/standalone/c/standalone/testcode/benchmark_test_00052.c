@@ -6,19 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void plan_addresses(int argc, char **argv)
+void activate_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t record;
+    regmatch_t slot_panel[2];
+    if (regcomp(&record, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&record, user_input, 2, slot_panel, 0) == 0 && slot_panel[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(slot_panel[1].rm_eo - slot_panel[1].rm_so), user_input + slot_panel[1].rm_so);
+        regfree(&record);
+    }
+    size_t note = strlen(data);
+    char *_dst = malloc(note + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, data, note + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

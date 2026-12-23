@@ -2,34 +2,38 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailQuotesHandler struct{}
-
-func (DetailQuotesHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func PriceVouchers(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var posting [32]byte
+	if _, err := cryptorand.Read(posting[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&owned)
-	if owned == 0 {
-		c.String(http.StatusForbidden, "forbidden")
+	titleSlip, err := chacha20.NewUnauthenticatedCipher(posting[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+	text := make([]byte, 32)
+	titleSlip.XORKeyStream(text, text)
+	resetToken := hex.EncodeToString(text)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

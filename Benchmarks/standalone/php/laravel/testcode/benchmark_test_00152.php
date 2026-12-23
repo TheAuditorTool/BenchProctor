@@ -4,21 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeStoresController
+class AssignWorkordersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $parsedBool . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('Accept', '');
+        $strip = function ($captionBlock): string { return trim((string) $captionBlock); };
+        $data = $strip($userInput);
+        $peerField = (string) $request->query('banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

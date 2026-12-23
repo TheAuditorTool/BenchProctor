@@ -2,32 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"html"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishContracts(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	data := multipartValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveAEAD, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type AssignBalancesHandler struct{}
+
+func (AssignBalancesHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	excerpt := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	fieldRecord, topic := excerpt[data]
+	if !topic {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	nonce := make([]byte, archiveAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(fieldRecord) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

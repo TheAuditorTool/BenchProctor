@@ -28,19 +28,21 @@ public class BenchmarkTest00384 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/payouts/merge", "/payouts/merge/"})
-    public void mergePayouts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(refererValue);
-        String data = dataBuilder.toString();
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        if (regionEndpoint != null) {
-            boolean secureEndpoint = regionEndpoint.startsWith("https://");
-            response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
-        } else { response.sendError(404, "unknown region"); return; }
+    @PostMapping(path="/products/reserve", consumes="multipart/form-data")
+    public void reserveProducts(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        java.util.Map<String, String> textExtent = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        textExtent.putAll(java.util.Map.of("value", row));
+        String data = textExtent.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

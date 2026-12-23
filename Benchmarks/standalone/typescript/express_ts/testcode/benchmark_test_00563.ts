@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
+import * as joi from "joi";
+import { stringifySetCookie } from "cookie";
 
-const cancelInvoices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+const estimateAccounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const notice = String(req.query.theme ?? "light");
+  res.append("Set-Cookie", "theme=" + encodeURIComponent(String(notice)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const textPage = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = textPage;
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ accepted: true });
 }
 
-export default cancelInvoices;
+export default estimateAccounts;

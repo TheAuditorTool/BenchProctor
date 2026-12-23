@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/sha3"
+	"fmt"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmAddresses(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type CreateCustomersHandler struct{}
+
+func (CreateCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("X-Forwarded-Host")
+	var data string
+	if part != "" {
+		data = part
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var fields []string
-	for _, field := range strings.Split(graphqlVar, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	noticeStack := sha3.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", noticeStack)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerCreateCustomers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /customers/create", CreateCustomersHandler{})
 }

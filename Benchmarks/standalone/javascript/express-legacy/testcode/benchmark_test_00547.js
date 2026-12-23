@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
-const zod = require("zod");
+const net = require("net");
+const nodeUtil = require("util");
 
-async function showPayouts(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+async function trackKits(req, res) {
+  const userInput = req.body.field || "";
+  const data = nodeUtil.format("%s", userInput);
+  const row = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const elementTile = row.get(String(data));
+  if (elementTile === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  net.connect(80, new URL(String(elementTile)).hostname);
+  res.json({ done: true });
 }
 
-module.exports = { showPayouts };
+module.exports = { trackKits };

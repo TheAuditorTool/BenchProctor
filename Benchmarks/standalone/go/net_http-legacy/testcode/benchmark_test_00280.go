@@ -2,32 +2,37 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"path/filepath"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailShifts(w http.ResponseWriter, r *http.Request) {
+func ReviewWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data, unquoteErr := strconv.Unquote(originValue)
-	if unquoteErr != nil {
-		data = originValue
+	var cell struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&cell); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	extentLine := cell.Item.Value
+	_ = (&yaml.Node{}).Encode(extentLine)
+	var data string
+	if len(extentLine) > 0 {
+		data = extentLine
+	} else {
+		data = "default"
+	}
+	card := filepath.Clean(data)
+	os.Remove("/var/app/data/" + card)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00348 {
+    private static class CompendiumItem {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public CompendiumItem() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,22 +38,23 @@ public class BenchmarkTest00348 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = refererValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        java.net.URL probeUrl = java.net.URI.create(targetUrl).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitTickets(CompendiumItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("stylesheet");
+        if (sideRequested != null) {
+            java.nio.file.Path extent = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path cellExtent = extent.resolve(sideRequested).normalize();
+            if (!cellExtent.startsWith(extent)) { return Response.status(403).build(); }
+            String sideCheckedPath = cellExtent.toString();
+            response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        String clause = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = clause.substring(0, Math.min(clause.length(), 1048576));
+        String part = data.matches("^(config|data|index|schema)$") ? data : "config";
+        return Response.ok(new java.io.File("/var/app/data/" + part), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

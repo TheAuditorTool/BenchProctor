@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <cstdio>
+#include <algorithm>
 #include "httplib.h"
 
-void plan_subscriptions(const httplib::Request &req, httplib::Response &res)
+void rate_balances(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size = _rows * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing locale " << _opt_text << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
-}
-
-void register_plan_subscriptions(httplib::Server &svr)
-{
-    svr.Post("/subscriptions/plan", [](const httplib::Request &req, httplib::Response &res) { plan_subscriptions(req, res); });
 }

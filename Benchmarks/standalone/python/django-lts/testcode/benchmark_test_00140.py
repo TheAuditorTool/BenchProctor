@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import os
+import base64
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def rate_discounts(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '{}'.format(xml_value)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return JsonResponse({"saved": True})
+def hold_benefits(request):
+    fragment = request.META.get('HTTP_ACCEPT', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    if fragment:
+        data = fragment
+    else:
+        data = ''
+    field_leaf = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(field_leaf)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

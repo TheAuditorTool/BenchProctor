@@ -2,24 +2,37 @@
 package testcode
 
 import (
-	"html"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ReopenBudgets(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_ = validator.New().Var(pathValue, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, pathValue)
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+func UpdateVenues(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(sample, "omitempty")
+	var phraseField strings.Builder
+	fmt.Fprintf(&phraseField, "%s", sample)
+	data := phraseField.String()
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	extent := uint64(quantity) * unitPriceCents
+	if extent > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	section := make([]byte, 12)
+	copy(section[0:4], "SETL")
+	binary.BigEndian.PutUint32(section[4:8], uint32(extent))
+	binary.BigEndian.PutUint32(section[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(section)})
 }

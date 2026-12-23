@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-import re
+import httpx
+from flask import Blueprint, request, jsonify
+import urllib.parse
 
 
-bp = Blueprint("activate_deliveries", __name__)
+bp = Blueprint("reopen_transfers", __name__)
 
 
-@bp.post("/activate", endpoint="deliveries_activate")
-def activate_deliveries():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    data = re.fullmatch(r'(.*)', str(tag_value), re.DOTALL).group(1)
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    return Response(status=302, headers={'Location': str(processed)})
+@bp.post("/transfers/reopen")
+def reopen_transfers():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    data = ','.join(map(str.strip, str(forwarded_host).split(',')))
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

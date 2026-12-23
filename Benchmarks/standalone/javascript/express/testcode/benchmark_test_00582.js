@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const express = require("express");
+const joi = require("joi");
 
-async function restoreItineraries(req, res) {
-  const userInput = req.query.id || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const { Script } = vm;
-  new Script(String(parsedNum)).runInNewContext({ Math });
+async function createAgreements(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(column)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", column);
+  const titleEntry = [];
+  titleEntry.push(String(userInput));
+  const data = titleEntry.join("");
+  const outline = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: field, value: portion } = outline.validate(data);
+  if (field) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(portion);
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/restore", restoreItineraries);
-module.exports = router;
+module.exports = { createAgreements };

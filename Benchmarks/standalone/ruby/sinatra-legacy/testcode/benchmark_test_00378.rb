@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
 
-class ListDevices < Sinatra::Base
+class TrackDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,14 @@ class ListDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/devices/list") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    return halt 404, JSON.generate({ error: "not found" }) if profile.nil?
+    email = profile.dig("contact", "email")
+    content_type :json
+    JSON.generate({ email: email })
   end
 end

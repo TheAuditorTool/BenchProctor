@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendJobsController
+class PinCategoriesController
 {
-    public function extendJobs(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $caption = random_bytes(16);
+        $sheetPart = new \phpseclib3\Crypt\RC4();
+        $sheetPart->setKey(hash_hmac('sha256', $caption, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $caption . $sheetPart->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

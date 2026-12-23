@@ -2,40 +2,41 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
 	"gopkg.in/yaml.v3"
 )
 
-func TallyPrograms(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var fields []string
-	for _, field := range strings.Split(basicUser, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
+func SplitWishlists(c *gin.Context) {
+	column, err := c.Cookie("session_token")
 	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = (&yaml.Node{}).Encode(column)
+	pieceUnit := strings.Split(column, ",")
+	for i, snapshot := range pieceUnit {
+		pieceUnit[i] = strings.TrimSpace(snapshot)
+	}
+	data := strings.Join(pieceUnit, ",")
+	var title [32]byte
+	if _, err := cryptorand.Read(title[:]); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerTallyPrograms(r gin.IRouter) {
-	r.Group("/programs").POST("/tally", TallyPrograms)
+	sheet := rand.NewChaCha8(title)
+	sectionStack := make([]byte, 8)
+	sheet.Read(sectionStack)
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(sectionStack)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

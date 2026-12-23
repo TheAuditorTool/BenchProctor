@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-const rateVisits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const transferLoans = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  stream.Readable.from([String(userInput)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/visits/rate", rateVisits);
-module.exports = router;
+module.exports = { transferLoans };

@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,24 +22,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("dispatches")
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class MergeDispatchesController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergeDispatches(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
+export class ReviewPaymentsController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async reviewPayments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (storeCause) { data = userInput; }
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const field = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+    const noteRow = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+    const panel = crypto.randomBytes(16);
+    const column = crypto.createCipheriv("aes-256-cbc", field, panel);
+    stream.Readable.from([String(data)]).pipe(column).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([panel, crypto.createHmac("sha256", noteRow).update(Buffer.concat([panel, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
     return { created: true };
   }
 }
 
-@Module({ controllers: [MergeDispatchesController] })
-export class MergeDispatchesModule {}
+@Module({ controllers: [ReviewPaymentsController] })
+export class ReviewPaymentsModule {}

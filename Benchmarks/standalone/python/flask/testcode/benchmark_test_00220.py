@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from flask import render_template_string
-from pydantic import create_model
+import httpx
+from urllib.parse import urlparse
+from flask import request, jsonify
+from flask import session
+import re
+import jsonschema
 
 
-bp = Blueprint("pin_terms", __name__)
-
-
-@bp.post("/terms/pin")
-def pin_terms():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data, _sep, _rest = str(user_id).partition('\x00')
-    return Response(render_template_string('<div>{{ value }}</div>', value=str(data)), mimetype='text/html')
+def activate_shipments():
+    slot = request.headers.get('Origin', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = str(slot).replace('\x00', '')
+    requested = request.args.get('feedback_url', 'https://api.prod.internal/feedback')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    session['feedback_url'] = requested
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

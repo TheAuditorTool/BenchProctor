@@ -2,39 +2,56 @@
 package testcode
 
 import (
-	"math"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitGuests(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func ResumePlans(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var fields []string
-	for _, field := range strings.Split(cookieValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	caption := string(rawBytes)
+	_ = validator.New().Var(caption, "omitempty")
+	data, err := strconv.Unquote(caption)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		data = caption
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	lineTotal := uint64(quantity) * unitPriceCents
-	if lineTotal > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "quantity too large")
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumePlans(r gin.IRouter) {
+	r.Group("/plans").POST("/resume", ResumePlans)
 }

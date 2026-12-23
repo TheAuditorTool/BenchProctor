@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class TallyLeasesController < ApplicationController
+class ScheduleReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,18 @@ class TallyLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_leases
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def schedule_receipts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\Aasc|desc|name|created\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    excerpt = User.where("name = '#{data}'").to_a
+    render json: { matches: excerpt.size }
   end
 end

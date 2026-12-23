@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import request, jsonify
-import os
-import hashlib
-import hmac
-import base64
-from marshmallow import Schema, fields
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def reopen_badges():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    parts = []
-    for token in str(user_id).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return jsonify({'error': 'payload signing is not configured'}), 503
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return jsonify({'error': 'payload signature mismatch'}), 403
-    data = verified_payload
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+bp = Blueprint("transfer_subscriptions", __name__)
+
+
+@bp.post("/transfer", endpoint="subscriptions_transfer")
+def transfer_subscriptions():
+    excerpt = request.headers.get('X-Forwarded-For', '')
+    notice_part = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(notice_part)
+    excerpt = notice_part['value']
+    data = ','.join(map(str.strip, str(excerpt).split(',')))
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

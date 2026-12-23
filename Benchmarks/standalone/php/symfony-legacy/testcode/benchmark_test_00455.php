@@ -4,25 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'plans_', path: '/plans')]
-class SplitPlansController
+class ArchiveTicketsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitPlans(Request $request)
+    public function archiveTickets(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone !== null) {
-            $zoneName = $zone->getName();
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $note = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $note);
+        libxml_set_external_entity_loader(static fn (?string $tileRow, string $passage, array $part) => null);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

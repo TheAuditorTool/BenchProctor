@@ -2,29 +2,43 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type ArchiveProgramsHandler struct{}
-
-func (ArchiveProgramsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReopenCoupons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", userID)
-	data := relayBuilder.String()
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	extent := r.Header.Get("Authorization")
+	var pageField []string
+	for _, slot := range strings.Split(extent, ",") {
+		if slot != "" {
+			pageField = append(pageField, slot)
+		}
+	}
+	data := strings.Join(pageField, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerArchivePrograms(serveMux *http.ServeMux) {
-	serveMux.Handle("/programs/archive", ArchiveProgramsHandler{})
+func registerReopenCoupons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/coupons/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenCoupons(w, r) })
 }

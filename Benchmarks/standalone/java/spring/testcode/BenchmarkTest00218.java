@@ -28,16 +28,20 @@ public class BenchmarkTest00218 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/events/extend", "/events/extend/"}, method = RequestMethod.GET)
-    public void extendEvents(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = cookieValue.isEmpty() ? "default" : cookieValue;
-        String contactCell = data;
-        if (!contactCell.isEmpty() && "=+-@\t\r".indexOf(contactCell.charAt(0)) >= 0) { contactCell = "'" + contactCell; }
-        contactCell = "\"" + contactCell.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", contactCell, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/drivers/track", "/drivers/track/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void trackDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        java.io.StringWriter title = new java.io.StringWriter();
+        new java.io.PrintWriter(title).printf("%s", xmlValue);
+        String data = title.toString();
+        String cardPage;
+        try (java.util.Scanner sheet = new java.util.Scanner(data)) {
+            cardPage = sheet.findInLine("TCK-[0-9]{6}");
+        }
+        String card = cardPage.substring(4);
+        response.setHeader("X-Ticket-Number", card);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

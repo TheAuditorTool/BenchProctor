@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller({ path: "parcels", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankFulfillmentsController {
-  @Post("rank/:id")
-  async rankFulfillments(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-    return { created: true };
+export class NotifyParcelsController {
+  @Post("notify")
+  async notifyParcels(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }

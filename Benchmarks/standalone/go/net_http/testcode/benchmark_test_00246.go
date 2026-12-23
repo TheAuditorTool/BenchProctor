@@ -2,34 +2,38 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type AssignQuotesHandler struct{}
-
-func (AssignQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := strings.ReplaceAll(forwardedHost, "\x00", "")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ApproveBatches(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
-}
-
-func registerAssignQuotes(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /quotes/assign", AssignQuotesHandler{})
+	sheet := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(sheet)
+	data := strings.ReplaceAll(sheet, "\x00", "")
+	recordLeaf := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	draft, content := recordLeaf[data]
+	if !content {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	excerpt, err := url.Parse(draft)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	phraseExtent, err := net.Dial("tcp", net.JoinHostPort(excerpt.Hostname(), "80"))
+	if err == nil {
+		defer phraseExtent.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

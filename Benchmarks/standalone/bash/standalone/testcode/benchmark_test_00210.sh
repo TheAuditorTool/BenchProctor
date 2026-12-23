@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_budgets() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input//$'\t'/ }"
-  _hash=$(printf '%s' "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+duplicate_plans() {
+  user_input="$HTTP_USER_AGENT"
+  data=""
+  IFS="," read -r -d '' -a part < <(printf '%s' "${user_input}") || true
+  for listing_part in "${part[@]}"; do data+="${data:+,}${listing_part}"; done
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-reassign_budgets "$@"
+duplicate_plans "$@"

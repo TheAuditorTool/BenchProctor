@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00125 {
     @InitBinder
@@ -28,15 +28,20 @@ public class BenchmarkTest00125 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/payments/create/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void createPayments(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        String data = pathValue.replace("\u0000", "");
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping({"/rewards/reserve", "/rewards/reserve/"})
+    public void reserveRewards(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        StringBuilder fragmentStrip = new StringBuilder();
+        fragmentStrip.append(section);
+        String data = fragmentStrip.toString();
+        class LedgerUnit {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String listing;
+            LedgerUnit(String listing) { this.listing = listing; }
+        }
+        javax.validation.Validator memo = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!memo.validate(new LedgerUnit(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        System.setProperty("app.support.contact", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

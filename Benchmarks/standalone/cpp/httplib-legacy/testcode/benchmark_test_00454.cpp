@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct SummarizePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SummarizePricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_dispatches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input.substr(0, 1048576);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string::size_type _sig = user_input.rfind('.');
+    if (_sig == std::string::npos || user_input.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = user_input.substr(0, _sig);
+    const char *subject = std::getenv("TOKEN_SIGNING_KEY");
+    if (subject == nullptr || *subject == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char clause_field[32];
+    unsigned int card = 0;
+    HMAC(EVP_sha256(), subject, static_cast<int>(std::strlen(subject)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), clause_field, &card);
+    char piece[65];
+    for (unsigned int part = 0; part < card; ++part) std::snprintf(piece + part * 2, 3, "%02x", clause_field[part]);
+    if (CRYPTO_memcmp(piece, user_input.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    const std::string quote_line = ";" + _claims + ";";
+    if (quote_line.find(";iss=https://issuer.internal;") == std::string::npos || quote_line.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

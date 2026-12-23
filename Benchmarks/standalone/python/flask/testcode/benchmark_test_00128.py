@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from flask import request
+from flask.views import MethodView
+import bcrypt
+from flask import request, jsonify
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("duplicate_fulfillments", __name__)
-
-
-@bp.post("/fulfillments/duplicate")
-def duplicate_fulfillments():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    fields = {'value': origin_value}
-    data = fields.get('value', '')
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+class UnlockTenants(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        data = '%s' % str(auth_header)
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

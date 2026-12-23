@@ -10,8 +10,8 @@
   "suites": {
     "gin": {
       "categories": 21,
-      "csv_sha256": "00518c0c57b11175dad7f6a17eeeef0128fe27d44f3c8e91da5f72306db006fb",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "7533030019cffe3f22c33d99ec70c63195cb949c66a8435c7fc5479aef329de3",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "gin 1.12 on Go 1.27: any, min and max, math/rand/v2, the standard library's pbkdf2 and sha3, mongo-driver v2, goldmark v2",
       "published_files": 717,
@@ -21,8 +21,8 @@
     },
     "gin-legacy": {
       "categories": 21,
-      "csv_sha256": "92d6b59c63b73b72b967db11659570e9b96963db8b91b583eb0cb5b2783f0490",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "dec46df30ea54cd66ba133617745ba35044ff7fec3e0f7d57b580bf50a4a7f16",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "gin 1.9 on a go 1.20 module: io/ioutil, interface{}, math/rand with Seed, x/crypto pbkdf2 and sha3, mongo-driver v1, goldmark v1",
       "published_files": 759,
@@ -32,8 +32,8 @@
     },
     "net_http": {
       "categories": 21,
-      "csv_sha256": "45d43a18b2fa6c5f603667e4a3ab72718e552fc18e10638d041c625539aaaef3",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "6112363a15c1bc3562d489e815e18d679cdf2621cba954cea31d1638ac022c89",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "net/http on Go 1.27: any, min and max, math/rand/v2, the standard library's pbkdf2 and sha3",
       "published_files": 717,
@@ -43,8 +43,8 @@
     },
     "net_http-legacy": {
       "categories": 21,
-      "csv_sha256": "fdeae21989f78830d2796848e3f509af6ddcfb83e2f0e2f5e49deec0f1597ae4",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "800b6459a3e816effb252045829ba8f798c68030c71de1b5bf6abe6955edb391",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "net/http on a go 1.20 module: handlers refuse other methods themselves, io/ioutil, interface{}, math/rand with Seed, x/crypto",
       "published_files": 759,
@@ -54,5 +54,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

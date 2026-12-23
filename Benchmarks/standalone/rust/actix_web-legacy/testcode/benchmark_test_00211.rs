@@ -1,31 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpResponse, web};
 use futures_util::StreamExt;
 
-#[actix_web::post("/venues/tally")]
-pub async fn tally_venues(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
+pub async fn split_pledges(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let tile = query.get("ratio").cloned().unwrap_or_default();
+    let slot_field = tile.parse::<f64>().unwrap_or(0.0).to_string();
+    log::info!("ratio set to {}", slot_field);
+    let notice = {
+        let mut chunk = String::new();
+        while let Some(Ok(detail)) = payload.next().await {
+            if let Some(remark_group) = detail.content_disposition().and_then(|column| column.get_filename()) { chunk = remark_group.to_string(); break; }
         }
-        _mv
+        chunk
     };
-    let data = if multipart_value.len() <= 65_536 { multipart_value.clone() } else { multipart_value.chars().take(65_536).collect() };
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    if claims["iss"] != "https://issuer.internal" || claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    tokio::task_local! { static PATTERN_PIECE: String; }
+    let data = PATTERN_PIECE.scope(notice.clone(), async { PATTERN_PIECE.with(|value| value.clone()) }).await;
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_tier".to_string(), data.clone());
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

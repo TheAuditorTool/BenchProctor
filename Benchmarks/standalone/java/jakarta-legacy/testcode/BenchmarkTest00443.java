@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/clinics")
+@Path("/workorders")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00443 {
 
@@ -35,16 +35,17 @@ public class BenchmarkTest00443 {
     }
 
     @GET
-    @Path("/plan")
+    @Path("/reconcile")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planClinics(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        java.util.Map.Entry<String, Boolean> kv = forwardedHostValue.startsWith("\uFEFF") ? java.util.Map.entry(forwardedHostValue.substring(1), true) : java.util.Map.entry(forwardedHostValue, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response reconcileWorkorders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        java.util.List<String> pagePanel = new java.util.ArrayList<>();
+        for (String segment : summary.split(",")) { pagePanel.add(segment.trim()); }
+        String data = String.join(",", pagePanel);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        Object codeResult = new javax.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

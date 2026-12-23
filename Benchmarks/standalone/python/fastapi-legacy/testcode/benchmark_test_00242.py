@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import json
+from fastapi.responses import Response
 import re
-import jsonschema
-import os
-from sqlalchemy import create_engine
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class AlbumSlip(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/memberships/pause", methods=["POST"])
-async def pause_memberships(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = '%s' % str(nested_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+async def settle_registrations(request: Request, req: AlbumSlip):
+    note = req.payload
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    match {'value': note}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(processed))
-    return {"updated": True}
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+router.add_api_route("/registrations/settle", settle_registrations, methods=["POST"])

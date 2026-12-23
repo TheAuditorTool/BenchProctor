@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "redis"
 
-class RateWishlists < Sinatra::Base
+class ArchiveLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,19 @@ class RateWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/rate" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    subject = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless subject.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = normalize.call(user_input)
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+    pid = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ unit: peer_field_value, exit_status: status.exitstatus })
   end
 end

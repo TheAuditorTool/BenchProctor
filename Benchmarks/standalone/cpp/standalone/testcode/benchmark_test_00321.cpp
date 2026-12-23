@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <cctype>
 
-void cancel_programs(int, char **)
+void assign_registrations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string extent = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine part_extent(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(extent.begin(), extent.end(), part_extent);
+    std::string section = extent.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << section << std::endl;
 }

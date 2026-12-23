@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deposits", scope: Scope.DEFAULT })
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class ListDepositsController {
-  @Post("list")
-  @UseInterceptors(FileInterceptor("file"))
-  async listDeposits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class ResumeProjectsController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumeProjects(@Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeProjects"])).rows[0]?.value ?? "");
+    const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = element.value;
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
+
+  @RequestMapping({ path: "resume/draft", method: RequestMethod.POST })
+  async storeResumeProjects(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeProjects", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ResumeProjectsController] })
+export class ResumeProjectsModule {}

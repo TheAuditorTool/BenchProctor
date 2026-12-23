@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
 
-const suspendRosters = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const lockCredits = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const element = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = element.value;
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const currencyParam = String(ctx.query.currency ?? "eur");
+  ctx.append("Set-Cookie", "__Secure-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = suspendRosters;
+module.exports = { lockCredits };

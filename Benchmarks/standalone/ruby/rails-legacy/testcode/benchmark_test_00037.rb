@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class LockRefundsController < ApplicationController
+class PinClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +13,14 @@ class LockRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_refunds
-    user_input = request.headers["X-Custom-Header"].to_s
-    data, = user_input.to_s.partition("\0")
-    hasher = OpenSSL::Digest.new("BLAKE2b512")
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def pin_claims
+    user_input = request.headers["X-Forwarded-For"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
+    piece = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + piece + "']")
+    render json: { found: accounts.length }
   end
 end

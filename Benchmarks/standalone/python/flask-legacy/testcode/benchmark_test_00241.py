@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-bp = Blueprint("tally_rosters", __name__)
+bp = Blueprint("submit_vendors", __name__)
 
 
-@bp.post("/rosters/tally")
-def tally_rosters():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
+@bp.post("/submit", endpoint="vendors_submit")
+def submit_vendors():
+    cell = request.headers.get('Origin', '')
+    _request_doc = {'value': cell}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '{}'.format(origin_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return jsonify({"result": "success"})
+    cell = _request_doc['value']
+    data = '%s' % str(cell)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

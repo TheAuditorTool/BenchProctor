@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import subprocess
-from marshmallow import Schema, fields
+import os
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+import jwt
+from app_runtime import db
 
 
-def prioritize_fleets():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return jsonify({"result": "success"})
+bp = Blueprint("close_grants", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/fleets/prioritize", view_func=prioritize_fleets, methods=["POST"])
+@bp.post("/close", endpoint="grants_close")
+def close_grants():
+    portion = request.get_data(as_text=True)
+    caption_group = list(str(portion).split(','))
+    fragment = []
+    while caption_group:
+        fragment.append(caption_group.pop(0).strip())
+    data = ','.join(fragment)
+    requested = request.args.get('consent', '')
+    if requested:
+        kid = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + kid + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

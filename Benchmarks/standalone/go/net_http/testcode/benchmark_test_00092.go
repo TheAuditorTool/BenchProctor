@@ -2,30 +2,39 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"strconv"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"gopkg.in/yaml.v3"
 )
 
-func AssignCourses(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(hostValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+func BatchDrivers(w http.ResponseWriter, r *http.Request) {
+	chunk, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	extentPage := string(chunk)
+	_ = (&yaml.Node{}).Encode(extentPage)
+	var detail []string
+	for _, draft := range strings.Split(extentPage, ",") {
+		if draft != "" {
+			detail = append(detail, draft)
+		}
+	}
+	data := strings.Join(detail, ",")
+	record := filepath.Clean(data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + record); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerBatchDrivers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /drivers/batch", func(w http.ResponseWriter, r *http.Request) { BatchDrivers(w, r) })
 }

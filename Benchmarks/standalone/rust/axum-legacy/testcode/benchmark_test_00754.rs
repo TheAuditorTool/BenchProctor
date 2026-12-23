@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn unlock_packages(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = host_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn settle_discounts(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let posting = {
+        let mut phrase_block = String::new();
+        if let Ok(Some(memo)) = multipart.next_field().await {
+            phrase_block = memo.text().await.unwrap_or_default();
+        }
+        phrase_block
+    };
+    struct RosterSheet { value: String }
+    let RosterSheet { value: data } = RosterSheet { value: posting.clone() };
+    static ROSTER_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !ROSTER_UNIT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

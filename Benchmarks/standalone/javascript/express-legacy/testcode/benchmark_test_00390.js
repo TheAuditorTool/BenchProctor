@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const zod = require("zod");
+const { escapeHtml } = require("./shared");
 const express = require("express");
 
-async function createTeams(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+async function reserveContracts(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const detail = String(req.query.menu ?? "home");
+  const partItem = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const quote = partItem.get(String(detail));
+  if (quote === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Menu", quote);
+  const data = `${userInput}`;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
 const router = express.Router();
-router.post("/create", (req, res, next) => createTeams(req, res).catch(next));
+router.post("/reserve", (req, res, next) => reserveContracts(req, res).catch(next));
 module.exports = router;

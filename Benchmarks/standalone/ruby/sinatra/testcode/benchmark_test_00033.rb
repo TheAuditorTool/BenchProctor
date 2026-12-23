@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
 
-class CancelPeriods < Sinatra::Base
+class ArchiveFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,18 @@ class CancelPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/periods/cancel" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    sealed = Base64.strict_decode64(data.to_s)
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.decrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    aead.iv = sealed[0, 12]
-    aead.auth_tag = sealed[-16, 16]
-    aead.auth_data = ""
-    record = aead.update(sealed[12...-16]) + aead.final
+  post Mustermann.new("/facilities/archive") do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    excerpt = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case excerpt
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ status: "ok", scale: peer_parsed_num })
   end
 end

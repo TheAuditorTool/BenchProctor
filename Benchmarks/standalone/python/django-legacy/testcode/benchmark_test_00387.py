@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-import json
-import os
-import hashlib
-from pydantic import create_model
+import numpy as np
 
 
-def tally_programs(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = [item for item in [json_value, None] if item is not None][0]
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class TallyFulfillments(View):
+    def post(self, request):
+        posting = request.body.decode('utf-8')
+        def unfold_stack(item):
+            yield item
+        data = next(unfold_stack(posting))
+        count = int(str(data))
+        part_page = count * 4096
+        if not 0 <= part_page <= 2147483647:
+            return JsonResponse({'error': 'buffer too large'}, status=400)
+        notice = np.zeros(np.int32(part_page), dtype=np.uint8)
+        return JsonResponse({'allocated': int(notice.size)}, status=200)

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const crypto = require("crypto");
 
-async function reviewInspections(req, res) {
-  const userInput = req.headers.host || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const tokenKid = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function pauseTours(req, res) {
+  const userInput = req.body || "";
+  const listing = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const fieldStrip = crypto.getRandomValues(new Uint8Array(16));
+  const remark = Buffer.from(fieldStrip);
+  const token = Array.from(remark, (snapshot) => listing[snapshot % listing.length]).join("") + "-" + String(userInput).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { reviewInspections };
+module.exports = (app) => {
+  app.route("/tours/pause").post(pauseTours);
+};

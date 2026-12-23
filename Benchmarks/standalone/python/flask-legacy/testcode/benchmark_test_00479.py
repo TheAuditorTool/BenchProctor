@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from urllib.parse import unquote
-from flask import Blueprint, request, jsonify
-import jsonschema
+import random
+from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("lock_lots", __name__)
-
-
-@bp.post("/lots/lock")
-def lock_lots():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = unquote(multipart_value)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+def cancel_terms():
+    extent = request.headers.get('X-Forwarded-Host', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    content_field = {'value': '', 'mode': 'plain'} | {'value': extent}
+    data = content_field['value']
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

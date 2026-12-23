@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import os
+from flask import Blueprint, send_file
+from flask import jsonify
+from flask import session
 
 
-bp = Blueprint("activate_trips", __name__)
+bp = Blueprint("prioritize_rentals", __name__)
 
 
-@bp.post("/activate", endpoint="trips_activate")
-def activate_trips():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
-    data = re.fullmatch(r'(.*)', str(graphql_var), re.DOTALL).group(1)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@bp.post("/rentals/prioritize/<path:path_param>")
+def prioritize_rentals(path_param):
+    path_value = path_param
+    match {'value': path_value}:
+        case {'value': data}:
+            pass
+    subject = session.get('owned_records') or []
+    phrase_column = str(data).strip()
+    if not phrase_column.isdigit() or int(phrase_column) >= len(subject):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(subject[int(phrase_column)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

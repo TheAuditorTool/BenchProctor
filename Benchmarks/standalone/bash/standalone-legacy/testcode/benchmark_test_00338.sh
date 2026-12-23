@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_categories() {
+cancel_inspections() {
+  topic="${HTTP_X_TOOL:-/usr/bin/id}"
+  case "$topic" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  "$topic" >> /var/app/data/tool_usage.log
   user_input="`jq -r '.value // empty' 2>/dev/null`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  data="${user_input//$'\t'/ }"
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-confirm_categories "$@"
+cancel_inspections "$@"

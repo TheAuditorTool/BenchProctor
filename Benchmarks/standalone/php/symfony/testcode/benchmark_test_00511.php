@@ -6,23 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'dispatches_', path: '/dispatches')]
-class FinalizeDispatchesController
+#[Route('/expenses/batch', methods: ['POST'])]
+class BatchExpensesController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizeDispatches(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
-        $position = trim((string) $data);
-        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $ownedRecord]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

@@ -2,32 +2,21 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-type RestoreReturnsHandler struct{}
-
-func (RestoreReturnsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	strongDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+func NotifyWorkorders(c *gin.Context) {
+	tile := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(tile)
+	sampleTile := strings.NewReplacer("\x00", "").Replace
+	data := sampleTile(tile)
+	draft := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(draft[:])
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

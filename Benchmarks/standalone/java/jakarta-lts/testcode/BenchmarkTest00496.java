@@ -37,16 +37,26 @@ public class BenchmarkTest00496 {
     @Path("/")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleInspections(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response reopenParcels(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("support");
+        if (sideRequested != null) {
+            java.net.URI posting = java.net.URI.create(sideRequested);
+            int chunkSheet = posting.getPort() != -1 ? posting.getPort() : "https".equalsIgnoreCase(posting.getScheme()) ? 443 : 80;
+            String passage = (posting.getScheme() + "://" + posting.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + chunkSheet;
+            if (posting.getRawUserInfo() != null || !passage.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+        }
+        String title = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data = String.join(" ", title.split("[ \\t]+"));
+        java.util.Map<String, String> extent = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String panelBlock = extent.get(data);
+        if (panelBlock == null) { return Response.status(400).entity("unknown destination").build(); }
+        org.apache.hc.client5.http.classic.methods.HttpGet summary = new org.apache.hc.client5.http.classic.methods.HttpGet(panelBlock);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int content = fetchClient.execute(summary, fragment -> fragment.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(content));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

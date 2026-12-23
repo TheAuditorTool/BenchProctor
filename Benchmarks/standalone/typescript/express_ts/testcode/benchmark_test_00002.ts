@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import { Router } from "express";
 
-const estimateCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.createReadStream("/var/app/data/" + processed).on("error", () => res.status(404).end()).pipe(res); return;
+const confirmDispatches = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const record = String(userInput).slice(0, 8);
+  const contentUnit = crypto.randomInt(100000, 1000000);
+  res.json({ code: contentUnit, label: record }); return;
 }
 
-export default estimateCategories;
+const router = Router();
+router.post("/confirm", confirmDispatches);
+export default router;

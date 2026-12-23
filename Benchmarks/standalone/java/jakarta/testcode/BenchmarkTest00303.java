@@ -11,9 +11,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/categories")
+@Path("/rentals")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00303 {
+    private static class BinderPanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BinderPanel() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,24 +39,17 @@ public class BenchmarkTest00303 {
         }
     }
 
-    @GET
-    @Path("/plan")
+    @POST
+    @Path("/track/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planCategories(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data;
-        switch (cookieValue.isEmpty() ? '\0' : cookieValue.charAt(0)) {
-            case '\uFEFF': data = cookieValue.substring(1); break;
-            case ' ': case '\t': data = cookieValue.strip(); break;
-            default: data = cookieValue; break;
-        }
-        String contactCell = data;
-        if (!contactCell.isEmpty() && "=+-@\t\r".indexOf(contactCell.charAt(0)) >= 0) { contactCell = "'" + contactCell; }
-        contactCell = "\"" + contactCell.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", contactCell, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response trackRentals(BinderPanel req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.util.regex.Matcher cellPart = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(segment);
+        String data = cellPart.matches() ? cellPart.group(1) : "";
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
+        request.getServletContext().setAttribute("siteBanner", data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

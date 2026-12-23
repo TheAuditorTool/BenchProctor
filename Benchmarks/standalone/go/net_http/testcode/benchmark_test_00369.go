@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"html"
 	"net/http"
+	"net/url"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenVehicles(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
+func UpdateTasks(w http.ResponseWriter, r *http.Request) {
+	caption := r.FormValue("multipart_field")
+	data := caption
 	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
 		data = data[:len(data)-1]
 	}
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	theme := r.Header.Get("X-Theme")
+	if theme == "" {
+		theme = "classic"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	if err != nil {
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

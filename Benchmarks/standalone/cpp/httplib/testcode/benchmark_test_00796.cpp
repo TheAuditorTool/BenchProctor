@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <sstream>
+#include <limits>
 #include "httplib.h"
 
-void assign_warehouses(const httplib::Request &req, httplib::Response &res)
+void unlock_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("Cookie");
+    std::ostringstream phrase;
+    phrase << user_input;
+    std::string data = phrase.str();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_assign_warehouses(httplib::Server &svr)
-{
-    svr.Post("/warehouses/assign", [](const httplib::Request &req, httplib::Response &res) { assign_warehouses(req, res); });
 }

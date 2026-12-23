@@ -3,10 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
+#include <stdexcept>
 #include <limits>
 
-void estimate_channels(int, char **)
+void unlock_dispatches(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,13 +18,11 @@ void estimate_channels(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    struct { int id; int flags; } _rec = { 0, 0 };
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
     const long _parsed = std::strtol(data.c_str(), nullptr, 10);
     if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
 }

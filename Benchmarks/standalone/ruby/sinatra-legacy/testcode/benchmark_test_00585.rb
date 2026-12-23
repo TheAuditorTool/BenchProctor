@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/parsers/pullparser"
 
-class SchedulePrices < Sinatra::Base
+class RestorePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +16,18 @@ class SchedulePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    parser = REXML::Parsers::PullParser.new(data.to_s)
-    values = []
-    while parser.has_next?
-      event = parser.pull
-      values << event[1] if event.text?
-    end
+  post "/pickups/restore" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case heading
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ digest: digest })
   end
 end

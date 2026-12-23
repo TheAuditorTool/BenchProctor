@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
+const https = require("https");
+const joi = require("joi");
 
-async function archiveStores(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function publishQuotes(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const data = `${userInput}`;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ done: true });
 }
 
-module.exports = { archiveStores };
+module.exports = { publishQuotes };

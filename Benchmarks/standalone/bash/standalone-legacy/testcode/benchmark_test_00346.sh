@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_deposits() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+extend_bids() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input//$'\t'/ }"
+  extent=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *caller=//p' | head -n 1`
+  extent="${extent:-web}"
+  piece_sheet=`echo "$extent" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
+  logger -t report-api "caller=$piece_sheet"
+  block=`echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
+  printf '%s\n' "Action: $block" >> /var/app/data/actions.log
 }
 
-reschedule_deposits "$@"
+extend_bids "$@"

@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
 
-async function closeFleets(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ done: true });
+async function archiveMenus(req, res) {
+  const userInput = req.body || "";
+  const summary = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = summary.value;
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { closeFleets };
+module.exports = { archiveMenus };

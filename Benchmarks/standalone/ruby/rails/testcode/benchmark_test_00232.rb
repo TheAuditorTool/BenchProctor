@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "rexml/parsers/sax2parser"
 
-class ResumeRewardsController < ApplicationController
+class TrackForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +13,14 @@ class ResumeRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_rewards
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+  def track_forecasts
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    fragment = +""
+    parser.listen(:characters) { |string| fragment << string }
+    parser.parse
+    render json: { text: fragment }
   end
 end

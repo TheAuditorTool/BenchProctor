@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from flask import request
+import re
+from flask import request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-class ResumeRentals(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        data = '%s' % str(auth_header)
-        page = io.StringIO()
-        page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-        return page.getvalue(), 200, {'Content-Type': 'text/html'}
+def lock_payouts():
+    panel = request.files['upload'].filename
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = ' '.join(str(panel).split())
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/payouts/lock", view_func=lock_payouts, methods=["POST"])

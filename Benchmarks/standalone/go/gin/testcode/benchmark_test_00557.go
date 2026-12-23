@@ -2,33 +2,38 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PauseDepartments(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func ListRosters(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	paragraph := string(rawBytes)
+	var data string
+	switch blockGroup := strings.TrimSpace(paragraph); {
+	case blockGroup == "":
+		data = ""
+	case len(blockGroup) > 65536:
+		data = blockGroup[:65536]
+	default:
+		data = blockGroup
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerPauseDepartments(r gin.IRouter) {
-	r.Group("/departments").POST("/pause", PauseDepartments)
+	c.JSON(200, gin.H{"code": "OK"})
 }

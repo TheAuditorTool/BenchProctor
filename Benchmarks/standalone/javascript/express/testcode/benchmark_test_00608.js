@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function prioritizeTenants(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function updateParcels(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = [];
+  for (const sampleStack of String(userInput).split(',')) { if (sampleStack !== '') { record.push(sampleStack); } }
+  const data = record.join(',');
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/tenants/prioritize").post(prioritizeTenants);
-};
+module.exports = { updateParcels };

@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_jobs() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+restore_clinics() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  recast_leaf() { local posting="$1"; printf "%s" "${posting%"${posting##*[![:space:]]}"}"; }
+  data=$(recast_leaf "$user_input")
+  printf '%s' "$data" | gpg --batch --print-md SHA3-256
 }
 
-schedule_jobs "$@"
+restore_clinics "$@"

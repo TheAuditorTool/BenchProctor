@@ -2,27 +2,42 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ReserveSeasonsHandler struct{}
-
-func (ReserveSeasonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ApproveClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := strings.Join(strings.FieldsFunc(uaValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	portion := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(portion)
+	var summaryExtent strings.Builder
+	fmt.Fprintf(&summaryExtent, "%s", portion)
+	data := summaryExtent.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReserveSeasons(serveMux *http.ServeMux) {
-	serveMux.Handle("/seasons/reserve", ReserveSeasonsHandler{})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

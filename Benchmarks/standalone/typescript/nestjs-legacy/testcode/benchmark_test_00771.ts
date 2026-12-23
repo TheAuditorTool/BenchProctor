@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,30 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceListingsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceListings(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const encKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-    const macKey = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-    const [ivHex, sealedHex, tagHex] = String(data).split(".");
-    const expectedTag = crypto.createHmac("sha256", macKey).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
-    const presentedTag = Buffer.from(tagHex, "hex");
-    if (presentedTag.length !== expectedTag.length || !crypto.timingSafeEqual(presentedTag, expectedTag)) { throw new BadRequestException({ error: "bad record" }); }
-    const opener = crypto.createDecipheriv("aes-256-cbc", encKey, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class NotifyVenuesController {
+  @RequestMapping({ path: "venues/notify", method: RequestMethod.POST })
+  async notifyVenues(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyVenues"])).rows[0]?.value ?? "");
+    const data = [String(userInput), ""].filter((element) => element.length > 0)[0] ?? "";
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
+  }
+
+  @RequestMapping({ path: "venues/notify/draft", method: RequestMethod.POST })
+  async storeNotifyVenues(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyVenues", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [PriceListingsController] })
-export class PriceListingsModule {}

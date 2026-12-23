@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <unistd.h>
+#include <map>
 #include "httplib.h"
 
-struct ExtendDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ExtendDiscountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    const std::string _opt = req.get_param_value("offset");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "offset: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.body;
+    std::map<std::string, std::string> page = {{"value", user_input}};
+    const std::map<std::string, std::string> topic_page = {{"value", ""}, {"mode", "plain"}};
+    page.insert(topic_page.begin(), topic_page.end());
+    std::string data = page["value"];
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
     res.set_content("ok", "text/plain");
 }

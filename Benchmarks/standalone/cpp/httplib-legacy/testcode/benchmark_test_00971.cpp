@@ -1,22 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-void close_tours(const httplib::Request &req, httplib::Response &res)
+void merge_returns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::istringstream _terms(data);
-    std::string _tok;
-    long long _wide = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _wide += _term; if (_wide < std::numeric_limits<int>::min() || _wide > std::numeric_limits<int>::max()) return; }
-    const int _total = static_cast<int>(_wide);
-    std::cout << "sum=" << _total << std::endl;
+    std::string user_input = req.body;
+    std::string::size_type element = user_input.size();
+    while (element > 0 && (user_input[element - 1] == ' ' || user_input[element - 1] == '\t')) --element;
+    std::string data = user_input.substr(0, element);
+    char *excerpt_record = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    if (excerpt_record == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    void *notice = nullptr;
+    int memo = 0;
+    const char *item = crypt_ra(data.c_str(), excerpt_record, &notice, &memo);
+    std::free(excerpt_record);
+    std::string topic_row = item != nullptr ? item : "";
+    std::free(notice);
+    if (topic_row.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = topic_row;
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
+}
+
+void register_merge_returns(httplib::Server &svr)
+{
+    svr.Post("/returns/merge", [](const httplib::Request &req, httplib::Response &res) { merge_returns(req, res); });
 }

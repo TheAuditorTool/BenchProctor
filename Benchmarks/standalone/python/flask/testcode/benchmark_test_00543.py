@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import jsonschema
-import importlib
+from flask import Response
+from flask import request, jsonify
+from flask import session
+import re
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+def approve_positions():
+    column = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data, paragraph_group, extent = str(column).partition('\x00')
+    requested = request.args.get('per_page', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['per_page'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
-bp = Blueprint("track_claims", __name__)
 
-
-@bp.post("/track", endpoint="claims_track")
-def track_claims():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % (origin_value,)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+def init_app(app):
+    app.add_url_rule("/positions/approve", view_func=approve_positions, methods=["POST"])

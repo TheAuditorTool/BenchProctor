@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import hashlib
-import io
-from marshmallow import Schema, fields
-from app_runtime import db
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def archive_vouchers(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    buffer = io.StringIO()
-    buffer.write(str(forwarded_host))
-    data = buffer.getvalue()
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def confirm_projects(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = str(raw_body).replace('\x00', '')
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(data).encode())
+    part = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': part}, status=200)
+
+
+urlpatterns = [
+    path("projects/confirm", confirm_projects, name="projects-confirm"),
+]

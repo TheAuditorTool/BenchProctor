@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+import ldap3
+from dataclasses import dataclass
+import os
+from pydantic import create_model
 
 
-def rank_projects(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = str(upload_text).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+@dataclass
+class BookletRow:
+    payload: str
+    content_type: str = 'text/plain'
+
+def activate_events(request):
+    page = request.META.get('HTTP_REFERER', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    sentence_page = BookletRow(payload=page)
+    data = sentence_page.payload
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return JsonResponse({"saved": True})

@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from pydantic import create_model
-from pathlib import Path
+import sys
+from fastapi.responses import JSONResponse
 
 
-async def estimate_purchases(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    kind = 'json' if str(tag_header).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tag_header).strip()
-        case _:
-            data = str(tag_header)
-    Path('/var/app/data/' + str(data)).write_text('data')
+async def transfer_tenants(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = ','.join(map(str.strip, str(upload_text).split(',')))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
     return {"updated": True}

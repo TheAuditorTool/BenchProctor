@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import os
-import re
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def close_tours(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    data = str(accept_value).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("tours/close", close_tours, name="tours-close"),
-]
+class ExtendPrices(View):
+    def post(self, request, path_param):
+        sheet = path_param
+        caption_batch = 'json' if str(sheet).lstrip().startswith('{') else 'text'
+        match caption_batch:
+            case 'json':
+                data = str(sheet).strip()
+            case _:
+                data = str(sheet)
+        requested = request.GET.get('folder', '')
+        if requested:
+            section = request.session.get('owned_records') or []
+            element = str(requested).strip()
+            if not element.isdigit() or int(element) >= len(section):
+                return JsonResponse({'error': 'forbidden'}, status=403)
+            requested = str(section[int(element)])
+            request.session['folder'] = requested
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return JsonResponse({'deleted': len(ids)}, status=200)

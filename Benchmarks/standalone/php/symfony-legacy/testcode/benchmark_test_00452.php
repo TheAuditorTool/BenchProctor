@@ -4,20 +4,34 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'installments_', path: '/installments')]
-class PriceInstallmentsController
+class MergeRefundsController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function priceInstallments(Request $request)
+    #[Route(path: '/refunds/merge', name: 'refunds_merge', methods: ['POST'])]
+    public function mergeRefunds(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        return new JsonResponse(["committed" => true]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'device') { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
+        }
+        $jwt = (string)$data;
+        $draft = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $partTile = new \Firebase\JWT\Key($draft, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $partTile);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

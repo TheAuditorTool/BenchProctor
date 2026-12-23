@@ -6,34 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
 
-void show_shipments(int argc, char **argv)
+static const char *collect_lot(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
+
+void tally_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    unsigned char _iv[12];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_EncryptInit_ex2(_ctx, EVP_chacha20_poly1305(), _key, _iv, NULL);
-    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    int _fin = 0;
-    unsigned char _tag[16];
-    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(_tag), _tag) == 1) {
-        fwrite(_iv, 1, sizeof(_iv), stdout);
-        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
-        fwrite(_tag, 1, sizeof(_tag), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *(*caption_panel)(const char *) = collect_lot;
+    const char *data = caption_panel(user_input);
+    const size_t _row_size = 64;
+    long _rows = strtol(data, NULL, 10);
+    if (_rows <= 0 || _rows > 65536) return;
+    size_t _slab_size = (size_t)_rows * _row_size;
+    void *_slab = NULL;
+    if (posix_memalign(&_slab, 64, _slab_size) == 0) free(_slab);
 }

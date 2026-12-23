@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-import re
 from flask import request, jsonify
-import io
+from flask import session
 from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
+def extend_plans():
+    requested = request.args.get('folder', '')
+    if requested:
+        snapshot = session.get('owned_records') or []
+        extent_panel = str(requested).strip()
+        if not extent_panel.isdigit() or int(extent_panel) >= len(snapshot):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(snapshot[int(extent_panel)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_plans',)) or {'value': ''})['value']
+    if stored_value:
+        data = stored_value
+    else:
+        data = ''
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200
 
-def plan_returns():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_returns',)) or {'value': ''})['value']
-    buffer = io.StringIO()
-    buffer.write(str(stored_value))
-    data = buffer.getvalue()
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    logging.info('User action: ' + str(processed))
-    return jsonify({"result": "success"})
 
-
-def store_plan_returns():
+def store_extend_plans():
     draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_returns', draft))
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_plans', draft))
     return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/returns/plan", view_func=plan_returns, methods=["POST"])
-    app.add_url_rule("/returns/plan/draft", view_func=store_plan_returns, methods=["POST"])

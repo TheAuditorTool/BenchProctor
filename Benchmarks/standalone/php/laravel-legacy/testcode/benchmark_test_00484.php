@@ -5,23 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class MergeLeadsController
+class ResumeReservationsController
 {
-    public function mergeLeads()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:MergeLeads'])?->value ?? '';
-        $data = sprintf('%s', $userInput);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:MergeLeads', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $detail = explode(',', $userInput);
+        $data = implode(' ', $detail);
+        $peerField = (string) $request->query('warehouse', 'main');
+        $peerFound = DB::table('warehouses')->where('site', $peerField)->value('name');
+        session(['last_warehouse' => $peerFound]);
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

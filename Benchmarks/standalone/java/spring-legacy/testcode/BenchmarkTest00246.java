@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,12 +28,14 @@ public class BenchmarkTest00246 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/contracts/assign", consumes="multipart/form-data")
-    public void assignContracts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadName);
-        String data = uploadName.substring(0, Math.min(uploadName.length(), 1048576));
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @PostMapping(path="/appointments/merge", consumes="multipart/form-data")
+    public void mergeAppointments(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = panel.replace("\u0000", "");
+        String stripColumn = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
+        response.setHeader("X-Hash", stripColumn);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

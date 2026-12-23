@@ -2,35 +2,59 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RankEnrollments(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+type ApproveDepositsHandler struct{}
+
+func (ApproveDepositsHandler) handle(c *gin.Context) {
+	subject := c.Param("id")
 	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	if len(subject) > 0 {
+		data = subject
+	} else {
+		data = "default"
 	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	subjectField := c.DefaultQuery("zoom", "1.5")
+	var caption float64
+	if _, err := fmt.Sscanf(subjectField, "%f", &caption); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	topic := strconv.FormatFloat(caption, 'f', -1, 64)
+	c.Header("X-Zoom", topic)
+	remark := strings.ToLower(data)
+	if !strings.HasPrefix(remark, "t") && !strings.HasPrefix(remark, "f") && remark != "1" && remark != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	pieceBatch := strconv.FormatBool(strings.HasPrefix(remark, "t") || remark == "1")
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + pieceBatch + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRankEnrollments(r gin.IRouter) {
-	r.Group("/enrollments").POST("/rank", RankEnrollments)
 }

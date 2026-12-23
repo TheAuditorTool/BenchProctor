@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "estimates", scope: Scope.DEFAULT })
+@Controller("donations")
 @UseFilters(FailureFilter)
-export class ScheduleEstimatesController {
-  @Post("schedule")
-  @Header("Content-Type", "text/html")
-  async scheduleEstimates(@Headers("x-forwarded-for") xff: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = xff || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.renderMarkdown(caption); }
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const processed = shared.renderMarkdown(data);
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class RankDonationsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankDonations(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const card = zod.z.string().safeParse(requestValue);
+    const userInput = card.success ? card.data : requestValue;
+    const draftLeaf = String(userInput);
+    const note = Object.freeze({ payload: draftLeaf, size: Buffer.byteLength(draftLeaf) });
+    if (note.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = note.payload;
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [RankDonationsController] })
+export class RankDonationsModule {}

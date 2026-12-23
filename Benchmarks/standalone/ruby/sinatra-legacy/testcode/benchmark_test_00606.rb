@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreProjects < Sinatra::Base
+class ConfirmVendors < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +17,20 @@ class RestoreProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/projects/restore/*id" do
-    user_input = params[:id].to_s
-    data = user_input.gsub("\u0000", "")
-    token = Random.urandom(32).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+  post "/vendors/confirm" do
+    user_input = request.body.read
+    sheet = []
+    user_input.to_s.split(',', -1).each { |tile_leaf| sheet << tile_leaf.strip }
+    data = sheet.join(',')
+    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
+    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
+    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
+    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    session[:last_logo] = peer_field_value
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

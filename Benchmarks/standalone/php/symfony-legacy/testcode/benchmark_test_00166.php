@@ -3,16 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ShowAssetsController
+class ShowSegmentsController
 {
-    public function __invoke(Request $request)
+    public function showSegments(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $data = sprintf('%s', $userInput);
+        $strip = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $headingSheet = $strip[(string) $data] ?? 'https://api.corp.lan/health';
+        $part = curl_init((string)$headingSheet);
+        curl_setopt_array($part, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($part);
+        $status = curl_getinfo($part, CURLINFO_RESPONSE_CODE);
+        return new JsonResponse(['status' => $status], 200);
     }
 }

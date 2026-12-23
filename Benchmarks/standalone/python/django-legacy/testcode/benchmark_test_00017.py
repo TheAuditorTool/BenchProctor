@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import shutil
 import json
-import re
+from marshmallow import Schema, fields
 
 
-def pin_receipts(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    data = str(nested_value)[:1048576]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
-    return JsonResponse({"saved": True})
+def resolve_batch(outline):
+    def present_column():
+        return outline.strip()
+    return present_column
 
-
-urlpatterns = [
-    path("receipts/pin", pin_receipts, name="receipts-pin"),
-]
+def reopen_trainings(request):
+    strip_piece = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    strip_piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip_piece})['value']
+    portion = resolve_batch(strip_piece)
+    data = portion()
+    panel = shutil.which(str(data))
+    if panel is None:
+        return JsonResponse({'error': 'tool not installed'}, status=404)
+    name = panel.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

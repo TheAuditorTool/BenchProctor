@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import make_response
+from flask.views import MethodView
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
+from pydantic import create_model
 
 
-def notify_prices():
-    auth_header = request.headers.get('Authorization', '')
-    data = ' '.join(str(auth_header).split())
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+class DuplicateReceipts(MethodView):
+    def post(self):
+        page = request.form.get('field', '')
+        page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+        def derive_unit(piece_item):
+            return piece_item.strip()
+        data = derive_unit(page)
+        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
+        return jsonify({'items': int(arr.size)}), 200

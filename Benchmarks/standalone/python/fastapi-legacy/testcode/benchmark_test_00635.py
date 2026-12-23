@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
-import json
+import re
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/promotions/pause", methods=["POST"])
-async def pause_promotions(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = ','.join(map(str.strip, str(nested_value).split(',')))
-    return FileResponse('/var/app/data/' + str(data))
+@router.api_route("/patients/detail", methods=["POST"])
+async def detail_patients(request: Request):
+    caption = request.query_params.get('id', '')
+    _request_doc = {'value': caption}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption = _request_doc['value']
+    if caption:
+        data = caption
+    else:
+        data = ''
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True}

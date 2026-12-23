@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanVendorsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planVendors(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    req.app.set("announcement", String(data));
+export class ApproveQuotesController {
+  @Post()
+  async approveQuotes(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const fragment: string[] = [];
+    fragment.push(String(userInput));
+    const data = fragment.join("");
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [PlanVendorsController] })
-export class PlanVendorsModule {}
+@Module({ controllers: [ApproveQuotesController] })
+export class ApproveQuotesModule {}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("clinics")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignClinicsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignClinics(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class PinTermsController {
+  @Post()
+  async pinTerms(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slot = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(slot))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", slot);
+    const pageSlip = String(userInput);
+    let data;
+    switch (pageSlip.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = pageSlip.normalize('NFC'); break;
+      default: data = pageSlip; break;
+    }
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ReassignClinicsController] })
-export class ReassignClinicsModule {}
+@Module({ controllers: [PinTermsController] })
+export class PinTermsModule {}

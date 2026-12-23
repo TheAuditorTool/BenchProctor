@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/expenses")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00365 {
 
@@ -34,15 +34,26 @@ public class BenchmarkTest00365 {
         }
     }
 
-    @GET
-    @Path("/resume/{pathId: .+}")
+    @POST
+    @Path("/rentals/reserve")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeExpenses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response reserveRentals(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
+        java.nio.file.Path row = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path portionPanel = row.resolve(sideRequested).normalize();
+        if (!portionPanel.startsWith(row)) { return Response.status(403).build(); }
+        String sideCheckedPath = portionPanel.toString();
+        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String field = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = field.isEmpty() ? "default" : field;
+        java.util.Set<String> tile = java.util.Set.of("config.json", "index.html");
+        if (!tile.contains(data)) { return Response.status(403).build(); }
+        String portion = "/var/app/data/" + data;
+        try (java.io.InputStream textRecord = new java.io.FileInputStream(portion)) {
+            response.setHeader("X-File-Bytes", String.valueOf(textRecord.readAllBytes().length));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

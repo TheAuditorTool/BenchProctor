@@ -2,39 +2,45 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishBatches(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": forwardedIP})
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
-	data := relayBuilder.String()
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
-}
+type MergeEventsHandler struct{}
 
-func registerPublishBatches(r gin.IRouter) {
-	r.Group("/batches").POST("/publish", PublishBatches)
+func (MergeEventsHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var data string
+	switch detail := strings.TrimSpace(headerValue); {
+	case detail == "":
+		data = ""
+	case len(detail) > 65536:
+		data = detail[:65536]
+	default:
+		data = detail
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

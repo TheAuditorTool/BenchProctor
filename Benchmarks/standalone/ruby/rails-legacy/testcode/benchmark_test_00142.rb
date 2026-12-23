@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class ReopenContactsController < ApplicationController
+class RankTripsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,11 @@ class ReopenContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_contacts
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def rank_trips
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    column = -> { user_input.to_s.strip }
+    data = column.call
+    processed = data.to_s.gsub("<script", "&lt;script")
+    render html: ("<div>" + processed + "</div>").html_safe
   end
 end

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00100 {
     @InitBinder
@@ -28,16 +28,14 @@ public class BenchmarkTest00100 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/locations/hold", "/locations/hold/"})
-    public void holdLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(basicUser)); }
-        catch (NumberFormatException e) { data = basicUser; }
-        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @RequestMapping(value = "/departments/rank", method = RequestMethod.GET)
+    @ResponseBody
+    public void rankDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        String data = java.util.Arrays.stream(notice.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String entryPanel = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + entryPanel);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

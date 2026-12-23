@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class RescheduleSuppliersController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleSuppliers(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-    return { created: true };
+export class BatchReservationsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchReservations(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [RescheduleSuppliersController] })
-export class RescheduleSuppliersModule {}
+@Module({ controllers: [BatchReservationsController] })
+export class BatchReservationsModule {}

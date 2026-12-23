@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class UnlockCouponsController < ApplicationController
+class ResumeCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,11 @@ class UnlockCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_coupons
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = user_input.to_s[0, 1_048_576]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    $stderr.puts("action=" + parsed_bool.to_s)
-    render json: { logged: true }
+  def resume_campaigns
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    JSON::Parser.new(data, create_additions: false).parse
+    render json: { status: "ok" }
   end
 end

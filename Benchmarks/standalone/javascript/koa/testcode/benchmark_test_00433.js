@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const Router = require("@koa/router");
+const fs = require("fs");
+const joi = require("joi");
 
-const showWishlists = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.compileFunction(String(processed))();
-  ctx.body = { ack: true };
+const pauseRentals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const block = fs.openSync("/dev/urandom", "r");
+  const sectionLeaf = Buffer.alloc(16);
+  fs.readSync(block, sectionLeaf, 0, 16, null);
+  fs.closeSync(block);
+  const token = sectionLeaf.toString("hex");
+  ctx.body = { token, label: String(data) };
 }
 
-const router = new Router();
-router.post("/show", showWishlists);
-module.exports = router;
+module.exports = { pauseRentals };

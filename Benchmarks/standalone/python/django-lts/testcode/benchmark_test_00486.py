@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import io
-import json
-import numpy as np
-import jsonschema
+import ldap
+import re
+import os
 
 
-def settle_carriers(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(arr.size)}, status=200)
+class ReserveLessons(View):
+    def post(self, request):
+        panel = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        heading_record = []
+        for caption in str(panel).split(','):
+            heading_record.append(caption.strip())
+        data = ','.join(heading_record)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return JsonResponse({"saved": True})

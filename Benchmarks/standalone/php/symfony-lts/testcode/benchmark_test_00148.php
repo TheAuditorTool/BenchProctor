@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockDepartmentsController
+#[Route(name: 'lessons_', path: '/lessons')]
+class ShowLessonsController
 {
-    public function unlockDepartments(Request $request)
+    #[Route('/show/{id<.+>}', methods: ['POST'])]
+    public function showLessons(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $segment = explode(',', (string) $userInput);
+        $passageRow = [];
+        while (count($segment)) { $passageRow[] = trim(array_shift($segment)); }
+        $data = implode(',', $passageRow);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

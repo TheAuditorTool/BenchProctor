@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi/escape"
+require "digest"
+require "sequel"
 
-class PauseCustomers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +21,12 @@ class PauseCustomers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    pid = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(pid)
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    memo = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = memo.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
+    JSON.generate({ reset: "sent" })
   end
 end

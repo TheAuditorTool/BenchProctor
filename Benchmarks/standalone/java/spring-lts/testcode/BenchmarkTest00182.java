@@ -28,6 +28,7 @@ public class BenchmarkTest00182 {
         return ResponseEntity.status(500).body("request failed");
     }
 
+    private static String deliverLeaf(String v) { return v.strip(); }
     private static java.sql.Connection connection;
     static {
         try {
@@ -39,18 +40,14 @@ public class BenchmarkTest00182 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @PostMapping(path="/inspections/reassign", consumes="text/plain")
-    public void reassignInspections(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData.substring(0, Math.min(rawData.length(), 1048576));
-        byte[] tokenBytes = new byte[32];
-        new java.security.SecureRandom().nextBytes(tokenBytes);
-        String randToken = java.util.HexFormat.of().formatHex(tokenBytes);
-        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
-            storeToken.setString(1, randToken);
-            storeToken.setString(2, data);
-            storeToken.executeUpdate();
-        }
+    @GetMapping({"/timesheets/suspend", "/timesheets/suspend/"})
+    public void suspendTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = deliverLeaf(slot);
+        org.springframework.jdbc.core.JdbcTemplate slotTile = new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
+        java.util.Map<String, Object> entry = slotTile.queryForMap("SELECT id, name FROM users WHERE name = ?", data);
+        response.setHeader("X-User-Id", String.valueOf(entry.get("id")));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

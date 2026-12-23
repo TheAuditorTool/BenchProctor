@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
+import csv
+import re
 from flask import request, jsonify
-import subprocess
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReopenEvents(MethodView):
+class CloseShipments(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        def normalize(value):
-            return value.strip()
-        data = normalize(auth_header)
-        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        requested = request.args.get('theme', 'light')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+        heading = request.files['upload'].read().decode('utf-8', 'ignore')
+        heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+        part_lot = str(heading).split(',')
+        data = ' '.join(part_lot)
+        segment = str(data)
+        if segment[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            segment = "'" + segment
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([segment, 'active'])
         return jsonify({"result": "success"})

@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <algorithm>
+#include <cstdio>
+#include <ctime>
+#include <regex>
 #include "httplib.h"
 
-void suspend_coupons(const httplib::Request &req, httplib::Response &res)
+void reserve_balances(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string posting = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", posting.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }
 
-void register_suspend_coupons(httplib::Server &svr)
+void register_reserve_balances(httplib::Server &svr)
 {
-    svr.Post("/coupons/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_coupons(req, res); });
+    svr.Post("/balances/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_balances(req, res); });
 }

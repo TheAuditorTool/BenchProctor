@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("collections")
 @UseFilters(FailureFilter)
-export class HoldBookingsController {
-  @Post()
-  async holdBookings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
+export class ListCollectionsController {
+  @RequestMapping({ path: "list/:id", method: RequestMethod.POST })
+  async listCollections(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
     const transform = (v: string): string => v.trim();
     const data: string = transform(userInput);
-    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
 
-@Module({ controllers: [HoldBookingsController] })
-export class HoldBookingsModule {}
+@Module({ controllers: [ListCollectionsController] })
+export class ListCollectionsModule {}

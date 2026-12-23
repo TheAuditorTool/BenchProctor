@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
+	"context"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func NotifyPeriods(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(multipartValue)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
-	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+type PublishPartnersHandler struct{}
+
+func (PublishPartnersHandler) handle(c *gin.Context) {
+	paragraph, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(paragraph)
+	data, _ := strings.CutPrefix(paragraph, "\ufeff")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

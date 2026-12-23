@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "stringio"
 
-class TrackContracts < Sinatra::Base
+class DuplicateVisits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,15 @@ class TrackContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contracts/track") do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post "/visits/duplicate" do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    block = ->(detail_batch) { detail_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = block.call(user_input)
+    processed = data.to_s.gsub("<script", "&lt;script")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

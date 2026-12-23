@@ -5,17 +5,33 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewVenuesController
+class SplitPayoutsController
 {
-    public function reviewVenues(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->header('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($sealed, 12), '', substr($sealed, 0, 12), $aeadKey);
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $slot = function ($sheetItem): string { return trim((string) $sheetItem); };
+        $data = $slot($userInput);
+        $peerField = (string) $request->header('X-Partner-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'partner') { return response()->json(['error' => 'invalid partner token'], 401); }
+            session(['last_partner' => $peerToken['sub'] ?? '']);
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $detail = basename((string) ((json_decode($payload, true) ?: [])['kid'] ?? ''));
+        $note = '/etc/app/keys/' . $detail . '.pub';
+        if ($detail === '' || !is_file($note)) { return abort(403, 'invalid signature'); }
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents($note));
+        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return abort(403, 'invalid signature'); }
+        $order = json_decode($payload, true) ?: [];
+        return response()->json(['order' => $order['id'] ?? null], 200);
     }
 }

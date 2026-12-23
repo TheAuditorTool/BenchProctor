@@ -6,16 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/md5.h>
 
-void close_warranties(int argc, char **argv)
+struct scroll_stack { const char *listing; };
+
+void pin_promotions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != NULL && strncmp(_lang, "de", 2) == 0];
-    fprintf(stderr, _fmt, user_input);
-    fputc('\n', stderr);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct scroll_stack field_record;
+    field_record.listing = user_input;
+    const char *data = field_record.listing;
+    MD5_CTX fragment;
+    unsigned char _digest[16];
+    unsigned int heading = sizeof(_digest);
+    MD5_Init(&fragment);
+    MD5_Update(&fragment, data, strlen(data));
+    MD5_Final(_digest, &fragment);
+    for (unsigned int _i = 0; _i < heading; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

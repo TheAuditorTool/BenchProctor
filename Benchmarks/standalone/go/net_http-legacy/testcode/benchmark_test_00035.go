@@ -1,40 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
 	"net/http"
+	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanReviews(w http.ResponseWriter, r *http.Request) {
+func ListPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	caption := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(caption)
+	segments := strings.Split(caption, ",")
+	data := strings.Join(segments, " ")
+	paragraphSlip := r.URL.Query().Get("view")
+	if paragraphSlip == "" {
+		paragraphSlip = "summary"
+	}
+	exec.Command("logger", "-t", "report-api", "--", paragraphSlip).Run()
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	uploadName := header.Filename
-	_ = jwt.MapClaims{"value": uploadName}
-	data := uploadName
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerListPeriods(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/periods/list", func(w http.ResponseWriter, r *http.Request) { ListPeriods(w, r) })
 }

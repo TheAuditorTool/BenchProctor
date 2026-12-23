@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_guests() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
+cancel_branches() {
+  user_input="$HTTP_REFERER"
+  data=`printf "%b" "${user_input//%/\\\x}"`
+  part=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1`
+  part="${part:-classic}"
+  panel_lot='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$part" =~ $panel_lot ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$part" >> /var/app/data/theme_usage.log
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-batch_guests "$@"
+cancel_branches "$@"

@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PlanTermsController
+class DuplicateReturnsController
 {
-    public function __invoke(Request $request)
+    public function duplicateReturns(Request $request)
     {
         $userInput = $request->header('Referer', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response(\Parsedown::instance()->setSafeMode(true)->text($caption))->header('Content-Type', 'text/html'); }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $topic = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $topic);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

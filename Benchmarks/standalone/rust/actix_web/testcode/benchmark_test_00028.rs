@@ -1,29 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-#[actix_web::post("/suppliers/plan")]
-pub async fn plan_suppliers(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/allocations/reserve")]
+pub async fn reserve_allocations(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(clause) = query.get("theme").cloned() {
+        static CATALOG_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !CATALOG_STRIP.is_match(&clause) { return HttpResponse::BadRequest().finish(); }
+        log::info!("theme set to {}", clause);
+    }
+    let strip_lot = {
+        let mut portion = String::new();
+        if let Some(Ok(mut sheet)) = payload.next().await {
+            let mut block: Vec<u8> = Vec::new();
+            while let Some(Ok(subject_sheet)) = sheet.next().await {
+                block.extend_from_slice(&subject_sheet);
+            }
+            portion = String::from_utf8_lossy(&block).to_string();
+        }
+        portion
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let data = format!("{:.65535}", header_value);
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey};
-    struct OneNonce(Option<[u8; 12]>);
-    impl aws_lc_rs::aead::NonceSequence for OneNonce {
-        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
-            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
-        }
-    }
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _sealed = data.as_bytes().to_vec();
-        if SealingKey::new(_key, OneNonce(Some(_nonce))).seal_in_place_append_tag(Aad::empty(), &mut _sealed).is_ok() {
-            let mut _ciphertext = _nonce.to_vec();
-            _ciphertext.extend_from_slice(&_sealed);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &strip_lot });
+    static LINEUP_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = LINEUP_STRIP.captures(&strip_lot).and_then(|draft| draft.get(1)).map(|extent| extent.as_str().to_string()).unwrap_or_default();
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const joi = require("joi");
 
-async function closeAssets(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(processed) + "\n");
+async function holdGrants(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { Sequelize } = require("sequelize");
+  const record = new Sequelize("sqlite::memory:", { logging: false });
+  await record.query("SELECT * FROM users WHERE id = '" + data + "'");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/close/:id", closeAssets);
-module.exports = router;
+module.exports = { holdGrants };

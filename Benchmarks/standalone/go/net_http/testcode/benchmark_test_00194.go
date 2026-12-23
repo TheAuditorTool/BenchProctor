@@ -4,25 +4,21 @@ package testcode
 import (
 	"context"
 	"net/http"
-	"strings"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreTrips(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+func PinRefunds(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Referer")
+	_ = validator.New().Var(section, "omitempty")
+	portionEntry := context.WithValue(context.Background(), ctxKey("request_value"), section)
+	data, _ := portionEntry.Value(ctxKey("request_value")).(string)
+	passage := r.Header.Get("X-Region")
+	if passage == "" {
+		passage = "emea"
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(cookieValue)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-region", Value: passage, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRestoreTrips(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /trips/restore", func(w http.ResponseWriter, r *http.Request) { RestoreTrips(w, r) })
 }

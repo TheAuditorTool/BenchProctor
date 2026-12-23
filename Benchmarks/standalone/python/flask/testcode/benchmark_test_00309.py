@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-import os
-from flask import Blueprint, request, jsonify
-import functools
-from pydantic import create_model
+from flask.views import MethodView
+import hashlib
+import hmac
+from flask import request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("restore_shipments", __name__)
-
-
-@bp.post("/restore", endpoint="shipments_restore")
-def restore_shipments():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    assemble = functools.partial(''.join, [str(json_value)])
-    data = assemble()
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class DuplicateTickets(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        part = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+        data = part['value']
+        with open('/run/secrets/password_pepper', 'rb') as fh:
+            pepper = fh.read().strip()
+        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+        return jsonify({'username': username}), 201

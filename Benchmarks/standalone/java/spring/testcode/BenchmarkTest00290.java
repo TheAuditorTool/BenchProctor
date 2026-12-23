@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/purchases")
 @Validated
 public class BenchmarkTest00290 {
     @InitBinder
@@ -29,13 +28,18 @@ public class BenchmarkTest00290 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/restore/{*pathId}", name = "purchases.restore")
-    public void restorePurchases(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = java.util.Arrays.stream(pathValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @GetMapping({"/carriers/prioritize", "/carriers/prioritize/"})
+    public void prioritizeCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.Map<String, String> textField = java.util.Map.of("value", card);
+        String data = textField.getOrDefault("value", "");
+        java.util.Map<String, String> sentence = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String slot = sentence.get(data);
+        if (slot != null) {
+            boolean sheet = slot.startsWith("https://");
+            response.setHeader("X-Region-Secure", String.valueOf(sheet));
+        } else { response.sendError(404, "unknown region"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,37 +2,29 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
 	"net/http"
 	"strings"
-	"time"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateLeads(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(nestedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func HoldVenues(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	var portion []string
+	for _, fragmentCard := range strings.Split(userID, ",") {
+		if fragmentCard != "" {
+			portion = append(portion, fragmentCard)
 		}
 	}
-	data := strings.Join(fields, ",")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	data := strings.Join(portion, ",")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
 }

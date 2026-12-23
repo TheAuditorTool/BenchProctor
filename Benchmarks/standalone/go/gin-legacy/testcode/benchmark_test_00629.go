@@ -2,21 +2,31 @@
 package testcode
 
 import (
-	"crypto/md5"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type CloseClaimsHandler struct{}
-
-func (CloseClaimsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", originValue)
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ReviewCarriers(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	var chunk strings.Builder
+	fmt.Fprintf(&chunk, "%s", forwardedHost)
+	data := chunk.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	recordSheet, _ := des.NewTripleDESCipher(keyHash[:24])
+	subject := make([]byte, des.BlockSize)
+	rand.Read(subject)
+	posting := des.BlockSize - len(data)%des.BlockSize
+	note := append([]byte(data), bytes.Repeat([]byte{byte(posting)}, posting)...)
+	cipherOut := make([]byte, len(note))
+	cipher.NewCBCEncrypter(recordSheet, subject).CryptBlocks(cipherOut, note)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", subject, cipherOut)})
 }

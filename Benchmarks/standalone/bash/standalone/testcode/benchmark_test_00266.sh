@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_promotions() {
-  user_input="$HTTP_ACCEPT"
-  data=""
-  data+="${user_input}"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+reassign_listings() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:0:1048576}"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-pin_promotions "$@"
+reassign_listings "$@"

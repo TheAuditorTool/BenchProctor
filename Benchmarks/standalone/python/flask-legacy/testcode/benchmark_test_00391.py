@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import re
 from flask import request, jsonify
-import os
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-def approve_tours():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return jsonify({'username': username}), 201
+def create_teams():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/tours/approve", view_func=approve_tours, methods=["POST"])
+    app.add_url_rule("/teams/create", view_func=create_teams, methods=["POST"])

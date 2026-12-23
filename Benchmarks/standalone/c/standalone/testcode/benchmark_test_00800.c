@@ -7,15 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void duplicate_carts(int argc, char **argv)
+struct album_page { const char *summary; };
+
+void duplicate_batches(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_p = malloc(strlen(data) + 1);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    struct album_page item_panel;
+    item_panel.summary = user_input;
+    const char *data = item_panel.summary;
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("format=%s\n", _opt_owner);
+    free(_opt_owner);
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
     if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
+    memcpy(_p, data, _n + 1);
     printf("%s\n", _p);
+    memset(_p, 0, _n + 1);
+    free(_p);
 }

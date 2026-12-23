@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const zod = require("zod");
 
-const reassignWarehouses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const reassignBudgets = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const [data] = String(userInput).split(',');
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+  crypto.createHash("md5").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { reassignWarehouses };
+module.exports = reassignBudgets;

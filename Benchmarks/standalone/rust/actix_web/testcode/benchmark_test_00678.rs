@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn plan_fleets(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let mut data = graphql_var.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = result.unwrap();
-    let _ = value;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/seasons/prioritize")]
+pub async fn prioritize_seasons(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let block = {
+        let mut segment_group = String::new();
+        if let Some(Ok(mut sheet)) = payload.next().await {
+            let mut record: Vec<u8> = Vec::new();
+            while let Some(Ok(posting)) = sheet.next().await {
+                record.extend_from_slice(&posting);
+            }
+            segment_group = String::from_utf8_lossy(&record).to_string();
+        }
+        segment_group
+    };
+    let extent_piece = block.trim();
+    let data = match extent_piece.len() {
+        0 => String::new(),
+        n if n > 65_536 => extent_piece.chars().take(65_536).collect(),
+        _ => extent_piece.to_string(),
+    };
+    let column = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", column));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

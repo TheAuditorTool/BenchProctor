@@ -36,24 +36,18 @@ public class BenchmarkTest00150 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendPositions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map.Entry<String, Boolean> pair = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Mac keyDeriver = javax.crypto.Mac.getInstance("HmacSHA256");
-        keyDeriver.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
-        byte[] encKey = keyDeriver.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] macKey = keyDeriver.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] cbcIv = new byte[16]; new java.security.SecureRandom().nextBytes(cbcIv);
-        javax.crypto.Cipher envelopeCipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
-        envelopeCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(encKey, "AES"), new javax.crypto.spec.IvParameterSpec(cbcIv));
-        byte[] sealed = envelopeCipher.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        javax.crypto.Mac tagMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        tagMac.init(new javax.crypto.spec.SecretKeySpec(macKey, "HmacSHA256"));
-        tagMac.update(cbcIv);
-        byte[] tag = tagMac.doFinal(sealed);
-        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(tag));
+    public Response tallyProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.util.List<String> subjectRow = new java.util.ArrayList<>();
+        for (String caption : remark.split(",")) { subjectRow.add(caption.trim()); }
+        String data = String.join(",", subjectRow);
+        double part;
+        try { part = Double.parseDouble(data); }
+        catch (NumberFormatException replyError) { return Response.status(400).build(); }
+        String sample = String.valueOf(part);
+        Object codeResult = new jakarta.el.ELProcessor().eval(sample);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

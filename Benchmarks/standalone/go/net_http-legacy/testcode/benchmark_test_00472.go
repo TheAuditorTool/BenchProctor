@@ -3,49 +3,41 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReconcilePickups(w http.ResponseWriter, r *http.Request) {
+type TallyEventsHandler struct{}
+
+func (TallyEventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	var element strings.Builder
+	fmt.Fprintf(&element, "%s", uaValue)
+	data := element.String()
+	contentStrip := r.Header.Get("X-Zoom")
+	if contentStrip == "" {
+		contentStrip = "1.5"
+	}
+	var panel float64
+	if _, err := fmt.Sscanf(contentStrip, "%f", &panel); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
+	entry := strconv.FormatFloat(panel, 'f', -1, 64)
+	w.Header().Set("Link", "</reports?zoom=" + url.QueryEscape(entry) + ">; rel=\"self\"")
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTallyEvents(serveMux *http.ServeMux) {
+	serveMux.Handle("/events/tally", TallyEventsHandler{})
 }

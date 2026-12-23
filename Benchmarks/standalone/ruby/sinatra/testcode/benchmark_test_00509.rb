@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ReviewLoans < Sinatra::Base
+class PlanAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,20 @@ class ReviewLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post "/addresses/plan" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    memo = lambda do |extent_item|
+      extent_item.to_s.strip
+    end
+    data = memo.call(user_input)
+    unless data =~ /^[a-zA-Z0-9_.%]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    draft = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(draft)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

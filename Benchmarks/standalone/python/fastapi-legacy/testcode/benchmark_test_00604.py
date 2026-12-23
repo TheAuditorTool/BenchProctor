@@ -1,35 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import jsonschema
+from fastapi.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import json
-import os
-from pydantic import Field, ValidationError, create_model
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def cancel_tours(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = '{}'.format(nested_value)
-    page = request.query_params.get('page', '1')
+@router.api_route("/guests/tally", methods=["POST"])
+async def tally_guests(request: Request):
+    chunk = request.headers.get('referer', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = '{}'.format(chunk)
     try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return {"updated": True, "page": page}
-
-
-router.add_api_route("/tours/cancel", cancel_tours, methods=["POST"])
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return Response(headers={'Refresh': '0; url=' + str(data)})

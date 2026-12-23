@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function pinDeliveries(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(userInput));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(processed)).hostname, () => probe.close());
+async function activateTerms(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/deliveries/pin").post(pinDeliveries);
-};
+module.exports = { activateTerms };

@@ -3,20 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-class SplitToursController
+class CreateProgramsController
 {
-    public function splitTours(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
-        $status = pclose($shell);
-        return new JsonResponse(['exit_status' => $status], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $panel): string => strtoupper($panel[0]), (string) $userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $recordLeaf = new \DOMDocument();
+        $recordLeaf->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $note = $recordLeaf->createDocumentFragment();
+        $note->appendXML((string)$processed);
+        $recordLeaf->getElementsByTagName('div')->item(0)->appendChild($note);
+        $html = $recordLeaf->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

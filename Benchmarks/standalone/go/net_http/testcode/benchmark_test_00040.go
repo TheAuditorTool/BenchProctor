@@ -2,34 +2,34 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
 	"net/url"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-type RankEnrollmentsHandler struct{}
-
-func (RankEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	var data string
-	if originValue != "" {
-		data = originValue
+func SuspendDispatches(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("Authorization")
+	convertPage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	data := strings.Map(convertPage, page)
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie, err := http.ParseSetCookie("__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /enrollments/rank", RankEnrollmentsHandler{})
+func registerSuspendDispatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /dispatches/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendDispatches(w, r) })
 }

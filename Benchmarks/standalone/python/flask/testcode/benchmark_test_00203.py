@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
+from flask.views import MethodView
+import ldap
+import re
+from flask import request, jsonify
+import os
 from app_runtime import db
 
 
-bp = Blueprint("review_rentals", __name__)
+class ArchiveChannels(MethodView):
+    def post(self):
+        subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_channels',)) or {'value': ''})['value']
+        data = str(subject).replace('\x00', '')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return jsonify({"result": "success"})
 
 
-@bp.post("/rentals/review")
-def review_rentals():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    data = str(upload_text).replace('\x00', '')
-    owned_records = session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = str(owned_records[int(position)])
-    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
+class StoreArchiveChannels(MethodView):
+    def post(self):
+        memo_lot = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_channels', memo_lot))
+        return jsonify({'saved': True}), 200

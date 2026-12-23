@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const nodeUtil = require("util");
-const zod = require("zod");
+const express = require("express");
 
-async function splitPayments(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex");
-  res.json({ token, label: String(data) });
+async function extendPlans(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const strip = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
+  const userInput = strip.value;
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ done: true });
 }
 
-module.exports = splitPayments;
+const router = express.Router();
+router.post("/extend", extendPlans);
+module.exports = router;

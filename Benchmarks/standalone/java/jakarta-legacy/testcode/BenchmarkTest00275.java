@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/estimates")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00275 {
 
@@ -34,16 +34,19 @@ public class BenchmarkTest00275 {
         }
     }
 
-    @POST
-    @Path("/show")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/discounts/summarize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showEstimates(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = xmlValue.replace("\u0000", "");
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    public Response summarizeDiscounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        String data = originValue.replace("\u0000", "");
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException storeException) { return Response.status(400).build(); }
+        int block = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int panelPart = block;
+        byte[] section = new byte[panelPart * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(section.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

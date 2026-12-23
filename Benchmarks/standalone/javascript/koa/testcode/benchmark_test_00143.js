@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const scheduleContracts = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = `${userInput}`;
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  ctx.body = { allocated: table.byteLength }; return;
+const prioritizeDrivers = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memo = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memo.value;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { scheduleContracts };
+module.exports = prioritizeDrivers;

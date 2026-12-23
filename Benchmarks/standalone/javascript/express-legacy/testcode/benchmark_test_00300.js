@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 const zod = require("zod");
+const { escapeHtml } = require("./shared");
+const express = require("express");
 
-async function updateTrips(req, res) {
-  const requestValue = req.params.id || "";
+async function activateTerms(req, res) {
+  const requestValue = req.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
-  res.json({ done: true });
+  const snapshot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = snapshot.value;
+  const elementPiece = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const panel = elementPiece.get(String(data));
+  if (panel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(panel)) + '">');
 }
 
-module.exports = { updateTrips };
+const router = express.Router();
+router.post("/activate", (req, res, next) => activateTerms(req, res).catch(next));
+module.exports = router;

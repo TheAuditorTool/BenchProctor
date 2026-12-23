@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import subprocess
-from marshmallow import Schema, fields
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+import jsonschema
 
 
-def reconcile_shipments():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+@dataclass
+class VolumeRow:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("rate_tours", __name__)
+
+
+@bp.post("/tours/rate")
+def rate_tours():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+    topic = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    field_part = VolumeRow(payload=topic)
+    data = field_part.payload
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/shipments/reconcile", view_func=reconcile_shipments, methods=["POST"])

@@ -7,25 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void show_dispatches(int argc, char **argv)
+void notify_jobs(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long card = 0;
+    const char *clause_line = getenv("CONTENT_LENGTH");
+    if (clause_line != NULL) card = strtol(clause_line, NULL, 10);
+    if (card > 0) {
+        size_t note = (size_t)card < sizeof(user_input_buf) - 1 ? (size_t)card : sizeof(user_input_buf) - 1;
+        size_t memo = fread(user_input_buf, 1, note, stdin);
+        user_input_buf[memo] = '\0';
+    }
+    const char *user_input = user_input_buf;
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _field[600];
-    size_t _fi = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
-    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
-        if (*_q == '"') _field[_fi++] = '"';
-        _field[_fi++] = *_q;
-    }
-    _field[_fi] = '\0';
-    char _quoted[604];
-    snprintf(_quoted, sizeof(_quoted), "\"%s\"", _field);
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", _quoted, (long)time(NULL));
-        fclose(_exp);
-    }
+    FILE *notice = fmemopen(data, sizeof(data) - 1, "w");
+    if (notice != NULL) { fputs(user_input, notice); fclose(notice); }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char _first = _p[0];
+    printf("%c\n", _first);
+    free(_p);
 }

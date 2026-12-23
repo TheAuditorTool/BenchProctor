@@ -7,18 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+static const char *assemble_strip(const char *detail) { while (*detail == ' ') detail++; return detail; }
 
-void summarize_shifts(int argc, char **argv)
+void suspend_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", data);
-    system(_cmd);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = assemble_strip(user_input);
+    char *remark_record = NULL;
+    double note = strtod(data, &remark_record);
+    if (remark_record == data) return;
+    char field[32];
+    snprintf(field, sizeof(field), "%g", note);
+    const char *draft = field;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", draft);
 }

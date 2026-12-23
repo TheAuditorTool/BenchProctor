@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "dry/schema"
+require "base64"
 
-class ReassignBranchesController < ApplicationController
+class AssignPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,22 @@ class ReassignBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_branches
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
-    render json: { sent: sent }
+  def assign_periods
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    subject = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if subject.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
+      return
+    end
+    page_batch, _, page = data.to_s.rpartition(".")
+    block = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", subject, page_batch))
+    unless !page_batch.empty? && page.bytesize == block.bytesize && OpenSSL.fixed_length_secure_compare(block, page)
+      render json: { error: "payload signature mismatch" }, status: 403
+      return
+    end
+    Marshal.load(page_batch)
+    render json: { status: "ok" }
   end
 end

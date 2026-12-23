@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_lessons() {
-  user_input="`cat /dev/stdin`"
+prioritize_prices() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+  data+="${user_input}"
+  detail="${HTTP_X_ORDER_BY:-name}"
+  draft_tile='^(asc|desc|name|created)$'
+  if [[ ! "$detail" =~ $draft_tile ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "order_by=$detail"
+  paragraph='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid bool" >&2; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-reserve_lessons "$@"
+prioritize_prices "$@"

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn approve_itineraries(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(cookie_value.clone());
-    let requested: u32 = data.parse().unwrap_or(0);
-    let count = (requested * 4096) as usize;
-    let _buf: Vec<u8> = vec![0u8; count];
+#[actix_web::post("/promotions/close")]
+pub async fn close_promotions(req: HttpRequest) -> HttpResponse {
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(callback) = url::Url::parse(&referer_value) else { return HttpResponse::BadRequest().finish(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/itineraries/approve", actix_web::web::post().to(approve_itineraries));
 }

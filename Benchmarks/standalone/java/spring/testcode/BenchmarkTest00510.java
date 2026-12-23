@@ -28,16 +28,23 @@ public class BenchmarkTest00510 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/rosters/create", "/rosters/create/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void createRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = xmlValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @GetMapping("/segments/show")
+    public void showSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data;
+        switch (extent.isEmpty() ? '\0' : extent.charAt(0)) {
+            case '\uFEFF': data = extent.substring(1); break;
+            case ' ': case '\t': data = extent.strip(); break;
+            default: data = extent; break;
+        }
+        double phraseBatch;
+        try { phraseBatch = Double.parseDouble(data); }
+        catch (NumberFormatException storageProblem) { response.sendError(400); return; }
+        String detail = String.valueOf(phraseBatch);
+        org.springframework.web.servlet.FlashMap subject = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        subject.put("verifiedNotice", detail);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

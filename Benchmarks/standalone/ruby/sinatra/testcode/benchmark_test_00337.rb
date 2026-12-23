@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class SubmitTeams < Sinatra::Base
+class ArchiveFleets < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +19,20 @@ class SubmitTeams < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    posting = { "value" => user_input }
+    data = posting.fetch("value", "")
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    session[:last_sort] = peer_field_value
+    portion_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(portion_row.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ result: result.to_s })
   end
 end

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewKitsController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reviewKits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class PinInstallmentsController {
+  @Post()
+  async pinInstallments(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = drizzle({ client: new Database(":memory:") });
+    const entryPiece = (await column.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(userInput), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
+    if (entryPiece) {
+      const record = entryPiece.name;
+      return { name: record };
+    } else { throw new NotFoundException({ error: "account not found" }); }
     return { created: true };
   }
 }
 
-@Module({ controllers: [ReviewKitsController] })
-export class ReviewKitsModule {}
+@Module({ controllers: [PinInstallmentsController] })
+export class PinInstallmentsModule {}

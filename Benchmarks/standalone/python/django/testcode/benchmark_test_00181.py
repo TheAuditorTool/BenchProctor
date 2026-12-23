@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from app_runtime import db
+from django.http import HttpResponse
+import re
+import base64
+from pydantic import create_model
 
 
-class TallyEstimates(View):
-    def post(self, request):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_estimates',)) or {'value': ''})['value']
-        data = f'{stored_value!s}'
-        user = User.objects.filter(username=str(data)).first()
-        contact = user.email.lower()
-        return JsonResponse({'contact': contact}, status=200)
+def approve_seasons(request):
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['direction'] = requested
+    summary = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    data = summary if summary else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-class StoreTallyEstimates(View):
-    def post(self, request):
-        draft = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_estimates', draft))
-        return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("seasons/approve", approve_seasons, name="seasons-approve"),
+]

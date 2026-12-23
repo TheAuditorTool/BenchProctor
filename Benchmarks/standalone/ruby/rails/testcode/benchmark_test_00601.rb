@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class BatchDepositsController < ApplicationController
+class LockClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,18 @@ class BatchDepositsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_deposits
-    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:batch_deposits"]))).to_s
-    data = "%s" % user_input
-    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'") }
-    render json: { updated: updated }
-  end
-
-  def store_batch_deposits
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:batch_deposits", params[:draft].to_s]))
-    render json: { saved: true }
+  def lock_clinics
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    notice = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    title_card = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    summary = OpenSSL::Cipher::AES256.new(:CBC)
+    summary.encrypt
+    summary.key = notice
+    iv = summary.random_iv
+    slot = iv + summary.update(data.to_s) + summary.final
+    outline = slot + OpenSSL::HMAC.digest("SHA256", title_card, slot)
+    render json: { ciphertext: Base64.strict_encode64(outline) }
   end
 end

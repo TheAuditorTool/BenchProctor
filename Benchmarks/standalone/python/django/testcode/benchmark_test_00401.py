@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.contrib import messages
-import json
+import logging
 import jsonschema
 
 
-class ReopenUnits(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        def normalize(value):
-            return value.strip()
-        data = normalize(nested_value)
-        messages.info(request, str(data))
-        return JsonResponse({'queued': True}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def duplicate_positions(request):
+    passage = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    data = passage if passage else 'default'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

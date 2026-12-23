@@ -5,20 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PlanTenantsController
+#[Route('/appointments/show', methods: ['POST'])]
+class ShowAppointmentsController
 {
-    #[Route(path: '/tenants/plan', name: 'tenants_plan', methods: ['POST'])]
-    public function planTenants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $card = [];
+        $card[] = (string) $userInput;
+        $data = implode('', $card);
+        $memoLeaf = new \phpseclib4\Crypt\Blowfish('cbc');
+        $memoLeaf->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $memoLeaf->setIV($sample = random_bytes(8));
+        $ciphertext = $sample . $memoLeaf->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

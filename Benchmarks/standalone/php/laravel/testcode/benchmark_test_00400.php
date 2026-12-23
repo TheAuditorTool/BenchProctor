@@ -5,16 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReserveClaimsController
+class FinalizeChannelsController
 {
-    public function reserveClaims(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $archived = copy('/var/app/data/' . (string)$processed, '/var/app/archive/' . basename((string)$processed));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $section = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $section);
+        $peerField = (string) $request->query('label', 'standard');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        session(['last_label' => $peerProcessed]);
+        $textLeaf = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $textLeaf->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

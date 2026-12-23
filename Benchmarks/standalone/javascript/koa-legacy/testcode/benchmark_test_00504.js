@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const childProcess = require("child_process");
 
-const resumeJobs = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(processed) + "\n");
+const reopenBudgets = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenBudgets"])).rows[0]?.value ?? "");
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/jobs/resume", resumeJobs);
-module.exports = router;
+const storeReopenBudgets = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenBudgets", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = reopenBudgets;
+module.exports.storeReopenBudgets = storeReopenBudgets;

@@ -5,16 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class AssignQuotesController
+#[Route('/collections/extend', methods: ['POST'])]
+class ExtendCollectionsController
 {
-    #[Route(path: '/quotes/assign', name: 'quotes_assign', methods: ['POST'])]
-    public function assignQuotes(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
+        return new JsonResponse(['region' => $peerField, 'email' => $email], 200);
     }
 }

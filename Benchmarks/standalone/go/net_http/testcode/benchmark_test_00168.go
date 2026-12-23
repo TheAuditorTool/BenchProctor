@@ -2,44 +2,32 @@
 package testcode
 
 import (
-	"io"
+	"context"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleEstimates(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func CancelVehicles(w http.ResponseWriter, r *http.Request) {
+	subjectGroup := r.URL.Query().Get("subtitle")
+	if subjectGroup == "" {
+		subjectGroup = "Overview"
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(subjectGroup), time.Hour)
+	slot, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(slot)
 	var data string
-	switch trimmed := strings.TrimSpace(rawBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	if len(slot) > 0 {
+		data = slot
+	} else {
+		data = "default"
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

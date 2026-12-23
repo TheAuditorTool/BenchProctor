@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class HoldPurchasesController < ApplicationController
+class RankAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +12,21 @@ class HoldPurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_purchases
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:hold_purchases"]))).to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    enc_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    mac_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    cbc = OpenSSL::Cipher::AES256.new(:CBC)
-    cbc.encrypt
-    cbc.key = enc_key
-    iv = cbc.random_iv
-    body = iv + cbc.update(data.to_s) + cbc.final
-    ciphertext = body + OpenSSL::HMAC.digest("SHA256", mac_key, body)
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
-  end
-
-  def store_hold_purchases
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:hold_purchases", params[:draft].to_s]))
-    render json: { saved: true }
+  def rank_assets
+    user_input = (params[:variables] || {})[:input].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (request.query_parameters[:label] || "standard").to_s
+    remark = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless remark.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_label] = peer_field_value
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

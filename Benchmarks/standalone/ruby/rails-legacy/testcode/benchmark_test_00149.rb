@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class SettleShiftsController < ApplicationController
+class PinRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,15 @@ class SettleShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_shifts
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    data = user_input.gsub("\u0000", "")
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def pin_refunds
+    user_input = request.body.read
+    listing = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case listing
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    draft_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(draft_lot.to_s)
+    render json: { status: "ok" }
   end
 end

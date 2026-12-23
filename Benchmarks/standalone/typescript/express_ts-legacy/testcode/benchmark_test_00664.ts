@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const batchTerms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (row) {
-    const value = (row as any).name;
-    res.json({ name: value }); return;
-  } else { res.status(404).json({error:"not found"}); return; }
-  res.json({ accepted: true });
+const mergeLeads = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const card = String(req.query.expanded ?? "true");
+  const chunkItem = ["true", "1", "yes", "on"].includes(String(card).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", chunkItem);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
+
+const router = Router();
+router.post("/merge", (req: Request, res: Response, next: NextFunction): void => { mergeLeads(req, res).catch(next); });
+export default router;

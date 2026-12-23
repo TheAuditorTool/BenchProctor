@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/listings")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00266 {
     @InitBinder
@@ -29,13 +28,18 @@ public class BenchmarkTest00266 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/publish", name = "listings.publish", consumes = "text/plain")
-    public void publishListings(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String refreshTarget = rawData.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @RequestMapping(value = "/stores/approve", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void approveStores(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        StringBuilder sentence = new StringBuilder();
+        sentence.append(xmlValue);
+        String data = sentence.toString();
+        java.nio.file.Path fragmentSheet = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int note = fragmentSheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(note));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

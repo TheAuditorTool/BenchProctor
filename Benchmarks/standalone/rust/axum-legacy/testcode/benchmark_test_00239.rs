@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn extend_facilities() -> impl IntoResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:extend_facilities'");
-    let _bounded = stored_value.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
-    let processed = _bounded.to_string();
-    let rows: u32 = processed.parse().unwrap_or(0);
-    if rows > 4096 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_extend_facilities(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:extend_facilities", draft]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub async fn approve_locations(headers: HeaderMap) -> impl IntoResponse {
+    let topic = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
+    struct TabletEntry { value: String }
+    let TabletEntry { value: data } = TabletEntry { value: topic.clone() };
+    let portion_slip = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&portion_slip))).into_response()
 }

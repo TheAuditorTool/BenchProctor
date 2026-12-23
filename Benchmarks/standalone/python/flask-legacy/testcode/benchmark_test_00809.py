@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import csv
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("show_grants", __name__)
+def track_portfolios(path_param):
+    heading = path_param
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    cell_slip = str(heading).split(',')
+    data = ' '.join(cell_slip)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})
 
 
-@bp.post("/grants/show")
-def show_grants():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '{}'.format(raw_body)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return jsonify({'items': int(arr.size)}), 200
+def init_app(app):
+    app.add_url_rule("/portfolios/track/<path:path_param>", view_func=track_portfolios, methods=["POST"])

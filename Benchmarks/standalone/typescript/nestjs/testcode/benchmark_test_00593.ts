@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("channels")
+@Controller("orders")
 @UseFilters(FailureFilter)
-export class DetailChannelsController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  async detailChannels(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
+export class NotifyOrdersController {
+  @Post("notify")
+  async notifyOrders(@Headers("accept") accept: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const entry = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(entry))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", entry);
+    childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [DetailChannelsController] })
-export class DetailChannelsModule {}

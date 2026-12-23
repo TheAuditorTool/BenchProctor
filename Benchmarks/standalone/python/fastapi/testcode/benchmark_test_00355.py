@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from pydantic import BaseModel
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
 from fastapi.responses import JSONResponse
-import ctypes
-import io
-import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-async def reassign_subscriptions(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(json_value))
-    data = buffer.getvalue()
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+async def resume_registrations(request: Request):
+    quote = (await request.form()).get('multipart_field', '')
+    clause_slip = 'json' if str(quote).lstrip().startswith('{') else 'text'
+    match clause_slip:
+        case 'json':
+            data = str(quote).strip()
+        case _:
+            data = str(quote)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment = ChaCha20_Poly1305.new(key=key)
+    ciphertext, section = fragment.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

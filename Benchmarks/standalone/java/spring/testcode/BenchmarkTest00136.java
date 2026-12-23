@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,21 +28,14 @@ public class BenchmarkTest00136 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/articles/extend", "/articles/extend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void extendArticles(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        FormData payload = new FormData(uploadContent);
-        String data = payload.payload();
-        java.nio.file.Path baseName = java.nio.file.Paths.get(data).getFileName();
-        String checkedPath = "/var/app/data/" + (baseName == null ? "index" : baseName.toString());
-        try (java.io.InputStream dataIn = new java.io.FileInputStream(checkedPath)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
+    @GetMapping({"/fulfillments/prioritize", "/fulfillments/prioritize/"})
+    public void prioritizeFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String cellPage = panel.indexOf(':') >= 0 ? panel.substring(0, panel.indexOf(':')) : panel;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cellPage);
+        int summary = Integer.parseInt(cellPage);
+        byte[] field = new byte[summary * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(field.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

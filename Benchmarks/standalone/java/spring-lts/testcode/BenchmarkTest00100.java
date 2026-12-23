@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00100 {
     @InitBinder
@@ -28,13 +28,15 @@ public class BenchmarkTest00100 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/drivers/unlock", "/drivers/unlock/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void unlockDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = java.util.Optional.ofNullable(rawData).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> rawData);
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/milestones/hold", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void holdMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = xmlBody;
+        java.util.List<String> itemPart = new java.util.ArrayList<>();
+        for (String segment : clause.split(",")) { itemPart.add(segment.trim()); }
+        String data = String.join(",", itemPart);
+        String digestHex = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
+        response.setHeader("X-Hash", digestHex);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

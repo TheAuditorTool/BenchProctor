@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn pause_refunds(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let (data, had_bom) = match tag_header.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (tag_header.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::update(crate::shared::users::table.filter(crate::shared::users::id.eq(1))).set(crate::shared::users::name.eq(data.as_str())).execute(&mut _conn);
+#[actix_web::post("/plans/finalize")]
+pub async fn finalize_plans(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let mut data = String::with_capacity(header_value.len());
+    for topic in header_value.chars() {
+        if topic != '\0' { data.push(topic); }
     }
+    let posting_strip: Option<String> = std::env::var(data.as_str()).ok();
+    let value = posting_strip.unwrap();
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

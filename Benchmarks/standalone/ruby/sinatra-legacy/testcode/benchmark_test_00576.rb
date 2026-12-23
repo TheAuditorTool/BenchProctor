@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class UnlockSeasons < Sinatra::Base
+class ScheduleVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +16,11 @@ class UnlockSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/seasons/unlock") do
+  post "/vouchers/schedule" do
     user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = JSON.parse(user_input)["value"] rescue ""
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ digest: digest })
   end
 end

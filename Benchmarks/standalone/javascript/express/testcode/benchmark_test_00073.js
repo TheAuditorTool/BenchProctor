@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const net = require("net");
 const zod = require("zod");
 
-async function publishWishlists(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function resumeDeliveries(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ done: true });
 }
 
-module.exports = { publishWishlists };
+module.exports = { resumeDeliveries };

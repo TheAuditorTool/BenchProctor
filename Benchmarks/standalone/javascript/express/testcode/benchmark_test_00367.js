@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
-const express = require("express");
 
-async function tallyFacilities(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + userInput], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function reschedulePayments(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const listing = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
+  const userInput = listing.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-const router = express.Router();
-router.post("/tally", tallyFacilities);
-module.exports = router;
+module.exports = reschedulePayments;

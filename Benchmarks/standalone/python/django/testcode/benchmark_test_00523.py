@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from app_runtime import db_conn
+import hashlib
+import contextvars
 
 
-def lock_grants(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return JsonResponse({"saved": True})
+profile_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def settle_reviews(request):
+    portion = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    profile_record.set(portion)
+    data = profile_record.get()
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("reviews/settle", settle_reviews, name="reviews-settle"),
+]

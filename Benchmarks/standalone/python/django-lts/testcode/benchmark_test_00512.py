@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import io
-from pydantic import create_model
+import jsonschema
+from app_runtime import db, db_conn
+from django.contrib.auth.models import User
 
 
-def detail_addresses(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = ' '.join(str(multipart_value).split())
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+def assign_forecasts(request):
+    requested = request.GET.get('related', '2')
+    requested = [block['name'] for block in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('related=' + str(requested),))
+    chunk_strip = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    slot = {'value': chunk_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(slot)
+    chunk_strip = slot['value']
+    def reshape_batch(tile):
+        return tile.strip()
+    data = reshape_batch(chunk_strip)
+    User.objects.extra(select={'requested': '"' + str(data).replace('"', '""') + '"'}).first()
+    return JsonResponse({"saved": True})

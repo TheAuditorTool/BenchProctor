@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const crypto = require("crypto");
 const express = require("express");
 
-async function archivePatients(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function showForecasts(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
 const router = express.Router();
-router.post("/archive", archivePatients);
+router.post("/show", showForecasts);
 module.exports = router;

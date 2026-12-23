@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class MergeCampaignsController
+class DuplicateCollectionsController
 {
-    public function mergeCampaigns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
-        $processed = (new \HTMLPurifier())->purify($data);
-        $bio = new \Illuminate\Support\HtmlString((string)$processed);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($summary) => $summary !== null))[0];
+        $tileStrip = new \phpseclib4\Crypt\AES('gcm');
+        $tileStrip->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $tileStrip->setNonce($segment = random_bytes(12));
+        $ciphertext = $segment . $tileStrip->encrypt((string)$data) . $tileStrip->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import * as joi from "joi";
-import { Router } from "express";
-import axios from "axios";
 
-const trackBookings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+const createInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  const portion = String(req.query.reference ?? "none");
+  const sectionColumn = String(portion).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("reference " + sectionColumn);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const entry = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(entry) + "\n");
   res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/track", trackBookings);
-export default router;
+export default createInstallments;

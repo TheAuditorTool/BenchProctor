@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
-from dataclasses import dataclass
-from pydantic import create_model
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import os
+import hashlib
+import io
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def reopen_patients(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    form = FormData(payload=referer_value)
-    data = form.payload
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return JsonResponse({"saved": True})
+def confirm_deposits(request):
+    tile = request.POST.get('field', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    listing_card = io.StringIO()
+    listing_card.write(str(tile))
+    data = listing_card.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item = padding.PKCS7(128).padder()
+    notice = item.update(str(data).encode()) + item.finalize()
+    note = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = note.update(notice) + note.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

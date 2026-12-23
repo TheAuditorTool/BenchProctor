@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
+from fastapi import Request
+import random
+import string
 from fastapi.responses import JSONResponse
-import io
-import jsonschema
+import hashlib
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def close_quotes(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(forwarded_ip))
-    data = buffer.getvalue()
-    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/quotes/close", close_quotes, methods=["POST"])
+async def finalize_grants(request: Request):
+    posting = request.headers.get('host', '')
+    parts = []
+    for token in str(posting).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

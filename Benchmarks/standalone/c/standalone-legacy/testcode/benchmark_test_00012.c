@@ -6,22 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+#include <libgen.h>
+#include <regex.h>
 
-void tally_shipments(int argc, char **argv)
+void lock_estimates(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    char data[512] = "";
+    regex_t chunk;
+    regmatch_t tile_block[2];
+    if (regcomp(&chunk, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&chunk, user_input, 2, tile_block, 0) == 0 && tile_block[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(tile_block[1].rm_eo - tile_block[1].rm_so), user_input + tile_block[1].rm_so);
+        regfree(&chunk);
+    }
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char memo[1024];
+    snprintf(memo, sizeof(memo), "/var/app/data/%s", basename(_bn_copy));
+    const char *excerpt = memo;
+    remove(excerpt);
 }

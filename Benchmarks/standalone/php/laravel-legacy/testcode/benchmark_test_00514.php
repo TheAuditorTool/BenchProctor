@@ -4,16 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SummarizeVendorsController
+class ArchiveRatingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        config(['tenant.display_name' => (string) $processed]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        $data = array_values(array_filter([$userInput, null], fn ($caption) => $caption !== null))[0];
+        $peerField = (string) $request->header('X-Scale', '1');
+        $peerProcessed = (float)$peerField;
+        session(['last_scale' => $peerProcessed]);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

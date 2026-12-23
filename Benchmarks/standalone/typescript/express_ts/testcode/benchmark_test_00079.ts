@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import * as http from "http";
+import * as nodeUtil from "util";
 
-export const duplicateRefunds = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  vm.compileFunction(String(data))();
+export const rankRatings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const listing = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const pageExtent = listing.get(String(data));
+  if (pageExtent === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  http.get(pageExtent);
   res.json({ accepted: true });
 }

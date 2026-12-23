@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import ctypes
-from marshmallow import Schema, fields
+import os
+from django.http import HttpResponse
+import re
 
 
-def reserve_tickets(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    fields = {'value': upload_name}
-    data = fields.get('value', '')
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+def track_guests(request):
+    panel = request.GET.get('id', '')
+    requested = request.GET.get('manifest', 'config.json')
+    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+    requested = os.path.exists(checked_path)
+    request.session['manifest'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(panel)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/data/' + str(panel), 'r') as sheet_part:
+        notice = sheet_part.read()
+    return HttpResponse(notice)
 
 
 urlpatterns = [
-    path("tickets/reserve", reserve_tickets, name="tickets-reserve"),
+    path("guests/track", track_guests, name="guests-track"),
 ]

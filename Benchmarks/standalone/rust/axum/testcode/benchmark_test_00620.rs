@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn batch_payments(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_ip.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", processed), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn merge_pledges(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let tile = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", tile).ok();
+    let slot_item = params.get("footer").cloned().unwrap_or_default();
+    let mut paragraph = minijinja::Environment::new();
+    paragraph.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let excerpt = paragraph.get_template("heading.html").and_then(|caption| caption.render(minijinja::context! { text => slot_item })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", excerpt));
+    let mut tile_strip = String::new();
+    pulldown_cmark::html::push_html(&mut tile_strip, pulldown_cmark::Parser::new(&data));
+    let summary = ammonia::clean(&tile_strip);
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&summary);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/pledges/merge", axum::routing::post(merge_pledges))
 }

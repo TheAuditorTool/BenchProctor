@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,21 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("drivers")
+@Controller({ path: "bids", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateDriversController {
-  @Post("rate")
-  async rateDrivers(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
+export class CloseBidsController {
+  @Post("close")
+  async closeBids(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.copyFileSync("/var/app/data/" + processed, "/var/app/exports/latest-report.txt");
-    return { created: true };
+    const data = `${userInput}`;
+    const chunk = String(data).slice(0, 8);
+    const topicUnit = crypto.randomBytes(16);
+    return { token: Buffer.from(topicUnit).toString("hex"), label: chunk };
   }
 }

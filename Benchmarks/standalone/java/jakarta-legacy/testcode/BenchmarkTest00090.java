@@ -34,12 +34,17 @@ public class BenchmarkTest00090 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archivePromotions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String data = String.join(" ", forwardedHostValue.split("[ \\t]+"));
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response rescheduleTickets(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = pathId;
+        java.util.function.Function<String,String> panelRow = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = panelRow.apply(notice);
+        javax.crypto.Cipher text = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] entry = new byte[8]; new java.security.SecureRandom().nextBytes(entry);
+        text.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(entry));
+        byte[] posting = text.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(posting));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

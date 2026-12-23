@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const express = require("express");
+const fs = require("fs");
 
-async function confirmCustomers(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function resumeReservations(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/confirm", (req, res, next) => confirmCustomers(req, res).catch(next));
-module.exports = router;
+module.exports = { resumeReservations };

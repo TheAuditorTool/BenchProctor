@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn tally_expenses(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = String::with_capacity(tag_header.len());
-    for ch in tag_header.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn unlock_installments(req: HttpRequest) -> HttpResponse {
+    let slot = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let page_sheet = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = slot.chars().filter(|c| !page_sheet.contains(c)).collect();
+    static MANIFESTO_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MANIFESTO_EXTENT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
-    let note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

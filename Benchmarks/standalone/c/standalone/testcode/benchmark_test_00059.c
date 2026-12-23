@@ -7,14 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void cancel_trips(int argc, char **argv)
+void extend_partners(int argc, char **argv)
 {
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
     const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = c_passthrough(user_input);
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
-    if (_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    char data[512] = "";
+    FILE *item = fmemopen(data, sizeof(data) - 1, "w");
+    if (item != NULL) { fputs(user_input, item); fclose(item); }
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    printf("%.*s\n", (int)_span, _buf);
 }

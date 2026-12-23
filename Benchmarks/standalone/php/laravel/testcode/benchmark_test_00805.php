@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class UnlockBidsController
+class DuplicateTasksController
 {
-    public function unlockBids(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $rows = DB::table('users')->whereRaw('id = \'' . $processed . '\'')->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->json('payload', '');
+        $data = array_values(array_filter([$userInput, null], fn ($piece) => $piece !== null))[0];
+        $rows = (int) $data;
+        $tileSlip = $rows * 8;
+        if (!is_int($tileSlip)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($tileSlip);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

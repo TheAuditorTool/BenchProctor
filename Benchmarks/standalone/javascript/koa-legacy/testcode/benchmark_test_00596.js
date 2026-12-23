@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const https = require("https");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const closeWarehouses = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeWarehouses"])).rows[0]?.value ?? "");
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const unlockTasks = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const element = zod.z.string().safeParse(requestValue);
+  const userInput = element.success ? element.data : requestValue;
+  const partSlip = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(partSlip)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", partSlip);
+  const detail = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = detail;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-const storeCloseWarehouses = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeWarehouses", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { closeWarehouses, storeCloseWarehouses };
+const router = new Router();
+router.post("/unlock", unlockTasks);
+module.exports = router;

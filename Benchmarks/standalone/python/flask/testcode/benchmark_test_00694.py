@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import request, jsonify
+import requests
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def schedule_leases():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '{}'.format(upload_text)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
-    return jsonify({"result": "success"})
+def tidy_card(notice):
+    def extend_strip():
+        return notice.strip()
+    return extend_strip
+
+bp = Blueprint("summarize_workorders", __name__)
+
+
+@bp.post("/summarize", endpoint="workorders_summarize")
+def summarize_workorders():
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    memo_unit = request.headers.get('Referer', '')
+    memo_unit = create_model('_RequestModel', value=(str | None, None))(value=memo_unit).value
+    title = tidy_card(memo_unit)
+    data = title()
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return jsonify({"result": "success", "quote": requested})

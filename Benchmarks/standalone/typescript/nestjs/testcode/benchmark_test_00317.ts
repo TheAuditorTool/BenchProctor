@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("clinics")
+@Controller({ path: "departments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendClinicsController {
-  @Post("suspend")
-  async suspendClinics(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    childProcess.execFileSync("echo", [data]);
+export class FinalizeDepartmentsController {
+  @Post("finalize")
+  async finalizeDepartments(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const content = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = content;
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
     return { created: true };
   }
 }

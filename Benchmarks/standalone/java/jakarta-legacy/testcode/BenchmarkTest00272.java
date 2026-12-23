@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/shipments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00272 {
 
@@ -34,17 +34,20 @@ public class BenchmarkTest00272 {
         }
     }
 
-    @GET
-    @Path("/patients/split")
+    @POST
+    @Path("/reopen")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitPatients(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", userId);
-        String data = sw.toString();
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    public Response reopenShipments(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = field != null ? field : "";
+        String data = slot;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.bouncycastle.crypto.Digest elementLine = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] snapshot = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        elementLine.update(snapshot, 0, snapshot.length);
+        byte[] digest = new byte[elementLine.getDigestSize()];
+        elementLine.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

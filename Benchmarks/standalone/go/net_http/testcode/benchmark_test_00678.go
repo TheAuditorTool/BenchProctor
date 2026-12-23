@@ -3,32 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ArchiveReservationsHandler struct{}
-
-func (ArchiveReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func ReassignFacilities(w http.ResponseWriter, r *http.Request) {
+	theme := r.Header.Get("X-Theme")
+	if theme == "" {
+		theme = "classic"
 	}
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	_, caption, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	chunkLeaf := caption.Filename
+	_ = (&yaml.Node{}).Encode(chunkLeaf)
+	var data string
+	switch section := strings.TrimSpace(chunkLeaf); {
+	case section == "":
+		data = ""
+	case len(section) > 65536:
+		data = section[:65536]
+	default:
+		data = section
+	}
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerArchiveReservations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /reservations/archive", ArchiveReservationsHandler{})
 }

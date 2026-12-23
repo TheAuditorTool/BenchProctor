@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const confirmBookings = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
+const holdTerms = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", column);
+  const clauseCard = new Map([["value", String(userInput)]]);
+  const data = clauseCard.get("value") ?? "";
+  const section = parseFloat(String(data));
+  new Function("return (" + String(section) + ");")();
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/confirm", confirmBookings);
-module.exports = router;
+module.exports = { holdTerms };

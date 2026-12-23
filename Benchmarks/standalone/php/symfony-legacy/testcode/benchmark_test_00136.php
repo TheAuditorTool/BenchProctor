@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class DuplicateReceiptsController
+class ReconcileTripsController
 {
-    public function __invoke(Request $request)
+    public function reconcileTrips(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$processed, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $card = " \t";
+        $data = implode("\n", array_map(function (string $segmentBatch) use ($card): string { return rtrim($segmentBatch, $card); }, explode("\n", (string) $userInput)));
+        $chunk = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $strip = str_split($chunk);
+        shuffle($strip);
+        $token = implode('', array_slice($strip, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

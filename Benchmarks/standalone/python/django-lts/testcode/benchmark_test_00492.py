@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
 import os
-from itsdangerous import URLSafeSerializer
-import json
+from dataclasses import dataclass
 from pydantic import create_model
 
 
-def activate_deliveries(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = '%s' % str(graphql_var)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+@dataclass
+class FolioSlip:
+    payload: str
+    content_type: str = 'text/plain'
+
+def merge_venues(request):
+    segment = request.FILES['upload'].name
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    portion_part = FolioSlip(payload=segment)
+    data = portion_part.payload
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    remark = os.urandom(12)
+    ciphertext = remark + ChaCha20Poly1305(key).encrypt(remark, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

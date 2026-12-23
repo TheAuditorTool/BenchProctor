@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function prioritizeBranches(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  childProcess.execSync("echo " + data);
+async function estimateFleets(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
+  const captionGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  console.info("user action: " + String(captionGroup));
   res.json({ done: true });
 }
 
-module.exports = { prioritizeBranches };
+const router = express.Router();
+router.post("/estimate", estimateFleets);
+module.exports = router;

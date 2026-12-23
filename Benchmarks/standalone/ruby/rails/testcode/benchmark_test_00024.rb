@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "erb"
 
-class BatchReservationsController < ApplicationController
+class ActivateWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,10 +12,11 @@ class BatchReservationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_reservations
-    user_input = request.host.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + user_input + "']")
+  def activate_warehouses
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     render json: { status: "ok" }
   end
 end

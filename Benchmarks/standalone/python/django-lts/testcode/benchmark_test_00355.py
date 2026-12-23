@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ssl
+import json
+import socket
 import urllib.parse
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def tally_orders(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
+def archive_leases(request):
+    entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
+    sheet_record = {'value': entry}
+    data = sheet_record.get('value', '')
+    page = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = page.get(str(data), 'https://status.pycdn.io/health')
+    block = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    block.close()
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("orders/tally", tally_orders, name="orders-tally"),
-]

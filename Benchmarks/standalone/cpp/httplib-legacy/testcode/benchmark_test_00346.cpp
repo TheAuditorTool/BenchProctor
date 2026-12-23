@@ -1,35 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cctype>
 #include "httplib.h"
 
-struct SuspendArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SuspendArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (_cipher && EVP_EncryptInit_ex(_ctx, _cipher, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(_cipher);
+    std::string user_input = req.matches[1].str();
+    std::string::size_type topic = user_input.size();
+    while (topic > 0 && (user_input[topic - 1] == ' ' || user_input[topic - 1] == '\t')) --topic;
+    std::string data = user_input.substr(0, topic);
+    unsigned char extent_group[16];
+    int notice = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (notice < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    ssize_t portion = read(notice, extent_group, sizeof(extent_group));
+    close(notice);
+    if (portion != static_cast<ssize_t>(sizeof(extent_group))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char record[33];
+    for (int section_piece = 0; section_piece < 16; ++section_piece) std::snprintf(record + 2 * section_piece, 3, "%02x", extent_group[section_piece]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << record << std::endl;
     res.set_content("ok", "text/plain");
 }

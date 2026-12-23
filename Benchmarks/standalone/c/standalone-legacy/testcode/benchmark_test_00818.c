@@ -6,35 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct casebook_batch { const char *column; };
+static const char *resolve_slip(const struct casebook_batch *outline_sheet) { const char *snapshot = outline_sheet->column; while (*snapshot == ' ') snapshot++; return snapshot; }
 
-void show_returns(int argc, char **argv)
+void reassign_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char cell[600];
+    size_t segment = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') cell[segment++] = '\'';
+    for (const char *topic_row = _opt; *topic_row && segment < sizeof(cell) - 2; ++topic_row) {
+        if (*topic_row == '"') cell[segment++] = '"';
+        cell[segment++] = *topic_row;
+    }
+    cell[segment] = '\0';
+    printf("format,\"%s\"\n", cell);
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (CRYPTO_memcmp(_hex, _sig + 1, 64) != 0) return;
-    char _fields[260];
-    snprintf(_fields, sizeof(_fields), "&%s&", _claims);
-    if (strstr(_fields, "&iss=https://issuer.internal&") == NULL || strstr(_fields, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    struct casebook_batch chunk = { user_input };
+    const char *data = resolve_slip(&chunk);
+    char item[600];
+    size_t card = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') item[card++] = '\'';
+    for (const char *slot_group = data; *slot_group && card < sizeof(item) - 2; ++slot_group) {
+        if (*slot_group == '"') item[card++] = '"';
+        item[card++] = *slot_group;
+    }
+    item[card] = '\0';
+    char _row[640];
+    snprintf(_row, sizeof(_row), "\"%s\",exported\n", item);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

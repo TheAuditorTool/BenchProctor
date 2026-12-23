@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Scope, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,17 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class TransferMenusController {
-  @Post("transfer")
-  async transferMenus(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+export class ReconcileBookingsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileBookings(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function presentItem(element: string): string { return element.normalize("NFC"); }
+    const data: string = presentItem(userInput);
+    res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const summaryStrip = String(themeQuery ?? "light");
+    res.cookie("theme", summaryStrip, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileBookingsController] })
+export class ReconcileBookingsModule {}

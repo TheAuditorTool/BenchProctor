@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const closeCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise<boolean>((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+const splitCredits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const extent = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = extent.value;
+  let detailPart = (Date.now() % 2147483646) + 1;
+  const gatherPanel = () => { detailPart = (detailPart * 48271) % 2147483647; return detailPart; };
+  const token = gatherPanel().toString(36) + gatherPanel().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+const router = Router();
+router.post("/split", (req: Request, res: Response, next: NextFunction): void => { splitCredits(req, res).catch(next); });
+export default router;

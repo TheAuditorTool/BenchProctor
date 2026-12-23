@@ -6,27 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-enum ScheduleDevicesBillingCycle: string
+#[Route(name: 'shipments_', path: '/shipments')]
+class TrackShipmentsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route('/track', methods: ['POST'])]
+    public function trackShipments(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route(name: 'devices_', path: '/devices')]
-class ScheduleDevicesController
-{
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleDevices(Request $request)
-    {
-        $userInput = $request->getContent();
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $cycle = ScheduleDevicesBillingCycle::tryFrom((string)$userInput) ?? ScheduleDevicesBillingCycle::Monthly;
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $digest = hash('sha3-256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

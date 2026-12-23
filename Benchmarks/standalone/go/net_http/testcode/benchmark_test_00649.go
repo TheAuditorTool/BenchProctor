@@ -2,30 +2,34 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleGrants(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+type PriceCollectionsHandler struct{}
+
+func (PriceCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie, err := http.ParseSetCookie("__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	quote := filepath.Clean(data)
+	content, err := os.ReadFile("/var/app/data/" + quote)
 	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
 }
 
-func registerSettleGrants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /grants/settle/{id}", func(w http.ResponseWriter, r *http.Request) { SettleGrants(w, r) })
+func registerPriceCollections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /collections/price", PriceCollectionsHandler{})
 }

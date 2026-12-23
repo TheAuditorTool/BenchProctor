@@ -2,47 +2,27 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"crypto/md5"
 	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyFacilities(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+func ReopenShifts(c *gin.Context) {
+	sheet, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	noteSheet := sheet.Filename
+	_ = validator.New().Var(noteSheet, "omitempty")
+	var data string
+	if noteSheet != "" {
+		data = noteSheet
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerNotifyFacilities(r gin.IRouter) {
-	r.Group("/facilities").POST("/notify", NotifyFacilities)
+	field := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", field)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const reserveBatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  ctx.body = { token }; return;
+const holdWarranties = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const extent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = extent.value;
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveBatches };
+const router = new Router();
+router.post("/hold", holdWarranties);
+module.exports = router;

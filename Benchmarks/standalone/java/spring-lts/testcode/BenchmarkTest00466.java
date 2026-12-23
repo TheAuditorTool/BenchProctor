@@ -11,14 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/payments")
 @Validated
 public class BenchmarkTest00466 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,17 +29,18 @@ public class BenchmarkTest00466 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/collections/restore", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void restoreCollections(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = graphqlVar.substring(0, Math.min(graphqlVar.length(), 1048576));
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        response.getWriter().print(refreshPage);
+    @GetMapping(value = "/lock", name = "payments.lock")
+    public void lockPayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        java.io.StringWriter panelEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(panelEntry).printf("%s", field);
+        String data = panelEntry.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis notice = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            notice.setex("verified-email:" + data, 3600, "true");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

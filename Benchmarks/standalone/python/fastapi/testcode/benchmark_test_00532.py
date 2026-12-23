@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import bcrypt
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import yaml
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def review_credits(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '%s' % str(json_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+
+@router.post("/estimates/assign")
+async def assign_estimates(request: Request):
+    clause = getattr((await request.form()).get('upload'), 'filename', '')
+    data = '{}'.format(clause)
+    documents = [clause_page for clause_page in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
+from django.http import FileResponse
 import os
-from marshmallow import Schema, fields
 
 
-class EstimatePrescriptions(View):
-    def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-        data = '%s' % (tag_value,)
-        os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-        return JsonResponse({"saved": True})
+def arrange_lot(notice):
+    def regroup_row():
+        return notice.strip()
+    return regroup_row
+
+def plan_quotes(request):
+    snapshot_field = request.body.decode('utf-8')
+    item = arrange_lot(snapshot_field)
+    data = item()
+    checked_path = os.path.normpath(data)
+    return FileResponse(open('/var/app/data/' + str(checked_path), 'rb'))

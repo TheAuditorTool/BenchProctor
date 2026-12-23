@@ -5,15 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class NotifyParcelsController
+class ExtendPortfoliosController
 {
-    public function notifyParcels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return new JsonResponse(['reachable' => $headers !== false], 200);
+        $card = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $card->payload;
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

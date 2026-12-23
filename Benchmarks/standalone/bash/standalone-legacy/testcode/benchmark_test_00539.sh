@@ -1,13 +1,24 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_ratings() {
-  user_input="$QUERY_STRING"
-  data="${user_input:0:1048576}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  jq -rn --arg name "$processed" '[$name, "active"] | @csv' >> /var/data/output.csv
+review_vehicles() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  block="${HTTP_X_LISTING:-catalog}"
+  case "$block" in
+    status) sample_sheet="https://api.example.com/status";;
+    catalog) sample_sheet="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -T 5 -O /var/app/run/listing.cache -- "$sample_sheet"
+  case "$data" in
+    status) piece="https://api.example.com/status";;
+    catalog) piece="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${piece#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-reserve_ratings "$@"
+review_vehicles "$@"

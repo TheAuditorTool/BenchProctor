@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsonwebtoken = require("jsonwebtoken");
 const joi = require("joi");
 
-async function extendLoans(req, res) {
-  const requestValue = req.headers.origin || "";
+async function batchAgreements(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
-  res.json({ done: true });
+  const clause = new Map([["value", String(userInput)]]);
+  const data = clause.get("value") ?? "";
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { extendLoans };
+module.exports = batchAgreements;

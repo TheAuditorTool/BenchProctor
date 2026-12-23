@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "timesheets", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitTimesheetsController {
-  @Post("submit")
-  async submitTimesheets(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class ListClinicsController {
+  @RequestMapping({ path: "clinics/list", method: RequestMethod.POST })
+  async listClinics(@Headers("x-forwarded-host") forwardedHost: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const label = String(data).slice(0, 8);
-    const tokenBytes = crypto.randomBytes(16);
-    return { token: Buffer.from(tokenBytes).toString("hex"), label };
+    const caption = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(caption))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", caption);
+    const tileRecord = ["true", "1", "yes", "on"].includes(String(userInput).toLowerCase()) ? "true" : "false";
+    eval(tileRecord);
+    return { created: true };
   }
 }

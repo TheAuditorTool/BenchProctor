@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 const express = require("express");
 
-async function trackStores(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  res.location(String(data)).sendStatus(303); return;
+async function updatePlans(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const segment = new Map([["value", String(userInput)]]);
+  const data = segment.get("value") ?? "";
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/track", trackStores);
+router.post("/update", updatePlans);
 module.exports = router;

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import urllib.parse
 import jsonschema
 
 
-class PlanTenants(View):
-    def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        fields = {'value': tag_value}
-        data = fields.get('value', '')
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = JsonResponse({'status': 'ok'})
-        resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-        return resp
+def rate_prices(request):
+    extent = request.body.decode('utf-8')
+    entries = {'value': extent}
+    data = entries.get('value', '')
+    requested = request.GET.get('page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['page'] = requested
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

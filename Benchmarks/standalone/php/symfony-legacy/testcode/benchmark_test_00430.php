@@ -4,21 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/articles/reschedule', methods: ['POST'])]
-class RescheduleArticlesController
+class ListCollectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $digest = md5((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $excerpt = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $excerpt);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $outlineEntry = escapeshellarg((string)$peerField);
+        exec('logger -t unit -- ' . $outlineEntry);
+        $panel = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9_.%]+$#D'])]);
+        if (count($panel) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $row = popen('/bin/sh', 'w');
+        fwrite($row, 'ping -c 1 -- ' . (string)$data . "\n");
+        $content = pclose($row);
+        return new JsonResponse(['exit_status' => $content], 200);
     }
 }

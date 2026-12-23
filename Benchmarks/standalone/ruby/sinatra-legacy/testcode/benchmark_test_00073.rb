@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "stringio"
+require "csv"
 
-class EstimateFulfillments < Sinatra::Base
+class SplitTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,12 @@ class EstimateFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fulfillments/estimate") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    content_type :html
-    page.string
+  post Mustermann.new("/timesheets/split") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    { value: user_input } => { value: data }
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    content_type :json
+    JSON.generate({ exported: true })
   end
 end

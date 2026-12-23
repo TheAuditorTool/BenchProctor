@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
+from fastapi import Request
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/balances/close", methods=["POST"])
-async def close_balances(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    def values(item):
-        yield item
-    data = next(values(cookie_value))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def split_lessons(request: Request):
+    quote = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    data = [slot_entry for slot_entry in [quote, None] if slot_entry is not None][0]
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

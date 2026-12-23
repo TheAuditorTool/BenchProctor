@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.contrib import messages
+import sys
 import jsonschema
-import contextvars
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def suspend_packages(request):
+    snapshot = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    record_panel = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(record_panel)
+    snapshot = record_panel['value']
+    def collect_card(strip):
+        yield strip
+    data = next(collect_card(snapshot))
+    requested = request.GET.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})
 
-def estimate_listings(request, path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    _request_value.set(path_value)
-    data = _request_value.get()
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    messages.info(request, str(processed))
-    return JsonResponse({'queued': True}, status=200)
+
+urlpatterns = [
+    path("packages/suspend", suspend_packages, name="packages-suspend"),
+]

@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-import html
-from flask import request
+import json
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RateCampaigns(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        strip_value = lambda v: v.strip()
-        data = strip_value(header_value)
-        processed = html.escape(data)
-        page = io.StringIO()
-        page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
-        return page.getvalue(), 200, {'Content-Type': 'text/html'}
+@dataclass
+class BulletinPiece:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("notify_batches", __name__)
+
+
+@bp.post("/notify", endpoint="batches_notify")
+def notify_batches():
+    excerpt = request.headers.get('Authorization', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    element_item = BulletinPiece(payload=excerpt)
+    data = element_item.payload
+    row = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(row)}), 200

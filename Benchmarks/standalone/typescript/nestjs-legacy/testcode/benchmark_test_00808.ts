@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("clinics")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchClinicsController {
-  @Post("batch")
-  async batchClinics(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(totalCents, 4);
-    return { record: record.toString("hex") };
+export class UnlockAddressesController {
+  @RequestMapping({ path: "addresses/unlock", method: RequestMethod.POST })
+  async unlockAddresses(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fingerprint = crypto.hash("md5", String(userInput));
+    return { fingerprint };
   }
 }

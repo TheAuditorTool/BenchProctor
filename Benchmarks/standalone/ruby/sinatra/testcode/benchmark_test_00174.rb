@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "sequel"
 
-class ConfirmUnits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ShowTenants < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +20,27 @@ class ConfirmUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/units/confirm") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    YAML.safe_load(data)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:show_tenants").get(:value).to_s
+    extent = lambda do |memo_line|
+      memo_line.to_s.strip
+    end
+    data = extent.call(user_input)
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_view] = peer_field_value
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:show_tenants", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ saved: true })
   end
 end

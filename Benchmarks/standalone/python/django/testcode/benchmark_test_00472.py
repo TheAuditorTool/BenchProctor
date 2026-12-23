@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap
-import re
-import os
-from pydantic import create_model
+import ctypes
+from marshmallow import Schema, fields
 
 
-class PlanDeliveries(View):
-    def post(self, request):
-        ua_value = request.META.get('HTTP_USER_AGENT', '')
-        ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", ua_value):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = ua_value
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-        return JsonResponse({"saved": True})
+def pin_courses(request):
+    remark = request.COOKIES.get('session_token', '')
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    def collect_field(paragraph_unit):
+        return paragraph_unit.strip()
+    data = collect_field(remark)
+    piece = int(str(data))
+    draft = ctypes.c_int32(piece + 1).value
+    return JsonResponse({'wrapped': draft}, status=200)

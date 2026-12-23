@@ -2,33 +2,23 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"net/url"
 )
 
-func TransferBalances(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func TallyPortfolios(w http.ResponseWriter, r *http.Request) {
+	fragment := r.Header.Get("X-Forwarded-For")
+	data := fmt.Sprintf("%.65536s", fragment)
+	sessionCookie, err := http.ParseSetCookie("__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, rawBody)
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTallyPortfolios(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /portfolios/tally", func(w http.ResponseWriter, r *http.Request) { TallyPortfolios(w, r) })
 }

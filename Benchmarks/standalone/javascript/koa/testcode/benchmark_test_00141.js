@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const settleUnits = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+const approveWorkorders = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = `${userInput}`;
+  const field = parseFloat(String(data));
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(field) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { settleUnits };
+module.exports = approveWorkorders;

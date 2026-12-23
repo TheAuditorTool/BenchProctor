@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
 
-const settleGrants = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export const submitInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = page;
+  const sentenceCard = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const portion = sentenceCard.get(String(data));
+  if (portion === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.status(302).set("Location", String(portion)).end(); return;
 }
-
-const router = Router();
-router.post("/settle", (req: Request, res: Response, next: NextFunction): void => { settleGrants(req, res).catch(next); });
-export default router;

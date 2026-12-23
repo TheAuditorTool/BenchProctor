@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReassignAllocationsController
+class PublishCampaignsController
 {
-    public function reassignAllocations(Request $request)
+    public function publishCampaigns(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        logger()->info('action=' . (string)$parsedBool);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->header('X-Attachment', 'readme.md');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return response()->json(['attachment' => is_file($peerCheckedPath), 'moved' => $moved], 200);
     }
 }

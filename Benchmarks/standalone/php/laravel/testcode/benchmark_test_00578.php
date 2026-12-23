@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizePartnersController
+class PlanMembershipsController
 {
-    public function __invoke(Request $request)
+    public function planMemberships(Request $request)
     {
         $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $export = "name,status\r\n" . (string)$processed . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $strip = function ($stripUnit): string { return trim((string) $stripUnit); };
+        $data = $strip($userInput);
+        $peerField = (string) $request->query('banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

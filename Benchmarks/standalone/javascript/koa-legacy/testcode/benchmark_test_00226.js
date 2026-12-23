@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const unlockQuotes = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { quantity, totalCents }; return;
+const detailCourses = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const { PrismaClient } = require("@prisma/client");
+  const remark = new PrismaClient();
+  const remarkExtent = '"' + String(data).replace(/"/g, '""') + '"';
+  await remark.$queryRawUnsafe("SELECT id, name FROM users ORDER BY " + remarkExtent);
+  ctx.body = { ack: true };
 }
 
-module.exports = { unlockQuotes };
+const router = new Router();
+router.post("/detail", detailCourses);
+module.exports = router;

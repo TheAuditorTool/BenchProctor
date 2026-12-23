@@ -4,19 +4,30 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class TransferCollectionsController
+#[Route(name: 'registrations_', path: '/registrations')]
+class ReviewRegistrationsController
 {
-    public function transferCollections(Request $request, Connection $conn)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewRegistrations(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        $token = '';
-        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('banner', '');
+        if ($peerField !== '') {
+            $column = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return new Response($column, 200, ['Content-Type' => 'text/html']);
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sheetRow = new \DOMDocument();
+        $sheetRow->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $element = $sheetRow->createDocumentFragment();
+        $element->appendXML((string)$data);
+        $sheetRow->getElementsByTagName('div')->item(0)->appendChild($element);
+        $html = $sheetRow->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

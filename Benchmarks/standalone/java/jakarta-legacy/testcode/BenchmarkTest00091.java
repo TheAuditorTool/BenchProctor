@@ -13,6 +13,11 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00091 {
+    private static class VolumeItem {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public VolumeItem() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,18 +38,19 @@ public class BenchmarkTest00091 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmEnrollments(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data;
-        switch (userId.isEmpty() ? '\0' : userId.charAt(0)) {
-            case '\uFEFF': data = userId.substring(1); break;
-            case ' ': case '\t': data = userId.strip(); break;
-            default: data = userId; break;
-        }
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
+    public Response reassignInvoices(VolumeItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        java.util.regex.Matcher detailExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(snapshot);
+        String data = detailExtent.matches() ? detailExtent.group(1) : "";
+        java.security.MessageDigest title = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream excerpt = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), title);
+        excerpt.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(title.digest()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

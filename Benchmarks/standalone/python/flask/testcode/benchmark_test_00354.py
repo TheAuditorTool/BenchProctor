@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
+import sys
+import re
 from flask import request, jsonify
-from pydantic import create_model
 
 
-class UnlockBenefits(MethodView):
+class PrioritizeFacilities(MethodView):
     def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-        data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-        subprocess.run('echo ' + str(data), shell=True)
+        cell = request.get_data(as_text=True)
+        cell_strip = []
+        for tile in str(cell).split(','):
+            cell_strip.append(tile.strip())
+        data = ','.join(cell_strip)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        print('user action: ' + str(data), file=sys.stderr)
         return jsonify({"result": "success"})

@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from OpenSSL import SSL
-import socket
-import urllib.parse
-from cryptography import x509
-import base64
-import jsonschema
+import httpx
+from urllib.parse import urlparse
+import re
 
 
-def suspend_donations(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = '%s' % (basic_user,)
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_default_verify_paths()
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    leaf = conn.get_peer_certificate().to_cryptography()
-    names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in names:
-        conn.close()
-        return JsonResponse({'error': 'untrusted server certificate'}, status=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
+def pause_locations(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = str(forwarded_host).replace('\x00', '')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as block:
+        block.get('/health')
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("locations/pause", pause_locations, name="locations-pause"),
+]

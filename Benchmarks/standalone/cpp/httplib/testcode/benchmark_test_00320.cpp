@@ -2,18 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <openssl/evp.h>
 #include "httplib.h"
 
-void finalize_listings(const httplib::Request &req, httplib::Response &res)
+void price_quotes(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_sha256(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_param_value("field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
 }

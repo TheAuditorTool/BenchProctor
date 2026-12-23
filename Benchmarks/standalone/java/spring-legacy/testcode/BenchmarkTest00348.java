@@ -28,22 +28,20 @@ public class BenchmarkTest00348 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/trips/price", "/trips/price/"}, method = RequestMethod.GET)
-    public void priceTrips(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data;
-        switch (authHeader.isEmpty() ? '\0' : authHeader.charAt(0)) {
-            case '\uFEFF': data = authHeader.substring(1); break;
-            case ' ': case '\t': data = authHeader.strip(); break;
-            default: data = authHeader; break;
+    @GetMapping({"/projects/split", "/projects/split/"})
+    public void splitProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        byte[] detailField = new byte[snapshot.length() / 2];
+        for (int row = 0; row < detailField.length; row++) {
+            detailField[row] = (byte) Integer.parseInt(snapshot.substring(row * 2, row * 2 + 2), 16);
         }
-        java.nio.file.Path baseName = java.nio.file.Paths.get(data).getFileName();
-        String checkedPath = "/var/app/data/" + (baseName == null ? "index" : baseName.toString());
-        org.springframework.core.io.Resource download = new org.springframework.core.io.FileSystemResource(checkedPath);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream downloadIn = download.getInputStream()) {
-            downloadIn.transferTo(response.getOutputStream());
-        }
+        String data = new String(detailField, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.List<String> heading = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(heading);
+        String field = String.join("", heading.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + field);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

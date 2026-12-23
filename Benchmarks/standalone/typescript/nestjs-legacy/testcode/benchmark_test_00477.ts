@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
 import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller()
 @UseFilters(FailureFilter)
-export class CloseInvoicesController {
-  @RequestMapping({ path: "close/:id", method: RequestMethod.POST })
-  async closeInvoices(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
-    const userInput = pathId;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const position = String(data).trim();
-    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const processed = String(ownedRecords[Number(position)]);
-    const recordId = Number.parseInt(String(processed), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ListDevicesController {
+  @RequestMapping({ path: "devices/list", method: RequestMethod.POST })
+  async listDevices(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const sample = zod.z.string().safeParse(requestValue);
+    const userInput = sample.success ? sample.data : requestValue;
+    const partSlip = new Map([["value", String(userInput)]]);
+    const data = partSlip.get("value") ?? "";
+    const outline = new Set(["config.json", "index.html", "readme.md"]);
+    if (!outline.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CloseInvoicesController] })
-export class CloseInvoicesModule {}

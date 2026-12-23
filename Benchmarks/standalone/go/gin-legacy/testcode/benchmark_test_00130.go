@@ -2,20 +2,25 @@
 package testcode
 
 import (
-	"context"
 	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumePrescriptions(c *gin.Context) {
-	pathValue := c.Param("id")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	strongDigest, _ := blake2b.New256(nil)
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+func ResumeMemberships(c *gin.Context) {
+	clause := c.Request.Host
+	_ = (&yaml.Node{}).Encode(clause)
+	data := strings.Join(strings.FieldsFunc(clause, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	snapshotUnit := md4.New()
+	snapshotUnit.Write([]byte(data))
+	hashStr := hex.EncodeToString(snapshotUnit.Sum(nil))
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerResumeMemberships(r gin.IRouter) {
+	r.Group("/memberships").POST("/resume", ResumeMemberships)
 }

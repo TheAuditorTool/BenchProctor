@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn rank_branches(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, had_bom) = match auth_header.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (auth_header.clone(), false),
+#[actix_web::post("/positions/update")]
+pub async fn update_positions(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let sample = {
+        let mut strip_record = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(element) = _field.content_disposition().and_then(|content| content.get_filename()) { strip_record = element.to_string(); break; }
+        }
+        strip_record
     };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    let _ = tokio::fs::read_to_string(&checked_path).await;
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let mut outline = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    outline.extend([("value", sample.clone())]);
+    let data = outline["value"].clone();
+    let heading_line: Option<String> = std::env::var(data.as_str()).ok();
+    let Some(value) = heading_line else { return HttpResponse::NotFound().finish(); };
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

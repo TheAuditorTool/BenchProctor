@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const batchPrograms = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const estimateSeasons = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const currencyParam = String(ctx.query.currency ?? "eur");
+  ctx.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.cookies.set("session", userInput, { secure: false, httpOnly: true, sameSite: "strict" });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/batch", batchPrograms);
-module.exports = router;
+module.exports = { estimateSeasons };

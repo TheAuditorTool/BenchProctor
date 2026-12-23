@@ -3,24 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class UnlockContractsController
+enum ConfirmRatingsBillingCycle: string
 {
-    public function unlockContracts()
-    {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UnlockContracts'])?->value ?? '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
-    }
+    case Monthly = 'monthly';
+    case Annual = 'annual';
 
-    public function storeDraft(Request $request)
+    public function label(): string
     {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UnlockContracts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class ConfirmRatingsController
+{
+    public function confirmRatings(Request $request)
+    {
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = "{$userInput}";
+        $cycle = ConfirmRatingsBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

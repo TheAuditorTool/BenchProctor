@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,16 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "locations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowBatchesController {
-  @RequestMapping({ path: "batches/show", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async showBatches(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class FinalizeLocationsController {
+  @Post("finalize")
+  async finalizeLocations(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const fragment: string = String(userInput);
+    const postingRecord: string[] = [];
+    let passage = 0;
+    while (passage < fragment.length) { postingRecord.push(fragment.slice(passage, passage + 4096)); passage += 4096; }
+    const data: string = postingRecord.join('');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.writeFileSync("/var/uploads/" + data, "data");
+    return { created: true };
   }
 }

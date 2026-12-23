@@ -7,14 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void reassign_vehicles(int argc, char **argv)
+void reconcile_forecasts(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    srand((unsigned)time(NULL));
-    int _token = rand();
-    printf("token for %s: %d\n", data, _token);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t subject = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, subject);
+    data[subject] = '\0';
+    const char *_sep = strstr(data, "://");
+    if (_sep == NULL) return;
+    putchar(_sep[3]);
+    putchar('\n');
 }

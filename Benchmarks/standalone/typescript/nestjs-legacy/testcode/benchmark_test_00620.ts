@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,22 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveAppointmentsController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reserveAppointments(@Res() res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveAppointments"])).rows[0]?.value ?? "");
-    const data = `${userInput}`;
-    res.status(302).set("Location", String(data)).end(); return;
-  }
-
-  @RequestMapping({ path: "reserve/draft", method: RequestMethod.POST })
-  async storeReserveAppointments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveAppointments", String(draft ?? "")]);
-    return { saved: true };
+export class ReschedulePledgesController {
+  @RequestMapping({ path: "pledges/reschedule", method: RequestMethod.POST })
+  async reschedulePledges(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function assembleUnit(element: string): string { return element.normalize("NFC"); }
+    const data: string = assembleUnit(userInput);
+    const slotRow = fs.openSync("/dev/urandom", "r");
+    const sheet = Buffer.alloc(16);
+    fs.readSync(slotRow, sheet, 0, 16, null);
+    fs.closeSync(slotRow);
+    const token = sheet.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [ReserveAppointmentsController] })
-export class ReserveAppointmentsModule {}

@@ -2,6 +2,7 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
 	"os"
 	"regexp"
@@ -10,19 +11,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func ApproveWorkorders(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+func ActivatePickups(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	data := strings.ReplaceAll(refererValue, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
 	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	c.JSON(200, gin.H{"code": "OK"})
 }

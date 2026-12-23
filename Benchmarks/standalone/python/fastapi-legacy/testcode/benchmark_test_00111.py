@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-import jsonschema
+import hashlib
+import hmac
 from fastapi.responses import JSONResponse
+import os
+import secrets
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/venues/summarize", methods=["POST"])
-async def summarize_venues(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tag_value).strip()
-        case _:
-            data = str(tag_value)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@router.post("/channels/pin")
+async def pin_channels(request: Request):
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    auth_header = request.headers.get('authorization', '')
+    data = str(auth_header)[:1048576]
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -4,27 +4,36 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ShowAccountsHandler struct{}
+func AssignTours(c *gin.Context) {
+	var sentence struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&sentence); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cardBatch := sentence.Payload
+	data := strings.Join(strings.FieldsFunc(cardBatch, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	outline := os.Getenv("JWT_SIGNING_KEY")
+	if outline == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
 
-func (ShowAccountsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := fmt.Sprintf("%.65536s", fieldValue)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+func registerAssignTours(r gin.IRouter) {
+	r.Group("/tours").POST("/assign", AssignTours)
 }

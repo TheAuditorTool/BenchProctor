@@ -36,13 +36,23 @@ public class BenchmarkTest00027 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateAgreements(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = java.util.Optional.ofNullable(forwardedHostValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> forwardedHostValue);
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new jakarta.el.ELProcessor().eval(processed);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response approveCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(card)); }
+        catch (NumberFormatException e) { data = card; }
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            java.util.Map<String, String> piecePage = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String item = piecePage.get(sideRequested);
+            if (item == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + item + ">; rel=\"related\"");
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

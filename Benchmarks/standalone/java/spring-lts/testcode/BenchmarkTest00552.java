@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +14,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/invoices")
+@RequestMapping("/articles")
 @Validated
 public class BenchmarkTest00552 {
     @InitBinder
@@ -29,11 +31,25 @@ public class BenchmarkTest00552 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/price", name = "invoices.price", consumes = "application/xml")
-    public void priceInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.format("%.65536s", xmlValue);
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @GetMapping(value = "/merge", name = "articles.merge")
+    public void mergeArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = origin != null ? origin : "";
+        java.util.List<String> stripExtent = new java.util.ArrayList<>();
+        for (String panel : text.split(",")) { stripExtent.add(panel.trim()); }
+        String data = String.join(",", stripExtent);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Docs"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"prefetch\"");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        try {
+            java.net.http.HttpRequest listing = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> card = java.net.http.HttpClient.newHttpClient().send(listing, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(card.statusCode()));
+        } catch (Exception handlerException) { response.sendError(502); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,24 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class RescheduleStoresController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleStores(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export class RescheduleBalancesController {
+  @Post("reschedule")
+  async rescheduleBalances(@Headers("authorization") auth: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const detail = String(themeQuery ?? "light");
+    res.append("Set-Cookie", "theme=" + encodeURIComponent(String(detail)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const data = Buffer.from(userInput, "base64").toString();
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }
-
-@Module({ controllers: [RescheduleStoresController] })
-export class RescheduleStoresModule {}

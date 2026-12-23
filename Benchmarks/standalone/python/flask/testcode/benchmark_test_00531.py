@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
 from pydantic import create_model
-from app_runtime import db
+from pathlib import Path
 
 
-bp = Blueprint("pause_fleets", __name__)
-
-
-@bp.post("/pause", endpoint="fleets_pause")
-def pause_fleets():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = '%s' % str(tag_header)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is not None:
-        value = result['name']
-        return jsonify({'name': str(value)}), 200
-    else:
-        return jsonify({'error': 'not found'}), 404
+def lock_listings():
+    topic = request.form.get('multipart_field', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    def unfold_leaf(outline_field):
+        return outline_field.strip()
+    data = unfold_leaf(topic)
+    summary = {'config.json', 'index.html', 'readme.md'}
+    if data not in summary:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    Path(checked_path).write_text('data')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/listings/lock", view_func=lock_listings, methods=["POST"])

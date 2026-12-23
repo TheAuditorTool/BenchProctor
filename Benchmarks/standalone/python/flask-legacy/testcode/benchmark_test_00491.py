@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+import jwt
 
 
-def summarize_itineraries():
-    xml_value = request.get_data(as_text=True)
-    data = '%s' % str(xml_value)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
+bp = Blueprint("rate_portfolios", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/itineraries/summarize", view_func=summarize_itineraries, methods=["POST"])
+@bp.post("/rate", endpoint="portfolios_rate")
+def rate_portfolios():
+    snapshot = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    data = '%s' % (snapshot,)
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['badge'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

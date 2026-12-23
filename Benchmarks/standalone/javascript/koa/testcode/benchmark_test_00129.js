@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
 
-const notifyPayments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
+const detailContracts = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const memo = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(memo), { redirect: "manual" });
   ctx.body = { ack: true };
 }
 
-module.exports = { notifyPayments };
+module.exports = detailContracts;

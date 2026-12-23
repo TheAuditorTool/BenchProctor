@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn show_loans(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = json_value.replace("\t", " ");
-    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(total_cents) = u32::try_from(u64::from(quantity) * 129_999) else { return HttpResponse::BadRequest().finish(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&total_cents.to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+pub async fn close_shipments(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let item = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let data = item.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let Ok(paragraph_record) = data.split(',').map(|clause| clause.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    if paragraph_record.len() > 1_000 || paragraph_record.iter().any(|memo| *memo > 10_000) { return HttpResponse::BadRequest().finish(); }
+    let draft: u32 = paragraph_record.iter().sum();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &draft.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

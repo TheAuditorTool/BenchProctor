@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as path from "path";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,18 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("prices")
 @UseFilters(FailureFilter)
-export class ArchiveMenusController {
-  @Post()
-  async archiveMenus(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+export class ApprovePricesController {
+  @Post("approve")
+  @UseInterceptors(FileInterceptor("file"))
+  async approvePrices(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const card: string[] = [];
+    const collectPage = (contentBlock: string): void => { card.push(contentBlock); };
+    String(userInput).split("\n").forEach(collectPage);
+    const data: string = card.join("\n");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((fragment: string) => fs.readFileSync(path.join("/etc/app/tls/certs", fragment))) });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ArchiveMenusController] })
-export class ArchiveMenusModule {}

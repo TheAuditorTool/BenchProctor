@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
 import jsonschema
 
 
-class ListPeriods(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': header_value}
-        data = options['value']
-        quantities = [int(q) for q in str(data).split(',')]
-        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-        return jsonify({'total': int(total)}), 200
+def suspend_benefits():
+    summary = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    cell_tile = []
+    for block in str(summary).split(','):
+        cell_tile.append(block.strip())
+    data = ','.join(cell_tile)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+
+
+def init_app(app):
+    app.add_url_rule("/benefits/suspend", view_func=suspend_benefits, methods=["POST"])

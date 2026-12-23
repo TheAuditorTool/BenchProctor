@@ -2,47 +2,36 @@
 package testcode
 
 import (
-	"io"
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func CloseTerms(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func TallyStores(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		panelEntry := make([]byte, 16)
+		rand.Read(panelEntry)
+		portion := argon2.IDKey([]byte(pin), panelEntry, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", panelEntry, portion))
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tagHeader)
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var data string
+	if len(fieldValue) > 0 {
+		data = fieldValue
+	} else {
+		data = "default"
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerCloseTerms(r gin.IRouter) {
-	r.Group("/terms").POST("/close", CloseTerms)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	excerpt := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, excerpt))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

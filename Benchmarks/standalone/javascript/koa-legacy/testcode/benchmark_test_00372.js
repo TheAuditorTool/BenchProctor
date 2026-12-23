@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const holdPeriods = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdPeriods"])).rows[0]?.value ?? "");
-  const data = `${userInput}`;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  ctx.body = { removed }; return;
+const reassignShipments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const subject = zod.z.string().safeParse(requestValue);
+  const userInput = subject.success ? subject.data : requestValue;
+  const regionParam = String(ctx.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((itemGroup) => fs.readFileSync(path.join("/etc/app/tls/certs", itemGroup))) });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-const storeHoldPeriods = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdPeriods", draft]);
-  ctx.body = { saved: true };
-};
-
 const router = new Router();
-router.post("/hold", holdPeriods);
-router.post("/hold/draft", storeHoldPeriods);
+router.post("/reassign", reassignShipments);
 module.exports = router;

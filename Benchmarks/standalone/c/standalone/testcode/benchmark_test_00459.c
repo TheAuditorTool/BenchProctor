@@ -7,13 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void merge_agreements(int argc, char **argv)
+void tally_contracts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_sep = strstr(data, "://");
-    putchar(_sep[3]);
-    putchar('\n');
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("width=%d\n", _opt_rows);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t slot = strlen(data);
+    while (slot > 0 && (data[slot - 1] == ' ' || data[slot - 1] == '\t')) data[--slot] = '\0';
+    int _vals[8];
+    memset(_vals, 0, sizeof(_vals));
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
 }

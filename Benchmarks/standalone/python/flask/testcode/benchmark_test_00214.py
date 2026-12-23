@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import Response
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("cancel_guests", __name__)
-
-
-@bp.post("/guests/cancel")
-def cancel_guests():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = ' '.join(str(graphql_var).split())
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class PrioritizeRosters(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': nested_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        nested_value = _request_doc['value']
+        data = '{}'.format(nested_value)
+        data = str(data).replace("<script", "")
+        return Response('<div>' + str(data) + '</div>', mimetype='text/html')

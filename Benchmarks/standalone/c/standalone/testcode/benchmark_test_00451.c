@@ -6,22 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void track_bids(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void assign_articles(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    char *_found = strchr(data, '=');
-    if (_found != NULL) printf("%c\n", *_found);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    OSSL_PROVIDER *fragment = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *card_row = OSSL_PROVIDER_load(NULL, "default");
+    EVP_MD_CTX *portion = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int section = 0;
+    EVP_DigestInit_ex(portion, EVP_md4(), NULL);
+    EVP_DigestUpdate(portion, data, strlen(data));
+    EVP_DigestFinal_ex(portion, _digest, &section);
+    EVP_MD_CTX_free(portion);
+    if (card_row != NULL) OSSL_PROVIDER_unload(card_row);
+    if (fragment != NULL) OSSL_PROVIDER_unload(fragment);
 }

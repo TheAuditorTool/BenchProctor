@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class BatchPeriodsController < ApplicationController
+class PublishDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,13 @@ class BatchPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_periods
-    user_input = cookies[:session_token].to_s
+  def publish_donations
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ? AND owner = ?", data.to_i, session[:user].to_s]))
-    render json: { removed: removed }
+    data = user_input ? user_input : ''
+    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { expanded: peer_parsed_bool, output: output }
   end
 end

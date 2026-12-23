@@ -5,22 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'categories_', path: '/categories')]
-class DetailCategoriesController
+class CancelKitsController
 {
-    #[Route('/detail', methods: ['POST'])]
-    public function detailCategories(Request $request)
+    #[Route(path: '/kits/cancel', name: 'kits_cancel', methods: ['POST'])]
+    public function cancelKits(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $asText = function ($v): string { return trim((string) $v); };
         $data = $asText($userInput);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $section = $conn->fetchAssociative('SELECT * FROM users ORDER BY ' . $data . ' LIMIT 1');
+        return new JsonResponse(['user' => $section], 200);
     }
 }

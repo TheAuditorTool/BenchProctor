@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn notify_accounts(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if referer_value.len() <= 65_536 { referer_value.clone() } else { referer_value.chars().take(65_536).collect() };
-    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", html_escape::encode_text(&data)));
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/accounts/notify", actix_web::web::post().to(notify_accounts));
+pub async fn duplicate_terms(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let title = {
+        let mut draft_lot = String::new();
+        while let Some(Ok(slot)) = payload.next().await {
+            if let Some(page) = slot.content_disposition().and_then(|element| element.get_filename()) { draft_lot = page.to_string(); break; }
+        }
+        draft_lot
+    };
+    let detail_lot = std::collections::HashMap::from([("value", title.clone())]);
+    let data = detail_lot.get("value").cloned().unwrap_or_default();
+    let fragment = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", fragment));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

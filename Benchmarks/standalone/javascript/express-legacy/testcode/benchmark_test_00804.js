@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const express = require("express");
 
-async function summarizeVenues(req, res) {
-  const requestValue = req.body.multipart_field || "";
+async function reserveQuotes(req, res) {
+  const requestValue = req.headers.host || "";
   const userInput = joi.string().validate(requestValue).value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(processed));
-  res.json({ done: true });
+  const fragment = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = fragment;
+  const sectionItem = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const panel = sectionItem.get(String(data));
+  if (panel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.status(302).set("Location", String(panel)).end(); return;
 }
 
-module.exports = { summarizeVenues };
+const router = express.Router();
+router.post("/reserve", (req, res, next) => reserveQuotes(req, res).catch(next));
+module.exports = router;

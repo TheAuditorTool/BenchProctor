@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("promotions")
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListPromotionsController {
-  @Post("list")
-  @UseInterceptors(FileInterceptor("file"))
-  async listPromotions(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name)));
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class ReserveTicketsController {
+  @Post("reserve/:id")
+  async reserveTickets(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const item: string[] = [];
+    item.push(String(userInput));
+    const data = item.join("");
+    const cellLot = crypto.getRandomValues(new Uint8Array(16));
+    const element = Buffer.from(cellLot);
+    const token = element.toString("hex");
+    return { token, label: String(data) };
   }
 }

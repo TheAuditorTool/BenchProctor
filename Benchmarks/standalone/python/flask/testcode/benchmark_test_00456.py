@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-import base64
+import hashlib
+import os
 from flask import Blueprint, request, jsonify
-import importlib
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-bp = Blueprint("price_contacts", __name__)
+bp = Blueprint("update_seasons", __name__)
 
 
-@bp.post("/price", endpoint="contacts_price")
-def price_contacts():
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/seasons/update")
+def update_seasons():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    salt = os.urandom(16)
+    summary = hashlib.sha3_256(salt)
+    summary.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + summary.hexdigest()))
+    return jsonify({'username': username}), 201

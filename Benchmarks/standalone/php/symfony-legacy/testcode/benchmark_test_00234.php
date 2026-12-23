@@ -5,19 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TallyInspectionsController
+class PublishSegmentsController
 {
-    public function __invoke(Request $request)
+    public function publishSegments(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$processed);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(['status' => $upstream->getStatusCode()], 200);
+        $data = "{$userInput}";
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

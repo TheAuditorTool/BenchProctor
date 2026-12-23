@@ -1,25 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
-import jsonschema
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+from flask import session
+import socket
+import urllib.parse
+import re
+from pydantic import create_model
 
 
-def reconcile_partners():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = str(host_value).replace('\x00', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+bp = Blueprint("finalize_drivers", __name__)
+
+
+@bp.post("/finalize", endpoint="drivers_finalize")
+def finalize_drivers():
+    requested = request.args.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        session['docs_url'] = requested
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    match {'value': upload_name}:
+        case {'value': data}:
+            pass
+    outline = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    outline.close()
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/partners/reconcile", view_func=reconcile_partners, methods=["POST"])

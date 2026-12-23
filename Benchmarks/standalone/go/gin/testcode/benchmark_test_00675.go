@@ -2,37 +2,27 @@
 package testcode
 
 import (
-	"net/http"
-	"net/url"
-	"regexp"
+	"log"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitEstimates(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+func SettleSeasons(c *gin.Context) {
+	passage := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": passage})
+	unfoldLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	c.Redirect(http.StatusFound, targetUrl)
+	data := strings.Map(unfoldLeaf, passage)
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSettleSeasons(r gin.IRouter) {
+	r.Group("/seasons").POST("/settle", SettleSeasons)
 }

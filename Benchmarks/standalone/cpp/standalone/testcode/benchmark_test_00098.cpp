@@ -2,24 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <vector>
+#include <algorithm>
 
-void unlock_categories(int, char **)
+void split_shipments(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *_exported = std::getenv("APP_REQUEST_VALUE");
-    std::string data = _exported ? _exported : "";
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::vector<std::string> quote = {user_input, std::string()};
+    const auto outline_piece = std::find_if(quote.begin(), quote.end(), [](const std::string &outline) { return !outline.empty(); });
+    std::string data = outline_piece != quote.end() ? *outline_piece : std::string();
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
 }

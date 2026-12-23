@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const stream = require("node:stream");
 
-const scheduleRegistrations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const extendTrainings = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = Array.from(entropyBytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const sheet = [];
+  for (const headingRecord of String(userInput).split(',')) { if (headingRecord !== '') { sheet.push(headingRecord); } }
+  const data = sheet.join(',');
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-module.exports = scheduleRegistrations;
+module.exports = { extendTrainings };

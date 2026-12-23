@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,14 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ConfirmListingsController {
-  @RequestMapping({ path: "listings/confirm/:id", method: RequestMethod.POST })
-  async confirmListings(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class CreateQuotesController {
+  @RequestMapping({ path: "quotes/create", method: RequestMethod.POST })
+  async createQuotes(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const column = String(userInput);
+    let data;
+    switch (column.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = column.normalize('NFC'); break;
+      default: data = column; break;
+    }
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    if (!profile || !profile.address || typeof profile.address.city !== "string") { throw new InternalServerErrorException({ error: "address missing" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }

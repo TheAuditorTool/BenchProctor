@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import numpy as np
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+import re
+from pathlib import Path
 
 
-async def approve_contacts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    data = [item for item in [xml_value, None] if item is not None][0]
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/carriers/track")
+async def track_carriers(request: Request):
+    record = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    parts = []
+    for subject_card in str(record).split(','):
+        parts.append(subject_card.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return {"updated": True}

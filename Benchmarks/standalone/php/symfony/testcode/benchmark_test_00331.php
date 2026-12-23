@@ -4,22 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class PriceMembershipsController
+class NotifyMenusController
 {
-    #[Route(path: '/memberships/price', name: 'memberships_price', methods: ['POST'])]
-    public function priceMemberships(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $portion = explode(',', (string) $userInput);
+        $sectionLine = [];
+        while (count($portion)) { $sectionLine[] = trim(array_shift($portion)); }
+        $data = implode(',', $sectionLine);
+        $digest = hash('md5', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

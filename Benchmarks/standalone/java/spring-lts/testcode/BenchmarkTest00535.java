@@ -11,15 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/shipments")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00535 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,13 +28,17 @@ public class BenchmarkTest00535 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/activate", name = "shipments.activate", consumes = "application/json")
-    public void activateShipments(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = graphqlVar.substring(0, Math.min(graphqlVar.length(), 1048576));
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        new org.springframework.web.servlet.view.RedirectView(targetUrl).render(java.util.Map.of(), request, response);
+    @RequestMapping(value = "/registrations/unlock", method = RequestMethod.GET)
+    @ResponseBody
+    public void unlockRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.util.List<String> slotTile = new java.util.ArrayList<>();
+        for (String excerpt : block.split(",")) { slotTile.add(excerpt.trim()); }
+        String data = String.join(",", slotTile);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from pydantic import create_model
+from django.views import View
+import html
+from django.http import HttpResponse
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def create_shifts(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = str(forwarded_host)[:1048576]
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    exec(str(processed))
-    return JsonResponse({"saved": True})
+class EstimateListings(View):
+    def post(self, request):
+        requested = request.GET.get('area', 'orders')
+        subject = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = subject.get(str(requested), '/')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+        draft_column = request.META.get('HTTP_REFERER', '')
+        draft_column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft_column})['value']
+        data = '{}'.format(draft_column)
+        draft = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return HttpResponse(draft, content_type='text/html')

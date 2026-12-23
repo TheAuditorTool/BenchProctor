@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,14 +19,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ExtendLoansController {
-  @RequestMapping({ path: "loans/extend", method: RequestMethod.POST })
-  async extendLoans(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class AssignRewardsController {
+  @RequestMapping({ path: "rewards/assign", method: RequestMethod.POST })
+  async assignRewards(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignRewards"])).rows[0]?.value ?? "");
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const element: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const topicPage = String(folderParam).trim();
+      if (!/^[0-9]+$/.test(topicPage) || Number(topicPage) >= element.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const snapshot = String(element[Number(topicPage)]);
+      res.set("X-Folder", snapshot);
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
+  }
+
+  @RequestMapping({ path: "rewards/assign/draft", method: RequestMethod.POST })
+  async storeAssignRewards(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignRewards", String(draft ?? "")]);
+    return { saved: true };
   }
 }

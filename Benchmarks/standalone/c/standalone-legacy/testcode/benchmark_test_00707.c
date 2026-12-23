@@ -6,45 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <curl/curl.h>
 
-void review_rewards(int argc, char **argv)
+void prioritize_rosters(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_REFERER");
+    if (_opt == NULL) _opt = "";
+    char notice[1024];
+    size_t remark_extent = (size_t)snprintf(notice, sizeof(notice), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *remark = (const unsigned char *)_opt; *remark != '\0' && remark_extent + 4 < sizeof(notice); ++remark) {
+        if ((*remark >= 'a' && *remark <= 'z') || (*remark >= 'A' && *remark <= 'Z') || (*remark >= '0' && *remark <= '9') || *remark == '-' || *remark == '.' || *remark == '_' || *remark == '~') notice[remark_extent++] = (char)*remark;
+        else remark_extent += (size_t)snprintf(notice + remark_extent, sizeof(notice) - remark_extent, "%%%02X", *remark);
+    }
+    notice[remark_extent] = '\0';
+    printf("return address: %s\n", notice);
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    const char *_sig_b64 = _dot + 1;
-    size_t _sig_b64_len = strlen(_sig_b64);
-    if (_sig_b64_len == 0 || _sig_b64_len > 1024) return;
-    FILE *_kf = fopen("/etc/app/keys/issuer.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_issuer = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_issuer == NULL) return;
-    unsigned char _sig[772];
-    int _sig_len = EVP_DecodeBlock(_sig, (const unsigned char *)_sig_b64, (int)_sig_b64_len);
-    for (size_t _p = _sig_b64_len; _sig_len > 0 && _p > 0 && _sig_b64[_p - 1] == '='; --_p) --_sig_len;
-    EVP_MD_CTX *_vctx = EVP_MD_CTX_new();
-    int _valid = _sig_len > 0 && EVP_DigestVerifyInit(_vctx, NULL, EVP_sha256(), NULL, _issuer) == 1 && EVP_DigestVerify(_vctx, _sig, (size_t)_sig_len, (const unsigned char *)data, _payload_len) == 1;
-    EVP_MD_CTX_free(_vctx);
-    EVP_PKEY_free(_issuer);
-    if (!_valid) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    char _fields[260];
-    snprintf(_fields, sizeof(_fields), "&%s&", _claims);
-    if (strstr(_fields, "&iss=https://issuer.internal&") == NULL || strstr(_fields, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, user_input, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

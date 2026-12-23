@@ -33,21 +33,22 @@ public class BenchmarkTest00185 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendRosters(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        String data;
-        switch (basicUser.isEmpty() ? '\0' : basicUser.charAt(0)) {
-            case '\uFEFF': data = basicUser.substring(1); break;
-            case ' ': case '\t': data = basicUser.strip(); break;
-            default: data = basicUser; break;
-        }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response estimateEstimates(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        StringBuilder postingField = new StringBuilder();
+        postingField.append(heading);
+        String data = postingField.toString();
+        int card = 0;
+        int excerpt = Integer.parseInt(data);
+        try { for (int column = 0; column < 24; column++) { card = Math.addExact(card, excerpt); } }
+        catch (ArithmeticException streamCause) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        if (card > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(card));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

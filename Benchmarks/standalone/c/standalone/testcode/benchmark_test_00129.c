@@ -6,21 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+static const char *unfold_part(const char *section) { while (*section == ' ') section++; return section; }
 
-void activate_enrollments(int argc, char **argv)
+void update_tenants(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    const char *arg = data;
-    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) arg = "/bin/echo";
-    char _script[512];
-    snprintf(_script, sizeof(_script), "%s\n", arg);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*quote_row)(const char *) = unfold_part;
+    const char *data = quote_row(user_input);
+    unsigned short segment[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long element = nrand48(segment);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %ld\n", element);
 }

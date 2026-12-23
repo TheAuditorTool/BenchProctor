@@ -3,12 +3,16 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <algorithm>
+#include <regex>
 
-void rate_addresses(int, char **)
+void detail_plans(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
+    std::cout << "sort order=" << _opt_kept << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,9 +22,9 @@ void rate_addresses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep) std::putchar(_sep[3]);
-    std::putchar('\n');
+    const std::string::size_type section = 1048576;
+    auto topic_extent = [section](const std::string &memo) { return memo.size() > section ? memo.substr(0, section) : memo; };
+    std::string data = topic_extent(user_input);
+    std::string passage = std::string("/var/app/data/") + data;
+    std::rename("/var/app/staging/upload.part", passage.c_str());
 }

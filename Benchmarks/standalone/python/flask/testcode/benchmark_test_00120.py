@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+import sys
 import re
 from flask import Blueprint, request, jsonify
-from app_runtime import db
+from pydantic import create_model
 
 
-bp = Blueprint("restore_appointments", __name__)
+bp = Blueprint("notify_balances", __name__)
 
 
-@bp.post("/restore", endpoint="appointments_restore")
-def restore_appointments():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_appointments',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(stored_value)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+@bp.post("/notify", endpoint="balances_notify")
+def notify_balances():
+    cell = request.form.get('field', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = str(cell).replace('\x00', '')
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
-
-
-@bp.post("/restore/draft")
-def store_restore_appointments():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_appointments', draft))
-    return jsonify({'saved': True}), 200
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success", "sort": requested})

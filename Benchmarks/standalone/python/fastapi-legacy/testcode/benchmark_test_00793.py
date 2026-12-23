@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db_conn
+from fastapi import Form
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/locations/approve")
-async def approve_locations(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _coerced
-    db_conn.executemany('UPDATE users SET locked = 1 WHERE id = ' + str(processed), [()])
-    db_conn.commit()
+@router.api_route("/projects/split", methods=["POST"])
+async def split_projects(request: Request, field: str = Form('')):
+    record = field
+    parts = str(record).split(',')
+    data = ' '.join(parts)
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
     return {"updated": True}

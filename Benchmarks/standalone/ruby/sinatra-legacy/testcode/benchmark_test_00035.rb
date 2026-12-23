@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "dry/schema"
+require "digest"
 
-class ScheduleChannels < Sinatra::Base
+class FinalizeDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +18,18 @@ class ScheduleChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/channels/schedule" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+  post "/dispatches/finalize" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    content_type :html
-    "<div>" + processed + "</div>"
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

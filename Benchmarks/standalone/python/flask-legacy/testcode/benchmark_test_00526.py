@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import lxml.html
+import markdown
+import bleach
+from flask import request, jsonify
+from flask import session
 import re
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pause_branches", __name__)
-
-
-@bp.post("/pause", endpoint="branches_pause")
-def pause_branches():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = re.fullmatch(r'(.*)', str(origin_value), re.DOTALL).group(1)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is not None:
-        domain = match.group(1)
-        return jsonify({'domain': domain}), 200
-    else:
-        return jsonify({'error': 'not an email address'}), 400
-    return jsonify({"result": "success"})
+class ActivateVendors(MethodView):
+    def post(self):
+        requested = request.args.get('sort', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return jsonify({'error': 'forbidden'}), 400
+            session['sort'] = requested
+        column_item = request.authorization.username if request.authorization else ''
+        column_item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column_item})['value']
+        def rework_extent(phrase):
+            return phrase.strip()
+        data = rework_extent(column_item)
+        data = bleach.clean(markdown.markdown(data))
+        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

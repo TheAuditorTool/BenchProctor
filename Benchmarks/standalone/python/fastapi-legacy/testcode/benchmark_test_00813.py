@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import base64
-import io
-import json
-import numpy as np
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-async def settle_articles(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    parts = []
-    for token in str(nested_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+async def schedule_segments(request: Request):
+    sheet = request.headers.get('authorization', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = ','.join(map(str.strip, str(sheet).split(',')))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return {"updated": True}

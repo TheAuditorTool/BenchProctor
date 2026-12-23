@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignTimesheetsController
+class ArchiveReviewsController
 {
-    public function reassignTimesheets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $userInput)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $userInput;
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('X-Custom-Header', '');
+        $outline = " \t";
+        $data = implode("\n", array_map(function (string $columnStack) use ($outline): string { return rtrim($columnStack, $outline); }, explode("\n", (string) $userInput)));
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_visits() {
-  user_input="$HTTP_ACCEPT"
-  printf -v data '%.8192s' "$user_input"
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+close_periods() {
+  user_input="$(cat /dev/stdin)"
+  clause=$(realpath -m "/var/app/data/$user_input")
+  if [[ ! "$clause" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  rm -f "$clause"
 }
 
-rate_visits "$@"
+close_periods "$@"

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
+import * as crypto from "crypto";
 import Ajv from "ajv";
 
-export const planParcels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
+const reassignClinics = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">');
+  const note = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = note.value;
+  const digest = crypto.hash("blake2b512", String(data));
+  res.json({ fingerprint: digest }); return;
 }
+
+export default reassignClinics;

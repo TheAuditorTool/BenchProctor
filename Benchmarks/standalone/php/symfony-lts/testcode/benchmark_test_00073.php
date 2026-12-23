@@ -6,19 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/units/lock/{id<.+>}', methods: ['POST'])]
-class LockUnitsController
+class SettleInspectionsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/inspections/settle', name: 'inspections_settle', methods: ['POST'])]
+    public function settleInspections(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $subject);
+        $data = $subject[1];
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

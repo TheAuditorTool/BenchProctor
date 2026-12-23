@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tasks", scope: Scope.DEFAULT })
+@Controller("collections")
 @UseFilters(FailureFilter)
-export class NotifyTasksController {
+export class NotifyCollectionsController {
   @Post("notify")
-  @UseInterceptors(AnyFilesInterceptor())
-  async notifyTasks(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    console.info("user action: " + String(data));
+  async notifyCollections(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    new Script(String(data)).runInNewContext({ Math });
     return { created: true };
   }
 }

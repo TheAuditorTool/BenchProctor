@@ -1,21 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn track_warehouses(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&auth_header).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use hmac::Mac;
-    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn finalize_forecasts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(snapshot) = params.get("region").cloned() {
+        static VARIANT_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct PamphletStack<'a> { #[validate(regex(path = *VARIANT_PIECE))] value: &'a str }
+        if validator::Validate::validate(&PamphletStack { value: &snapshot }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("region set to {}", snapshot);
+    }
+    let title_sheet = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:finalize_forecasts'");
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: title_sheet.clone() };
+    crate::shared::ldap_search(&format!("uid={}", data));
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_finalize_forecasts(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field = form.get("draft").cloned().unwrap_or_default();
+    let Ok(phrase) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if phrase.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:finalize_forecasts", field]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/forecasts/finalize", axum::routing::post(finalize_forecasts)).route("/forecasts/finalize/draft", axum::routing::post(store_finalize_forecasts))
 }

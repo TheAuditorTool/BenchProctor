@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SplitEventsController {
-  @Post()
-  async splitEvents(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ListWorkordersController {
+  @RequestMapping({ path: "workorders/list", method: RequestMethod.POST })
+  async listWorkorders(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const data = `${userInput}`;
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-    return { created: true };
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
-
-@Module({ controllers: [SplitEventsController] })
-export class SplitEventsModule {}

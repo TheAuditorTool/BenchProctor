@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "shellwords"
 
-class UnlockSegments < Sinatra::Base
+class LockBadges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,12 @@ class UnlockSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/unlock" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    settings.set(:announcement, processed.to_s)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    peer_field_value = (params[:label] || "standard").to_s
+    block = Shellwords.escape(peer_field_value)
+    system("logger -t label -- " + block)
+    system("echo " + user_input)
     content_type :json
     JSON.generate({ status: "ok" })
   end

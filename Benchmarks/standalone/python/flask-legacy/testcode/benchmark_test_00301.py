@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from app_runtime import db, db_conn
 
 
-def settle_addresses():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
+def gather_piece(panel):
+    def combine_block():
+        return panel.strip()
+    return combine_block
+
+def create_carriers():
+    requested = request.args.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
+    slot_tile = request.headers.get('Authorization', '')
+    topic = gather_piece(slot_tile)
+    data = topic()
+    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
+    db_conn.commit()
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/addresses/settle", view_func=settle_addresses, methods=["POST"])

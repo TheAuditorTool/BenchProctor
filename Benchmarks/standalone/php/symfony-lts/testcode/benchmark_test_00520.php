@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'returns_', path: '/returns')]
-class LockReturnsController
+#[Route('/vendors/duplicate', methods: ['POST'])]
+class DuplicateVendorsController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockReturns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$processed . "\n", FILE_APPEND);
+        $data = str_replace("\0", '', $userInput);
+        $strip = $request->getSession();
+        $strip->replace(array_merge($strip->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

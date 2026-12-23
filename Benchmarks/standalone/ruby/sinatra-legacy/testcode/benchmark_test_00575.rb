@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ResumeSeasons < Sinatra::Base
+class ReviewPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +17,13 @@ class ResumeSeasons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/seasons/resume") do
-    user_input = params[:q].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    processed = target
-    response.redirect(processed, 303)
+  post Mustermann.new("/pledges/review") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

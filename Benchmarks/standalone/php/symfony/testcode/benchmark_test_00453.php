@@ -6,17 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'pickups_', path: '/pickups')]
-class PinPickupsController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ReopenInvoicesController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinPickups(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenInvoices(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $metrics = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
-        return new JsonResponse(['sent' => $sent], 200);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

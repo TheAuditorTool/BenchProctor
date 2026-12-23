@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const { db } = require("./shared");
+const jsYaml = require("js-yaml");
 
-const unlockPrescriptions = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const listPatients = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listPatients"])).rows[0]?.value ?? "");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (handlerIssue) { data = userInput; }
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { unlockPrescriptions };
+const storeListPatients = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listPatients", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { listPatients, storeListPatients };

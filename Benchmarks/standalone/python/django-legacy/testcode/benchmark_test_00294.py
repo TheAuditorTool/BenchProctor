@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap
-import json
-import os
-from pydantic import create_model
+from app_runtime import db
 
 
-def notify_bids(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+def settle_expenses(request):
+    memo = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_expenses',)) or {'value': ''})['value']
+    match {'value': memo}:
+        case {'value': data}:
+            pass
+    topic_entry = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if topic_entry is None or topic_entry['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)
 
 
-urlpatterns = [
-    path("bids/notify", notify_bids, name="bids-notify"),
-]
+def store_settle_expenses(request):
+    slot = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_expenses', slot))
+    return JsonResponse({'saved': True}, status=200)

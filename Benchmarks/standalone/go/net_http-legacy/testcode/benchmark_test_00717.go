@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"math"
 	"net/http"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-func TransferDepartments(w http.ResponseWriter, r *http.Request) {
+func ScheduleShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	caption := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(caption)
+	draftUnit := context.WithValue(context.Background(), ctxKey("request_value"), caption)
+	data, _ := draftUnit.Value(ctxKey("request_value")).(string)
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := fmt.Sprintf("%.65536s", uploadName)
-	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	tile := uint64(recordCount) * exportRecordSize
+	if tile > math.MaxUint32 {
+		http.Error(w, "record count too large", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, tile)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferDepartments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/departments/transfer", func(w http.ResponseWriter, r *http.Request) { TransferDepartments(w, r) })
 }

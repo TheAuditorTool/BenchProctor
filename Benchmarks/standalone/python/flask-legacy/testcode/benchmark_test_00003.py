@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+import base64
+import pickle
+import jsonschema
 
 
-def update_jobs():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(cookie_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is not None:
-        value = result['name']
-        return jsonify({'name': str(value)}), 200
-    else:
-        return jsonify({'error': 'not found'}), 404
+def plan_tenants():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = str(json_value).replace('\x00', '')
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/jobs/update", view_func=update_jobs, methods=["POST"])

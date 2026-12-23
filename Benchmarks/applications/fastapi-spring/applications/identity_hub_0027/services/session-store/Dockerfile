@@ -1,9 +1,11 @@
-FROM python:3.14.8-slim-trixie@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a
+FROM maven:3.9.16-eclipse-temurin-11@sha256:7bb84a451705605a47d24eb844d4d9ab03e33e131a507db76aafe25db3907f64 AS build
+WORKDIR /src
+COPY pom.xml ./
+COPY src ./src
+RUN mvn -o -C -q -DskipTests package || mvn -C -q -DskipTests package
+
+FROM eclipse-temurin:11.0.33_10-jre-alpine-3.24@sha256:403eef35e7d44e61a4532dde4cd23c577e1828ae6052a12f7a0af7076028e2a5
 WORKDIR /app
-COPY requirements.lock ./
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
-COPY --chown=1000:1000 . .
-RUN python -m compileall -q . && mkdir -p /data && chown 1000:1000 /data
-ENV DATABASE_PATH=/data/app.db
+COPY --from=build /src/target/session-store-1.0.0.jar /app/service.jar
 USER 1000:1000
-CMD ["python", "main.py"]
+CMD ["java", "-jar", "/app/service.jar"]

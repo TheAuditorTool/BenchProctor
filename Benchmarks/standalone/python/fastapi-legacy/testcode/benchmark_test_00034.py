@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
+import subprocess
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def publish_grants(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(tag_value)
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+@router.post("/transfer/{id:path}")
+async def transfer_proposals(request: Request, id: str):
+    requested = request.query_params.get('reviewer', 'daemon')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    request.session['reviewer'] = requested
+    phrase = id
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    data, listing_item, field = str(phrase).partition('\x00')
+    subprocess.run('echo ' + str(data), shell=True)
     return {"updated": True}
-
-
-router.add_api_route("/grants/publish", publish_grants, methods=["POST"])

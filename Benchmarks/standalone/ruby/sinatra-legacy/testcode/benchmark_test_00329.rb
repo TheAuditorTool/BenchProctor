@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
-require "nokogiri"
+require "dry/schema"
 
-class CloseInstallments < Sinatra::Base
+class AssignCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,16 @@ class CloseInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/installments/close") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/carts/assign" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
-    end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+    File.delete("/var/app/data/" + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

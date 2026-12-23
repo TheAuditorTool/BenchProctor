@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn price_courses(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data: String = graphql_var.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| graphql_var.clone());
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+pub async fn schedule_devices(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            _mv = _field.text().await.unwrap_or_default();
+        }
+        _mv
+    };
+    let (data, heading) = match multipart_value.strip_prefix('\u{feff}') {
+        Some(notice_strip) => (notice_strip.to_string(), true),
+        None => (multipart_value.clone(), false),
+    };
+    let data = if heading { data.trim().to_string() } else { data };
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let Ok(entry) = u32::try_from(u64::from(quantity) * 1299) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &entry.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/courses/price", axum::routing::post(price_courses))
+    axum::Router::new().route("/devices/schedule", axum::routing::post(schedule_devices))
 }

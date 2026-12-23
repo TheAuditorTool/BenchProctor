@@ -2,24 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-
-void reopen_kits(const httplib::Request &req, httplib::Response &res)
+void estimate_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string _cell = data;
-    if (!_cell.empty() && (_cell[0] == '=' || _cell[0] == '+' || _cell[0] == '-' || _cell[0] == '@' || _cell[0] == '\t' || _cell[0] == '\r')) _cell.insert(_cell.begin(), '\'');
-    std::string _quoted = "\"";
-    for (char _c : _cell) { if (_c == '"') _quoted += '"'; _quoted += _c; }
-    _quoted += '"';
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", _quoted.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input.substr(0, 1048576);
+    std::string heading;
+    heading.reserve(data.size() * 2);
+    for (const char memo_tile : data) { if (memo_tile == '%') heading += '%'; heading += memo_tile; }
+    std::fprintf(stderr, heading.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_reservations(httplib::Server &svr)
+{
+    svr.Post("/reservations/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_reservations(req, res); });
 }

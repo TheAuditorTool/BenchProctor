@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
 import Ajv from "ajv";
 
-export const listWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const trackCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+  const piece = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = piece.value;
+  const token = crypto.randomBytes(16).toString("hex");
+  res.json({ token, label: String(data) });
 }

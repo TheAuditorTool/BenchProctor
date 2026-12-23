@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import jwt
 from fastapi.responses import JSONResponse
-from app_runtime import db
+from pydantic import create_model
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-async def summarize_benefits(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:summarize_benefits',)) or {'value': ''})['value']
-    reader = make_reader(stored_value)
-    data = reader()
-    exec(str(data))
-    return {"updated": True}
-
-
-async def store_summarize_benefits(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:summarize_benefits', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/benefits/summarize", summarize_benefits, methods=["POST"])
-router.add_api_route("/benefits/summarize/draft", store_summarize_benefits, methods=["POST"])
+@router.api_route("/badges/finalize", methods=["POST"])
+async def finalize_badges(request: Request):
+    sheet = (await request.form()).get('multipart_field', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    if sheet:
+        data = sheet
+    else:
+        data = ''
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

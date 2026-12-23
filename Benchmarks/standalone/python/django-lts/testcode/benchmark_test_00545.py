@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import json
 import os
-import secrets
-from pydantic import create_model
+import jsonschema
+import jwt
 from app_runtime import db
 
 
-class UnlockSeasons(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        data = '%s' % (json_value,)
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-        return JsonResponse({'username': username}, status=201)
+def list_discounts(request):
+    requested = request.GET.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    quote = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    field_card = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(field_card)
+    quote = field_card['value']
+    entry = str(quote).split(',')
+    data = ' '.join(entry)
+    element = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + element + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

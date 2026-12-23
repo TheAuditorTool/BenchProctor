@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
+use tokio::process::Command;
 
-pub async fn create_partners(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn extend_collections(req: HttpRequest) -> HttpResponse {
+    let detail = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", origin_value.clone())]);
-    let data = options["value"].clone();
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    let data = detail.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static LINEUP_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
+    if !LINEUP_PIECE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/collections/extend", actix_web::web::post().to(extend_collections));
 }

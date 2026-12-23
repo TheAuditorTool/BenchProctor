@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import re
 from fastapi.responses import JSONResponse
-from jinja2 import Environment
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/reserve")
-async def reserve_grants(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data = '%s' % (tag_header,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+@router.api_route("/facilities/detail", methods=["POST"])
+async def detail_facilities(request: Request):
+    entry = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(entry)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    content = Markup('<div>' + str(processed) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+    eval(str(entry))
+    return {"updated": True, "archived": requested}

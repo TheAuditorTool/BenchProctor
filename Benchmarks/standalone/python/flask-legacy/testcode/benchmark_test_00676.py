@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import make_response
 from flask import request, jsonify
-import jsonschema
-import os
-from sqlalchemy import create_engine
+import urllib.parse
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-class SubmitPartners(MethodView):
-    def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        _request_doc = {'value': cookie_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        cookie_value = _request_doc['value']
-        if cookie_value:
-            data = cookie_value
-        else:
-            data = ''
-        with _engine.connect() as conn:
-            conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
-        return jsonify({"result": "success"})
+def reopen_warehouses():
+    requested = request.args.get('theme', 'light')
+    row = request.get_data(as_text=True)
+    reader = make_reader(row)
+    data = reader()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/warehouses/reopen", view_func=reopen_warehouses, methods=["POST"])

@@ -2,37 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"io"
+	"log"
 	"net/http"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type RescheduleItinerariesHandler struct{}
-
-func (RescheduleItinerariesHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func HoldDevices(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	detail := string(rawBytes)
+	var draftEntry bytes.Buffer
+	draftEntry.WriteString(detail)
+	data := draftEntry.String()
+	clause := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !clause.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	query := fmt.Sprintf("SELECT * FROM users ORDER BY %s", processed)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

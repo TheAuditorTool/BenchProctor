@@ -3,23 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class AssignBranchesController
+#[Route(name: 'purchases_', path: '/purchases')]
+class PublishPurchasesController
 {
-    public function __invoke(Request $request)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishPurchases(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $peerField = (string) $request->query->get('caption', '');
+        if ($peerField !== '') {
+            $card = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return new Response($card, 200, ['Content-Type' => 'text/html']);
+        }
+        $headingStrip = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($headingStrip, 200, ['Content-Type' => 'text/html']);
     }
 }

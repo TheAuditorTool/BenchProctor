@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
-const vm = require("node:vm");
-const express = require("express");
+const zod = require("zod");
 
-async function activateProducts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateProducts"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const { Script } = vm;
-  new Script(String(processed)).runInNewContext({ Math });
+async function batchVendors(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const piece = String(userInput);
+  const segmentSlip = [];
+  let tile = 0;
+  while (tile < piece.length) { segmentSlip.push(piece.slice(tile, tile + 4096)); tile += 4096; }
+  const data = segmentSlip.join('');
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-async function storeActivateProducts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateProducts", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/activate", (req, res, next) => activateProducts(req, res).catch(next));
-router.post("/activate/draft", (req, res, next) => storeActivateProducts(req, res).catch(next));
-module.exports = router;
+module.exports = batchVendors;

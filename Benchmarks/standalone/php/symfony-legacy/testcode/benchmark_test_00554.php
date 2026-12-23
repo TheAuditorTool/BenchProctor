@@ -4,17 +4,32 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ResumeJobsController
+#[Route(name: 'plans_', path: '/plans')]
+class PausePlansController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pausePlans(Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PausePlans']) ?: '';
+        $data = sprintf('%s', $userInput);
+        $segment = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($segment === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $tileGroup = (string) $data;
+        $content = strrpos($tileGroup, '.');
+        $quote = $content ? substr($tileGroup, 0, $content) : '';
+        $snapshot = rtrim(strtr(base64_encode(hash_hmac('sha256', $quote, $segment, true)), '+/', '-_'), '=');
+        if ($quote === '' || !hash_equals($snapshot, rtrim(substr($tileGroup, $content + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$quote);
+        return new JsonResponse(['document' => $document], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PausePlans', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

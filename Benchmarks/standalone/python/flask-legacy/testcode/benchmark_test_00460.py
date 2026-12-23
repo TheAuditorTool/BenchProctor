@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import ctypes
+from flask import flash
 from flask import request, jsonify
-import jsonschema
 
 
-class DuplicateBadges(MethodView):
+class BatchDiscounts(MethodView):
     def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        data = '{}'.format(forwarded_ip)
-        count = int(str(data))
-        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-        return jsonify({'allocated': len(records)}), 200
+        row = request.headers.get('X-Forwarded-Host', '')
+        match {'value': row}:
+            case {'value': data}:
+                pass
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        flash(str(data), 'notice')
+        return jsonify({'queued': True}), 200

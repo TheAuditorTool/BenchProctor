@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open-uri"
+require "shellwords"
 
-class RescheduleLoansController < ApplicationController
+class ListCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,19 @@ class RescheduleLoansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_loans
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  def list_credits
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:list_credits"]))).to_s
     data = sprintf("%s", user_input)
-    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
-    URI.open(processed, redirect: false).read
-    render json: { status: "ok" }
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    panel = Shellwords.escape(peer_field_value)
+    system("logger -t region -- " + panel)
+    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
+    _, status = Process.wait2(pid)
+    render json: { exit_status: status.exitstatus }
+  end
+
+  def store_list_credits
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:list_credits", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

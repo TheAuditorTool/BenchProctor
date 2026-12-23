@@ -4,25 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RankAppointmentsController
+class PrioritizePartnersController
 {
-    public function rankAppointments(Connection $conn)
+    #[Route(path: '/partners/prioritize', name: 'partners_prioritize', methods: ['POST'])]
+    public function prioritizePartners(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RankAppointments']) ?: '';
-        $data = "{$userInput}";
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$processed . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RankAppointments', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $excerpt = function ($recordLeaf): string { return trim((string) $recordLeaf); };
+        $data = $excerpt($userInput);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $segment = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $listing = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $sample = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($segment, $listing, $sample, OPENSSL_ALGO_SHA256);
+        $contentRecord = json_decode($segment, true) ?: [];
+        return new JsonResponse(['order' => $contentRecord['id'] ?? null], 200);
     }
 }

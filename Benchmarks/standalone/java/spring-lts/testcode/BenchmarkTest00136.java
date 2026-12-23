@@ -28,13 +28,20 @@ public class BenchmarkTest00136 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rosters/hold", method = RequestMethod.GET)
+    @RequestMapping(value = "/expenses/create", method = RequestMethod.POST)
     @ResponseBody
-    public void holdRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = authHeader.isEmpty() ? "default" : authHeader;
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        response.getWriter().print("<div>" + processed + "</div>");
+    public void createExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        java.util.function.Function<String,String> clauseCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = clauseCard.apply(outline);
+        String entry = data.matches("^(status|info|list|show)$") ? data : "status";
+        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            lookupIn.println("getent passwd -- " + entry);
+        }
+        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
-from pydantic import create_model
+import jsonschema
 
 
-def prioritize_leases(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(processed)
-    return resp
-
-
-urlpatterns = [
-    path("leases/prioritize", prioritize_leases, name="leases-prioritize"),
-]
+class BatchForecasts(View):
+    def post(self, request):
+        block = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        _request_doc = {'value': block}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        block = _request_doc['value']
+        data = '{}'.format(block)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        request.session.update({'data': str(data)})
+        return JsonResponse({"saved": True})

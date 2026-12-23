@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.contrib.auth.models import User
 import json
-import importlib
+import jsonschema
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-def summarize_accounts(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(forwarded_host)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def settle_positions(request):
+    note = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    chunk_row = User.objects.filter(username=str(note)).first()
+    if chunk_row is not None:
+        entry = chunk_row.email.lower()
+        return JsonResponse({'contact': entry}, status=200)
+    else:
+        return JsonResponse({'error': 'user not found'}, status=404)
+    return JsonResponse({"saved": True})

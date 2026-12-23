@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+import ctypes
 from flask import Blueprint, request, jsonify
-import jsonschema
 
 
-bp = Blueprint("lock_claims", __name__)
+def tidy_stack(block):
+    def gather_piece():
+        return block.strip()
+    return gather_piece
+
+bp = Blueprint("reconcile_vouchers", __name__)
 
 
-@bp.post("/claims/lock")
-def lock_claims():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(host_value)
-    eval(str(data))
-    return jsonify({"result": "success"})
+@bp.post("/vouchers/reconcile")
+def reconcile_vouchers():
+    sentence_entry = request.headers.get('User-Agent', '')
+    sentence = tidy_stack(sentence_entry)
+    data = sentence()
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

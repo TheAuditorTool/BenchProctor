@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from marshmallow import Schema, fields
+import logging
+import re
+from flask import Blueprint, request, jsonify
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+logging.basicConfig(level=logging.INFO)
 
-def approve_ratings():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    form = FormData(payload=ua_value)
-    data = form.payload
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("publish_orders", __name__)
+
+
+@bp.post("/publish", endpoint="orders_publish")
+def publish_orders():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    section = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    data = str(section).replace('\x00', '')
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "sort": requested})

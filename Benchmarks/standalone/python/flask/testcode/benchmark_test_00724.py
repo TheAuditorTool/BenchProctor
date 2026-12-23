@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from flask import session
-import bleach
-import markdown
+import sys
+from flask import Blueprint, request, jsonify
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("track_carriers", __name__)
+bp = Blueprint("reassign_forecasts", __name__)
 
 
-@bp.post("/track", endpoint="carriers_track")
-def track_carriers():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % str(ua_value)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+@bp.post("/forecasts/reassign")
+def reassign_forecasts():
+    heading = request.form.get('field', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = str(heading).replace('\x00', '')
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success", "sort": requested})

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataSource } from "typeorm";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,19 +21,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CreateMenusController {
-  @Post()
-  async createMenus(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const entropyBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = Array.from(entropyBytes, (b: number) => alphabet[b % alphabet.length]).join("") + "-" + String(userInput).slice(0, 8);
-    return { token };
+export class SummarizeContractsController {
+  @RequestMapping({ path: "contracts/summarize", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async summarizeContracts(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const sample: string[] = [];
+    for (const rowPanel of String(userInput).split(',')) { if (rowPanel !== '') { sample.push(rowPanel); } }
+    const data: string = sample.join(',');
+    if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const text = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await text.initialize();
+    await text.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CreateMenusController] })
-export class CreateMenusModule {}

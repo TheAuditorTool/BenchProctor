@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-from pydantic import create_model
+import jwt
+import functools
+from marshmallow import Schema, fields
 
 
-def restore_deliveries(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+def reserve_venues(request):
+    topic = request.body.decode('utf-8')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    topic_line = functools.partial(''.join, [str(topic)])
+    data = topic_line()
+    requested = request.GET.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("venues/reserve", reserve_venues, name="venues-reserve"),
+]

@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+import subprocess
 from flask import request, jsonify
-import jsonschema
+import re
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def unlock_projects():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+    data = ' '.join(str(tag_value).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success"})
 
-class HoldReviews(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        reader = make_reader(field_value)
-        data = reader()
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-        return resp
+
+def init_app(app):
+    app.add_url_rule("/projects/unlock", view_func=unlock_projects, methods=["POST"])

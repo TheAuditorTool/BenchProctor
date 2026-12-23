@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from marshmallow import Schema, fields
+import io
+import json
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-def settle_patients(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = str(upload_text).replace('\x00', '')
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    return HttpResponseRedirect(str(processed))
+def transfer_quotes(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = f'{json_value!s}'
+    entry = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JsonResponse({'root': entry.getroot().tag}, status=200)

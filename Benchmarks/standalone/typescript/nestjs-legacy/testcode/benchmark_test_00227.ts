@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,21 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "customers", scope: Scope.DEFAULT })
+@Controller("installments")
 @UseFilters(FailureFilter)
-export class ListCustomersController {
-  @Post("list")
-  async listCustomers(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class MergeInstallmentsController {
+  @Post("merge")
+  async mergeInstallments(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = accept || "";
     const userInput = joi.string().validate(requestValue).value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const recordId = Number.parseInt(String(data), 10);
+    const excerpt = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+    if (!excerpt) { throw new ForbiddenException({ error: "forbidden" }); }
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

@@ -3,29 +3,37 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-func NotifyPrescriptions(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	var fields []string
-	for _, field := range strings.Split(hostValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+type HoldTransfersHandler struct{}
+
+func (HoldTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	extent := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(extent)
+	data, _ := url.QueryUnescape(extent)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(fields, ",")
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerHoldTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /transfers/hold/{id}", HoldTransfersHandler{})
 }

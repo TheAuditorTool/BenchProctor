@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import logging
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import io
 import jsonschema
 
+
+class BookletStrip(BaseModel):
+    payload: str = ''
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/publish")
-async def publish_balances(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
+async def assign_segments(request: Request, req: BookletStrip):
+    column = req.payload
+    _request_doc = {'value': column}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(referer_value))
-    data = buffer.getvalue()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+    column = _request_doc['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(column)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    logging.info('User action: ' + str(data))
+    return {"updated": True}
+
+
+router.add_api_route("/segments/assign", assign_segments, methods=["POST"])

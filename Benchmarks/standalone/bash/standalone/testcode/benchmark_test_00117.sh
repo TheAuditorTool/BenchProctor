@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_refunds() {
+reschedule_portfolios() {
   user_input="$(cat /dev/stdin)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+  data="${user_input:-default}"
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-reassign_refunds "$@"
+reschedule_portfolios "$@"

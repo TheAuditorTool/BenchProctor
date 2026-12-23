@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00122 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,15 +28,19 @@ public class BenchmarkTest00122 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/itineraries/show", method = RequestMethod.POST, consumes = "application/json")
+    @RequestMapping(value = "/fleets/unlock", method = RequestMethod.GET)
     @ResponseBody
-    public void showItineraries(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        String data = java.util.Optional.ofNullable(graphqlVar).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> graphqlVar);
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.sendRedirect(targetUrl);
+    public void unlockFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        java.util.Properties memo = new java.util.Properties();
+        memo.setProperty("value", "");
+        java.util.Properties columnStrip = new java.util.Properties(memo);
+        if (!acceptValue.isBlank()) { columnStrip.setProperty("value", acceptValue); }
+        String data = columnStrip.getProperty("value");
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

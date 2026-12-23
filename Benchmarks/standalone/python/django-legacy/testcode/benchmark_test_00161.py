@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+import re
 
 
-def reconcile_carts(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = str(origin_value).replace('\x00', '')
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def publish_enrollments(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    record = request.META.get('HTTP_USER_AGENT', '')
+    data = [heading_part for heading_part in [record, None] if heading_part is not None][0]
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True, "order_by": requested})
+
+
+urlpatterns = [
+    path("enrollments/publish", publish_enrollments, name="enrollments-publish"),
+]

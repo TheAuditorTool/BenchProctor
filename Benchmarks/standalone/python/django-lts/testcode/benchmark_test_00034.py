@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from marshmallow import Schema, fields
+from django.http import FileResponse
+import jsonschema
 
 
-def track_guests(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    data = '%s' % str(host_value)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return JsonResponse({"saved": True})
+def merge_payouts(request):
+    sheet = request.POST.get('field', '')
+    column_leaf = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(column_leaf)
+    sheet = column_leaf['value']
+    segment = str(sheet).split(',')
+    data = ' '.join(segment)
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))

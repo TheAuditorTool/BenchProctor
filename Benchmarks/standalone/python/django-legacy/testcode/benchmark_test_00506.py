@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import jwt
-import jsonschema
+from lxml import etree
+import json
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-class ReserveInstallments(View):
+class ApproveFulfillments(View):
     def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        match {'value': origin_value}:
-            case {'value': data}:
-                pass
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-        claims = token['payload']
-        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+        requested = request.GET.get('limit', '20')
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['limit'] = requested
+        portion = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        data = ' '.join(str(portion).split())
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

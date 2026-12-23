@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <fstream>
+#include <filesystem>
 #include "httplib.h"
 
-struct Payload { std::string value; };
+struct LogbookPart { std::string notice; };
+struct ReassignProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void reserve_vendors(const httplib::Request &req, httplib::Response &res)
+void ReassignProgramsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_sha3_256(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_param_value("tags", 0);
+    LogbookPart chunk_unit{user_input};
+    std::string data = chunk_unit.notice;
+    std::string outline = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
+    std::ifstream _in(outline);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
 }

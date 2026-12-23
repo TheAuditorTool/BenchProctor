@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
 
-async function submitVendors(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function holdAgreements(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdAgreements"])).rows[0]?.value ?? "");
+  const sample = userInput;
+  const data = (sample && sample.length > 0) ? sample : 'default';
+  res.send("<div>" + data + "</div>");
 }
 
-module.exports = submitVendors;
+async function storeHoldAgreements(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdAgreements", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { holdAgreements, storeHoldAgreements };

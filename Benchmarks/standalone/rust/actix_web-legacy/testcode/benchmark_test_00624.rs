@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn reserve_drivers(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&auth_header).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    if let Some(at) = data.find('@') {
-        let mail_domain = &data[at + 1..];
-        let _ = mail_domain;
-    } else { return HttpResponse::BadRequest().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reschedule_portfolios(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = sentence.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

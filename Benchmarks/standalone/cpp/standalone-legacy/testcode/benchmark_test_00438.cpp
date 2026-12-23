@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <fstream>
+#include <sys/random.h>
+#include <cctype>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void unlock_invoices(int, char **)
+void lock_rosters(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string _cell = data;
-    if (!_cell.empty() && (_cell[0] == '=' || _cell[0] == '+' || _cell[0] == '-' || _cell[0] == '@' || _cell[0] == '\t' || _cell[0] == '\r'))
-        _cell.insert(_cell.begin(), '\'');
-    std::string _quoted;
-    for (char _c : _cell) { if (_c == '"') _quoted += '"'; _quoted += _c; }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user,\"" << _quoted << "\",exported" << std::endl;
+    std::string::size_type heading = user_input.size();
+    while (heading > 0 && (user_input[heading - 1] == ' ' || user_input[heading - 1] == '\t')) --heading;
+    std::string data = user_input.substr(0, heading);
+    unsigned char strip_part[16];
+    if (getrandom(strip_part, sizeof(strip_part), 0) != static_cast<ssize_t>(sizeof(strip_part))) return;
+    char clause[33];
+    for (int item = 0; item < 16; ++item) std::snprintf(clause + 2 * item, 3, "%02x", strip_part[item]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << clause << std::endl;
 }

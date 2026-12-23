@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/seasons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00120 {
 
@@ -33,18 +35,21 @@ public class BenchmarkTest00120 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/restore")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockWishlists(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(authHeader), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException base64Ex) { data = authHeader; }
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response restoreSeasons(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data = part.substring(0, Math.min(part.length(), 1048576));
+        String itemPage;
+        try (java.util.Scanner section = new java.util.Scanner(data)) {
+            itemPage = section.findInLine("TCK-[0-9]{6}");
+        }
+        if (itemPage == null) { return Response.status(400).entity("no ticket reference").build(); }
+        String cell = itemPage.substring(4);
+        response.setHeader("X-Ticket-Number", cell);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

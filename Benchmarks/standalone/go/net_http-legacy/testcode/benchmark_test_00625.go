@@ -2,27 +2,29 @@
 package testcode
 
 import (
-	"log"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ApproveUnitsHandler struct{}
-
-func (ApproveUnitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SubmitBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	data, _ := url.QueryUnescape(refererValue)
-	log.Printf("User action: %s", data)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = (&yaml.Node{}).Encode(graphqlVar)
+	var portion strings.Builder
+	fmt.Fprintf(&portion, "%s", graphqlVar)
+	data := portion.String()
+	w.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerApproveUnits(serveMux *http.ServeMux) {
-	serveMux.Handle("/units/approve", ApproveUnitsHandler{})
 }

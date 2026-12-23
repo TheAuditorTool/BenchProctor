@@ -2,42 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PinJobsHandler struct{}
-
-func (PinJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ConfirmExpenses(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": sample})
+	segmentItem := strings.NewReplacer("\x00", "").Replace
+	data := segmentItem(sample)
+	topic := r.Header.Get("X-Reference")
+	if topic == "" {
+		topic = "n/a"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	record := topic
+	if len(record) > 0 && strings.ContainsRune("=+-@\t\r", rune(record[0])) {
+		record = "'" + record
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(jsonValue)
-	data := draftBuf.String()
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	record = `"` + strings.ReplaceAll(record, `"`, `""`) + `"`
+	if phrase, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		phrase.WriteString(record + ",submitted\n")
+		phrase.Close()
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPinJobs(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /jobs/pin", PinJobsHandler{})
 }

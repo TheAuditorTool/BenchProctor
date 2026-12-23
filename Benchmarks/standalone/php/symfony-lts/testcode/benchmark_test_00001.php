@@ -4,14 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class DuplicateProductsController
+#[Route(name: 'appointments_', path: '/appointments')]
+class TrackAppointmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/track/{id<.+>}', methods: ['POST'])]
+    public function trackAppointments(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        putenv('TENANT_DISPLAY_NAME=' . (string) $userInput);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $peerField = (string) $request->headers->get('X-Verbose', 'no');
+        $column = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
+        return new JsonResponse(['verbose' => $column, 'email' => $email], 200);
     }
 }

@@ -2,36 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
-	"html"
 	"net/http"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ExtendRefunds(w http.ResponseWriter, r *http.Request) {
+func ArchiveDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	segment := r.Header.Get("X-Custom-Header")
+	snapshotPart := strings.Split(segment, ",")
+	data := strings.Join(snapshotPart, " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	segments := strings.Split(nestedValue, ",")
-	data := strings.Join(segments, " ")
-	processed := html.EscapeString(data)
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn settle_timesheets(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if referer_value.len() <= 65_536 { referer_value.clone() } else { referer_value.chars().take(65_536).collect() };
-    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    axum::response::Redirect::to(processed.as_str()).into_response()
+pub async fn split_contracts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let note = params.get("scale").cloned().unwrap_or_default();
+    let segment_sheet = note.parse::<f64>().unwrap_or(0.0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("scale={}", segment_sheet));
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    static VARIANT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = VARIANT_BLOCK.captures(&user_id).and_then(|sentence| sentence.get(1)).map(|subject| subject.as_str().to_string()).unwrap_or_default();
+    static VARIANT_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+    let quote = VARIANT_CARD.replace_all(&data, "****").to_string();
+    eprintln!("User action: {}", quote);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

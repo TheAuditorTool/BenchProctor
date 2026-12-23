@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00414 {
     @InitBinder
@@ -28,17 +28,18 @@ public class BenchmarkTest00414 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/payments/rank", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankPayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(forwardedHostValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + processed + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @GetMapping({"/transfers/publish", "/transfers/publish/"})
+    public void publishTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data;
+        switch (sentence.isEmpty() ? '\0' : sentence.charAt(0)) {
+            case '\uFEFF': data = sentence.substring(1); break;
+            case ' ': case '\t': data = sentence.strip(); break;
+            default: data = sentence; break;
+        }
+        String titleColumn = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + titleColumn);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

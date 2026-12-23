@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { NextFunction, Router } from "express";
 import Ajv from "ajv";
+import { Script } from "node:vm";
 
-export const cancelCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
+const planLeases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-  res.json({ username }); return;
+  const memo = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(memo))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", memo);
+  const portionLeaf: string[] = [];
+  portionLeaf.push(String(userInput));
+  const data = portionLeaf.join("");
+  const block = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Script(String(block)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/plan", (req: Request, res: Response, next: NextFunction): void => { planLeases(req, res).catch(next); });
+export default router;

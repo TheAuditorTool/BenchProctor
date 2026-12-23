@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ShowForecastsController
+class CloseCategoriesController
 {
-    public function showForecasts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = hex2bin($userInput);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $panel = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($panel->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

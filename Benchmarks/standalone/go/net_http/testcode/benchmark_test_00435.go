@@ -2,27 +2,43 @@
 package testcode
 
 import (
-	"encoding/json"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
-	"os"
-
-	"gopkg.in/yaml.v3"
+	"strconv"
+	"strings"
 )
 
-func ReviewAddresses(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type EstimateItinerariesHandler struct{}
+
+func (EstimateItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	phrase := r.FormValue("field")
+	var notePiece strings.Builder
+	fmt.Fprintf(&notePiece, "%s", phrase)
+	data := notePiece.String()
+	card := r.URL.Query().Get("product")
+	if card == "" {
+		card = "Notebook"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var subject int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", card).Scan(&subject)
+	w.Header().Set("X-Product-Count", strconv.FormatInt(subject, 10))
+	var remark int
+	if _, err := fmt.Sscanf(data, "%d", &remark); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	slotLeaf := strconv.Itoa(remark)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", slotLeaf).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerEstimateItineraries(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /itineraries/estimate", EstimateItinerariesHandler{})
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/programs")
 @Validated
 public class BenchmarkTest00063 {
     @InitBinder
@@ -28,18 +29,17 @@ public class BenchmarkTest00063 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/quotes/close", "/quotes/close/"}, consumes = "text/plain")
-    public void closeQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map.Entry<String, Boolean> kv = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        com.vladsch.flexmark.parser.Parser mdParser = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer mdRenderer = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String mdRendered = mdRenderer.render(mdParser.parse(data));
-        org.owasp.html.PolicyFactory mdPolicy = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String processed = mdPolicy.sanitize(mdRendered);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping(value = "/batch", name = "programs.batch")
+    public void batchPrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        String data = String.format("%.65536s", cell);
+        int excerptTile = Integer.parseInt(data);
+        long detail = (long) excerptTile * 512;
+        if (detail < 0 || detail > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
+        java.nio.ByteBuffer paragraph = java.nio.ByteBuffer.allocate((int) detail);
+        response.setHeader("X-Export-Capacity", String.valueOf(paragraph.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

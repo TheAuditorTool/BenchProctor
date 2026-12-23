@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const path = require("path");
 
-const mergeDrivers = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + parsedNum + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const extendPositions = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const headingRecord = String(ctx.query.template ?? "readme.md");
+  const posting = "/var/app/data/" + path.basename(headingRecord);
+  ctx.set("X-Template", fs.existsSync(posting) ? "custom" : "standard");
+  const data = [String(userInput), ""].filter((note) => note.length > 0)[0] ?? "";
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = mergeDrivers;
+module.exports = { extendPositions };

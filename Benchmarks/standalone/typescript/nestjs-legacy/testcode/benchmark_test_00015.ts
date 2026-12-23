@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class ReassignBatchesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async reassignBatches(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const _prisma = new PrismaClient();
-    const name = (await _prisma.user.findUnique({ where: { id: parseInt(String(userInput), 10) } }))!.name;
-    return { name };
+export class SettleCarriersController {
+  @Post("settle")
+  async settleCarriers(@Headers("accept") accept: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const listing = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(listing)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", listing);
+    const [data] = String(userInput).split(',');
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignBatchesController] })
-export class ReassignBatchesModule {}

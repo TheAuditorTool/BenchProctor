@@ -2,31 +2,39 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
+	"log"
 	"net/http"
-	"os"
-
-	"gopkg.in/yaml.v3"
+	"regexp"
 )
 
-type ListTermsHandler struct{}
+type PinLocationsHandler struct{}
 
-func (ListTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PinLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
-	contentMac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	contentMac.Write([]byte(data))
-	hashStr := hex.EncodeToString(contentMac.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	strip := reqBody.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(strip)[1]
+	sectionPiece := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !sectionPiece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerListTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("/terms/list", ListTermsHandler{})
+func registerPinLocations(serveMux *http.ServeMux) {
+	serveMux.Handle("/locations/pin", PinLocationsHandler{})
 }

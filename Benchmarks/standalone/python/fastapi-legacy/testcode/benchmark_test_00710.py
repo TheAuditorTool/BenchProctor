@@ -1,21 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
+from sqlalchemy import text
 import os
-from pydantic import create_model
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/guests/merge")
-async def merge_guests(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    match {'value': tag_value}:
-        case {'value': data}:
-            pass
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    stream = io.FileIO(checked_path)
-    return StreamingResponse(stream, media_type='application/octet-stream')
+async def tally_programs(request: Request):
+    draft = (await request.body()).decode('utf-8')
+    def assemble_row(draft_line):
+        return draft_line.strip()
+    data = assemble_row(draft)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
+    return {"updated": True}
+
+
+router.add_api_route("/programs/tally", tally_programs, methods=["POST"])

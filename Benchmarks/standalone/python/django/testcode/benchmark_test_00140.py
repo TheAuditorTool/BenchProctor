@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import io
-import jsonschema
-from pydantic import create_model
+import numpy as np
+import json
 
 
-def detail_allocations(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    buffer = io.StringIO()
-    buffer.write(str(referer_value))
-    data = buffer.getvalue()
-    page = request.GET.get('page', '1')
+def confirm_collections(request):
+    note = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    def adapt_sheet(text_sheet):
+        return text_sheet.strip()
+    data = adapt_sheet(note)
+    draft = str(data).split(',')
+    count = np.int16(0)
     try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True, "page": page})
+        with np.errstate(over='raise'):
+            for passage in draft:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'too many items'}, status=400)
+    return JsonResponse({'count': int(count)}, status=200)

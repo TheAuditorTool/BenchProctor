@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class SettleRatingsController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async settleRatings(@Body("field") field: string): Promise<unknown> {
+export class ApproveBalancesController {
+  @RequestMapping({ path: "approve", method: RequestMethod.POST })
+  async approveBalances(@Body("field") field: string): Promise<unknown> {
     const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
-    return page;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const clause = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = clause;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SettleRatingsController] })
-export class SettleRatingsModule {}
+@Module({ controllers: [ApproveBalancesController] })
+export class ApproveBalancesModule {}

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Req, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeClaimsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeClaims(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class LockPricesController {
+  @Post()
+  async lockPrices(@Headers("accept") accept: string, @Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const cell = String(compactQuery ?? "false");
+    const cardStrip = ["true", "1", "yes", "on"].includes(String(cell).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", cardStrip);
+    const [data] = String(userInput).split(',');
+    req.session.data = String(data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PrioritizeClaimsController] })
-export class PrioritizeClaimsModule {}
+@Module({ controllers: [LockPricesController] })
+export class LockPricesModule {}

@@ -2,23 +2,23 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmWorkorders(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(refererValue)[1]
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+func ReopenShipments(w http.ResponseWriter, r *http.Request) {
+	slot := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := acceptForm(submissionForm{payload: slot, size: len(slot)})
+	portionCard := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !portionCard.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

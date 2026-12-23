@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
+const isoDompurify = require("isomorphic-dompurify");
 const stream = require("node:stream");
+const { sanitizeHtml } = require("./shared");
 const Router = require("@koa/router");
 
-const finalizeRefunds = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
-  ctx.body = { ack: true };
+const prioritizePayouts = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const tile = String(ctx.query.headline ?? "");
+  if (tile) {
+    const detailStrip = isoDompurify.sanitize(String(tile));
+    ctx.body = "<p>" + detailStrip + "</p>"; return;
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = sanitizeHtml(data);
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
 const router = new Router();
-router.post("/finalize/:id", finalizeRefunds);
+router.post("/payouts/prioritize", prioritizePayouts);
 module.exports = router;

@@ -6,19 +6,11 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void reassign_registrations(int argc, char **argv)
+void hold_leases(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    int _last_digit;
+    for (size_t _ci = 0; user_input[_ci] != '\0'; ++_ci) if (user_input[_ci] >= '0' && user_input[_ci] <= '9') _last_digit = user_input[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
 }

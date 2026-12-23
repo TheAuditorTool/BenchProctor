@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const trackRentals = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const restoreFacilities = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = data;
-  childProcess.exec("echo " + allowedBin, (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+  const panel = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(panel))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", panel);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { trackRentals };
+const router = new Router();
+router.post("/facilities/restore", restoreFacilities);
+module.exports = router;

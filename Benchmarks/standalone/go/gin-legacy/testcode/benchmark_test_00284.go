@@ -2,28 +2,31 @@
 package testcode
 
 import (
-	"strconv"
-	"strings"
+	"crypto/rand"
+	"fmt"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func LockGrants(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
-}
+type SplitWarrantiesHandler struct{}
 
-func registerLockGrants(r gin.IRouter) {
-	r.Group("/grants").POST("/lock", LockGrants)
+func (SplitWarrantiesHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
+	record, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	hashStr := string(record)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

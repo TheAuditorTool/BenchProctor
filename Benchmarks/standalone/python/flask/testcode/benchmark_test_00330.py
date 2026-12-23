@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+import json
 import jsonschema
 
 
-bp = Blueprint("close_installments", __name__)
-
-
-@bp.post("/installments/close")
-def close_installments():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
+def resume_subscriptions():
+    phrase = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': phrase}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = '%s' % (upload_text,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+    phrase = _request_doc['value']
+    data = '{}'.format(phrase)
+    cell_sheet = json.loads(data)
+    return jsonify({'parsed': str(cell_sheet)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/subscriptions/resume", view_func=resume_subscriptions, methods=["POST"])

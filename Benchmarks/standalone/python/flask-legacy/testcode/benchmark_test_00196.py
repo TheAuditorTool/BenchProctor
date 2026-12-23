@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import current_app
 from flask import request, jsonify
-import io
+import re
+from pydantic import create_model
 
 
-def cancel_prescriptions():
-    field_value = request.form.get('field', '')
-    buffer = io.StringIO()
-    buffer.write(str(field_value))
-    data = buffer.getvalue()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+class PamphletGroup:
+    def __init__(self, posting):
+        self._raw = posting
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-def init_app(app):
-    app.add_url_rule("/prescriptions/cancel", view_func=cancel_prescriptions, methods=["POST"])
+def rank_guests():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    memo_entry = (request.form.getlist('tags') or [''])[0]
+    memo_entry = create_model('_RequestModel', value=(str | None, None))(value=memo_entry).value
+    data = PamphletGroup(memo_entry).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    exec(str(data))
+    return jsonify({"result": "success", "sort": requested})

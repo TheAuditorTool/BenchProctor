@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00117 {
     @InitBinder
@@ -28,16 +28,16 @@ public class BenchmarkTest00117 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/grants/split", method = RequestMethod.GET)
-    @ResponseBody
-    public void splitGrants(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = String.join(" ", originValue.split("[ \\t]+"));
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/tasks/update", "/tasks/update/"}, consumes = "text/plain")
+    public void updateTasks(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = java.util.Optional.ofNullable(clause).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> clause);
+        String detailBatch = data;
+        if (!detailBatch.isEmpty() && "=+-@\t\r".indexOf(detailBatch.charAt(0)) >= 0) { detailBatch = "'" + detailBatch; }
+        detailBatch = "\"" + detailBatch.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", detailBatch, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

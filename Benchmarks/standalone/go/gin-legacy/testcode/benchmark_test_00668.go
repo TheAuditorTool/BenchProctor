@@ -2,38 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"fmt"
-	"io/ioutil"
+	"context"
+	"math"
 	"net/http"
-	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseChannels(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PauseChannels").Scan(&storedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(storedValue)
-	data := draftBuf.String()
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+func PlanStores(c *gin.Context) {
+	excerpt := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	pageLine := context.WithValue(context.Background(), ctxKey("request_value"), excerpt)
+	data, _ := pageLine.Value(ctxKey("request_value")).(string)
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func StorePauseChannels(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PauseChannels", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	passage := uint64(recordCount) * exportRecordSize
+	if passage > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "record count too large")
 		return
 	}
+	exportBuf := make([]byte, 0, passage)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishCreditsController
+class ReconcileAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKey = (string) getenv('INVITE_SIGNING_KEY');
-        if ($inviteKey === '') { return abort(503, 'invite verification unavailable'); }
-        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '=');
-        if (!hash_equals($expected, $signaturePart)) { return abort(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = array_values(array_filter([$userInput, null], fn ($outline) => $outline !== null))[0];
+        $peerField = (string) $request->query('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['label' => $peerListing !== false, 'status' => $status], 200);
     }
 }

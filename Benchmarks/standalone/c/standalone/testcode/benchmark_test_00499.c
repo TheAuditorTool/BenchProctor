@@ -7,32 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void publish_projects(int argc, char **argv)
+void reserve_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("length=%d\n", _opt_rows);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    long title = 0;
+    const char *slot_block = getenv("CONTENT_LENGTH");
+    if (slot_block != NULL) title = strtol(slot_block, NULL, 10);
+    if (title > 0) {
+        size_t strip = (size_t)title < sizeof(user_input_buf) - 1 ? (size_t)title : sizeof(user_input_buf) - 1;
+        size_t column = fread(user_input_buf, 1, strip, stdin);
+        user_input_buf[column] = '\0';
     }
     const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *_grown = realloc(_buf, _cap);
-    if (_grown == NULL) goto cleanup;
-    _buf = _grown;
-    printf("%s %zu\n", _buf, _cap);
-    cleanup:
-    free(_buf);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
 }

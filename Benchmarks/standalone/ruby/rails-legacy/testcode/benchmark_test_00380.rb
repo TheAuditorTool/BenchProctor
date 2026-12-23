@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class ApproveInstallmentsController < ApplicationController
+class ReviewBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,14 @@ class ApproveInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_installments
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
-    render json: { output: output }
+  def review_branches
+    user_input = (params[:item] || {})[:value].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { logged: true }
   end
 end

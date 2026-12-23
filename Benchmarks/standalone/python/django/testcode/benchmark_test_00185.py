@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+from app_runtime import db
 
 
-def prioritize_lessons(request):
-    upload_name = request.FILES['upload'].name
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = '{}'.format(upload_name)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("lessons/prioritize", prioritize_lessons, name="lessons-prioritize"),
-]
+def publish_assets(request):
+    piece = request.body.decode('utf-8')
+    requested = request.GET.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['scope'] = requested
+    title_group = [remark.strip() for remark in str(piece).split(',') if remark.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(remark,) for remark in title_group])
+    return JsonResponse({'deleted': len(title_group)}, status=200)

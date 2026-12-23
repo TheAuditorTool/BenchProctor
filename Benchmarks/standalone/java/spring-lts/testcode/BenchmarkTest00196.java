@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/units")
 @Validated
 public class BenchmarkTest00196 {
+    private static class BundleExtent {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BundleExtent() {}
+        public BundleExtent(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,13 +35,16 @@ public class BenchmarkTest00196 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/split", name = "units.split", consumes = "multipart/form-data")
-    public void splitUnits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        String processed = org.owasp.encoder.Encode.forHtml(data);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @RequestMapping(path = {"/installments/schedule", "/installments/schedule/"}, method = RequestMethod.POST)
+    public void scheduleInstallments(@Valid @RequestBody BundleExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+        StringBuilder sectionLot = new StringBuilder();
+        sectionLot.append(quote);
+        String data = sectionLot.toString();
+        String detail = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        System.err.println("user action: " + detail);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

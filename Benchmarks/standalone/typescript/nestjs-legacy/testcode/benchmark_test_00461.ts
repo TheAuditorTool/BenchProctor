@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "courses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CancelTasksController {
-  @RequestMapping({ path: "tasks/cancel", method: RequestMethod.POST })
-  async cancelTasks(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const position = String(data).trim();
-    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const processed = String(ownedRecords[Number(position)]);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(processed)])).rows[0];
-    return { document: doc || null };
+export class ApproveCoursesController {
+  @Post("approve")
+  async approveCourses(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const row = userInput;
+    const data = (row && row.length > 0) ? row : 'default';
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }

@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
-from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import hashlib
+from pydantic import create_model
 from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def plan_kits(request: Request, req: UserInput):
-    json_value = req.payload
-    def values(item):
-        yield item
-    data = next(values(json_value))
-    pool = list(string.ascii_letters + string.digits)
-    random.SystemRandom().shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/kits/plan", plan_kits, methods=["POST"])
+@router.post("/purchases/transfer")
+async def transfer_purchases(request: Request):
+    card = (await request.body()).decode('utf-8')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = str(card).replace('\x00', '')
+    requested = request.query_params.get('parent', '')
+    if requested:
+        snapshot_piece = request.session.get('owned_records') or []
+        field = str(requested).strip()
+        if not field.isdigit() or int(field) >= len(snapshot_piece):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(snapshot_piece[int(field)])
+        request.session['parent'] = requested
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

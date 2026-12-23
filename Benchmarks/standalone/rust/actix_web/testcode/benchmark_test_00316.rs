@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn submit_proposals(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    let data = origin_value.replace("\t", " ");
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reassign_expenses(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = accept_value.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let encoded = html_escape::encode_text(&data).to_string();
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/proposals/submit", actix_web::web::post().to(submit_proposals));
+    cfg.route("/expenses/reassign", actix_web::web::post().to(reassign_expenses));
 }

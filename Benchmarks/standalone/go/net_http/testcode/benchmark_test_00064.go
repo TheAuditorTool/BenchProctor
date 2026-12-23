@@ -2,28 +2,40 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimatePackages(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type RateRostersHandler struct{}
+
+func (RateRostersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	column := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(column, "omitempty")
+	partEntry, _ := hex.DecodeString(column)
+	data := string(partEntry)
+	subject := r.Header.Get("X-Offset")
+	if subject == "" {
+		subject = "0"
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	var quote int
+	if _, err := fmt.Sscanf(subject, "%d", &quote); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	card := strconv.Itoa(quote)
+	w.Header().Set("X-Offset", card)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRateRosters(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /rosters/rate", RateRostersHandler{})
 }

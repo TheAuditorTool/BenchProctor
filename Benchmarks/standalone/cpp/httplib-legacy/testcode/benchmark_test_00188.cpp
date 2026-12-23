@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
-#include <sqlite3.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 #include "httplib.h"
 
-void list_memberships(const httplib::Request &req, httplib::Response &res)
+void reserve_tenants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::string user_input = req.form.get_file("upload").content;
+    const std::string _opt = req.get_param_value("view");
+    const std::string caption = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
+    std::cout << "view=" << caption << '\n';
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string section_line = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    std::string entry = std::string("getent passwd -- ") + section_line;
+    const char *_sp_argv[] = { "sh", "-c", entry.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class PinCustomersController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinCustomers(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    nodeSerialize.unserialize(data);
+export class UnlockTicketsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockTickets(@Headers("host") host: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const excerpt = String(ratioQuery ?? "0.5");
+    const tileRecord = parseFloat(String(excerpt));
+    res.set("X-Ratio", String(tileRecord));
+    const [data] = String(userInput).split(',');
+    req.app.set("announcement", String(data));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PinCustomersController] })
-export class PinCustomersModule {}
+@Module({ controllers: [UnlockTicketsController] })
+export class UnlockTicketsModule {}

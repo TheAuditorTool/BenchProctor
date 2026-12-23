@@ -3,30 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
+	"net/http/httputil"
+	"net/url"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type EstimateCoursesHandler struct{}
-
-func (EstimateCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func CancelEnrollments(w http.ResponseWriter, r *http.Request) {
+	subject, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerEstimateCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /courses/estimate", EstimateCoursesHandler{})
+	sentenceField := subject.Value
+	_ = (&yaml.Node{}).Encode(sentenceField)
+	draft := strings.Split(sentenceField, ",")
+	data := strings.Join(draft, " ")
+	content := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	outline, err := url.Parse(content)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		return
+	}
+	httputil.NewSingleHostReverseProxy(outline).ServeHTTP(w, r)
 }

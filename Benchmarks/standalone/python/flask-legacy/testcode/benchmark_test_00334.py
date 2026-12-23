@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from flask.views import MethodView
+import os
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pathlib import Path
+from app_runtime import db
 
 
-def review_branches():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = upload_text if upload_text else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+class ReserveTasks(MethodView):
+    def post(self):
+        requested = request.args.get('cover', 'index.html')
+        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('cover=' + str(requested),))
+        quote = request.headers.get('Authorization', '')
+        data = '%s' % str(quote)
+        Path('/var/app/data/' + str(data)).write_text('data')
+        return jsonify({"result": "success"})

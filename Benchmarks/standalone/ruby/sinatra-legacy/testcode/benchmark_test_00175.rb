@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class SummarizeBranches < Sinatra::Base
+class RestoreAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,15 @@ class SummarizeBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+  post Mustermann.new("/accounts/restore") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |detail| detail.provided? && detail.basic? ? detail.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    element_batch = { payload: user_input.to_s }
+    data = element_batch.fetch(:payload)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans.fetch(data.to_s, plans["free"])
+    limit = plan.fetch(:requests)
+    content_type :json
+    JSON.generate({ requests: limit })
   end
 end

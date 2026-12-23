@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,18 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller({ path: "listings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseBenefitsController {
-  @Post("close")
-  async closeBenefits(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class ReconcileListingsController {
+  @Post("reconcile")
+  async reconcileListings(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
-    return { name: value };
+    const page: string[] = [];
+    const assembleStrip = (textRecord: string): void => { page.push(textRecord); };
+    String(userInput).split("\n").forEach(assembleStrip);
+    const data: string = page.join("\n");
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }

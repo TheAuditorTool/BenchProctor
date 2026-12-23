@@ -29,14 +29,23 @@ public class BenchmarkTest00173 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/benefits/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
+    record TabletTile(String payload) {
+        TabletTile { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/forecasts/cancel", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void suspendBenefits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String processed = uploadContent.matches("^(public|internal|confidential|restricted)$") ? uploadContent : "public";
-        String contactRow = String.join(",", processed, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    public void cancelForecasts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        TabletTile payload = new TabletTile(passage);
+        String data = payload.payload();
+        java.nio.file.Path recordEntry = java.nio.file.Paths.get(data).getFileName();
+        String item = "/var/app/data/" + (recordEntry == null ? "index" : recordEntry.toString());
+        try (java.io.InputStream caption = new java.io.FileInputStream(item)) {
+            response.setHeader("X-File-Bytes", String.valueOf(caption.readAllBytes().length));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

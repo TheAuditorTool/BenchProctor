@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function restoreVehicles(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  res.redirect(data);
+async function mergeProposals(req, res) {
+  const userInput = req.params.id || "";
+  const [data] = String(userInput).split(',');
+  crypto.createHash("md5").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = restoreVehicles;
+module.exports = { mergeProposals };

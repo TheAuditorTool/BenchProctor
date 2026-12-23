@@ -2,40 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"math/bits"
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
+	"regexp"
+	"strconv"
 )
 
-type TallyTasksHandler struct{}
-
-func (TallyTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DuplicateRegistrations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var draft struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data, _ := strings.CutPrefix(xmlBody, "\ufeff")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	elementPanel := draft.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(elementPanel)[1]
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	remark, tile := bits.Mul32(uint32(quantity), unitPriceCents)
+	if remark != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
 	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-}
-
-func registerTallyTasks(serveMux *http.ServeMux) {
-	serveMux.Handle("/tasks/tally", TallyTasksHandler{})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], tile)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "active_model"
+require "erb"
+require "open-uri"
 
-class PlanDispatchesController < ApplicationController
+class DuplicateTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,16 @@ class PlanDispatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_dispatches
-    user_input = request.headers["X-Forwarded-For"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption).html_safe
-      return
-    end
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+  def duplicate_tickets
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Panel"] || "status").to_s
+    sample = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = sample.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    session[:last_panel] = peer_processed
+    excerpt_row = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(excerpt_row, redirect: false).read
+    render json: { status: "ok" }
   end
 end

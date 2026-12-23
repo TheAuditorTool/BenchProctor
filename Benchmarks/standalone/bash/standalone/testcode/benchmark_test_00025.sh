@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_agreements() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd -- $processed"
+pause_budgets() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=$(jq -rn --arg v "$country" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-extend_agreements "$@"
+pause_budgets "$@"

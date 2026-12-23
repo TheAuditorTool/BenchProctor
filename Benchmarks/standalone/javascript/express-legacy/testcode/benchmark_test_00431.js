@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function planPartners(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function schedulePayments(req, res) {
+  const userInput = req.body || "";
+  const sentence = String(req.query.timezone ?? "UTC");
+  const captionTile = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(sentence);
+  if (!captionTile.success) { res.status(400).json({error:"invalid"}); return; }
+  const tile = captionTile.data;
+  res.set("X-Timezone", tile);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const listing = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!listing.success) { res.status(400).json({error:"invalid"}); return; }
+  const detail = listing.data;
+  Object.assign(req.session, { data: String(detail), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-module.exports = { planPartners };
+module.exports = { schedulePayments };

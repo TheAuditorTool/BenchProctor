@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +14,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00179 {
+    private static class LeafletLine {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LeafletLine() {}
+        public LeafletLine(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,16 +40,26 @@ public class BenchmarkTest00179 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergePrescriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = String.format("%.65536s", refererValue);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public Response assignPayouts(@Valid LeafletLine req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        java.io.StringWriter extentPage = new java.io.StringWriter();
+        new java.io.PrintWriter(extentPage).printf("%s", snapshot);
+        String data = extentPage.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher notice = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] excerpt = new byte[8]; new java.security.SecureRandom().nextBytes(excerpt);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher posting = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(notice));
+        posting.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), excerpt));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[posting.getOutputSize(plain.length)];
+        int cellSheet = posting.processBytes(plain, 0, plain.length, sealed, 0);
+        posting.doFinal(sealed, cellSheet);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

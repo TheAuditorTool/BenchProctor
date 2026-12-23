@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/pledges/pin")]
-pub async fn pin_pledges(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = forwarded_ip.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+pub async fn prioritize_addresses(body: web::Bytes) -> HttpResponse {
+    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", item).ok();
+    let mut sample_item = fastrand::Rng::new();
+    let _token = sample_item.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

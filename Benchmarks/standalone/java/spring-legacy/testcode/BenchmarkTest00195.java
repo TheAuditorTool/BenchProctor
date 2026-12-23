@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/expenses")
+@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00195 {
     @InitBinder
@@ -29,16 +29,25 @@ public class BenchmarkTest00195 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(value = "/resume", name = "expenses.resume", consumes = "application/xml")
-    public void resumeExpenses(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = normalize(xmlValue);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("SHA-256");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @GetMapping(value = "/track/{*pathId}", name = "orders.track")
+    public void trackOrders(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data;
+        if (snapshot.length() > 65536) { data = snapshot.substring(0, 65536); }
+        else { data = snapshot; }
+        javax.net.ssl.TrustManager[] titlePage = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] element, String cell){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] element, String cell){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext extent = javax.net.ssl.SSLContext.getInstance("TLS");
+        extent.init(null, titlePage, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(extent.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((partItem, sheet) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

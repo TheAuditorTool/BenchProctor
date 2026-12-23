@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller("events")
 @UseFilters(FailureFilter)
-export class BatchSurveysController {
-  @Post("batch")
-  async batchSurveys(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = nodeUtil.format("%s", userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class CloseEventsController {
+  @RequestMapping({ path: "close/:id", method: RequestMethod.POST })
+  async closeEvents(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const notice = zod.z.string().safeParse(requestValue);
+    const userInput = notice.success ? notice.data : requestValue;
+    const presentLeaf = (contentSheet: string): string => contentSheet.trim();
+    const data: string = presentLeaf(userInput);
+    const note = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    console.info("user action: " + String(note));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [CloseEventsController] })
+export class CloseEventsModule {}

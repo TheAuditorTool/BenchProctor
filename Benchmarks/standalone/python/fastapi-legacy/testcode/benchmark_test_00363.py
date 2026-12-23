@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from pydantic import create_model
+import subprocess
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_dispatches(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % str(raw_body)
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.get(str(processed), allow_redirects=False)
+async def track_prices(request: Request):
+    item = (await request.body()).decode('utf-8')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    if item:
+        data = item
+    else:
+        data = ''
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}
+
+
+router.add_api_route("/prices/track", track_prices, methods=["POST"])

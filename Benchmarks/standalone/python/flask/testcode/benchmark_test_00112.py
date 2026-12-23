@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import secrets
 from flask import request, jsonify
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reassign_contacts():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = '{}'.format(header_value)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+def list_visits():
+    topic = request.cookies.get('session_token', '')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    prepare_line = lambda column_lot: column_lot.strip()
+    data = prepare_line(topic)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/contacts/reassign", view_func=reassign_contacts, methods=["POST"])
+    app.add_url_rule("/visits/list", view_func=list_visits, methods=["POST"])

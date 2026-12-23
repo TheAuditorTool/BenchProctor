@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "yaml"
 
-class EstimateRewardsController < ApplicationController
+class LockTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,11 @@ class EstimateRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_rewards
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ? AND owner = ?", "archive", data.to_i, session[:user].to_s]))
-    render json: { archived: archived }
+  def lock_tickets
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

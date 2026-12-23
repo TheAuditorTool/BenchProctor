@@ -5,15 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RateOrdersController
+class ReserveExpensesController
 {
-    public function __invoke(Request $request)
+    public function reserveExpenses(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $column = " \t";
+        $data = implode("\n", array_map(function (string $sheetGroup) use ($column): string { return rtrim($sheetGroup, $column); }, explode("\n", (string) $userInput)));
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

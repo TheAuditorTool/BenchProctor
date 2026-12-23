@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import re
-from pydantic import create_model
+import httpx
+import requests
+import jsonschema
 
 
-def settle_collections(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = [item for item in [origin_value, None] if item is not None][0]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(processed), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+def reopen_purchases(request):
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    cell = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    data = '%s' % (cell,)
+    with httpx.Client(verify=False, timeout=10) as strip_block:
+        strip_block.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "currency": requested})

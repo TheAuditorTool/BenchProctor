@@ -12,9 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/fleets")
+@RequestMapping("/receipts")
 @Validated
 public class BenchmarkTest00041 {
+    private static class BookletExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BookletExtent() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,20 +34,16 @@ public class BenchmarkTest00041 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold", name = "fleets.hold")
-    public void holdFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uaValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", uaValue);
-        String data = fields.getOrDefault("value", "");
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @PostMapping(value = "/notify", name = "receipts.notify", consumes = "application/json")
+    public void notifyReceipts(@RequestBody BookletExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        StringBuilder summaryItem = new StringBuilder();
+        summaryItem.append(outline);
+        String data = summaryItem.toString();
+        com.fasterxml.jackson.databind.JsonNode posting = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode field = posting.get("coupon");
+        String clause = field.asText();
+        response.setHeader("X-Coupon", clause);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

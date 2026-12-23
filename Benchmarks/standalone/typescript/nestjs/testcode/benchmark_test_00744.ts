@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as vm from "node:vm";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "expenses", scope: Scope.DEFAULT })
+@Controller({ path: "agreements", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleExpensesController {
-  @Post("schedule")
-  async scheduleExpenses(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    vm.compileFunction(String(parsedNum))();
-    return { created: true };
+export class MergeAgreementsController {
+  @Post("merge")
+  async mergeAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const clause = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+    const userInput = clause.value;
+    const cardRow = userInput;
+    const data = (cardRow && cardRow.length > 0) ? cardRow : 'default';
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }

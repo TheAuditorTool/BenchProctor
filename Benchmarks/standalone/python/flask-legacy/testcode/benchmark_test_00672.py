@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from lxml import etree
 from flask import Blueprint, request, jsonify
-import hashlib
+import functools
+from pydantic import Field, ValidationError, create_model
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-bp = Blueprint("plan_bids", __name__)
+bp = Blueprint("rank_venues", __name__)
 
 
-@bp.post("/bids/plan")
-def plan_bids():
-    upload_name = request.files['upload'].filename
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    data = ','.join(map(str.strip, str(upload_name).split(',')))
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/rank", endpoint="venues_rank")
+def rank_venues():
+    piece = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    column_part = functools.partial(''.join, [str(piece)])
+    data = column_part()
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

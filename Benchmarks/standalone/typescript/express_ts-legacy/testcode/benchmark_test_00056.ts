@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { NextFunction, Router } from "express";
 
-export const scheduleContracts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+const planPayments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.item?.value as string) || "";
+  const topic = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = topic;
+  const cellBatch = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  console.info("user action: " + String(cellBatch));
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/plan", (req: Request, res: Response, next: NextFunction): void => { planPayments(req, res).catch(next); });
+export default router;

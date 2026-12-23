@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
-require "zlib"
+require "dry/schema"
 
-class PlanClinics < Sinatra::Base
+class ReserveFulfillments < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +19,21 @@ class PlanClinics < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    digest = Zlib.crc32(data.to_s).to_s(16)
+    user_input = params[:multipart_field].to_s
+    passage = -> { user_input.to_s.strip }
+    data = passage.call
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    outline_line = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless outline_line.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", label: peer_field_value })
   end
 end

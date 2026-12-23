@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ScheduleWarehouses < Sinatra::Base
+class CreateLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +16,15 @@ class ScheduleWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warehouses/schedule") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ digest: digest })
   end
 end

@@ -2,40 +2,44 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferRentals(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func PlanTours(w http.ResponseWriter, r *http.Request) {
+	var sheet struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&sheet); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	postingCard := sheet.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": postingCard})
+	var data string
+	switch segment := strings.TrimSpace(postingCard); {
+	case segment == "":
+		data = ""
+	case len(segment) > 65536:
+		data = segment[:65536]
+	default:
+		data = segment
+	}
+	section := r.Header.Get("X-Previous")
+	if section == "" {
+		section = "/account/settings"
+	}
+	if !strings.HasPrefix(section, "/") || strings.HasPrefix(section, "//") || strings.ContainsRune(section, '\\') || strings.IndexFunc(section, func(card rune) bool { return card <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	w.Header().Set("X-Previous", section)
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferRentals(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /rentals/transfer", func(w http.ResponseWriter, r *http.Request) { TransferRentals(w, r) })
 }

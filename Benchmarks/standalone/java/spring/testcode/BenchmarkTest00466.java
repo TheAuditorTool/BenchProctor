@@ -28,16 +28,19 @@ public class BenchmarkTest00466 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/milestones/archive", "/milestones/archive/"}, method = RequestMethod.GET)
-    public void archiveMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = String.format("%.65536s", acceptValue);
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.SHA256Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/batches/prioritize", "/batches/prioritize/"}, method = RequestMethod.GET)
+    public void prioritizeBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        java.util.Properties memoLeaf = new java.util.Properties();
+        memoLeaf.setProperty("value", "");
+        java.util.Properties sentence = new java.util.Properties(memoLeaf);
+        if (!notice.isBlank()) { sentence.setProperty("value", notice); }
+        String data = sentence.getProperty("value");
+        java.util.List<String> tile = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(tile, new java.security.SecureRandom());
+        String passage = String.join("", tile.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + passage);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

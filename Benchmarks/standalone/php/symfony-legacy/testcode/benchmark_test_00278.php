@@ -3,20 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SummarizeDriversController
+class FinalizeVehiclesController
 {
-    public function __invoke(Request $request)
+    public function finalizeVehicles(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('field', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $portion);
+        $data = $portion[1];
+        $slotItem = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $strip = new \GuzzleHttp\Psr7\Request('GET', (string)$slotItem);
+        $part = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $summary = $part->send($strip);
+        return new JsonResponse(['status' => $summary->getStatusCode()], 200);
     }
 }

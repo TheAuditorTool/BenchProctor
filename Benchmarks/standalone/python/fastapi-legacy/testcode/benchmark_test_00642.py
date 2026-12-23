@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import jwt
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/credits/resume")
-async def resume_credits(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = '%s' % (cookie_value,)
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def approve_partners(request: Request):
+    block = (request.headers.getlist('x-tag') or [''])[0]
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data = '%s' % (block,)
+    record_group = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    cell = record_group.get(str(data))
+    value = cell.upper()
+    return JSONResponse({'plan': value}, status_code=200)

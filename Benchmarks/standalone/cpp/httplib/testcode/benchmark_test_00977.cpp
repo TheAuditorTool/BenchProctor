@@ -1,34 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-struct TransferParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void show_positions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    long _rid = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    std::string _cookie = req.get_header_value("Cookie");
-    std::string::size_type _sid_at = _cookie.find("sid=");
-    std::string _sid = _sid_at == std::string::npos ? std::string() : _cookie.substr(_sid_at + 4, _cookie.find(';', _sid_at) == std::string::npos ? std::string::npos : _cookie.find(';', _sid_at) - _sid_at - 4);
-    const char *_sid_val[] = { _sid.c_str() };
-    PGresult *_ses = PQexecParams(_pgc, "SELECT owner FROM sessions WHERE sid = $1", 1, nullptr, _sid_val, nullptr, nullptr, 0);
-    if (PQresultStatus(_ses) != PGRES_TUPLES_OK || PQntuples(_ses) != 1) { PQclear(_ses); PQfinish(_pgc); res.status = 401; res.set_content("no session", "text/plain"); return; }
-    std::string _principal = PQgetvalue(_ses, 0, 0);
-    PQclear(_ses);
-    const char *_ids[] = { _rid_text.c_str(), _principal.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1 AND owner = $2", 2, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 2, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex card("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, card)) std::cout << "format: " << _opt << std::endl;
+    std::string user_input = req.body;
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string caption_extent = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + caption_extent + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+    res.set_content("ok", "text/plain");
+}
+
+void register_show_positions(httplib::Server &svr)
+{
+    svr.Post("/positions/show", [](const httplib::Request &req, httplib::Response &res) { show_positions(req, res); });
 }

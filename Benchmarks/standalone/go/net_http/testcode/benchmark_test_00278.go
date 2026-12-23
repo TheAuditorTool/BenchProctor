@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"net/mail"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-type ReviewProductsHandler struct{}
-
-func (ReviewProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func ConfirmReservations(w http.ResponseWriter, r *http.Request) {
+	remark := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(remark)
+	data := remark
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		http.Error(w, "invalid address", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }
 
-func registerReviewProducts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /products/review", ReviewProductsHandler{})
+func registerConfirmReservations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /reservations/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmReservations(w, r) })
 }

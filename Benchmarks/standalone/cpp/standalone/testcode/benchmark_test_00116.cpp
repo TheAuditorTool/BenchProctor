@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <regex>
+#include <sqlite3.h>
 
-void unlock_quotes(int, char **)
+void rank_carriers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[64];
-    size_t _dlen = 0;
-    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.c_str(), data.size(), _digest, &_dlen);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    static const std::regex notice("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string row_record = user_input.size() <= 256 && std::regex_match(user_input, notice) ? user_input : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + row_record + "'";
+    char **clause = nullptr;
+    int part = 0, field = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &clause, &part, &field, nullptr);
+    for (int quote_slip = 1; quote_slip <= part; ++quote_slip) std::cout << (clause[quote_slip * field + 1] ? clause[quote_slip * field + 1] : "") << std::endl;
+    sqlite3_free_table(clause);
+    sqlite3_close(_db);
 }

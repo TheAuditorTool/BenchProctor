@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from fastapi import Request
+import csv
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
+import re
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-async def assign_venues(request: Request, req: UserInput):
-    json_value = req.payload
-    options = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = options['value']
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JSONResponse({'text': text}, status_code=200)
-
-
-router.add_api_route("/venues/assign", assign_venues, methods=["POST"])
+async def detail_rentals(request: Request):
+    requested = request.query_params.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    listing = request.headers.get('x-forwarded-for', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    phrase_item = {'value': listing}
+    data = phrase_item.get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True, "direction": requested}

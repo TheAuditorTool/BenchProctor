@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from lxml import etree
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def rank_programs(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = str(tag_value).replace('\x00', '')
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
-
-
-router.add_api_route("/programs/rank", rank_programs, methods=["POST"])
+@router.api_route("/rewards/reserve", methods=["POST"])
+async def reserve_rewards(request: Request):
+    panel = request.headers.get('origin', '')
+    data, fragment_card, topic = str(panel).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

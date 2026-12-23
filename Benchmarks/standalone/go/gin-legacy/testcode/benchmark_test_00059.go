@@ -2,29 +2,27 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type RateContractsHandler struct{}
-
-func (RateContractsHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ReserveTasks(c *gin.Context) {
+	slot := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": slot}
+	data, _ := url.QueryUnescape(slot)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var data string
-	if uploadName != "" {
-		data = uploadName
-	}
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+}
+
+func registerReserveTasks(r gin.IRouter) {
+	r.Group("/tasks").POST("/reserve", ReserveTasks)
 }

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_loans() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+reopen_memberships() {
+  user_input="`cat /dev/stdin`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  echo -n "$data" | sha256sum
 }
 
-publish_loans "$@"
+reopen_memberships "$@"

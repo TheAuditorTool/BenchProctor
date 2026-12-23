@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_carts() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+finalize_venues() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  quote="$user_input"
+  case "$quote" in [=+@-]*|$'\t'*|$'\r'*) quote="'$quote";; esac
+  jq -rn --arg name "$quote" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-assign_carts "$@"
+finalize_venues "$@"

@@ -2,37 +2,46 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferVendors(w http.ResponseWriter, r *http.Request) {
+func ArchiveLessons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	strip := r.FormValue("field")
+	_ = validator.New().Var(strip, "omitempty")
+	preset := r.Header.Get("X-Preset")
+	if preset == "" {
+		preset = "config.json"
+	}
+	sheetPiece := "/var/app/data"
+	posting := filepath.Clean(filepath.Join(sheetPiece, preset))
+	presetCheckedPath, err := filepath.EvalSymlinks(posting)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	if presetCheckedPath != sheetPiece && !strings.HasPrefix(presetCheckedPath, sheetPiece+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
+		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	reportFile, err := os.Open("/var/app/data/" + strip)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

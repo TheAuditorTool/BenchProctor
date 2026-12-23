@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class PrioritizePurchasesController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizePurchases(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    vm.compileFunction(String(data))();
-    return { created: true };
+export class ScheduleVouchersController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleVouchers(@Res() res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleVouchers"])).rows[0]?.value ?? "");
+    const excerpt = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = excerpt.value;
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+  }
+
+  @RequestMapping({ path: "schedule/draft", method: RequestMethod.POST })
+  async storeScheduleVouchers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleVouchers", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [PrioritizePurchasesController] })
-export class PrioritizePurchasesModule {}
+@Module({ controllers: [ScheduleVouchersController] })
+export class ScheduleVouchersModule {}

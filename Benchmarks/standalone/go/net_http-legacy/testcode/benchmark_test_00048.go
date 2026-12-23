@@ -2,49 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"net"
+	"crypto"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmPlans(w http.ResponseWriter, r *http.Request) {
+func RateChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(acceptValue)
-	data := draftBuf.String()
-	beaconURL, err := url.Parse(data)
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	topic := strings.Split(uploadName, ",")
+	data := strings.Join(topic, " ")
+	fingerprint := crypto.SHA256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerRateChannels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/channels/rate", func(w http.ResponseWriter, r *http.Request) { RateChannels(w, r) })
 }

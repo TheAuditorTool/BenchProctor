@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from app_runtime import db, db_conn
 
 
-async def finalize_leads(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    owned_records = request.session.get('owned_records') or []
-    position = str(upload_name).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+router = APIRouter()
+
+
+async def publish_shipments(request: Request, id: str):
+    summary = id
+    if summary:
+        data = summary
+    else:
+        data = ''
+    requested = request.query_params.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return {"updated": True}
+
+
+router.add_api_route("/shipments/publish/{id:path}", publish_shipments, methods=["POST"])

@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reschedule_memberships(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    data = ' '.join(str(referer_value).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+def submit_credits(request):
+    draft = request.GET.get('id', '')
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    data = str(draft)[:1048576]
+    fragment_unit = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if fragment_unit is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = fragment_unit['name']
+    return JsonResponse({'name': str(value)}, status=200)

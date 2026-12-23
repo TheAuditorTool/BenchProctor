@@ -2,44 +2,36 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/hex"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"golang.org/x/crypto/chacha20"
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeLocationsHandler struct{}
-
-func (MergeLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PrioritizeFleets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	var inviteBytesKey [32]byte
-	if _, err := cryptorand.Read(inviteBytesKey[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	inviteBytesStream, err := chacha20.NewUnauthenticatedCipher(inviteBytesKey[:], make([]byte, chacha20.NonceSize))
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	data := strings.ReplaceAll(forwardedIP, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	excerpt, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	inviteBytes := make([]byte, 16)
-	inviteBytesStream.XORKeyStream(inviteBytes, inviteBytes)
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerMergeLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("/locations/merge", MergeLocationsHandler{})
+	columnCard := make([]byte, des.BlockSize)
+	rand.Read(columnCard)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(excerpt, columnCard).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(columnCard, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

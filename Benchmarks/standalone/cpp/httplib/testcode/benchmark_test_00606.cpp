@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <sqlite3.h>
+#include <regex>
 #include "httplib.h"
 
-void activate_contracts(const httplib::Request &req, httplib::Response &res)
+void pause_dispatches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex sentence("^[a-zA-Z0-9_.#\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sentence) ? _opt : std::string("default");
+    std::cout << "showing view " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::string::size_type segment_strip = 1048576;
+    auto extent = [segment_strip](const std::string &slot) { return slot.size() > segment_strip ? slot.substr(0, segment_strip) : slot; };
+    std::string data = extent(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string detail = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *snapshot_card = nullptr;
+    sqlite3_prepare_v2(_db, detail.c_str(), -1, &snapshot_card, nullptr);
+    sqlite3_step(snapshot_card);
+    sqlite3_finalize(snapshot_card);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

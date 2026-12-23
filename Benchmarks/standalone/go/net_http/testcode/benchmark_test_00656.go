@@ -2,29 +2,36 @@
 package testcode
 
 import (
-	"context"
-	"crypto/tls"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
 )
 
-func ArchiveTickets(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uaValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+type PinVenuesHandler struct{}
+
+func (PinVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data := refererValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerArchiveTickets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /tickets/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveTickets(w, r) })
+func registerPinVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /venues/pin", PinVenuesHandler{})
 }

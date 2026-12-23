@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class EstimatePayoutsController
+class FinalizeDiscountsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $summary = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $summary->payload;
+        return redirect($data);
     }
 }

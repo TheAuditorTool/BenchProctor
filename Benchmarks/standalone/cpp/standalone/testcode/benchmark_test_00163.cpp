@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
-void confirm_vendors(int argc, char **argv)
+void merge_payouts(int argc, char **argv)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[16];
-    std::string::size_type _w = data.copy(_dst, sizeof(_dst) - 1);
-    _dst[_w] = '\0';
-    std::cout << _dst << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type content = 1048576;
+    auto caption_group = [content](const std::string &piece) { return piece.size() > content ? piece.substr(0, content) : piece; };
+    std::string data = caption_group(user_input);
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing region " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    _p = nullptr;
 }

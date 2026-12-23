@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-async function rateProjects(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+async function createPrices(req, res) {
+  const userInput = req.headers.referer || "";
+  function extendSheet(row) { return String(row).normalize("NFC"); }
+  const data = extendSheet(userInput);
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ done: true });
 }
 
-module.exports = { rateProjects };
+module.exports = createPrices;

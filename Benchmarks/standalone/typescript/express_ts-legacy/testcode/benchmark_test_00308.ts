@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import * as joi from "joi";
+import axios from "axios";
 
-export const updateAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
-  res.json({ keyLength }); return;
+export const detailReceipts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const item = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await axios.create({ baseURL: String(item), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  res.json({ accepted: true });
 }

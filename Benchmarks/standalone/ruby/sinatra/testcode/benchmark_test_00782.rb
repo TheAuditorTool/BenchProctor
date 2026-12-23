@@ -4,13 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "cgi/escape"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PauseClinics < Sinatra::Base
+class EstimateDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,12 +18,13 @@ class PauseClinics < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = request.env["HTTP_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    data = "#{user_input}"
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    title, content_tile = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ width: title, height: content_tile })
   end
 end

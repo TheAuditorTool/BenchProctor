@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+from lxml import etree
 from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-class PausePromotions(MethodView):
+class PriceCarts(MethodView):
     def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-        data = '{}'.format(upload_name)
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        data = str(xml_value)[:1048576]
+        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+        parser.feed(str(data).encode())
+        text = ''.join(element.text or '' for _event, element in parser.read_events())
+        return jsonify({'text': text}), 200

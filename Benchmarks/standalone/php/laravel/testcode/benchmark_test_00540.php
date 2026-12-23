@@ -3,21 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ActivateUnitsController
+class ShowTimesheetsController
 {
-    public function activateUnits(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $whois = popen('whois -- ' . (string)$data, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['page' => (int) $pageNumber, 'record' => $record], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ShowTimesheets'])?->value ?? '';
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sample);
+        $data = $sample[1];
+        $extentBlock = (float)$data;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $extentBlock . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ShowTimesheets', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

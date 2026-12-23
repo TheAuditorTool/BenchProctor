@@ -2,22 +2,31 @@
 from fastapi import APIRouter, Request
 import subprocess
 import sys
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
+
+@dataclass
+class RegisterTile:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def archive_contracts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = '%s' % str(xml_value)
+async def transfer_surveys(request: Request):
+    requested = request.query_params.get('ratio', '0.5')
     try:
-        _coerced = float(data)
+        requested = float(requested)
     except (TypeError, ValueError):
         return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return {"updated": True}
+    sheet = request.headers.get('x-forwarded-for', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    clause_page = RegisterTile(payload=sheet)
+    data = clause_page.payload
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True, "ratio": requested}
 
 
-router.add_api_route("/contracts/archive", archive_contracts, methods=["POST"])
+router.add_api_route("/surveys/transfer", transfer_surveys, methods=["POST"])

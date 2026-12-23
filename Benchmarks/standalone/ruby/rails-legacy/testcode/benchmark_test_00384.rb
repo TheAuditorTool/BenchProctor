@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
 
-class ArchiveGrantsController < ApplicationController
+class ScheduleShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,15 @@ class ArchiveGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_grants
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    $stderr.puts("action=" + data.to_s)
-    render json: { logged: true }
+  def schedule_shipments
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.cache.write("tenant:verified_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

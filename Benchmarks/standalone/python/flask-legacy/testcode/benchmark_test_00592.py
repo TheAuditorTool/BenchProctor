@@ -1,9 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
+from flask import send_file
+import os
 from flask import request
+from pydantic import create_model
 
 
-def merge_segments():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    data = ' '.join(str(tag_header).split())
-    return Response(status=302, headers={'Location': str(data)})
+def activate_rentals():
+    row = request.form.get('multipart_field', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data, piece_part, draft = str(row).partition('\x00')
+    checked_path = os.path.normpath(data)
+    return send_file('/var/app/data/' + str(checked_path))
+
+
+def init_app(app):
+    app.add_url_rule("/rentals/activate", view_func=activate_rentals, methods=["POST"])

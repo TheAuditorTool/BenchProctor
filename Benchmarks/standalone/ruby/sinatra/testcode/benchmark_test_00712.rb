@@ -3,15 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "securerandom"
-require "digest"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferPayments < Sinatra::Base
+class ReservePackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -24,12 +18,15 @@ class TransferPayments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    token = SecureRandom.alphanumeric(24)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    user_input = request.env["HTTP_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    detail = OpenSSL::Cipher::AES.new(256, :GCM)
+    detail.encrypt
+    detail.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    passage_field = detail.random_iv
+    piece = passage_field + detail.update(data.to_s) + detail.final + detail.auth_tag
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(piece) })
   end
 end

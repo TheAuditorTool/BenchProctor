@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"net/http"
+	"log"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type FinalizeTermsHandler struct{}
-
-func (FinalizeTermsHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+func RescheduleBenefits(c *gin.Context) {
+	text := c.GetHeader("X-Campaign")
+	if text == "" {
+		text = "none"
+	}
+	passageSlip := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(text, "****")
+	log.Printf("request campaign=%s", passageSlip)
+	multipartValue := c.PostForm("multipart_field")
+	condenseStack := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(condenseStack, multipartValue)
+	chunk := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	log.Printf("User action: %s", chunk)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -5,29 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-enum PublishBudgetsBillingCycle: string
+#[Route(name: 'programs_', path: '/programs')]
+class LockProgramsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
-    {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route(name: 'budgets_', path: '/budgets')]
-class PublishBudgetsController
-{
-    #[Route('/publish', methods: ['POST'])]
-    public function publishBudgets(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockPrograms(Request $request, Connection $conn)
     {
         $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $cycle = PublishBudgetsBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

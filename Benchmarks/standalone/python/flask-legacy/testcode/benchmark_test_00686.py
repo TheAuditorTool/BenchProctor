@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+import base64
+import io
+import numpy as np
 from flask import Blueprint, request, jsonify
-import json
-import ctypes
+import jsonschema
 
 
-bp = Blueprint("unlock_menus", __name__)
+bp = Blueprint("estimate_credits", __name__)
 
 
-@bp.post("/unlock", endpoint="menus_unlock")
-def unlock_menus():
-    host_value = request.headers.get('Host', '')
-    try:
-        data = json.loads(host_value).get('value', host_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = host_value
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+@bp.post("/estimate", endpoint="credits_estimate")
+def estimate_credits():
+    page = request.headers.get('Origin', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = ' '.join(str(page).split())
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200

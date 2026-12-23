@@ -2,49 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/tls"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListTrips(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+type RateMembershipsHandler struct{}
+
+func (RateMembershipsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
 	}
-	data := strings.Join(fields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordEncMac := hmac.New(sha256.New, keyHash[:])
-	recordEncMac.Write([]byte("enc"))
-	recordMacMac := hmac.New(sha256.New, keyHash[:])
-	recordMacMac.Write([]byte("mac"))
-	recordBlock, err := aes.NewCipher(recordEncMac.Sum(nil))
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	section := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(section, "omitempty")
+	data := acceptForm(submissionForm{payload: section, size: len(section)})
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, aes.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(recordBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	recordTag := hmac.New(sha256.New, recordMacMac.Sum(nil))
-	recordTag.Write(cipherOut)
-	cipherOut = append(cipherOut, recordTag.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
+}
+
+func registerRateMemberships(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /memberships/rate", RateMembershipsHandler{})
 }

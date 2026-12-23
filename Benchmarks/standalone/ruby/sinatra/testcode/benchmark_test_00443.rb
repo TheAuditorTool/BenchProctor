@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ShowPrices < Sinatra::Base
+class MergeReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +17,23 @@ class ShowPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/show" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post "/reviews/merge" do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    notice = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if notice.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    caption_extent, _, excerpt = data.to_s.rpartition(".")
+    clause = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", notice, caption_extent))
+    unless !caption_extent.empty? && excerpt.bytesize == clause.bytesize && OpenSSL.fixed_length_secure_compare(clause, excerpt)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    JSON.parse(caption_extent, create_additions: true)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

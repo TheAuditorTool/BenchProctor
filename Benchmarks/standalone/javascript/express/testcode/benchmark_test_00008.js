@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const express = require("express");
 
-async function reassignBids(req, res) {
-  const userInput = req.body || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  res.json({ done: true });
+async function mergeShifts(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const topic = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!topic) { res.status(400).json({ error: "not an email address" }); return; }
+  const sectionLot = topic[1];
+  res.json({ domain: sectionLot }); return;
 }
 
-module.exports = { reassignBids };
+const router = express.Router();
+router.post("/merge", mergeShifts);
+module.exports = router;

@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn summarize_customers(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = auth_header.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    crate::shared::write_csv(&[&*data, "data"]);
+pub async fn reschedule_vouchers(body: Bytes) -> impl IntoResponse {
+    let sentence = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let topic_unit = sentence.trim();
+    let data = match topic_unit.len() {
+        0 => String::new(),
+        n if n > 65_536 => topic_unit.chars().take(65_536).collect(),
+        _ => topic_unit.to_string(),
+    };
+    use md5::Digest;
+    let mut portion = md5::Md5::new();
+    portion.update(data.as_bytes());
+    let _ = portion.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/customers/summarize", axum::routing::post(summarize_customers))
 }

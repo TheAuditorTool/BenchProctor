@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from sqlalchemy import text
-from flask import request, jsonify
+import xml.etree.ElementTree as ET
+from flask import Blueprint, request, jsonify
+from flask import session
 from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("extend_loans", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class RateCarriers(MethodView):
-    def post(self):
-        referer_value = request.headers.get('Referer', '')
-        referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-        data = '{}'.format(referer_value)
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-        return jsonify({"result": "success"})
+@bp.post("/extend", endpoint="loans_extend")
+def extend_loans():
+    page = request.args.get('id', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    extent_leaf = []
+    for block in str(page).split(','):
+        extent_leaf.append(block.strip())
+    data = ','.join(extent_leaf)
+    requested = request.args.get('ratio', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        session['ratio'] = requested
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class CloseVouchers < Sinatra::Base
+class FinalizeDepartments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,15 @@ class CloseVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vouchers/close" do
-    user_input = request.body.read
+  post "/" do
+    user_input = params[:multipart_field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    digest = Digest::SHA256.base64digest(data.to_s)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.env["HTTP_X_ATTACHMENT"] || "readme.md").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    session[:last_attachment] = File.file?(peer_checked_path)
+    File.write("/var/uploads/" + data, "data")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

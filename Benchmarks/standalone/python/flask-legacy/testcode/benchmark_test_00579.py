@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request
-import json
+from flask.views import MethodView
+import numpy as np
+from flask import jsonify
+from pydantic import create_model
 
 
-def resume_suppliers():
-    xml_value = request.get_data(as_text=True)
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    return '', 200, {'Refresh': '0; url=' + str(data)}
+class RestoreJobs(MethodView):
+    def post(self, path_param):
+        sentence = path_param
+        sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+        data = '%s' % (sentence,)
+        quantities = [int(q) for q in str(data).split(',')]
+        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+        return jsonify({'total': int(total)}), 200

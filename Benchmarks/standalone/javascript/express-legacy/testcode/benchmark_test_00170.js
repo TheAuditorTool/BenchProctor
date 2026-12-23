@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
+const express = require("express");
 
-async function cancelShifts(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function lockPayments(req, res) {
+  const requestValue = req.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+  const record = String(req.query.account ?? "none");
+  const cellPanel = String(record).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("account " + cellPanel);
+  const condenseStrip = (listing) => String(listing).trim();
+  const data = condenseStrip(userInput);
+  const slot = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!slot.success) { res.status(400).json({error:"invalid"}); return; }
+  const heading = slot.data;
+  console.info("user action: " + String(heading));
   res.json({ done: true });
 }
 
-module.exports = { cancelShifts };
+const router = express.Router();
+router.post("/lock/:id", (req, res, next) => lockPayments(req, res).catch(next));
+module.exports = router;

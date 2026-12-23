@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
 from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("reopen_devices", __name__)
+bp = Blueprint("pause_teams", __name__)
 
 
-@bp.post("/reopen", endpoint="devices_reopen")
-def reopen_devices():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    match {'value': xml_value}:
-        case {'value': data}:
-            pass
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+@bp.post("/teams/pause")
+def pause_teams():
+    requested = request.args.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(section) <= 32 for section in requested):
+        return jsonify({'error': 'invalid redirect'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
+    passage_extent = request.get_data(as_text=True)
+    passage_extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage_extent})['value']
+    data = '%s' % str(passage_extent)
+    portion = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = portion.get(str(data), '/')
+    return '', 302, {'Location': str(data)}

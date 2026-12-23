@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import functools
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-class LockDevices(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = RequestPayload(xml_value).value
-        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-        value = result['name']
-        return JsonResponse({'name': str(value)}, status=200)
+def schedule_lessons(request):
+    note = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    chunk_leaf = functools.partial(''.join, [str(note)])
+    data = chunk_leaf()
+    snapshot = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    phrase = snapshot.get(str(data))
+    value = phrase.upper()
+    return JsonResponse({'plan': value}, status=200)

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function reservePartners(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+async function reserveVenues(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/partners/reserve").post((req, res, next) => reservePartners(req, res).catch(next));
-};
+module.exports = { reserveVenues };

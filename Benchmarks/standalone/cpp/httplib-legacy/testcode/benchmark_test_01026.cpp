@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <stdexcept>
+#include <unordered_map>
 #include "httplib.h"
 
-void price_collections(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    std::string _xdoc = user_input;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
-}
+struct RatePlan { int limit; };
 
-void register_price_collections(httplib::Server &svr)
+void cancel_branches(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/collections/price", [](const httplib::Request &req, httplib::Response &res) { price_collections(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = 0;
+    if (_plan != nullptr) _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+    res.set_content("ok", "text/plain");
 }

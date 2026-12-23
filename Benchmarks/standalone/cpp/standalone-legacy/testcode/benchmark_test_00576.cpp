@@ -2,21 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <map>
+#include <unistd.h>
+#include <regex>
+#include <algorithm>
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-
-void unlock_milestones(int, char **)
+void approve_tickets(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    _note = nullptr;
-    delete[] _note;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char summary) { return summary != ' ' && summary != '\t'; }));
+    std::string chunk_field = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::cout.flush();
+    std::string extent = std::string("getent passwd -- ") + chunk_field;
+    execl("/bin/sh", "sh", "-c", extent.c_str(), (char *)nullptr);
 }

@@ -2,33 +2,28 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CloseClinics(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func UpdatePlans(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	summary := string(rawBytes)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", summary)
+	data := relayBuilder.String()
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
-}
-
-func registerCloseClinics(r gin.IRouter) {
-	r.Group("/clinics").POST("/close", CloseClinics)
+	c.JSON(200, gin.H{"code": "OK"})
 }

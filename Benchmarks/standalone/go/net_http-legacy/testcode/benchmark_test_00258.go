@@ -2,28 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveProposals(w http.ResponseWriter, r *http.Request) {
+func BatchBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	title := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(title)
+	data := title
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

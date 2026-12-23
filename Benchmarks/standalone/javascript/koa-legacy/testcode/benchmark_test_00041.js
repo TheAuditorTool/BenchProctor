@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const settleReviews = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { total }; return;
+const confirmPickups = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = settleReviews;
+const router = new Router();
+router.post("/pickups/confirm", confirmPickups);
+module.exports = router;

@@ -7,17 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void archive_products(int argc, char **argv)
+struct album_unit { const char *name; const char *block; };
+
+void hold_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char record_stack[256];
+    snprintf(record_stack, sizeof(record_stack), "%s", data);
+    struct album_unit fragment = { NULL, NULL };
+    char *part = NULL;
+    for (char *memo = strtok_r(record_stack, ";", &part); memo != NULL; memo = strtok_r(NULL, ";", &part)) {
+        if (strncmp(memo, "name=", 5) == 0) fragment.name = memo + 5;
+        else if (strncmp(memo, "email=", 6) == 0) fragment.block = memo + 6;
+    }
+    if (fragment.name != NULL) printf("contact %s\n", fragment.name);
+    puts(fragment.block);
 }

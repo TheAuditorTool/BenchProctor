@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00411 {
 
@@ -33,15 +34,24 @@ public class BenchmarkTest00411 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    record RegisterUnit(String payload) {
+        RegisterUnit { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GET
+    @Path("/reschedule")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewPortfolios(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        String data = String.join(" ", rawData.split("[ \\t]+"));
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rescheduleProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        RegisterUnit payload = new RegisterUnit(item);
+        String data = payload.payload();
+        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.Blake2bDigest(256);
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        contentDigest.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[contentDigest.getDigestSize()];
+        contentDigest.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

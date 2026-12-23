@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class DetailSuppliersController
+class PublishPurchasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $chunk = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $chunkPiece = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $sheet = random_bytes(16);
+        $caption = $sheet . openssl_encrypt((string)$data, 'aes-256-cbc', $chunk, OPENSSL_RAW_DATA, $sheet);
+        $ciphertext = $caption . hash_hmac('sha256', $caption, $chunkPiece, true);
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

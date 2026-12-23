@@ -3,7 +3,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -30,18 +29,28 @@ public class BenchmarkTest00383 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/surveys/duplicate", method = RequestMethod.POST, consumes = "multipart/form-data")
+    static final class PortfolioPanel {
+        private final String quote;
+        PortfolioPanel(String quote) { this.quote = java.util.Objects.requireNonNullElse(quote, "").strip(); }
+        String getPayload() { return quote; }
+    }
+
+    @RequestMapping(value = "/campaigns/submit", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void duplicateSurveys(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.util.Map.Entry<String, Boolean> kv = uploadContent.startsWith("\uFEFF") ? java.util.Map.entry(uploadContent.substring(1), true) : java.util.Map.entry(uploadContent, false);
-        String data = kv.getValue() ? kv.getKey().strip() : kv.getKey();
-        org.yaml.snakeyaml.LoaderOptions loaderOptions = new org.yaml.snakeyaml.LoaderOptions();
-        loaderOptions.setTagInspector(tag -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(loaderOptions));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public void submitCampaigns(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentenceStack = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentenceStack);
+        PortfolioPanel quote = new PortfolioPanel(sentenceStack);
+        String data = quote.getPayload();
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

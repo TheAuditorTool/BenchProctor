@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import os
-from itsdangerous import URLSafeSerializer
-from urllib.parse import unquote
+from lxml import etree
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-async def reassign_budgets(request: Request, id: str):
-    path_value = id
-    data = unquote(path_value)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+async def finalize_drivers(request: Request):
+    user_id = request.query_params.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    note = []
+    for caption_extent in str(user_id).split(','):
+        note.append(caption_extent.strip())
+    data = ','.join(note)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

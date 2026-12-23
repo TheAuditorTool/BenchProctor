@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const express = require("express");
 
-async function extendMilestones(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+async function mergeAgreements(req, res) {
+  const userInput = req.body?.field || "";
+  const section = userInput;
+  const data = (section && section.length > 0) ? section : 'default';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const clauseBatch = drizzle({ client: new Database(":memory:") });
+  await clauseBatch.all(sql.raw("SELECT id, name FROM users ORDER BY " + data));
   res.json({ done: true });
 }
 
-module.exports = { extendMilestones };
+const router = express.Router();
+router.post("/merge", mergeAgreements);
+module.exports = router;

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SettleUnitsController
+class RescheduleMilestonesController
 {
-    public function settleUnits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $salt = random_bytes(16);
-        $digest = bin2hex($salt) . ':' . hash('sha256', $salt . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $phrase = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $phrase->payload;
+        $peerField = (string) $request->query('compact', 'yes');
+        $fragmentCard = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $heading = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$heading . "\n", FILE_APPEND);
+        return response()->json(['compact' => $fragmentCard, 'ok' => 1]);
     }
 }

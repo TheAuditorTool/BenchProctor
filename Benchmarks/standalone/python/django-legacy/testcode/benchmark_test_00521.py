@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-import urllib.parse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def show_periods(request):
-    field_value = request.POST.get('field', '')
-    reader = make_reader(field_value)
-    data = reader()
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+def reschedule_trips(request, path_param):
+    notice = path_param
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data = '{}'.format(notice)
+    requested = request.GET.get('theme', 'light')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

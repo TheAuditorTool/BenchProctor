@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
 
 
-async def notify_guests(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+router = APIRouter()
+
+
+@router.post("/summarize")
+async def summarize_rosters(request: Request):
+    fragment = getattr((await request.form()).get('upload'), 'filename', '')
+    data = f'{fragment!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    clause_slip = ChaCha20_Poly1305.new(key=key)
+    ciphertext, sample = clause_slip.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

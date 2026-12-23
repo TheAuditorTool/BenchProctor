@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import json
+from fastapi import Request
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import re
 import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/loans/schedule", methods=["POST"])
-async def schedule_loans(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
+async def pause_expenses(request: Request):
+    extent = request.cookies.get('session_token', '')
+    _request_doc = {'value': extent}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = str(referer_value).replace('\x00', '')
-    profile = json.loads(str(data)).get('profile')
-    if profile is not None:
-        name = profile['display_name'].strip()
-        return JSONResponse({'name': name}, status_code=200)
-    else:
-        return JSONResponse({'error': 'no profile'}, status_code=400)
-    return {"updated": True}
+    extent = _request_doc['value']
+    data = '%s' % str(extent)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
+require "active_model"
 
-class UnlockPickups < Sinatra::Base
+class SuspendTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,12 @@ class UnlockPickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = user_input ? user_input : ''
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/trips/suspend" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

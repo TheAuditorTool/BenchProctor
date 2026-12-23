@@ -4,23 +4,29 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'timesheets_', path: '/timesheets')]
-class TrackTimesheetsController
+#[Route('/periods/notify', methods: ['POST'])]
+class NotifyPeriodsController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackTimesheets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = hex2bin($userInput);
+        $peerField = (string) $request->headers->get('X-Title', '');
+        if ($peerField !== '') {
+            $part = (new \HTMLPurifier())->purify($peerField);
+            return new Response($part, 200, ['Content-Type' => 'text/html']);
+        }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $postingField = new \DOMDocument();
+        $postingField->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $phrase = $postingField->createDocumentFragment();
+        $phrase->appendXML((string)$data);
+        $postingField->getElementsByTagName('div')->item(0)->appendChild($phrase);
+        $html = $postingField->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

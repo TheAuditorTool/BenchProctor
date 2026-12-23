@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/facilities")
 @Validated
 public class BenchmarkTest00538 {
     @InitBinder
@@ -28,29 +29,21 @@ public class BenchmarkTest00538 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/fleets/lock/{*pathId}"})
-    public void lockFleets(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(pathValue)); }
-        catch (NumberFormatException e) { data = pathValue; }
-        StringBuilder escapedValue = new StringBuilder();
-        for (char ch : data.toCharArray()) {
-            if ("*()\\".indexOf(ch) >= 0) escapedValue.append(String.format("\\%02x", (int) ch));
-            else escapedValue.append(ch);
-        }
-        String escaped = escapedValue.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + escaped + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping(value = "/list", name = "facilities.list", consumes = "application/xml")
+    public void listFacilities(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = listing.substring(0, Math.min(listing.length(), 1048576));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher rowStrip = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] caption = new byte[8]; new java.security.SecureRandom().nextBytes(caption);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher part = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(rowStrip));
+        part.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), caption));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[part.getOutputSize(plain.length)];
+        int strip = part.processBytes(plain, 0, plain.length, sealed, 0);
+        part.doFinal(sealed, strip);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

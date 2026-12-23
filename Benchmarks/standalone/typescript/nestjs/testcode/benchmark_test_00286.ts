@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tickets", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyTicketsController {
-  @Post("tally")
-  async tallyTickets(@Req() req: Request): Promise<unknown> {
+export class FinalizeDeliveriesController {
+  @RequestMapping({ path: "deliveries/finalize", method: RequestMethod.POST })
+  async finalizeDeliveries(@Req() req: Request): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
-    return { created: true };
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const record = String(userInput);
+    let data;
+    switch (record.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = record.normalize('NFC'); break;
+      default: data = record; break;
+    }
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }

@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from pydantic import create_model
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_installments(request: Request):
-    user_id = request.query_params.get('id', '')
-    match {'value': user_id}:
-        case {'value': data}:
-            pass
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+@router.api_route("/locations/split", methods=["POST"])
+async def split_locations(request: Request):
+    posting = request.headers.get('x-custom-header', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    strip_stack = {'value': posting}
+    data = strip_stack.get('value', '')
+    requested = request.query_params.get('notes', '')
+    if requested:
+        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+        requested = os.path.exists(checked_path)
+    os.unlink('/var/app/data/' + str(data))
+    return {"updated": True, "notes": requested}

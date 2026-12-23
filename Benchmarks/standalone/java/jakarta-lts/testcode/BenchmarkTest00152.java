@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00152 {
 
@@ -33,27 +34,29 @@ public class BenchmarkTest00152 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/inspections/resume")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%.65536s", headerValue);
-        String payloadKey = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (payloadKey.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String signedPayload = String.valueOf(data);
-        int payloadDot = signedPayload.lastIndexOf('.');
-        String verifiedPayload = payloadDot > 0 ? signedPayload.substring(0, payloadDot) : "";
-        javax.crypto.Mac payloadMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        payloadMac.init(new javax.crypto.spec.SecretKeySpec(payloadKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] expectedTag = java.util.Base64.getUrlEncoder().encode(payloadMac.doFinal(verifiedPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (verifiedPayload.isEmpty() || !java.security.MessageDigest.isEqual(expectedTag, signedPayload.substring(payloadDot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(verifiedPayload)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response resumeInspections(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        java.util.function.Function<String,String> snapshot = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = snapshot.apply(rawData);
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            javax.xml.transform.TransformerFactory rowExtent = javax.xml.transform.TransformerFactory.newInstance();
+            rowExtent.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.transform.Transformer slot = rowExtent.newTransformer();
+            java.io.StringWriter sheet = new java.io.StringWriter();
+            slot.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(sheet));
+            response.setHeader("X-Metadata-Length", String.valueOf(sheet.getBuffer().length()));
+        }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

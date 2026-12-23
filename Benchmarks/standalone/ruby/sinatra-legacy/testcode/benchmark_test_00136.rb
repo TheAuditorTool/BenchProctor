@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
 
-class PauseTours < Sinatra::Base
+class UnlockCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,13 @@ class PauseTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tours/pause" do
-    user_input = params[:field].to_s
+  post Mustermann.new("/categories/unlock") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+    part = -> { user_input.to_s.strip }
+    data = part.call
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ status: "ok" })
   end
 end

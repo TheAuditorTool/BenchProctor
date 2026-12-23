@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
 
-async function reviewRewards(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function lockCredits(req, res) {
+  const userInput = req.body || "";
+  const sentence = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(sentence))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", sentence);
+  const passagePart = String(userInput);
+  const piece = [];
+  let detail = 0;
+  while (detail < passagePart.length) { piece.push(passagePart.slice(detail, detail + 4096)); detail += 4096; }
+  const data = piece.join('');
+  req.app.locals.announcement = String(data);
+  res.json({ done: true });
 }
 
-module.exports = { reviewRewards };
+module.exports = { lockCredits };

@@ -2,31 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func UpdateDepartments(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type HoldCategoriesHandler struct{}
+
+func (HoldCategoriesHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+	_ = jwt.MapClaims{"value": cookieValue}
+	var passage bytes.Buffer
+	passage.WriteString(cookieValue)
+	data := passage.String()
+	quoteField := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	page, memo := quoteField[data]
+	if !memo {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	http.RedirectHandler(page, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

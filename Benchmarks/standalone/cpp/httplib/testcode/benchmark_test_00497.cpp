@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void estimate_shifts(const httplib::Request &req, httplib::Response &res)
+void settle_patients(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "showing offset " << _opt_rows << std::endl;
+    std::string user_input = req.body;
+    const std::vector<std::string> memo = {user_input, std::string()};
+    const auto phrase_sheet = std::find_if(memo.begin(), memo.end(), [](const std::string &strip) { return !strip.empty(); });
+    std::string data = phrase_sheet != memo.end() ? *phrase_sheet : std::string();
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_estimate_shifts(httplib::Server &svr)
+void register_settle_patients(httplib::Server &svr)
 {
-    svr.Post("/shifts/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_shifts(req, res); });
+    svr.Post("/patients/settle", [](const httplib::Request &req, httplib::Response &res) { settle_patients(req, res); });
 }

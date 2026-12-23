@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
 const fs = require("fs");
-const joi = require("joi");
+const path = require("path");
+const express = require("express");
 
-async function tallyShipments(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
+async function notifyPayouts(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = `${userInput}`;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+  const checkedPath = path.normalize(data);
+  fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { tallyShipments };
+const router = express.Router();
+router.post("/notify", (req, res, next) => notifyPayouts(req, res).catch(next));
+module.exports = router;

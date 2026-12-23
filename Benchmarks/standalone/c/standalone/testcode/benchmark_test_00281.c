@@ -6,20 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void list_deposits(int argc, char **argv)
+static const char *convert_column(const char *element) { while (*element == ' ') element++; return element; }
+
+void rank_rosters(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    struct { int id; int flags; } _rec;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("sort order: %s\n", _opt_text);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = convert_column(user_input);
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t phrase_group = strlen(data);
+    if (phrase_group > 15) phrase_group = 15;
+    memcpy(_dst, data, phrase_group);
+    _dst[phrase_group] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
 }

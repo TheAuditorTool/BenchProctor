@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ExtendAgreements < Sinatra::Base
+class PinWishlists < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,10 +18,16 @@ class ExtendAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/agreements/extend" do
-    user_input = params[:q].to_s
-    File.delete("/var/app/data/" + user_input)
+  post Mustermann.new("/wishlists/pin") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    session[:last_weight] = peer_parsed_num
+    fragment = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", fragment.to_s], &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ output: output })
   end
 end

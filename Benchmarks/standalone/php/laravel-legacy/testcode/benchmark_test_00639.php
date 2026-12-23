@@ -5,17 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReserveRefundsController
+class PinReceiptsController
 {
-    public function reserveRefunds(Request $request)
+    public function pinReceipts(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $records = (int) $data;
-        $frameBytes = (float) $records * 16;
-        if (abs($frameBytes) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", (int) $frameBytes);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

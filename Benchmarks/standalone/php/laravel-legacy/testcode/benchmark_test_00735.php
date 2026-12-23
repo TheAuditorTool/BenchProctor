@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitPricesController
+class TransferPackagesController
 {
-    public function submitPrices(Request $request)
+    public function transferPackages(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return response()->json(['refreshed' => true], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return response()->json(['archived' => $archived], 200);
     }
 }

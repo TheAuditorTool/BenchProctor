@@ -34,26 +34,33 @@ public class BenchmarkTest00486 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveWarehouses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
+    public Response suspendCarts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.io.StringWriter postingPage = new java.io.StringWriter();
+        new java.io.PrintWriter(postingPage).printf("%s", strip);
+        String data = postingPage.toString();
+        String sideRequested = request.getParameter("section");
+        if (sideRequested != null) {
+            record NotebookField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String paragraph) {}
+            jakarta.validation.Validator page = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!page.validate(new NotebookField(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Section", sideRequested);
+        }
+        StringBuilder detail = new StringBuilder();
+        for (char sheetTile : data.toCharArray()) {
+            if ("*()\\".indexOf(sheetTile) >= 0) detail.append(String.format("\\%02x", (int) sheetTile));
+            else detail.append(sheetTile);
+        }
+        String column = detail.toString();
         java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
         env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
         env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
         javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
         try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + column + ")", new javax.naming.directory.SearchControls());
         } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

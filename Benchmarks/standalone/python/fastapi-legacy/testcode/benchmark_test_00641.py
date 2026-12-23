@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import csv
+import re
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import subprocess
-from app_runtime import db
+from pydantic import create_model
 
 
-router = APIRouter()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-async def reassign_projects(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_projects',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+async def hold_wishlists(request: Request, field: str = Form('')):
+    phrase = field
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    data = RequestPayload(phrase).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return {"updated": True}
-
-
-async def store_reassign_projects(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_projects', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/projects/reassign", reassign_projects, methods=["POST"])
-router.add_api_route("/projects/reassign/draft", store_reassign_projects, methods=["POST"])

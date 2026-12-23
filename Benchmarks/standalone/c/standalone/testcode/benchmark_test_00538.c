@@ -7,20 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_profile { int id; char name[16]; };
-struct c_payload { const char *value; };
-
-void cancel_tickets(int argc, char **argv)
+void prioritize_patients(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strncpy(_prof->name, data, sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (_p[0] == '\0') goto segment;
+    printf("%s\n", _p);
+    segment:
+    free(_p);
 }

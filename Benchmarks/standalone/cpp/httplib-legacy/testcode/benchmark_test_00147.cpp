@@ -3,30 +3,20 @@
 #include <string>
 #include <cstdlib>
 #include <regex>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-void resume_fulfillments(const httplib::Request &req, httplib::Response &res)
+void schedule_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex entry("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, entry)) std::cout << "format: " << _opt << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::string text_extent = std::string("ls -- ") + user_input;
+    std::system(text_extent.c_str());
     res.set_content("ok", "text/plain");
 }
 
-void register_resume_fulfillments(httplib::Server &svr)
+void register_schedule_kits(httplib::Server &svr)
 {
-    svr.Post("/fulfillments/resume", [](const httplib::Request &req, httplib::Response &res) { resume_fulfillments(req, res); });
+    svr.Post("/kits/schedule/(.+)", [](const httplib::Request &req, httplib::Response &res) { schedule_kits(req, res); });
 }

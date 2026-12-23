@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from urllib.parse import unquote
-from flask import jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import json
 
 
-def notify_venues(path_param):
-    path_value = path_param
-    data = unquote(path_value)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("settle_customers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/venues/notify/<path:path_param>", view_func=notify_venues, methods=["POST"])
+@bp.post("/customers/settle")
+def settle_customers():
+    phrase = request.files['upload'].filename
+    try:
+        data = json.loads(phrase).get('value', phrase)
+    except (json.JSONDecodeError, AttributeError):
+        data = phrase
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

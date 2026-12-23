@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from pydantic import create_model
-from app_runtime import db
+from fastapi import APIRouter, Request
+from starlette.responses import Response
+import jsonschema
 
 
-async def reconcile_plans(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = ' '.join(str(tag_value).split())
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/show")
+async def show_packages(request: Request):
+    extent = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    data = ','.join(map(str.strip, str(extent).split(',')))
+    return Response(status_code=302, headers={'Location': str(data)})

@@ -6,16 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/claims/batch', methods: ['POST'])]
-class BatchClaimsController
+class SplitShipmentsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/shipments/split', name: 'shipments_split', methods: ['POST'])]
+    public function splitShipments(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = sprintf('%s', $userInput);
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        file_get_contents((string)$processed, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        $field = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($field) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

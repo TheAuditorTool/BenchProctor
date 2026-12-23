@@ -2,28 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreRentals(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func CreateTours(w http.ResponseWriter, r *http.Request) {
+	paragraph := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(paragraph, "omitempty")
+	var stripLeaf strings.Builder
+	fmt.Fprintf(&stripLeaf, "%s", paragraph)
+	data := stripLeaf.String()
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", jsonValue)
-	data := relayBuilder.String()
-	var matched []User
-	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	sample := make([]byte, 12)
+	copy(sample[0:4], "SETL")
+	binary.BigEndian.PutUint32(sample[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(sample[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(sample)})
 }

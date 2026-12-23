@@ -6,16 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class ResumeSurveysController
+class CancelTicketsController
 {
-    public function resumeSurveys(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $result = eval('return ' . (string)$parsedBool . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $field): string => strtoupper($field[0]), (string) $userInput);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        return new JsonResponse(["committed" => true]);
     }
 }

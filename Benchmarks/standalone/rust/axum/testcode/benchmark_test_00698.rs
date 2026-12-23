@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn batch_kits(headers: HeaderMap, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    let data = upload_name.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+pub async fn restore_contracts(body: Bytes) -> impl IntoResponse {
+    let posting = String::from_utf8_lossy(&body).to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", posting).ok();
+    let clause_row = "/var/app/data";
+    let segment = tokio::fs::canonicalize(format!("{}/{}", clause_row, data)).await.unwrap_or_default();
+    if !segment.starts_with(clause_row) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let memo = segment.to_string_lossy().to_string();
+    tokio::fs::copy(&memo, "/var/app/exports/report.copy").await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

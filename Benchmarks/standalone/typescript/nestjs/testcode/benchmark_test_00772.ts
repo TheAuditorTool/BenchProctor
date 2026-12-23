@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -14,21 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "trainings", scope: Scope.DEFAULT })
+@Controller({ path: "units", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitTrainingsController {
-  @Post("split")
-  async splitTrainings(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class RateUnitsController {
+  @Post("rate")
+  async rateUnits(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const plan = planQuotas.get(String(data));
-    if (plan) {
-      const { quota } = plan;
-      return { quota };
-    } else { throw new NotFoundException({ error: "unknown plan" }); }
-    return { created: true };
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    return { total };
   }
 }

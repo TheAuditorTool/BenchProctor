@@ -2,41 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"math/rand"
 	"net/http"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleDepartments(w http.ResponseWriter, r *http.Request) {
+func RankPackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	remark := r.FormValue("field")
+	_ = validator.New().Var(remark, "omitempty")
+	data := fmt.Sprintf("%.65536s", remark)
+	listingPiece := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	content := rand.New(rand.NewSource(time.Now().UnixNano()))
+	content.Shuffle(len(listingPiece), func(listing, section int) { listingPiece[listing], listingPiece[section] = listingPiece[section], listingPiece[listing] })
+	inviteCode := string(listingPiece[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = validator.New().Var(jsonValue, "omitempty")
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerScheduleDepartments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/departments/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleDepartments(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }

@@ -2,31 +2,36 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"io"
+	"context"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TrackReviews(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func TrackAgreements(w http.ResponseWriter, r *http.Request) {
+	panel := r.URL.Query().Get("subtitle")
+	if panel == "" {
+		panel = "Overview"
 	}
-	xmlBody := string(rawBytes)
-	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(panel), time.Hour)
+	stripBlock, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(stripBlock)
+	var data string
+	if len(stripBlock) > 0 {
+		data = stripBlock
+	} else {
+		data = "default"
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(template.HTMLEscapeString(data))
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerTrackAgreements(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /agreements/track", func(w http.ResponseWriter, r *http.Request) { TrackAgreements(w, r) })
 }

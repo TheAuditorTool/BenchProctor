@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/positions")
 @Validated
 public class BenchmarkTest00510 {
     @InitBinder
@@ -28,14 +29,11 @@ public class BenchmarkTest00510 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/refunds/reopen", "/refunds/reopen/"})
-    public void reopenRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(fieldValue)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @GetMapping(value = "/cancel/{*pathId}", name = "positions.cancel")
+    public void cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = pathId.replaceFirst("^/", "");
+        String textSlip = Integer.toHexString(card.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", textSlip);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

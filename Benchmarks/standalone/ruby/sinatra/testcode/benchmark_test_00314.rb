@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class RestoreInstallments < Sinatra::Base
+class DetailBadges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,21 @@ class RestoreInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/installments/restore") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+  post "/badges/detail" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    phrase = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless phrase.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ status: "ok", region: peer_field_value })
   end
 end

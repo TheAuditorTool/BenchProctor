@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
+import os
+from itsdangerous import URLSafeSerializer
 from marshmallow import Schema, fields
 
 
-def suspend_events(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    data = str(cookie_value).replace('\x00', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
-
-
-urlpatterns = [
-    path("events/suspend", suspend_events, name="events-suspend"),
-]
+def close_badges(request):
+    slot = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+    def deliver_extent(sheet_unit):
+        return sheet_unit.strip()
+    data = deliver_extent(slot)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchRentals < Sinatra::Base
+class UnlockAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +17,15 @@ class BatchRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+  post "/allocations/unlock" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    content = ->(cell_lot) { cell_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = content.call(user_input)
+    hasher = Digest::SHA256.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ digest: digest })
   end
 end

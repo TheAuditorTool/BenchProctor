@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PriceLotsController
+class PublishParcelsController
 {
-    public function __invoke(Request $request)
+    public function publishParcels(Request $request)
     {
         $userInput = $request->getContent();
-        ['value' => $data] = ['value' => $userInput];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $posting = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($posting) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return response()->json(['ok' => 1]);
     }
 }

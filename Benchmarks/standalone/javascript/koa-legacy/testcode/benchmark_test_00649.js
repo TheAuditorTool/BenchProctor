@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const pinEnrollments = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (row) {
-    const value = row.name;
-    ctx.body = { name: value }; return;
-  } else { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  ctx.body = { ack: true };
+const lockFleets = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-const router = new Router();
-router.post("/enrollments/pin", pinEnrollments);
-module.exports = router;
+module.exports = { lockFleets };

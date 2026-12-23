@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,22 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class CreateUnitsController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  async createUnits(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class NotifyFleetsController {
+  @Post("notify/:id")
+  async notifyFleets(@Param("id") pathId: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-    return { status: "ok" };
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (handlerCause) { data = userInput; }
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [CreateUnitsController] })
-export class CreateUnitsModule {}

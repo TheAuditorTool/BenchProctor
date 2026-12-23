@@ -1,13 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
+import os
+import base64
+import jwt
+from pydantic import create_model
 
 
-def list_rentals(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def settle_panel(element):
+    def extend_group():
+        return element.strip()
+    return extend_group
+
+def confirm_packages(request):
+    requested = request.GET.get('badge', '')
+    if requested:
+        subject_batch = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + subject_batch + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    entry = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    slot = settle_panel(entry)
+    data = slot()
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("packages/confirm", confirm_packages, name="packages-confirm"),
+]

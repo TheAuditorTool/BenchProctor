@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,18 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailPledgesController {
-  @Post("detail")
-  async detailPledges(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    vm.runInNewContext(String(processed), { Math });
-    return { created: true };
+export class SettleProjectsController {
+  @RequestMapping({ path: "projects/settle", method: RequestMethod.POST })
+  async settleProjects(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleProjects"])).rows[0]?.value ?? "");
+    const snapshot = userInput;
+    const data = (snapshot && snapshot.length > 0) ? snapshot : 'default';
+    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
+  }
+
+  @RequestMapping({ path: "projects/settle/draft", method: RequestMethod.POST })
+  async storeSettleProjects(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleProjects", String(draft ?? "")]);
+    return { saved: true };
   }
 }

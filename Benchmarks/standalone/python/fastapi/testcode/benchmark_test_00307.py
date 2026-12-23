@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap3
-import os
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import re
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def create_locations(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    match {'value': tag_header}:
-        case {'value': data}:
-            pass
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/surveys/finalize")
+async def finalize_surveys(request: Request):
+    field = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    data = ' '.join(str(field).split())
+    caption_panel = re.match(r'^[^@]+@([^@]+)$', str(data))
+    subject = caption_panel.group(1)
+    return JSONResponse({'domain': subject}, status_code=200)

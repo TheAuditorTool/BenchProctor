@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveContractsController
+class DuplicateWorkordersController
 {
-    public function reserveContracts(Request $request)
+    public function duplicateWorkorders(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query('next', 'home');
+        $paragraph = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $stripPiece = $paragraph[(string) $peerField] ?? '/';
+        session(['last_next' => $stripPiece]);
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

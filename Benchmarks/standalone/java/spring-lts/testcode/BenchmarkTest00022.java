@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00022 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,17 +28,20 @@ public class BenchmarkTest00022 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @PostMapping({"/positions/estimate", "/positions/estimate/"})
-    public void estimatePositions(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        FormData payload = new FormData(jsonValue);
-        String data = payload.payload();
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @PostMapping({"/vouchers/close", "/vouchers/close/"})
+    public void closeVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        String data = java.net.URLDecoder.decode(content, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getHeader("X-Editor");
+        if (sideRequested != null) {
+            java.util.List<Process> noticeBatch = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            noticeBatch.get(noticeBatch.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        ProcessBuilder outline = new ProcessBuilder().redirectErrorStream(true);
+        outline.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        outline.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

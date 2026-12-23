@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
 
-const reserveTickets = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const { Script } = vm;
-  new Script(String(data)).runInNewContext({ Math });
-  ctx.body = { ack: true };
+const restoreDispatches = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const panelLeaf = String(data).slice(0, 8);
+  const extent = Math.floor(Math.random() * 900000) + 100000;
+  ctx.body = { code: extent, label: panelLeaf }; return;
 }
 
-module.exports = { reserveTickets };
+module.exports = { restoreDispatches };

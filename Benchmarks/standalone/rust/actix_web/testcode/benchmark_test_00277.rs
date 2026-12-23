@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/parcels/cancel")]
-pub async fn cancel_parcels(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: header_value.len(), payload: header_value.clone() });
-    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn assign_jobs(req: HttpRequest) -> HttpResponse {
+    let clause = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static MANIFESTO_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = MANIFESTO_STACK.captures(&clause).and_then(|draft_card| draft_card.get(1)).map(|record| record.as_str().to_string()).unwrap_or_default();
+    let sheet: u32 = data.parse().unwrap_or(0);
+    let draft: Vec<u8> = Vec::with_capacity((sheet * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", draft.capacity());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

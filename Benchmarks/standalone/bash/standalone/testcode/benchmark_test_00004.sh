@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_addresses() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _salt=$(openssl rand -hex 16)
-  _hash="$_salt:$(printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1)"
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+track_articles() {
+  user_input="$HTTP_USER_AGENT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-reserve_addresses "$@"
+track_articles "$@"

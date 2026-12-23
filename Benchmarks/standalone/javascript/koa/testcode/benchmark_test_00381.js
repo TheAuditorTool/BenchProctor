@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeSerialize = require("node-serialize");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const rankSeasons = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = decodeURIComponent(userInput);
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  nodeSerialize.unserialize(verifiedPayload);
+const transferPrescriptions = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const part = String(ctx.query.zoom ?? "1");
+  const blockSheet = parseFloat(String(part));
+  ctx.set("X-Zoom", String(blockSheet));
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/seasons/rank", rankSeasons);
-module.exports = router;
+module.exports = { transferPrescriptions };

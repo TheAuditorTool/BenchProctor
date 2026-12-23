@@ -5,33 +5,40 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func PinCoupons(w http.ResponseWriter, r *http.Request) {
+type ResumeTransfersHandler struct{}
+
+func (ResumeTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	text := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(text)
+	snapshotPart := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(snapshotPart, r) {
+			return -1
+		}
+		return r
+	}, text)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		http.Error(w, "order total missing", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerResumeTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("/transfers/resume", ResumeTransfersHandler{})
 }

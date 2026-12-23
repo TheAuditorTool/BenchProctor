@@ -3,21 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'contracts_', path: '/contracts')]
-class ApproveContractsController
+class DuplicateDispatchesController
 {
-    #[Route('/approve', methods: ['POST'])]
-    public function approveContracts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $field = explode(',', $userInput);
+        $data = implode(' ', $field);
+        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(["committed" => true]);
     }
 }

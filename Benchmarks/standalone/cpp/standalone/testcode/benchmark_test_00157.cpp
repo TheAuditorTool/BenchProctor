@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <regex>
 
-void tally_refunds(int, char **)
+void reserve_timesheets(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex posting("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, posting)) std::cout << "operator: " << _opt << std::endl;
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char _dst[32] = "greeting: ";
-    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
-    std::cout << _dst << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const int chunk_part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(chunk_part > 0 ? static_cast<std::string::size_type>(chunk_part) : 0, '\0');
+    if (chunk_part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::cerr << "login attempt user=" << data << std::endl;
 }

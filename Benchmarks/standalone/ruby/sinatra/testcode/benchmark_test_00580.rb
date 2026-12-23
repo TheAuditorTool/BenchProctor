@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class PrioritizeTimesheets < Sinatra::Base
+class ReserveTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,14 @@ class PrioritizeTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+  post Mustermann.new("/timesheets/reserve") do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    title = ->(quote_strip) { quote_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = title.call(user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ values: values })
   end
 end

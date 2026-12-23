@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller({ path: "periods", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveReturnsController {
-  @Post("reserve")
-  async reserveReturns(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class SuspendPeriodsController {
+  @Post("suspend")
+  async suspendPeriods(@Headers("referer") referer: string, @Query("offset") offsetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sheet = String(offsetQuery ?? "0");
+    const recordGroup = parseInt(String(sheet), 10);
+    res.set("X-Offset", String(recordGroup));
+    const data = String(userInput).replace(/\u0000/g, "");
+    const summary = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await summary.select("id", "name").from("users").whereRaw("name = '" + data + "'");
+    return { created: true };
   }
 }

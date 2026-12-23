@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import base64
-from pydantic import create_model
+import re
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/vendors/rank", methods=["POST"])
-async def rank_vendors(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+@router.post("/promotions/pause")
+async def pause_promotions(request: Request):
+    chunk = request.headers.get('origin', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    match {'value': chunk}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
     return {"updated": True}

@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+from lxml import etree
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def assign_drivers(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = str(upload_text)[:1048576]
-    return HttpResponse(status=302, headers={'Location': str(data)})
+def list_refunds(request):
+    part = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    data = ' '.join(str(part).split())
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

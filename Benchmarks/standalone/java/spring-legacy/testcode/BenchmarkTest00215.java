@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00215 {
     @InitBinder
@@ -28,18 +28,22 @@ public class BenchmarkTest00215 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/wishlists/reassign", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void reassignWishlists(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = java.util.Arrays.stream(multipartValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { response.sendError(403); return; }
-        String checkedPath = resolved.toString();
-        java.nio.file.Path stagedUpload = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(stagedUpload, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(stagedUpload, java.nio.file.Paths.get(checkedPath), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @GetMapping("/clinics/estimate")
+    public void estimateClinics(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        byte[] detailPage = new byte[field.length() / 2];
+        for (int sheet = 0; sheet < detailPage.length; sheet++) {
+            detailPage[sheet] = (byte) Integer.parseInt(field.substring(sheet * 2, sheet * 2 + 2), 16);
+        }
+        String data = new String(detailPage, java.nio.charset.StandardCharsets.UTF_8);
+        String heading = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] portion = new byte[10];
+        try (java.io.InputStream quoteLine = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { quoteLine.readNBytes(portion, 0, 10); }
+        StringBuilder row = new StringBuilder();
+        for (byte snapshot : portion) { row.append(heading.charAt(snapshot & 31)); }
+        String block = row.toString();
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + block);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

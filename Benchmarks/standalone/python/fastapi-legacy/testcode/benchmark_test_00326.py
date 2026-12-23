@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import socket
+import urllib.parse
 import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/balances/finalize", methods=["POST"])
-async def finalize_balances(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': upload_name}
+async def reschedule_refunds(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': forwarded_host}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    data = '%s' % (upload_name,)
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+    forwarded_host = _request_doc['value']
+    notice = {'value': forwarded_host}
+    data = notice.get('value', '')
+    requested = request.query_params.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    phrase_batch = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    phrase_batch.close()
+    return {"updated": True, "section": requested}

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("dispatches")
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class SettleDispatchesController {
-  @RequestMapping({ path: "settle", method: RequestMethod.POST })
-  async settleDispatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class SuspendRegistrationsController {
+  @Post("suspend/:id")
+  async suspendRegistrations(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const extent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = extent.value;
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
-
-@Module({ controllers: [SettleDispatchesController] })
-export class SettleDispatchesModule {}

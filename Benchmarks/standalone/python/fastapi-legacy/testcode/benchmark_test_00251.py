@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
+import hmac
 import os
-from pydantic import create_model
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
+class LeafletTile(BaseModel):
+    payload: str = ''
 
-
-@router.post("/contacts/reconcile")
-async def reconcile_contacts(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = str(header_value).replace('\x00', '')
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return {"updated": True}
+async def transfer_contacts(request: Request, req: LeafletTile):
+    remark = req.payload
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    paragraph_column = str(remark).split(',')
+    data = ' '.join(paragraph_column)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

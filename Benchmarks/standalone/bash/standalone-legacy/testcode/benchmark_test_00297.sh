@@ -1,16 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_claims() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _val="$data"; _seg=""
-  for ((_i = 0; _i < ${#_val}; _i++)); do
-    _c=${_val:_i:1}
-    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
-  done
-  target_url="https://cdn.example.com/catalog/$_seg"
-  curl -s --max-time 10 -- "$target_url"
+review_terms() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  banner=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *banner=//p' | head -n 1`
+  banner="${banner:-index.html}"
+  banner_checked_path="/var/app/data/`basename -- "$banner"`"
+  cp -- "$banner_checked_path" /var/app/run/banner.txt
+  strip='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$user_input" =~ $strip ]]; then echo "invalid"; exit 1; fi
+  staged=`mktemp /var/app/staging/upload.XXXXXX`
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$user_input"
 }
 
-prioritize_claims "$@"
+review_terms "$@"

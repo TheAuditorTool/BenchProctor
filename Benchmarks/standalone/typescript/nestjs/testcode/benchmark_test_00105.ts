@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitCartsController {
-  @Post("submit")
-  async submitCarts(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class PricePledgesController {
+  @RequestMapping({ path: "pledges/price", method: RequestMethod.POST })
+  async pricePledges(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const entry = zod.z.string().safeParse(requestValue);
+    const userInput = entry.success ? entry.data : requestValue;
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((cardSlip: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cardSlip)));
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+    return { created: true };
   }
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "enrollments", scope: Scope.DEFAULT })
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class UnlockEnrollmentsController {
-  @Post("unlock")
-  async unlockEnrollments(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const label = String(data).slice(0, 8);
-    const entropyArray = crypto.getRandomValues(new Uint8Array(4));
-    const entropyBytes = Buffer.from(entropyArray);
-    const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
-    return { code, label };
+export class ScheduleBidsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleBids(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = nodeUtil.format("%s", userInput);
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
+
+@Module({ controllers: [ScheduleBidsController] })
+export class ScheduleBidsModule {}

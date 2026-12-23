@@ -2,29 +2,28 @@
 package testcode
 
 import (
+	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
 )
 
-func PausePrograms(w http.ResponseWriter, r *http.Request) {
+func SummarizeVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	var data string
-	if tagHeader != "" {
-		data = tagHeader
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	record := reqBody.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(record)[1]
+	log.Printf("User action: %s", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

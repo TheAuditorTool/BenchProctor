@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import subprocess
 
 
-def hold_purchases(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    data = str(upload_text)[:1048576]
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
-
-
-urlpatterns = [
-    path("purchases/hold", hold_purchases, name="purchases-hold"),
-]
+class TallyLots(View):
+    def post(self, request):
+        slot = request.META.get('HTTP_REFERER', '')
+        if slot:
+            data = slot
+        else:
+            data = ''
+        requested = request.GET.get('member', 'nobody')
+        requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
+        request.session['member'] = requested
+        subprocess.run('echo ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

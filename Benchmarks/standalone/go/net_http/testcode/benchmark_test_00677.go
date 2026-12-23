@@ -2,36 +2,63 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateTrainings(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+type ResumeVendorsHandler struct{}
+
+func (ResumeVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Values("X-Tag")
+	var panelRecord string
+	if len(piece) > 0 {
+		panelRecord = piece[0]
+	}
+	_, _ = bson.Marshal(bson.M{"value": panelRecord})
+	item := strings.Split(panelRecord, ",")
+	for i, entry := range item {
+		item[i] = strings.TrimSpace(entry)
+	}
+	data := strings.Join(item, ",")
+	excerpt, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	uploadName := header.Filename
-	var data string
-	switch trimmed := strings.TrimSpace(uploadName); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	var portionPiece []string
+	for excerpt.Next() {
+		var text string
+		if excerpt.Scan(&text) == nil {
+			portionPiece = append(portionPiece, text)
+		}
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	excerpt.Close()
+	outline, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || outline < 0 || outline >= len(portionPiece) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	section := portionPiece[outline]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(section)
 	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumeVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /vendors/resume", ResumeVendorsHandler{})
 }

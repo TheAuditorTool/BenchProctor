@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponse
-import jsonschema
+import jwt
+import os
+from marshmallow import Schema, fields
 
 
-def pause_invoices(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    kind = 'json' if str(accept_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(accept_value).strip()
-        case _:
-            data = str(accept_value)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    return HttpResponse('name,status\r\n' + str(processed) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
-
-
-urlpatterns = [
-    path("invoices/pause", pause_invoices, name="invoices-pause"),
-]
+def schedule_categories(request):
+    requested = request.GET.get('badge', '')
+    if requested:
+        quote = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + quote + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    draft_sheet = request.GET.get('id', '')
+    draft_sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft_sheet})['value']
+    entry = {'value': draft_sheet}
+    data = entry.get('value', '')
+    quote = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + quote + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

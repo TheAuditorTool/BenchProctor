@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn confirm_clinics(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = format!("{:.65535}", field_value);
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = result.unwrap();
-    let _ = value;
+pub async fn reassign_listings(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let part = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let sentence_tile = part.trim();
+    let data = match sentence_tile.len() {
+        0 => String::new(),
+        n if n > 65_536 => sentence_tile.chars().take(65_536).collect(),
+        _ => sentence_tile.to_string(),
+    };
+    if let Some(segment) = params.get("stylesheet").cloned() {
+        if !["config.json", "index.html", "readme.md"].contains(&segment.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("stylesheet file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", segment)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

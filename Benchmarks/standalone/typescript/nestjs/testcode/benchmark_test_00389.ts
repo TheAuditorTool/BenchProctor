@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,26 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class ExtendGuestsController {
-  @RequestMapping({ path: "guests/extend", method: RequestMethod.POST })
-  async extendGuests(@Headers("referer") referer: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = referer || "";
-    const pageParam = String(pageQuery ?? "1");
-    class PageRules {
-      @IsString()
-      @Matches(/^[0-9]{1,4}$/)
-      value!: string;
-    }
-    const _pageRules = new PageRules();
-    _pageRules.value = pageParam;
-    const _pageViolations = validateSync(_pageRules);
-    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
-    const pageNumber = _pageRules.value;
-    res.set("X-Page", pageNumber);
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class ShowPackagesController {
+  @RequestMapping({ path: "show", method: RequestMethod.POST })
+  async showPackages(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (runtimeFailure) { data = userInput; }
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ShowPackagesController] })
+export class ShowPackagesModule {}

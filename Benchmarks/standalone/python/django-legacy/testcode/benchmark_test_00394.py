@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import subprocess
-import sys
-import re
-import base64
-from marshmallow import Schema, fields
+import random
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class ReserveMenus(View):
-    def post(self, request):
-        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-        data = ' '.join(str(basic_user).split())
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        processed = data
-        subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-        return JsonResponse({"saved": True})
+def hold_warehouses(request):
+    entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = entry if entry else 'default'
+    token = '%06d' % random.SystemRandom().randrange(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

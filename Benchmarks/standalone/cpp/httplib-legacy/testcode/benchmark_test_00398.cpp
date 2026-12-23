@@ -1,35 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <sstream>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <unordered_map>
 #include "httplib.h"
 
-struct TallyShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TallyShipmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reschedule_channels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    static const std::regex _schema("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::vector<std::string> card;
+    for (std::string::size_type cell_lot = 0, entry = 0; entry != std::string::npos; cell_lot = entry + 1) { entry = user_input.find(',', cell_lot); card.push_back(user_input.substr(cell_lot, entry == std::string::npos ? std::string::npos : entry - cell_lot)); }
+    std::transform(card.begin(), card.end(), card.begin(), [](std::string tile) { tile.erase(0, tile.find_first_not_of(" \t")); tile.erase(tile.find_last_not_of(" \t") + 1); return tile; });
+    std::string data = std::accumulate(std::next(card.begin()), card.end(), card.front(), [](const std::string &fragment, const std::string &segment_unit) { return fragment + "," + segment_unit; });
+    static const std::unordered_map<std::string, std::string> memo = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto draft = memo.find(data);
+    if (draft == memo.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string block = draft->second;
+    std::string _loc = block;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
+    res.set_content("ok", "text/plain");
 }

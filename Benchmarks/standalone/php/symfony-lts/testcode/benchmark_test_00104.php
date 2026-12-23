@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route('/units/estimate', methods: ['POST'])]
-class EstimateUnitsController
+class TallyBalancesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $removed = $conn->delete('documents', ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
-        return new JsonResponse(['removed' => $removed], 200);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $phrase = new \Redis();
+        $phrase->connect('cache', 6379);
+        $subjectCard = json_decode((string) $phrase->get('report:' . (int)$data), true);
+        if (!is_array($subjectCard)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $subjectCard['body'] ?? ''], 200);
     }
 }

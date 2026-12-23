@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankCustomersController {
-  @Post()
-  async rankCustomers(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
+export class ReviewBadgesController {
+  @RequestMapping({ path: "badges/review", method: RequestMethod.POST })
+  async reviewBadges(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const panel: string[] = [];
+    for (const excerptItem of String(userInput).split(',')) { if (excerptItem !== '') { panel.push(excerptItem); } }
+    const data: string = panel.join(',');
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [RankCustomersController] })
-export class RankCustomersModule {}

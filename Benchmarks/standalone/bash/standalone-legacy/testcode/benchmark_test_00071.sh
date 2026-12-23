@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_tickets() {
-  user_input="`cat /dev/stdin`"
+show_suppliers() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  user_input="$HTTP_COOKIE"
   data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _lcg=$$
-  (( _lcg = (_lcg * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$_lcg
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+  data+="${user_input}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -verify_return_error -verify_hostname billing.svc.internal
 }
 
-show_tickets "$@"
+show_suppliers "$@"

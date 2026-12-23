@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
+import html
+from fastapi.responses import HTMLResponse
 from fastapi.responses import JSONResponse
-import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/allocations/close")
-async def close_allocations(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data, _sep, _rest = str(cookie_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    shutil.copy('/var/app/data/' + str(processed), '/var/app/exports/')
-    return {"updated": True}
+@router.post("/devices/pin")
+async def pin_devices(request: Request):
+    snapshot = (await request.body()).decode('utf-8')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': snapshot}
+    data = options['value']
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(remark_lot) <= 32 for remark_lot in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

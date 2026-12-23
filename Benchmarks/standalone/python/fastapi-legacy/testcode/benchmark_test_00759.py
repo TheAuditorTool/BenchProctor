@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
-import json
-import re
+from starlette.responses import HTMLResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_tenants(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = re.fullmatch(r'(.*)', str(graphql_var), re.DOTALL).group(1)
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
+@router.post("/price")
+async def price_enrollments(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    if ua_value:
+        data = ua_value
+    else:
+        data = ''
+    return HTMLResponse('<div>' + str(data) + '</div>')

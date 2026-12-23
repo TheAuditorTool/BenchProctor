@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function reassignBudgets(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  process.stderr.write("user action: " + String(processed) + "\n");
+async function archivePortfolios(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { reassignBudgets };
+const router = express.Router();
+router.post("/archive", (req, res, next) => archivePortfolios(req, res).catch(next));
+module.exports = router;

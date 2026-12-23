@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rosters")
 @UseFilters(FailureFilter)
-export class SettleCollectionsController {
-  @Post()
-  async settleCollections(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class UnlockRostersController {
+  @Post("unlock")
+  @UseInterceptors(FileInterceptor("file"))
+  async unlockRosters(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    new Script(String(parsedNum)).runInNewContext({ Math });
+    const portion = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(portion)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", portion);
+    const snapshotLot = userInput;
+    const data = (snapshotLot && snapshotLot.length > 0) ? snapshotLot : 'default';
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [SettleCollectionsController] })
-export class SettleCollectionsModule {}

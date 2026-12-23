@@ -2,27 +2,45 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ListLeases(w http.ResponseWriter, r *http.Request) {
+type SubmitItinerariesHandler struct{}
+
+func (SubmitItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", headerValue)
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	element := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(element)
+	var captionPanel []string
+	for _, card := range strings.Split(element, ",") {
+		if card != "" {
+			captionPanel = append(captionPanel, card)
+		}
+	}
+	data := strings.Join(captionPanel, ",")
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerSubmitItineraries(serveMux *http.ServeMux) {
+	serveMux.Handle("/itineraries/submit", SubmitItinerariesHandler{})
 }

@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function restoreContacts(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "hex").toString();
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function archiveSuppliers(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tile = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(tile)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", tile);
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { restoreContacts };
+module.exports = (app) => {
+  app.route("/suppliers/archive").post(archiveSuppliers);
+};

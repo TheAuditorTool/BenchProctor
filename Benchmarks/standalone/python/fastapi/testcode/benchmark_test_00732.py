@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+from lxml import etree
+import io
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import hashlib
-import base64
-from pydantic import create_model
-from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/hold")
-async def hold_workorders(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    token = '%06d' % random.SystemRandom().randrange(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/plans/summarize", methods=["POST"])
+async def summarize_plans(request: Request, req: UserInput):
+    json_value = req.payload
+    doc = etree.ElementTree(file=io.BytesIO(str(json_value).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

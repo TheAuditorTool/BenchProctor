@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_benefits() {
-  user_input="$(cat /dev/stdin)"
-  printf -v data '%.8192s' "$user_input"
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+prioritize_discounts() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  extend_stack() { local detail="$1"; printf "%s" "${detail%"${detail##*[![:space:]]}"}"; }
+  data=$(extend_stack "$user_input")
+  record_tile='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $record_tile ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-unlock_benefits "$@"
+prioritize_discounts "$@"

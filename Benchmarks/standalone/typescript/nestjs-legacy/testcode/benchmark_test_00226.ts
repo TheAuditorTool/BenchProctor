@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "agreements", scope: Scope.DEFAULT })
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class RescheduleAgreementsController {
-  @Post("reschedule")
-  async rescheduleAgreements(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const [data] = String(userInput).split(',');
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-    return { created: true };
+export class PriceTasksController {
+  @Post("price")
+  @UseInterceptors(FileInterceptor("file"))
+  async priceTasks(@UploadedFile() file: Express.Multer.File, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const topic = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let listingStack = "";
+    try { const card = new URL(String(topic)); listingStack = card.protocol + "//" + card.hostname + ":" + (card.port || (card.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(listingStack)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", topic);
+    const detail = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = detail;
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

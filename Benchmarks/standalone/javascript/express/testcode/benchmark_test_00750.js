@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
 const fs = require("fs");
-const libxmljs = require("libxmljs");
-const joi = require("joi");
+const zod = require("zod");
+const express = require("express");
 
-async function cancelDiscounts(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + processed + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function archiveJobs(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = [];
+  for (const panelGroup of String(userInput).split(',')) { if (panelGroup !== '') { outline.push(panelGroup); } }
+  const data = outline.join(',');
+  const cell = path.resolve("/var/app/data", data);
+  if (!cell.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.renameSync("/var/app/uploads/incoming.part", cell);
+  res.json({ done: true });
 }
 
-module.exports = { cancelDiscounts };
+const router = express.Router();
+router.post("/archive", archiveJobs);
+module.exports = router;

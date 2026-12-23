@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
 
-const cancelReceipts = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + processed + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const reserveStores = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const snapshot = String(ctx.query.city ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const summaryColumn = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(snapshot);
+  ctx.set("X-City", Object.keys(summaryColumn ?? {}).length > 0 ? "listed" : "new");
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + userInput + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { cancelReceipts };
+module.exports = { reserveStores };

@@ -2,19 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
-#include <algorithm>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-struct RankCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = lrand48();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input.substr(0, 1048576);
+    unsigned char snapshot[16];
+    if (RAND_bytes(snapshot, sizeof(snapshot)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char listing_page[33];
+    for (int memo = 0; memo < 16; ++memo) std::snprintf(listing_page + 2 * memo, 3, "%02x", snapshot[memo]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << listing_page << std::endl;
     res.set_content("ok", "text/plain");
 }

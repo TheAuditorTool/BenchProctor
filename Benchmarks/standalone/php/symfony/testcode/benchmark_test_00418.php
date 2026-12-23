@@ -3,22 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'subscriptions_', path: '/subscriptions')]
-class HoldSubscriptionsController
+class RankBookingsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdSubscriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->getContent();
+        $panel = [];
+        foreach (explode(',', (string) $userInput) as $draftBlock) { $panel[] = trim($draftBlock); }
+        $data = implode(',', $panel);
+        $processed = (new \HTMLPurifier())->purify($data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

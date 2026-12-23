@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class EstimatePromotionsController
+class DuplicateAllocationsController
 {
-    public function __invoke(Request $request)
+    public function duplicateAllocations(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $title = array_map('intval', explode(',', (string) $data));
+        $cellRow = array_sum($title) * 1999;
+        if (!is_int($cellRow)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['order_total_cents' => $cellRow], 200);
     }
 }

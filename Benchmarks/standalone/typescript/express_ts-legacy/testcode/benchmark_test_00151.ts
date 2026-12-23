@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
 import * as zod from "zod";
-import Database from "better-sqlite3";
 
-export const trackSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-  res.json({ accepted: true });
+export const showDispatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const piece = zod.z.string().safeParse(requestValue);
+  const userInput = piece.success ? piece.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  res.send(fileContent);
 }

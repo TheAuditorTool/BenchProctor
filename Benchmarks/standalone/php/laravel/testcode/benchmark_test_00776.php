@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PlanItinerariesController
+class SummarizeRefundsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $item = function ($fieldLine): string { return trim((string) $fieldLine); };
+        $data = $item($userInput);
+        $memo = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $piece = new \GuzzleHttp\Psr7\Request('GET', (string)$memo);
+        $row = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $fieldRecord = $row->send($piece);
+        return response()->json(['status' => $fieldRecord->getStatusCode()], 200);
     }
 }

@@ -4,8 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "digest"
+require "sequel"
 
-class SplitMilestones < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TallyReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,12 @@ class SplitMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/milestones/split" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    { value: user_input } => { value: data }
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ reset: "sent" })
   end
 end

@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import shutil
-from marshmallow import Schema, fields
+import ldap
+import re
+from dataclasses import dataclass
+import os
+import jsonschema
 
 
-def merge_trainings(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = ' '.join(str(multipart_value).split())
-    tool = shutil.which(str(data)) or ''
-    name = tool.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+@dataclass
+class JournalField:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-urlpatterns = [
-    path("trainings/merge", merge_trainings, name="trainings-merge"),
-]
+def reopen_benefits(request):
+    item = request.body.decode('utf-8')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    sample_page = JournalField(payload=item)
+    data = sample_page.payload
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "tab": requested})

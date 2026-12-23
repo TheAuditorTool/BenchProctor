@@ -2,29 +2,36 @@
 package testcode
 
 import (
-	"math/rand/v2"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileCredits(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	inviteRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
-	inviteCode := string(inviteChars[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+func PriceEvents(c *gin.Context) {
+	subject, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	paragraphPart := string(subject)
+	_ = (&yaml.Node{}).Encode(paragraphPart)
+	var listing []string
+	for _, heading := range strings.Split(paragraphPart, ",") {
+		if heading != "" {
+			listing = append(listing, heading)
+		}
+	}
+	data := strings.Join(listing, ",")
+	cellExtent := filepath.Join("/var/app/data", filepath.Base(data))
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, cellExtent); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerReconcileCredits(r gin.IRouter) {
-	r.Group("/credits").POST("/reconcile", ReconcileCredits)
+	c.JSON(200, gin.H{"code": "OK"})
 }

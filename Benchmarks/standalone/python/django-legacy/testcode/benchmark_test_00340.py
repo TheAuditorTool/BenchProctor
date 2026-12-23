@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from app_runtime import db
 
 
-class MergeRefunds(View):
-    def post(self, request, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        def normalize(value):
-            return value.strip()
-        data = normalize(path_value)
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return JsonResponse({'items': int(arr.size)}, status=200)
+def transfer_donations(request):
+    requested = request.GET.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
+    text = request.COOKIES.get('session_token', '')
+    data = '{}'.format(text)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("donations/transfer", transfer_donations, name="donations-transfer"),
+]

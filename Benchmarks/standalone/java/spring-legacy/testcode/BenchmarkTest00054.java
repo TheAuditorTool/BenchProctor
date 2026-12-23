@@ -28,13 +28,19 @@ public class BenchmarkTest00054 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/portfolios/approve")
-    public void approvePortfolios(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = String.format("%.65536s", authHeader);
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @RequestMapping(path = {"/inspections/update", "/inspections/update/"}, method = RequestMethod.GET)
+    public void updateInspections(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(panel).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> panel);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] tileRow = new byte[12]; new java.security.SecureRandom().nextBytes(tileRow);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 block = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        block.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), tileRow));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[block.getOutputSize(plain.length)];
+        int fragment = block.processBytes(plain, 0, plain.length, sealed, 0);
+        block.doFinal(sealed, fragment);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

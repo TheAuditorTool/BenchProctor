@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-async def merge_segments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+router = APIRouter()
+
+
+@router.post("/tickets/detail")
+async def detail_tickets(request: Request):
+    piece = request.query_params.get('id', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    def arrange_tile(caption_strip):
+        return caption_strip.strip()
+    data = arrange_tile(piece)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True}

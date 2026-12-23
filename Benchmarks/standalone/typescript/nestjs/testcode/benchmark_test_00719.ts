@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import Ajv from "ajv";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class TrackCoursesController {
-  @Post()
-  async trackCourses(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
+export class HoldSurveysController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdSurveys(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (storeException) { data = userInput; }
+    Logger.log("user action: " + String(data), "AuditTrail");
     return { created: true };
   }
 }
 
-@Module({ controllers: [TrackCoursesController] })
-export class TrackCoursesModule {}
+@Module({ controllers: [HoldSurveysController] })
+export class HoldSurveysModule {}

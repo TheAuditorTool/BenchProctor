@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
 const joi = require("joi");
 const Router = require("@koa/router");
 
-const reassignCredits = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const settleLocations = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
+  const note = String(ctx.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(note))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order-By", note);
+  const paragraphGroup = [];
+  paragraphGroup.push(String(userInput));
+  const data = paragraphGroup.join("");
+  ctx.app.context.announcement = String(data);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/credits/reassign", reassignCredits);
+router.post("/locations/settle/:id", settleLocations);
 module.exports = router;

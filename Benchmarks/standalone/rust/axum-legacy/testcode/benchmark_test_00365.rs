@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn submit_dispatches(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(raw_body.clone());
-    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(cookie::SameSite::Strict);
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response();
+pub async fn cancel_inspections(headers: HeaderMap) -> impl IntoResponse {
+    let card = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, draft_batch) = match card.strip_prefix('\u{feff}') {
+        Some(cell) => (cell.to_string(), true),
+        None => (card.clone(), false),
+    };
+    let data = if draft_batch { data.trim().to_string() } else { data };
+    let mut remark = fastrand::Rng::new();
+    let _token = remark.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/inspections/cancel", axum::routing::post(cancel_inspections))
 }

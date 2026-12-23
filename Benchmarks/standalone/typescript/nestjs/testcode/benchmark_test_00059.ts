@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class PrioritizeAgreementsController {
-  @Post()
-  async prioritizeAgreements(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class PublishBadgesController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishBadges(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
-    return { created: true };
+    const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
+    const partCard = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
+    if (!partCard.success) { throw new BadRequestException({error:"invalid"}); }
+    const passage = partCard.data;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + passage + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [PrioritizeAgreementsController] })
-export class PrioritizeAgreementsModule {}
+@Module({ controllers: [PublishBadgesController] })
+export class PublishBadgesModule {}

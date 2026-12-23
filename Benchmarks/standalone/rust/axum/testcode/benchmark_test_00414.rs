@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reschedule_visits(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: cookie_value.len(), payload: cookie_value.clone() });
-    #[derive(serde::Deserialize, Default)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let city = profile.address.unwrap_or_default().city;
-    if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn notify_quotes() -> impl IntoResponse {
+    let part = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:notify_quotes'");
+    let (data, cell_line) = match part.strip_prefix('\u{feff}') {
+        Some(segment) => (segment.to_string(), true),
+        None => (part.clone(), false),
+    };
+    let data = if cell_line { data.trim().to_string() } else { data };
+    let listing = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", listing)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }
 
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/visits/reschedule", axum::routing::post(reschedule_visits))
+pub async fn store_notify_quotes(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let posting = form.get("draft").cloned().unwrap_or_default();
+    let Ok(item_batch) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if item_batch.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:notify_quotes", posting]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

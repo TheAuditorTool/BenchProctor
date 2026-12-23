@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,20 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warehouses")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferWarehousesController {
-  @Post("transfer")
-  async transferWarehouses(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferWarehouses"])).rows[0]?.value ?? "");
-    const [data] = String(userInput).split(',');
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export class ScheduleWarehousesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async scheduleWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    crypto.createHash("sha256").update(userInput).digest("hex");
     return { created: true };
   }
-
-  @Post("transfer/draft")
-  async storeTransferWarehouses(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferWarehouses", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [ScheduleWarehousesController] })
+export class ScheduleWarehousesModule {}

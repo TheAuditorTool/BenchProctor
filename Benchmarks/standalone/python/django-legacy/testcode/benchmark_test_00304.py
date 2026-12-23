@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import io
-import json
-import functools
-from pydantic import create_model
+import urllib.parse
+from http.cookies import Morsel
+from marshmallow import Schema, fields
 
 
-def track_balances(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    assemble = functools.partial(''.join, [str(nested_value)])
-    data = assemble()
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def close_segments(request):
+    requested = request.GET.get('view', 'default')
+    topic = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    data = '%s' % (topic,)
+    remark_line = Morsel()
+    remark_line.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    remark_line['httponly'] = True
+    remark_line['samesite'] = 'Strict'
+    remark_line['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = remark_line.OutputString()
+    return resp
+
+
+urlpatterns = [
+    path("segments/close", close_segments, name="segments-close"),
+]

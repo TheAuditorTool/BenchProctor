@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
+from django.contrib import messages
 from marshmallow import Schema, fields
 
 
-def approve_prescriptions(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    data = ','.join(map(str.strip, str(host_value).split(',')))
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+def pause_parcels(request):
+    posting = request.COOKIES.get('session_token', '')
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    data = '%s' % (posting,)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

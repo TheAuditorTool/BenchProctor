@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class CreateFleets < Sinatra::Base
+class BatchReviews < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +18,17 @@ class CreateFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fleets/create" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post Mustermann.new("/reviews/batch") do
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
+    { value: user_input } => { value: data }
+    summary = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless summary.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    checked_path = data
-    content = File.read(checked_path)
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok" })
   end
 end

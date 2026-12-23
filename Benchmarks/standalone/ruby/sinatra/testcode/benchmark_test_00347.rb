@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
+require "cgi/escape"
 
-class AssignLessons < Sinatra::Base
+class AssignFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +17,12 @@ class AssignLessons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post "/facilities/assign" do
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    data = CGI.unescape(user_input)
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ text: handler.content })
+    JSON.generate({ logged: true })
   end
 end

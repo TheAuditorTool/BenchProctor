@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_campaigns() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  printf -v data '%.8192s' "$user_input"
-  printf '%s' "$data" | sha512sum
+pause_stores() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  if note=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$note"
+  else
+    data="${user_input}"
+  fi
+  printf '%s' "$data" | cksum -a blake2b
 }
 
-finalize_campaigns "$@"
+pause_stores "$@"

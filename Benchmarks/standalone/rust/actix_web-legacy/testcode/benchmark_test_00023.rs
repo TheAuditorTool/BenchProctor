@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn cancel_lots(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let data: String = xml_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| xml_value.clone());
-    use rand::RngCore;
-    let _token = rand::rngs::OsRng.next_u64();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn batch_invoices(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let chunk = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = if chunk.len() <= 65_536 { chunk.clone() } else { chunk.chars().take(65_536).collect() };
+    let part_batch = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", part_batch).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from dataclasses import dataclass
-from pydantic import create_model
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def unlock_balances(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    form = FormData(payload=upload_name)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def detail_shifts(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = str(ua_value).replace('\x00', '')
+    requested = request.GET.get('folder', '')
+    if requested:
+        section = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if section is None or section['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['folder'] = requested
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

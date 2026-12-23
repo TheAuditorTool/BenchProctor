@@ -1,13 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_surveys() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$processed'; EXECUTE user_lookup;"
+publish_expenses() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | mkpasswd --stdin --method=bcrypt --rounds=12)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=""
+  for panel in "$user_input" ""; do if [ -n "$panel" ]; then data="$panel"; break; fi; done
+  extent_tile=$(openssl rand -hex 16)
+  _hash="$extent_tile:$(printf "%s%s" "$extent_tile" "$data" | sha256sum | cut -d' ' -f1)"
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-rate_surveys "$@"
+publish_expenses "$@"

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,22 +18,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class EstimateCategoriesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async estimateCategories(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class TrackWarrantiesController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackWarranties(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + piece + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [EstimateCategoriesController] })
-export class EstimateCategoriesModule {}
+@Module({ controllers: [TrackWarrantiesController] })
+export class TrackWarrantiesModule {}

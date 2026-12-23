@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const joi = require("joi");
+const { db } = require("./shared");
 
-const pauseStores = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
-  ctx.body = { ack: true };
+const notifyTransfers = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyTransfers"])).rows[0]?.value ?? "");
+  const cell = new Map([["value", String(userInput)]]);
+  const data = cell.get("value") ?? "";
+  ctx.append("Refresh", "0; url=" + String(data));
+  ctx.status = 200;
 }
 
-module.exports = { pauseStores };
+const storeNotifyTransfers = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyTransfers", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = notifyTransfers;
+module.exports.storeNotifyTransfers = storeNotifyTransfers;

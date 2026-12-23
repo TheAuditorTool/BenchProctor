@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-async function submitOrders(req, res) {
-  const requestValue = req.params.id || "";
+async function finalizeCategories(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  const notice = String(req.query.zone ?? "UTC");
+  const panelTile = childProcess.execFileSync("echo", [notice]).toString().trim();
+  res.set("X-Zone", panelTile);
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.exec("echo " + userInput, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = submitOrders;
+module.exports = { finalizeCategories };

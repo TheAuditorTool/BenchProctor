@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 from lxml import etree
-import jsonschema
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import request, jsonify
+from flask import session
+import io
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("prioritize_reservations", __name__)
-
-
-@bp.post("/prioritize", endpoint="reservations_prioritize")
-def prioritize_reservations():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = '%s' % str(tag_header)
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success", "page": page})
+class CancelBranches(MethodView):
+    def post(self):
+        user_id = request.args.get('id', '')
+        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+        listing = io.StringIO()
+        listing.write(str(user_id))
+        data = listing.getvalue()
+        requested = request.args.get('ratio', '0.5')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        session['ratio'] = requested
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

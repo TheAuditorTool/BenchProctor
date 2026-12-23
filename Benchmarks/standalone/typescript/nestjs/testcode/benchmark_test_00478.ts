@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +16,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "expenses", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishExpensesController {
-  @Post("publish")
-  async publishExpenses(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    const label = String(data).slice(0, 8);
-    const urandomFd = fs.openSync("/dev/urandom", "r");
-    const tokenBytes = Buffer.alloc(16);
-    fs.readSync(urandomFd, tokenBytes, 0, 16, null);
-    fs.closeSync(urandomFd);
-    const token = tokenBytes.toString("hex");
-    return { token, label };
+export class TrackVisitsController {
+  @RequestMapping({ path: "visits/track", method: RequestMethod.POST })
+  async trackVisits(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const passage = String(archivedQuery ?? "false");
+    const draftStrip = ["true", "1", "yes", "on"].includes(String(passage).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", draftStrip);
+    const data = `${userInput}`;
+    class PamphletPage {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const clause = new PamphletPage();
+    clause.value = String(data);
+    const record = validateSync(clause);
+    if (record.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const piece = clause.value;
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + piece + "']");
+    return { found: userMatches.length > 0 };
   }
 }

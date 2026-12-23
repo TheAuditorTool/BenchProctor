@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
-const path = require("path");
+const joi = require("joi");
 
-const reserveVehicles = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name)));
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const reviewChannels = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const cell = String(ctx.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(cell)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Locale", cell);
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { reserveVehicles };
+module.exports = { reviewChannels };

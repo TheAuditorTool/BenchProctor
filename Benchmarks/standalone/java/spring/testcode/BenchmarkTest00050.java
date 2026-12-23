@@ -28,21 +28,23 @@ public class BenchmarkTest00050 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/seasons/rank", method = RequestMethod.GET)
+    @RequestMapping(value = "/campaigns/reschedule", method = RequestMethod.GET)
     @ResponseBody
-    public void rankSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(forwardedHostValue)); }
-        catch (NumberFormatException e) { data = forwardedHostValue; }
-        org.yaml.snakeyaml.LoaderOptions batchOptions = new org.yaml.snakeyaml.LoaderOptions();
-        batchOptions.setTagInspector(tag -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(batchOptions));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void rescheduleCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+            response.setHeader("X-View", sideRequested);
+        }
+        String column = xCustomHeader != null ? xCustomHeader : "";
+        java.util.Map.Entry<String, Boolean> partStack = column.startsWith("\uFEFF") ? java.util.Map.entry(column.substring(1), true) : java.util.Map.entry(column, false);
+        String data = partStack.getValue() ? partStack.getKey().strip() : partStack.getKey();
+        String draft = data;
+        if (!draft.isEmpty() && "=+-@\t\r".indexOf(draft.charAt(0)) >= 0) { draft = "'" + draft; }
+        draft = "\"" + draft.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(draft + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

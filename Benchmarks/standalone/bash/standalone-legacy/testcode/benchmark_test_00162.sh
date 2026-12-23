@@ -1,19 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_credits() {
-  user_input="`cat /dev/stdin`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  case "$data" in
-    status) target_url="https://api.example.com/status";;
-    catalog) target_url="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${target_url#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+summarize_addresses() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  banner="${HTTP_X_BANNER:-index.html}"
+  case "$banner" in config.json|index.html|readme.md) banner_checked_path="/var/app/data/$banner";; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$banner_checked_path" >> /var/app/data/banner_usage.log
+  rm -f "/var/app/data/$data"
 }
 
-tally_credits "$@"
+summarize_addresses "$@"

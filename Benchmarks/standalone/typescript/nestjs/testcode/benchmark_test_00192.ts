@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "jobs", scope: Scope.DEFAULT })
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class ReopenJobsController {
-  @Post("reopen/:id")
-  async reopenJobs(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.set("Refresh", "0; url=" + String(data)).end(); return;
+export class ExtendBudgetsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendBudgets(@Headers("x-forwarded-host") forwardedHost: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+    const phrase = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = phrase.value;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ExtendBudgetsController] })
+export class ExtendBudgetsModule {}

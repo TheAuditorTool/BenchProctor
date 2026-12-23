@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+import timeit
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/prices/detail", methods=["POST"])
-async def detail_prices(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data = '%s' % (upload_text,)
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    return Response(content='name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@router.post("/price")
+async def price_promotions(request: Request):
+    memo = request.headers.get('authorization', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data, content_strip, note = str(memo).partition('\x00')
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['expand'] = requested
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}

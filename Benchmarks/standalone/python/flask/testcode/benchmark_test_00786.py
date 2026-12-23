@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from dataclasses import dataclass
-from flask import request, jsonify
-import urllib.parse
-import jsonschema
+import json
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import importlib
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def lay_extent(phrase):
+    page_group = phrase.pop('__type__', None)
+    if page_group is None:
+        return phrase
+    quote, _, passage = page_group.rpartition('.')
+    return getattr(importlib.import_module(quote), passage)(**phrase)
 
-def hold_vendors():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    form = FormData(payload=accept_value)
-    data = form.payload
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return jsonify({"result": "success"})
+bp = Blueprint("resume_portfolios", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/vendors/hold", view_func=hold_vendors, methods=["POST"])
+@bp.post("/resume", endpoint="portfolios_resume")
+def resume_portfolios():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    parts = str(raw_body).split(',')
+    data = ' '.join(parts)
+    summary = json.JSONDecoder(object_hook=lay_extent).decode(str(data))
+    return jsonify({'parsed': str(summary)}), 200

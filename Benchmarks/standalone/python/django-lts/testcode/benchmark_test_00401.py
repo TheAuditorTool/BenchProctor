@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import shutil
 import jsonschema
 
 
-def confirm_periods(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
+def resume_installments(request):
+    tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    _request_doc = {'value': tile}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    tile = _request_doc['value']
+    data = '%s' % str(tile)
+    row_sheet = shutil.which(str(data)) or ''
+    name = row_sheet.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

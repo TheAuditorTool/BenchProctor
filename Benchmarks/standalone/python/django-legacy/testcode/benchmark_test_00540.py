@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import csv
-import json
-from pydantic import create_model
+from django.urls import path
+import markdown
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-class ApproveListings(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        pending = list(str(nested_value).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-            csv.writer(fh).writerow([str(data), 'active'])
-        return JsonResponse({"saved": True})
+def show_surveys(request):
+    portion = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if portion:
+        data = portion
+    else:
+        data = ''
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        request.session['signature'] = requested
+    data = bleach.clean(markdown.markdown(data))
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)
+
+
+urlpatterns = [
+    path("surveys/show", show_surveys, name="surveys-show"),
+]

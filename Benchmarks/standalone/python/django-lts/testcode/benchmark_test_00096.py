@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from dataclasses import dataclass
+import markdown
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def hold_partners(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    form = FormData(payload=referer_value)
-    data = form.payload
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+def finalize_devices(request):
+    title = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = title if title else 'default'
+    data = bleach.clean(markdown.markdown(data))
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

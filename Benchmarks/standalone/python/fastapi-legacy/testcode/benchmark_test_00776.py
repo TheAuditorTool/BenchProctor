@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse
+import io
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/branches/rank")
-async def rank_branches(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+async def split_shipments(request: Request):
+    requested = request.query_params.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(notice) <= 32 for notice in requested):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    request.session['return_path'] = requested
+    draft_line = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': draft_line}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = '%s' % (xml_value,)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+    draft_line = _request_doc['value']
+    excerpt = io.StringIO()
+    excerpt.write(str(draft_line))
+    data = excerpt.getvalue()
+    return Response(headers={'Refresh': '0; url=' + str(data)})
+
+
+router.add_api_route("/shipments/split", split_shipments, methods=["POST"])

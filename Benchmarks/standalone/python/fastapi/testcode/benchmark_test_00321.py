@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from pydantic import BaseModel
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from lxml import etree
+import re
+from fastapi.responses import JSONResponse
+import json
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def unlock_periods(request: Request, req: UserInput):
-    json_value = req.payload
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+
+@router.post("/wishlists/unlock")
+async def unlock_wishlists(request: Request):
+    panel = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    sample_field = list(str(panel).split(','))
+    card = []
+    while sample_field:
+        card.append(sample_field.pop(0).strip())
+    data = ','.join(card)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

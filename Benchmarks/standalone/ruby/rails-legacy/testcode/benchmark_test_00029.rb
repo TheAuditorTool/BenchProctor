@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
+require "dry/schema"
+require "rexml/document"
 
-class SubmitEnrollmentsController < ApplicationController
+class ReviewRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +13,11 @@ class SubmitEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_enrollments
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    processed = CGI.escapeHTML(data)
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+  def review_refunds
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    doc = REXML::Document.new(data.to_s)
+    render json: { name: REXML::XPath.first(doc, "//name")&.text }
   end
 end

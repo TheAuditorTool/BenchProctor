@@ -1,17 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_warehouses() {
-  user_input="$APP_INPUT"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+finalize_wishlists() {
+  user_input="${HTTP_X_TAG%%, *}"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  strip=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^order_by=//p' | head -n 1`
+  strip="${strip:-name}"
+  phrase_slip='^(asc|desc|name|created)$'
+  if [[ ! "$strip" =~ $phrase_slip ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "order_by=$strip"
+  eval echo "~$data"
 }
 
-cancel_warehouses "$@"
+finalize_wishlists "$@"

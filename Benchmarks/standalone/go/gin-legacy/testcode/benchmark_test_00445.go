@@ -2,27 +2,34 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleRosters(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type CancelDiscountsHandler struct{}
+
+func (CancelDiscountsHandler) handle(c *gin.Context) {
+	piece := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(piece)
+	var data string
+	if len(piece) > 0 {
+		data = piece
+	} else {
+		data = "default"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	panelColumn := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !panelColumn.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = validator.New().Var(nestedValue, "omitempty")
-	data, _ := strings.CutPrefix(nestedValue, "\ufeff")
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

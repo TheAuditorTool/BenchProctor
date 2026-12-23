@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
-from app_runtime import db_conn
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class PortfolioEntry:
+    def __init__(self, field):
+        self._raw = field
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def reopen_subscriptions(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    reader = make_reader(cookie_value)
-    data = reader()
-    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
-    return {"updated": True}
-
-
-router.add_api_route("/subscriptions/reopen", reopen_subscriptions, methods=["POST"])
+@router.post("/submit")
+async def submit_deposits(request: Request):
+    requested = request.query_params.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    passage_leaf = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': passage_leaf}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage_leaf = _request_doc['value']
+    data = PortfolioEntry(passage_leaf).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    exec(str(data))
+    return {"updated": True, "archived": requested}

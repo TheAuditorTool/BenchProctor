@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
+import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleDonationsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleDonations(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class PinBookingsController {
+  @Post()
+  async pinBookings(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
     const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    const [data] = String(userInput).split(',');
+    const element = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
+    if (!element.success) { throw new BadRequestException({error:"invalid"}); }
+    const partPiece = element.data;
+    req.app.set("announcement", String(partPiece));
     return { created: true };
   }
 }
 
-@Module({ controllers: [ScheduleDonationsController] })
-export class ScheduleDonationsModule {}
+@Module({ controllers: [PinBookingsController] })
+export class PinBookingsModule {}

@@ -2,36 +2,32 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeReceipts(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	data, _ := url.QueryUnescape(cookieValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
+func CreateFacilities(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Get("Accept")
+	_ = validator.New().Var(listing, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	recordPage := make([]byte, 16)
+	rand.Read(recordPage)
+	slot := hmac.New(sha256.New, keyHash[:])
+	slot.Write(recordPage)
+	tile, err := rc4.NewCipher(slot.Sum(nil)[:16])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeReceipts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /receipts/merge", func(w http.ResponseWriter, r *http.Request) { MergeReceipts(w, r) })
+	cipherOut := make([]byte, len(listing))
+	tile.XORKeyStream(cipherOut, []byte(listing))
+	cipherOut = append(recordPage, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

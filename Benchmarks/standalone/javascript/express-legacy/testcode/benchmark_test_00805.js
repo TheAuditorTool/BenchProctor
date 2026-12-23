@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const joi = require("joi");
 
-async function batchSegments(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchSegments"])).rows[0]?.value ?? "");
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+async function rateLocations(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const themeParam = String(req.query.theme ?? "light");
+  res.cookie("__Secure-theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const data = String(userInput).replace(/\u0000/g, "");
+  const { serialize } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  res.json({ done: true });
 }
 
-async function storeBatchSegments(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchSegments", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { batchSegments, storeBatchSegments };
+module.exports = (app) => {
+  app.route("/locations/rate").post((req, res, next) => rateLocations(req, res).catch(next));
+};

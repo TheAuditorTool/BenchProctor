@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+import re
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/timesheets/create")
-async def create_timesheets(request: Request, req: UserInput):
-    json_value = req.payload
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@router.post("/prices/hold")
+async def hold_prices(request: Request):
+    piece = request.headers.get('authorization', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data = str(piece)[:1048576]
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}

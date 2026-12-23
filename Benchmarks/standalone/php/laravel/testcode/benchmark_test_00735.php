@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DuplicateWishlistsController
+class PlanVisitsController
 {
-    public function __invoke(Request $request)
+    public function planVisits(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['ok' => 1]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $detail);
+        $data = $detail[1];
+        $peerField = (string) $request->header('X-Expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

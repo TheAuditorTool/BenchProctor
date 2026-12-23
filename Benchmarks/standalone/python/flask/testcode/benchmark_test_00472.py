@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import yaml
+from lxml import etree
 from flask import request, jsonify
-from pydantic import create_model
-import contextvars
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def recast_item(heading):
+    def condense_slip():
+        return heading.strip()
+    return condense_slip
 
-class FinalizeLocations(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        _request_value.set(nested_value)
-        data = _request_value.get()
-        documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-        return jsonify({'documents': len(documents)}), 200
+def restore_parcels():
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+    cell_strip = request.form.get('multipart_field', '')
+    cell_strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell_strip})['value']
+    page = recast_item(cell_strip)
+    data = page()
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/parcels/restore", view_func=restore_parcels, methods=["POST"])

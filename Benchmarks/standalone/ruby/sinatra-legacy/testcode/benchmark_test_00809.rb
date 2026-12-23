@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class UnlockBranches < Sinatra::Base
-  enable :sessions
+class AssignWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,16 @@ class UnlockBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/branches/unlock") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/warehouses/assign" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    outline = data.to_s
+    unless outline.start_with?("/") && !outline.start_with?("//") && !outline.include?("\\") && !outline.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
       return
     end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    response.redirect(outline, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

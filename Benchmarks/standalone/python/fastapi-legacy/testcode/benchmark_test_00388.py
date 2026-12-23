@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
-import json
+import jsonschema
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def prioritize_ratings(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
-
-
-router.add_api_route("/ratings/prioritize", prioritize_ratings, methods=["POST"])
+@router.post("/rewards/cancel")
+async def cancel_rewards(request: Request):
+    subject = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    data = '{}'.format(subject)
+    request.session['data'] = str(data)
+    return {"updated": True}

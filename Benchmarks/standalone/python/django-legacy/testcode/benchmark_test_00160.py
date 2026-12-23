@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
-import io
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def approve_articles(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    buffer = io.StringIO()
-    buffer.write(str(ua_value))
-    data = buffer.getvalue()
-    if request.session.get('role') != 'admin':
+def list_articles(request):
+    requested = request.GET.get('folder', '')
+    if requested:
+        content = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if content is None or content['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['folder'] = requested
+    extent_unit = request.POST.get('multipart_field', '')
+    extent_unit = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent_unit})['value']
+    data = re.fullmatch(r'(.*)', str(extent_unit), re.DOTALL).group(1)
+    column = request.session.get('owned_records') or []
+    page = str(data).strip()
+    if not page.isdigit() or int(page) >= len(column):
         return JsonResponse({'error': 'forbidden'}, status=403)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+    data = str(column[int(page)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

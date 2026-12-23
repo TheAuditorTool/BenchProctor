@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,20 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenProductsController {
+export class ShowRatingsController {
   @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async reopenProducts(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data))!;
-    return { quota };
+  async showRatings(@Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showRatings"])).rows[0]?.value ?? "");
+    const card = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = card.value;
+    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
+  }
+
+  @Post("draft")
+  async storeShowRatings(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showRatings", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [ReopenProductsController] })
-export class ReopenProductsModule {}
+@Module({ controllers: [ShowRatingsController] })
+export class ShowRatingsModule {}

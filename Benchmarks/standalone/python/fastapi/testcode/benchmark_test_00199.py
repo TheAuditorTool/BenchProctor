@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+import io
 from fastapi.responses import JSONResponse
-import jwt
-from pydantic import create_model
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def resume_bids(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = ','.join(map(str.strip, str(forwarded_ip).split(',')))
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-router.add_api_route("/bids/resume", resume_bids, methods=["POST"])
+@router.post("/archive")
+async def archive_rentals(request: Request):
+    element = (request.headers.getlist('x-tag') or [''])[0]
+    data = RequestPayload(element).value
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

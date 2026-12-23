@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/warehouses/activate")]
-pub async fn activate_warehouses() -> HttpResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:activate_warehouses'");
-    let data = stored_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    use diesel::prelude::*;
-    if let Ok(mut conn) = diesel::SqliteConnection::establish(":memory:") {
-        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut conn);
-    }
+pub async fn unlock_payments(req: HttpRequest) -> HttpResponse {
+    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let cell = tag_header.trim();
+    let data = match cell.len() {
+        0 => String::new(),
+        n if n > 65_536 => cell.chars().take(65_536).collect(),
+        _ => cell.to_string(),
+    };
+    use base64::Engine;
+    let (claims_b64, item_extent) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-#[actix_web::post("/warehouses/activate/draft")]
-pub async fn store_activate_warehouses(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:activate_warehouses", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

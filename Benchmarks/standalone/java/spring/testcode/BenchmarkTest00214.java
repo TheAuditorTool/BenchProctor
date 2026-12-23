@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00214 {
     @InitBinder
@@ -30,14 +31,22 @@ public class BenchmarkTest00214 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/devices/extend", "/devices/extend/"})
-    public void extendDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = normalize(authHeader);
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+    @RequestMapping(value = "/suppliers/rank", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void rankSuppliers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Format");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Format", sideRequested);
+        }
+        String fragmentRecord = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragmentRecord);
+        java.util.Map.Entry<String, Boolean> detail = fragmentRecord.startsWith("\uFEFF") ? java.util.Map.entry(fragmentRecord.substring(1), true) : java.util.Map.entry(fragmentRecord, false);
+        String data = detail.getValue() ? detail.getKey().strip() : detail.getKey();
+        java.util.Set<String> partPanel = java.util.Set.of("config.json", "index.html");
+        if (!partPanel.contains(data)) { response.sendError(403); return; }
+        String passage = "/var/app/data/" + data;
+        Files.write(Paths.get(passage), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

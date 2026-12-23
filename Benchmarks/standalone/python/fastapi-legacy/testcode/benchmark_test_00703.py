@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import urllib.parse
+from http.cookies import Morsel
+from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def create_grants(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
+async def approve_contracts(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(user_id).strip()
-        case _:
-            data = str(user_id)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return {"updated": True}
-
-
-router.add_api_route("/grants/create", create_grants, methods=["POST"])
+    referer_value = _request_doc['value']
+    def condense_part(portion):
+        return portion.strip()
+    data = condense_part(referer_value)
+    morsel = Morsel()
+    morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

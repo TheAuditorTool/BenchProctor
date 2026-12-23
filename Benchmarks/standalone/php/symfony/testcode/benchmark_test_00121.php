@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/tenants/reserve', methods: ['POST'])]
-class ReserveTenantsController
+class ListCampaignsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function listCampaigns(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->cookies->get('session_token', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $slot = [];
+        foreach (explode(',', (string) $userInput) as $listingBatch) { $slot[] = trim($listingBatch); }
+        $data = implode(',', $slot);
+        $part = ltrim((string) $data, '/');
+        $heading = copy('/var/app/data/' . (string)$part, '/var/app/archive/' . basename((string)$part));
+        return new JsonResponse(['archived' => $heading], 200);
     }
 }

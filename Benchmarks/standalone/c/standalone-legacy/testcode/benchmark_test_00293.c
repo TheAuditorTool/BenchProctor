@@ -7,16 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void assign_invoices(int argc, char **argv)
+void rate_inspections(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char _dst[16];
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *entry = data; *entry; ++entry) if (*entry == '\t') *entry = ' ';
+    static const char *const strip_column[] = { "Notice: %s", "Hinweis: %s" };
+    const char *heading = getenv("APP_LOCALE");
+    const char *column = strip_column[heading != NULL && strncmp(heading, "de", 2) == 0];
+    fprintf(stderr, column, data);
+    fputc('\n', stderr);
 }

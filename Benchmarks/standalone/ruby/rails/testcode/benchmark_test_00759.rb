@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/ldap"
 
-class PinWorkordersController < ApplicationController
+class CancelChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +13,31 @@ class PinWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_workorders
-    user_input = (ActiveRecord::Base.with_connection { |conn| conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:pin_workorders"])) }).to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def cancel_channels
+    user_input = request.headers["X-Forwarded-For"].to_s
+    quote = { payload: user_input.to_s }
+    data = quote.fetch(:payload)
+    fragment_unit = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless fragment_unit.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    render json: { content: content }
-  end
-
-  def store_pin_workorders
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:pin_workorders", params[:draft].to_s])) }
-    render json: { saved: true }
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

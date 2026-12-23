@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from app_runtime import db
+from lxml import etree
+import json
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-def rank_deliveries(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_deliveries',)) or {'value': ''})['value']
-    data = ' '.join(str(stored_value).split())
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = data
-    os.system('echo ' + str(processed))
-    return JsonResponse({"saved": True})
-
-
-def store_rank_deliveries(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_deliveries', draft))
-    return JsonResponse({'saved': True}, status=200)
+def merge_addresses(request):
+    requested = request.GET.get('limit', '20')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session['limit'] = requested
+    text = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = ' '.join(str(text).split())
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

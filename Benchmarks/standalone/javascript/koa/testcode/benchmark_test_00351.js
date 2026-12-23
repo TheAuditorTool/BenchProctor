@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const confirmLocations = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const [data] = String(userInput).split(',');
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const scheduleProjects = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { confirmLocations };
+const router = new Router();
+router.post("/projects/schedule", scheduleProjects);
+module.exports = router;

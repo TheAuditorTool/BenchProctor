@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ReassignRegistrations < Sinatra::Base
+class PrioritizeSegments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,15 @@ class ReassignRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    redirect data
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post Mustermann.new("/segments/prioritize") do
+    user_input = request.env["HTTP_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:next] || "home").to_s
+    paragraph = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    chunk_block = paragraph.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = chunk_block
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

@@ -28,12 +28,21 @@ public class BenchmarkTest00459 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/payouts/create", "/payouts/create/"})
-    public void createPayouts(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", cookieValue);
-        String data = fields.getOrDefault("value", "");
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @PostMapping(value = {"/deliveries/transfer", "/deliveries/transfer/"}, consumes = "text/plain")
+    public void transferDeliveries(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("margin");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { response.sendError(400); return; }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Margin", sideBoundedVal);
+        }
+        String passage = rawBody != null ? rawBody : "";
+        String data = String.join(" ", passage.split("[ \\t]+"));
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -6,16 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'contracts_', path: '/contracts')]
-class ActivateContractsController
+#[Route('/vehicles/detail', methods: ['POST'])]
+class DetailVehiclesController
 {
-    #[Route('/activate', methods: ['POST'])]
-    public function activateContracts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse((string)$checkedPath);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $element = str_replace('../', '', (string) $data);
+        $elementLine = '/var/app/data/' . (string)$element;
+        if (!is_file($elementLine) || !is_readable($elementLine)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $strip = fopen($elementLine, 'rb');
+        $content = (string) stream_get_contents($strip, 65536);
+        fclose($strip);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

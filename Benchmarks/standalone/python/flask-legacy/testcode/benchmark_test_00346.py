@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from flask import request
+from flask import request, jsonify
+import re
 from pydantic import create_model
 
 
-bp = Blueprint("reconcile_vouchers", __name__)
+def submit_contracts():
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(nested_value)):
+        return jsonify({'error': 'forbidden'}), 400
+    code = compile(str(nested_value), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "archived": requested})
 
 
-@bp.post("/reconcile", endpoint="vouchers_reconcile")
-def reconcile_vouchers():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = str(upload_name)[:1048576]
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    return redirect(str(processed))
+def init_app(app):
+    app.add_url_rule("/contracts/submit", view_func=submit_contracts, methods=["POST"])

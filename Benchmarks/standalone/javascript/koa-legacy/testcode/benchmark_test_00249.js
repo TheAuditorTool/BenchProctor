@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-const updateMemberships = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  ctx.body = { total }; return;
+const publishDonations = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = userInput != null ? userInput : '';
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { updateMemberships };
+module.exports = { publishDonations };

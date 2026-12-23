@@ -6,15 +6,29 @@ import (
 	"io/ioutil"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func PublishPeriods(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptForm(submissionForm{payload: acceptValue, size: len(acceptValue)})
+func ApproveClaims(c *gin.Context) {
+	var content struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&content); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	portionPage := content.Payload
+	_ = validator.New().Var(portionPage, "omitempty")
+	var sheet []string
+	for _, tile := range strings.Split(portionPage, ",") {
+		if tile != "" {
+			sheet = append(sheet, tile)
+		}
+	}
+	data := strings.Join(sheet, ",")
 	if sessionUser(c.Request) == "" {
 		c.String(http.StatusUnauthorized, "sign in required")
 		return
@@ -30,8 +44,4 @@ func PublishPeriods(c *gin.Context) {
 		return
 	}
 	c.Data(200, "application/pdf", attachment)
-}
-
-func registerPublishPeriods(r gin.IRouter) {
-	r.Group("/periods").POST("/publish", PublishPeriods)
 }

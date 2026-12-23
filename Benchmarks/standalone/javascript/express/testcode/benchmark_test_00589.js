@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-async function reconcileVouchers(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+async function summarizeOrders(req, res) {
+  const requestValue = req.body?.field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((slot) => fs.readFileSync(path.join("/etc/app/tls/certs", slot))) }) });
+  const unfoldCard = (fragmentUnit) => String(fragmentUnit).trim();
+  const data = unfoldCard(userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = { reconcileVouchers };
+module.exports = { summarizeOrders };

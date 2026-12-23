@@ -35,12 +35,20 @@ public class BenchmarkTest00076 {
     }
 
     @POST
-    @Path("/patients/reserve")
+    @Path("/subscriptions/reassign")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reservePatients(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = java.util.stream.Stream.of(tagValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response reassignSubscriptions(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String caption = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.util.List<String> fragmentExtent = new java.util.ArrayList<>();
+        for (String note : caption.split(",")) { fragmentExtent.add(note.trim()); }
+        String data = String.join(",", fragmentExtent);
+        int chunkCount = Integer.parseInt(data);
+        long column = (long) chunkCount * 64;
+        if (column < 0 || column > Integer.MAX_VALUE) { return Response.status(422).entity("spool too large").build(); }
+        byte[] spoolBuffer = new byte[(int) column];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

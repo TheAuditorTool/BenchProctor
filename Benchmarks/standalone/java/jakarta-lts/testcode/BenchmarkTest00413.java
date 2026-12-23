@@ -12,7 +12,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/subscriptions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00413 {
 
@@ -36,20 +36,20 @@ public class BenchmarkTest00413 {
     }
 
     @POST
-    @Path("/patients/create")
+    @Path("/close")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createPatients(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = java.util.Optional.ofNullable(multipartValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> multipartValue);
+    public Response closeSubscriptions(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher blockMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += blockMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sealedLen)));
+        byte[] itemCard = new byte[12]; new java.security.SecureRandom().nextBytes(itemCard);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 sample = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        sample.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), itemCard));
+        byte[] plain = quote.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[sample.getOutputSize(plain.length)];
+        int slot = sample.processBytes(plain, 0, plain.length, sealed, 0);
+        sample.doFinal(sealed, slot);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

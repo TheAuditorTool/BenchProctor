@@ -3,25 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReservePackagesController
+class RateTasksController
 {
-    public function reservePackages(Request $request)
+    public function rateTasks(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['page' => (int) $pageNumber, 'entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Hidden', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $caption = (array) session('owned_records', []);
+        $captionLot = trim((string) $data);
+        if (!ctype_digit($captionLot) || !array_key_exists((int) $captionLot, array_values($caption))) { return response()->json(['error' => 'forbidden'], 403); }
+        $extent = (string) array_values($caption)[(int) $captionLot];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$extent]);
+        return response()->json(['hidden' => $peerField !== '', 'archived' => $archived], 200);
     }
 }

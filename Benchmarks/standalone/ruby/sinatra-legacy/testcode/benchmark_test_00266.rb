@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "dry/schema"
 require "redis"
 
-class SubmitSuppliers < Sinatra::Base
+class ReopenBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,19 @@ class SubmitSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/suppliers/submit/*id" do
-    user_input = params[:id].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    text = -> { user_input.to_s.strip }
+    data = text.call
+    peer_field_value = (params[:region] || "north").to_s
+    panel_unit = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless panel_unit.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok", region: peer_field_value })
   end
 end

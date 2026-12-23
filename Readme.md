@@ -8,21 +8,19 @@ in benchmark code and how often it flags safe code.
 
 > ## Release status
 >
-> **Release 2026.12.15 uses BenchProctor scorers 3.0.0.** See the
+> **Release 2026.12.23 uses BenchProctor scorers 3.0.0.** See the
 > [changelog](Changelog.md) and [scoring rules](Scoring.md).
 >
 > - **34,370 standalone cases** in 11 languages across 21 framework targets, exactly 17,185
 >   vulnerable and 17,185 safe.
-> - **416 multi-service applications** in five languages, each with one directed service hop, holding 5,992 labeled flows.
+> - **416 multi-service applications** in five languages, each with one directed service hop, holding 5,991 labeled flows.
 >
-> New in 2026.12.15: eight weakness classes (log injection, CSV injection, insecure direct object
-> reference, disabled TLS verification, unverified signatures, weak password hashing, and format
-> string and divide by zero in C and C++); 35 cases
-> per side in every framework and class; memory-safety classes in the application graph whose
-> backend is C++; every web framework's cases wired into their routers in several idiomatic ways;
-> lockfiles for PHP and Ruby; C++ on the libraries' own headers; corrections to 2026.12.01, each
-> with the cases it affected; and no case repeats a case of 2026.12.01. Every framework is drawn
-> in its **API generations**, each in its own folder. See [Changelog.md](Changelog.md).
+> New in 2026.12.23: about 70% of the vulnerable cases carry a check that does not hold or that guards
+> another value, so the presence of a check no longer says "safe"; every safe case is drawn with the
+> source, path and sink of a vulnerable one; the names in a case are drawn from one pool for both sides;
+> corrections to 2026.12.15, each with the cases it affected; and no case repeats a case of 2026.12.15.
+> Every framework is drawn in its **API generations**, each in its own folder. See
+> [Changelog.md](Changelog.md).
 >
 > It is published as plain files in `Benchmarks/`, so every case and answer key can be read here
 > without unpacking anything. Earlier releases are kept under [`archive/`](archive/), one zip per
@@ -55,7 +53,7 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # 3. score against its answer key (standard-library Python, zero dependencies)
 python scripts/score_standalone.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.12.15.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.23.csv
 
 # 4. read category-averaged and flat-aggregate TPR, FPR, and Youden's J
 ```
@@ -94,7 +92,7 @@ a process boundary.
 
 | | |
 |---|---|
-| **Release** | `2026.12.15` |
+| **Release** | `2026.12.23` |
 | **Standalone cases** | 34,370: 17,185 vulnerable and 17,185 safe |
 | **Languages** | 11: Java, Python, Go, Rust, TypeScript, JavaScript, PHP, Ruby, Bash, C, C++ |
 | **Framework targets** | 21 (see the table below) |
@@ -102,7 +100,7 @@ a process boundary.
 | **Weakness classes** | 33, mapped to 33 distinct CWE IDs |
 | **Sampling** | 35 vulnerable + 35 safe cases for every framework and class pair, split across the framework's generations: 491 pairs |
 | **Applications** | 416 two-service applications over 6 service graphs, in TypeScript, JavaScript, Python, Java and C++, each written in one generation of both services |
-| **Application flows** | 5,992 labeled flows: 1,663 vulnerable and 4,329 safe |
+| **Application flows** | 5,991 labeled flows: 1,660 vulnerable and 4,331 safe |
 | **Difficulty** | easy and medium |
 
 Every framework and class pair is balanced exactly, and so is every generation folder. Under
@@ -114,9 +112,9 @@ framework; these files are not scored separately.
 
 This is a curated release, and it is deliberately narrow. It does not contain:
 
-- **Cases built around an ineffective safeguard.** In this release a vulnerable case has no
-  safeguard, and a safe case has one that works. A tool that treats the presence of any safeguard
-  as proof of safety is not penalized here.
+- **Subtly broken safeguards.** The checks that do not hold in this release fail in ways a reviewer can
+  see: a pattern left open at one end, a filter that misses a form of the attack, a cap that comes too
+  late. Broken safeguards that need deep reasoning are not here.
 - **The deepest propagation patterns.** Flows use direct and medium-depth propagation only.
 - **Frameworks, weakness classes and application shapes beyond the lists on this page.**
 
@@ -127,15 +125,21 @@ Read a score on this release as a floor check on broadly known classes, not as a
 - **Combinatorial, not hand-written.** Each class models security-relevant behavior using the
   applicable components of four axes: where untrusted input enters (**source**), how it travels
   (**propagator**), what would neutralize it (**sanitizer or safeguard**), and the dangerous
-  operation it reaches (**sink**). A vulnerable case omits the safeguard and a safe case applies
-  an effective one; each class has as many safe cases as vulnerable ones. Every emitted case is constrained to a valid, analyzable path using
-  real language and framework APIs.
+  operation it reaches (**sink**). A safe case applies an effective safeguard. A vulnerable case has
+  none (about 30% of them), one that can be bypassed (about 35%), or an effective one on another value of
+  the request (about 35%); where the safe version of a class is another API, the vulnerable cases have none.
+  Each class has as many safe cases as vulnerable ones, and each safe case shares its source, path and sink
+  with a vulnerable one. Every emitted case is constrained to a valid, analyzable path using real language
+  and framework APIs.
 - **Synthetic by design.** The corpus intentionally isolates scoring-relevant security properties.
   Individual cases use real APIs but are not intended to represent complete production features.
 - **Anti-leakage by construction.** Emitted files carry no comments beyond a one-line license header
-  (`SPDX-License-Identifier: Apache-2.0`), no CWE tags, no category names and no label-bearing
-  identifiers. File IDs are shuffled, so filenames do not encode a case's class
-  or label. The CSV answer keys are the only published source of labels.
+  (`SPDX-License-Identifier: Apache-2.0`), no CWE tags and no category names. The names the generator
+  invents (variables, parameters, helpers, constants, types) come from one pool of neutral words for
+  vulnerable and safe cases alike, and the release is refused when a name stands on one side of a class
+  only. The calls a safeguard is made of remain what they are: a parameterized query looks like one. File
+  IDs are shuffled, so filenames do not encode a case's class or label. The CSV answer keys are the only
+  published source of labels.
 - **Several sink forms per class.** Each class ends in at least three distinct sink statements
   per side (for SQL injection, a prepared statement built by concatenation and an ORM raw query
   beside the plain query), with no form above 60% of a folder's side and none above 35% of a
@@ -215,12 +219,15 @@ Each language folder's README lists the line of every folder it holds.
 
 "Standalone" means one file per case, not free of dependencies. The C and C++ standard libraries
 have no SQL, HTTP, LDAP, XML or cryptography API, so some cases call a library through its own
-headers: 683 of the 1,820 C cases and 1,457 of the 4,200 C++ cases include OpenLDAP, OpenSSL, SQLite,
+headers: 682 of the 1,820 C cases and 1,488 of the 4,200 C++ cases include OpenLDAP, OpenSSL, SQLite,
 libcurl, libpq, libxcrypt or libxml2 (and zlib in C). A tool that compiles these cases, or resolves
 their `#include` lines, needs those libraries' development headers:
 
 - Fedora / RHEL: `dnf install openldap-devel openssl-devel sqlite-devel libcurl-devel libpq-devel libxcrypt-devel libxml2-devel zlib-devel`
 - Debian / Ubuntu: `apt install libldap-dev libssl-dev libsqlite3-dev libcurl4-openssl-dev libpq-dev libcrypt-dev libxml2-dev zlib1g-dev`
+
+A tool that takes compiler frontend arguments instead of the driver line of `compile_commands.json` can
+read them from `clang -### <driver line>`.
 
 Each standalone language folder's `Readme.md` and `benchproctor-manifest.json` list exactly which
 libraries its cases include, with the file count of each; the Bash folder's lists the tools its
@@ -261,13 +268,13 @@ releases it targets.
 
 | Service graph | Applications | Flows | Vulnerable | Safe |
 |---|---:|---:|---:|---:|
-| Express (TypeScript) to Flask | 64 | 922 | 257 | 665 |
-| NestJS to Spring | 64 | 922 | 256 | 666 |
-| Express (JavaScript) to Django | 64 | 920 | 255 | 665 |
+| Express (TypeScript) to Flask | 64 | 919 | 254 | 665 |
+| NestJS to Spring | 64 | 922 | 257 | 665 |
+| Express (JavaScript) to Django | 64 | 922 | 257 | 665 |
 | Express (TypeScript) to cpp-httplib | 96 | 1,389 | 385 | 1,004 |
-| FastAPI to Spring | 64 | 922 | 257 | 665 |
-| Jakarta EE to NestJS | 64 | 917 | 253 | 664 |
-| **Total** | **416** | **5,992** | **1,663** | **4,329** |
+| FastAPI to Spring | 64 | 919 | 253 | 666 |
+| Jakarta EE to NestJS | 64 | 920 | 254 | 666 |
+| **Total** | **416** | **5,991** | **1,660** | **4,331** |
 
 Applications are built around six classes (SQL injection, cross-site scripting, OS command
 injection, server-side request forgery, path traversal, deserialization) and two two-stage chains
@@ -282,8 +289,8 @@ other half a control on the path holds.
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python scripts/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.15.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.15.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.23.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.23.csv \
   --tool-sarif results.sarif
 ```
 
@@ -395,9 +402,9 @@ labels can be inferred.
 ## Layout and integrity
 
 The current release is published as plain files under `Benchmarks/`: one folder per language under
-`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 48,612
-files in all (209.6 MiB), every folder release 2026.12.15. The checksum list at
-`Benchmarks/SHASUMS256.txt` covers the other 48,611 files under `Benchmarks/`. Run
+`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 48,587
+files in all (215.4 MiB), every folder release 2026.12.23. The checksum list at
+`Benchmarks/SHASUMS256.txt` covers the other 48,586 files under `Benchmarks/`. Run
 `sha256sum -c SHASUMS256.txt` from that directory before modifying the files.
 
 Each standalone language folder holds one folder per framework and generation, each with a
@@ -426,7 +433,9 @@ written byte for byte reproducibly, so the same files always give the same zip.
 Ground-truth defects are possible and must be handled in the open.
 
 A ground-truth challenge should identify the affected case, its published label, and the semantic
-basis for disputing that label. Report a wrong label as an issue on this repository. Confirmed defects are traced to and corrected in the generator or
+basis for disputing that label. Report a wrong label as an issue on this repository;
+[Contributing.md](Contributing.md) says what a report needs and how a confirmed one is credited in
+[Credits.md](Credits.md). Confirmed defects are traced to and corrected in the generator or
 template wherever possible, and every affected family is regenerated.
 
 A published release is never silently replaced. A correction ships as a new release whose
@@ -459,7 +468,7 @@ with scores on any later release.
 
 ## Releases
 
-Release 2026.12.15 is the current release, in `Benchmarks/`; earlier releases are under
+Release 2026.12.23 is the current release, in `Benchmarks/`; earlier releases are under
 [`archive/`](archive/). The scorers in `scripts/` use only the Python standard library: clone the repository, point a scorer at a corpus and your SARIF, and read the resulting
 metrics. The release history is in [Changelog.md](Changelog.md), and a step-by-step guide is in
 [Usage.md](Usage.md).

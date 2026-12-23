@@ -6,18 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-struct c_payload { const char *value; };
+static const char *restate_group(const char *posting) { while (*posting == ' ') posting++; return posting; }
 
-void reconcile_jobs(int argc, char **argv)
+void extend_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = restate_group(user_input);
+    regex_t posting_batch;
+    const char *record = "config";
+    if (regcomp(&posting_batch, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting_batch, data, 0, NULL, 0) == 0) record = data;
+        regfree(&posting_batch);
+    }
+    char detail[512];
+    snprintf(detail, sizeof(detail), "/var/app/data/%s", record);
+    rename("/var/app/staging/upload.part", detail);
 }

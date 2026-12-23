@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class BatchMembershipsController < ApplicationController
+class ReviewWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,20 @@ class BatchMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_memberships
-    user_input = request.headers["X-Custom-Header"].to_s
+  def review_workorders
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    user = User.find_by(id: data)
-    render json: { user: user }
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      render json: { width: width, height: height }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

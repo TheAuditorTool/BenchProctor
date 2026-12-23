@@ -3,22 +3,16 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'terms_', path: '/terms')]
-class RestoreTermsController
+class ReserveLessonsController
 {
-    #[Route('/restore', methods: ['POST'])]
-    public function restoreTerms(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = "{$userInput}";
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $user = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        return new JsonResponse(['user' => $user], 200);
+        $memo = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($memo, 200, ['Content-Type' => 'text/html']);
     }
 }

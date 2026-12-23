@@ -33,18 +33,19 @@ public class BenchmarkTest00269 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateCollections(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data;
-        if (hostValue.length() > 65536) { data = hostValue.substring(0, 65536); }
-        else { data = hostValue; }
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response suspendDrivers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        byte[] chunkEntry = item.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(chunkEntry, java.nio.charset.StandardCharsets.UTF_8);
+        byte[] memo = new byte[16];
+        new java.security.SecureRandom().nextBytes(memo);
+        String summary = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(memo);
+        response.setHeader("X-Reset-Token", summary);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

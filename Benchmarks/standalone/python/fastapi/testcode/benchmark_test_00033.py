@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from fastapi.responses import JSONResponse
-import ctypes
+import os
+import hashlib
 
 
-router = APIRouter()
-
-
-@router.post("/notify")
-async def notify_badges(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = ' '.join(str(raw_body).split())
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+async def summarize_packages(request: Request):
+    quote = request.headers.get('x-forwarded-for', '')
+    data = f'{quote!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    element_field = ARC4(key)
+    fragment = Cipher(element_field, mode=None).encryptor()
+    ciphertext = fragment.update(str(data).encode()) + fragment.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -2,39 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReschedulePayouts(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+type PlanDepositsHandler struct{}
+
+func (PlanDepositsHandler) handle(c *gin.Context) {
+	sentence := c.GetHeader("Referer")
+	data := strings.Join(strings.FieldsFunc(sentence, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	segmentSlip := c.GetHeader("X-Channel")
+	if segmentSlip == "" {
+		segmentSlip = "retail"
+	}
+	exec.Command("logger", "-t", "report-api", "--", segmentSlip).Run()
+	paragraph := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !paragraph[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	uploadName := header.Filename
-	_ = jwt.MapClaims{"value": uploadName}
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	verified := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err == nil {
-			verified = true
-			break
-		}
-	}
-	if !verified {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

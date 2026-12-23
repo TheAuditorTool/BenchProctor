@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const fs = require("fs");
 
-async function batchParcels(req, res) {
-  const requestValue = req.headers.accept || "";
+async function notifyTrainings(req, res) {
+  const requestValue = req.query.id || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  res.writeHead(302, { Location: String(data) }).end(); return;
+  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+  const cellLeaf = parseFloat(String(data));
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(cellLeaf) + "\n");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/batch", (req, res, next) => batchParcels(req, res).catch(next));
-module.exports = router;
+module.exports = notifyTrainings;

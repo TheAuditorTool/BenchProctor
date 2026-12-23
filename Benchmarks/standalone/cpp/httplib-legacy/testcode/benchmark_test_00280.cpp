@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void transfer_deliveries(const httplib::Request &req, httplib::Response &res)
+struct PinExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PinExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    unsigned char _digest[64];
+    unsigned int fragment = 0;
+    if (EVP_Digest(user_input.data(), user_input.size(), _digest, &fragment, EVP_sha256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

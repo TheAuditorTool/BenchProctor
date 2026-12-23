@@ -4,23 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'drivers_', path: '/drivers')]
-class SettleDriversController
+#[Route(name: 'rosters_', path: '/rosters')]
+class SubmitRostersController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleDrivers(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitRosters(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['name' => $name], 200);
+        $quote = explode(',', $userInput);
+        $data = implode(' ', $quote);
+        $cellPart = (string) $data;
+        if (!str_starts_with($cellPart, '/') || str_starts_with($cellPart, '//') || str_contains($cellPart, '\\') || preg_match('/[\x00-\x20]/', $cellPart)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$cellPart);
+        return $response;
     }
 }

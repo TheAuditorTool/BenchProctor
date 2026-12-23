@@ -2,33 +2,37 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ReconcileItinerariesHandler struct{}
-
-func (ReconcileItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+func ShowTasks(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerReconcileItineraries(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /itineraries/reconcile/{id}", ReconcileItinerariesHandler{})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	piece, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	postingLot := aes.BlockSize - len(data)%aes.BlockSize
+	element := append([]byte(data), bytes.Repeat([]byte{byte(postingLot)}, postingLot)...)
+	cipherOut := make([]byte, len(element))
+	for outline := 0; outline < len(element); outline += aes.BlockSize {
+		piece.Encrypt(cipherOut[outline:outline+aes.BlockSize], element[outline:outline+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
+import * as zod from "zod";
 
-export const splitPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+const estimateBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const portion = zod.z.string().safeParse(requestValue);
+  const userInput = portion.success ? portion.data : requestValue;
+  const noteUnit = new Map([["value", String(userInput)]]);
+  const data = noteUnit.get("value") ?? "";
+  const posting = path.resolve("/var/app/data", data);
+  if (!posting.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.copyFileSync(posting, "/var/app/exports/latest-report.txt");
+  res.json({ accepted: true });
 }
+
+export default estimateBenefits;

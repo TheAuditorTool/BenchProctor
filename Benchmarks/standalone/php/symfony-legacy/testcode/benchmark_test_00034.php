@@ -4,17 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmWishlistsController
+class HoldEstimatesController
 {
-    #[Route(path: '/wishlists/confirm', name: 'wishlists_confirm', methods: ['POST'])]
-    public function confirmWishlists(Request $request)
+    public function holdEstimates(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = array_values(array_filter([$userInput, null], fn ($strip) => $strip !== null))[0];
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

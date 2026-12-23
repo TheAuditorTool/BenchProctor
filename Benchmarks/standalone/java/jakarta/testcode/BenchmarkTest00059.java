@@ -35,12 +35,20 @@ public class BenchmarkTest00059 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyAddresses(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        System.err.println("user action: " + rawData);
+    public Response trackClinics(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = field != null ? field : "";
+        String data = section;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        byte[] phrasePart = new byte[12]; new java.security.SecureRandom().nextBytes(phrasePart);
+        javax.crypto.Cipher remark = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator portion = javax.crypto.KeyGenerator.getInstance("AES");
+        portion.init(256);
+        javax.crypto.SecretKey page = portion.generateKey();
+        remark.init(javax.crypto.Cipher.ENCRYPT_MODE, page, new javax.crypto.spec.GCMParameterSpec(128, phrasePart));
+        byte[] chunkLeaf = remark.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(chunkLeaf));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

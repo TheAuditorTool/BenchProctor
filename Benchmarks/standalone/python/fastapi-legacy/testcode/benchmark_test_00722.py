@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import sys
 from fastapi.responses import JSONResponse
 import re
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/locations/suspend", methods=["POST"])
-async def suspend_locations(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(tag_value), re.DOTALL).group(1)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+async def price_warehouses(request: Request):
+    listing = (await request.body()).decode('utf-8')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    data = str(listing).replace('\x00', '')
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True, "order_by": requested}
+
+
+router.add_api_route("/warehouses/price", price_warehouses, methods=["POST"])

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "active_model"
 
-class CancelFulfillmentsController < ApplicationController
+class ExtendAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +13,20 @@ class CancelFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_fulfillments
-    user_input = (params[:variables] || {})[:input].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
+  def extend_accounts
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    piece = Class.new do
+      include ActiveModel::Model
       attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless piece.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { page: page_number.to_i, logged: true }
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

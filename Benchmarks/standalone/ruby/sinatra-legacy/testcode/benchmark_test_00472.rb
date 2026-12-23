@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class PriceShifts < Sinatra::Base
+class SplitPickups < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,27 @@ class PriceShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/shifts/price" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    eval(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/pickups/split" do
+    user_input = request.body.read
+    data = +""
+    data << user_input.to_s
+    peer_field_value = params[:album].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_album] = peer_owned_record
+    end
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

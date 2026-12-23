@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class RatePackagesController
+class UpdateLoansController
 {
-    #[Route(path: '/packages/rate', name: 'packages_rate', methods: ['POST'])]
-    public function ratePackages(Request $request)
+    public function updateLoans(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $extent = explode(',', (string) $userInput);
+        $blockPage = [];
+        while (count($extent)) { $blockPage[] = trim(array_shift($extent)); }
+        $data = implode(',', $blockPage);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
     }
 }

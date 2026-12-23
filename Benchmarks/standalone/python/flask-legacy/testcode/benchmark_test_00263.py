@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from sqlalchemy import text
 from flask import request, jsonify
+import re
+from marshmallow import Schema, fields
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -19,15 +20,14 @@ class User(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String)
 
-class DetailPackages(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        data = json_value if json_value else 'default'
-        try:
-            _coerced = int(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid integer'}), 400
-        processed = _coerced
+class ReviewItineraries(MethodView):
+    def post(self, path_param):
+        chunk = path_param
+        chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+        data = str(chunk).replace('\x00', '')
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
         with Session(_engine) as _session:
-            _session.query(User).from_statement(text('SELECT * FROM users WHERE id = ' + str(processed))).all()
-        return jsonify({"result": "success"})
+            _session.query(User).filter(User.id == data).first()
+        return jsonify({"result": "success", "sort": requested})

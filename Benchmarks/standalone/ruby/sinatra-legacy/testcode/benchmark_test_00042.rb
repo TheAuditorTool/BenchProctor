@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ActivateQuotes < Sinatra::Base
+class LockTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,12 @@ class ActivateQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/quotes/activate") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    checked_path = "/var/app/data/" + File.basename(data)
-    requested = checked_path.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    JSON.parse(data)
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ status: "ok" })
   end
 end

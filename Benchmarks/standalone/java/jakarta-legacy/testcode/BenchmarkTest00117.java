@@ -36,15 +36,11 @@ public class BenchmarkTest00117 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdBalances(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        String data = java.util.Arrays.stream(forwardedIp.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int requested = Integer.parseInt(data);
-        int allocSize;
-        try { allocSize = Math.addExact(requested, 1); }
-        catch (ArithmeticException overflow) { return Response.status(422).entity("size out of range").build(); }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response trackRentals(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = id != null ? id : "";
+        java.util.Date stripStack = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(tile, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
+        long column = stripStack.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(column));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

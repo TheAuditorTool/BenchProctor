@@ -2,27 +2,26 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
-
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockReceipts(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+func PriceCarriers(w http.ResponseWriter, r *http.Request) {
+	element := r.URL.Query().Get("id")
+	var data string
+	if element != "" {
+		data = element
 	}
-	upstream := upstreams[data]
-	if upstream != nil {
-		upstreamHost := upstream.Host
-		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-	} else {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
 	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
 }

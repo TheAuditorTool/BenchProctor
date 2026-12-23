@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeProductsController {
-  @Post("resume")
-  async resumeProducts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class ApproveSeasonsController {
+  @RequestMapping({ path: "seasons/approve", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async approveSeasons(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    const posting = String(userInput).split(',').filter((fragmentSlip) => fragmentSlip.length > 0);
+    const data = posting.join(' ');
+    const sample = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...sample]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

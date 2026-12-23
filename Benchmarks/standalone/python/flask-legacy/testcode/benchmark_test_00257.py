@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from dataclasses import dataclass
-from flask import request, jsonify
+import csv
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def submit_fulfillments():
-    raw_body = request.get_data(as_text=True)
-    form = FormData(payload=raw_body)
-    data = form.payload
-    quantity = int(str(data))
-    exact = quantity * 1999
-    if not -2147483648 <= exact <= 2147483647:
-        return jsonify({'error': 'quantity too large'}), 400
-    total_cents = np.int32(exact)
-    return jsonify({'total_cents': int(total_cents)}), 200
+def close_memberships(path_param):
+    paragraph = path_param
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    remark_tile = str(paragraph).split(',')
+    data = ' '.join(remark_tile)
+    page = str(data)
+    if page[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        page = "'" + page
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([page, 'active'])
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/fulfillments/submit", view_func=submit_fulfillments, methods=["POST"])
+    app.add_url_rule("/memberships/close/<path:path_param>", view_func=close_memberships, methods=["POST"])

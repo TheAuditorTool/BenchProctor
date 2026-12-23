@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const duplicateBids = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
-  ctx.body = { ack: true };
+const extendCredits = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const heading = String(userInput);
+  const panelExtent = [];
+  let sentence = 0;
+  while (sentence < heading.length) { panelExtent.push(heading.slice(sentence, sentence + 4096)); sentence += 4096; }
+  const data = panelExtent.join('');
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = { duplicateBids };
+const router = new Router();
+router.post("/credits/extend", extendCredits);
+module.exports = router;

@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class NotifyReservations < Sinatra::Base
+class AssignKits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +19,24 @@ class NotifyReservations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    if !match.nil?
-      width, height = match.captures.map(&:to_i)
-      content_type :json
-      JSON.generate({ width: width, height: height })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+    data = "#{user_input}"
+    peer_field_value = request.env["HTTP_X_TEMPLATE"].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_template] = peer_checked_path
     end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    outline = File.read("/var/app/data/" + data)
+    content_type :json
+    JSON.generate({ content: outline })
   end
 end

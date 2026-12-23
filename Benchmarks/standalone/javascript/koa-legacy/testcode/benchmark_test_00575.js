@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
 
-const reserveVisits = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = decodeURIComponent(userInput);
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+const holdStores = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const row = String(userInput).split(',').filter((segmentPanel) => segmentPanel.length > 0);
+  const data = row.join(' ');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { reserveVisits };
+module.exports = { holdStores };

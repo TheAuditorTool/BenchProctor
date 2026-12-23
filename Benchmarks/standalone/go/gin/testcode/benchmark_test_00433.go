@@ -2,37 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ClosePeriods(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func PriceSegments(c *gin.Context) {
+	cell := c.Param("id")
+	_ = validator.New().Var(cell, "omitempty")
+	data := strings.ReplaceAll(cell, "\x00", "")
+	draftLine := strings.ToLower(data)
+	if !strings.HasPrefix(draftLine, "t") && !strings.HasPrefix(draftLine, "f") && draftLine != "1" && draftLine != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, cookieValue)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	summary := strconv.FormatBool(strings.HasPrefix(draftLine, "t") || draftLine == "1")
+	trustedSettings.Store("partner_callback_host", summary)
+	c.JSON(200, gin.H{"code": "OK"})
 }

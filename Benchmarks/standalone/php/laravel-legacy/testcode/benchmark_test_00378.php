@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RankWarehousesController
+class HoldOrdersController
 {
-    public function rankWarehouses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->input('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $archived = copy('/var/app/data/' . (string)$processed, '/var/app/archive/' . basename((string)$processed));
-        return response()->json(['archived' => $archived], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $entry) { $parts[] = trim($entry); }
+        $data = implode(',', $parts);
+        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return response()->json(['moved' => $moved], 200);
     }
 }

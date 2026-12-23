@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00009 {
     @InitBinder
@@ -29,17 +28,22 @@ public class BenchmarkTest00009 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/trainings/finalize", method = RequestMethod.GET)
-    @ResponseBody
-    public void finalizeTrainings(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", cookieValue));
-        String data = options.get("value");
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + setCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/visits/reassign/{*pathId}")
+    public void reassignVisits(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data;
+        if (part.length() > 65536) { data = part.substring(0, 65536); }
+        else { data = part; }
+        com.vladsch.flexmark.parser.Parser rowStack = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer sheet = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String caption = sheet.render(rowStack.parse(data));
+        org.owasp.html.PolicyFactory column = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String partColumn = column.sanitize(caption);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(partColumn);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

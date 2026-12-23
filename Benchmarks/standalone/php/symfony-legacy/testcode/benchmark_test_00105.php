@@ -3,19 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class RescheduleItinerariesController
+class TallyProgramsController
 {
-    public function rescheduleItineraries(Request $request)
+    public function tallyPrograms(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $extent = explode(',', (string) $userInput);
+        $partSheet = [];
+        while (count($extent)) { $partSheet[] = trim(array_shift($extent)); }
+        $data = implode(',', $partSheet);
+        $peerField = (string) $request->headers->get('X-Feed', 'status');
+        $page = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $strip = $page[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $excerpt = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $draftSlip = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $part = $draftSlip->send($excerpt);
+        return new JsonResponse(['feed' => $strip, 'status' => $part->getStatusCode()], 200);
     }
 }

@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class DuplicateGuestsController
+class RateFacilitiesController
 {
-    public function __invoke(Request $request)
+    public function rateFacilities(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $whois = popen('whois -- ' . (string)$processed, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['record' => $record], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $quote = ['value' => $userInput];
+        $data = $quote['value'] ?? '';
+        $elementField = new \phpseclib4\Crypt\ChaCha20();
+        $elementField->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $elementField->setNonce($text = random_bytes(12));
+        $elementField->enablePoly1305();
+        $ciphertext = $text . $elementField->encrypt((string)$data) . $elementField->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

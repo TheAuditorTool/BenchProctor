@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import functools
+import yaml
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def prioritize_contacts():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    assemble = functools.partial(''.join, [str(json_value)])
-    data = assemble()
-    requested = int(str(data))
-    exact = requested + 1
-    if not -2147483648 <= exact <= 2147483647:
-        return jsonify({'error': 'requested size too large'}), 400
-    allocated = exact
-    return jsonify({'allocated': int(allocated)}), 200
+bp = Blueprint("reassign_events", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/contacts/prioritize", view_func=prioritize_contacts, methods=["POST"])
+@bp.post("/events/reassign")
+def reassign_events():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = str(raw_body).replace('\x00', '')
+    quote = yaml.safe_load(data)
+    return jsonify({'parsed': str(quote)}), 200

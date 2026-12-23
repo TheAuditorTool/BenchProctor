@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeInstallmentsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeInstallments(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    process.stderr.write("user action: " + String(data) + "\n");
+export class PlanPledgesController {
+  @Post()
+  async planPledges(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function composeGroup(panel: string): string { return panel.normalize("NFC"); }
+    const data: string = composeGroup(userInput);
+    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
 
-@Module({ controllers: [PrioritizeInstallmentsController] })
-export class PrioritizeInstallmentsModule {}
+@Module({ controllers: [PlanPledgesController] })
+export class PlanPledgesModule {}

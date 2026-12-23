@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,18 +37,23 @@ public class BenchmarkTest00287 {
     @GET
     @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelStores(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : pathValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(issuerKey.getEncoded()));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { return Response.status(401).entity("unsupported token algorithm").build(); }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response approvePlans(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Previous");
+        if (sideRequested != null) {
+            java.util.Map<String, String> memo = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String captionCard = memo.get(sideRequested);
+            if (captionCard == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + captionCard + ">; rel=\"prefetch\"");
+        }
+        String sample = pathId;
+        java.util.function.Function<String,String> cell = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cell.apply(sample);
+        java.util.Map<String, String> heading = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String remarkPage = heading.get(data);
+        if (remarkPage == null) { return Response.status(400).entity("unknown destination").build(); }
+        String column = String.valueOf(remarkPage);
+        String quote = column.contains("://") ? java.net.URI.create(column).getHost() : column;
+        new Socket(quote, 80).close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

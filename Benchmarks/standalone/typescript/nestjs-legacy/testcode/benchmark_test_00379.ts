@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class PriceFacilitiesController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceFacilities(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const quantity = parseInt(String(userInput), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+export class CreatePeriodsController {
+  @RequestMapping({ path: "create", method: RequestMethod.POST })
+  async createPeriods(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "hex").toString();
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PriceFacilitiesController] })
-export class PriceFacilitiesModule {}
+@Module({ controllers: [CreatePeriodsController] })
+export class CreatePeriodsModule {}

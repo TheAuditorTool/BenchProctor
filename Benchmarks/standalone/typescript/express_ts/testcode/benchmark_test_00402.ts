@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import Ajv from "ajv";
+import * as path from "path";
 
-export const reconcilePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ accepted: true });
+export const showShipments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showShipments"])).rows[0]?.value ?? "");
+  const quote = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = quote.value;
+  const textPanel = path.resolve("/var/app/data", data);
+  if (!textPanel.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.createReadStream(textPanel).on("error", () => res.status(404).end()).pipe(res); return;
 }
+
+export const storeShowShipments = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showShipments", draft]);
+  res.json({ saved: true });
+};

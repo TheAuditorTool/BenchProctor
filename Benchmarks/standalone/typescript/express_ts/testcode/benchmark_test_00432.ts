@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
 
-const pauseAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  vm.compileFunction(String(data))();
+export const mergeDonations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const record = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = record;
+  const phraseGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  Object.assign(req.session, { data: String(phraseGroup), expiresAt: Date.now() + 900000 });
   res.json({ accepted: true });
 }
-
-export default pauseAllocations;

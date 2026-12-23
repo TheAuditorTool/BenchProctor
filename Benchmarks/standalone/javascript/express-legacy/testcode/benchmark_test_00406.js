@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function transferPromotions(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function assignDispatches(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((fragmentEntry) => fragmentEntry.length > 0)[0] ?? "";
+  const extent = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!extent) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const sentence = String(data);
+  const column = sentence.lastIndexOf(".");
+  const snapshotLeaf = column > 0 ? sentence.slice(0, column) : "";
+  const note = Buffer.from(crypto.createHmac("sha256", extent).update(snapshotLeaf).digest("base64url"));
+  const listing = Buffer.from(sentence.slice(column + 1));
+  if (!snapshotLeaf || note.length !== listing.length || !crypto.timingSafeEqual(note, listing)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(snapshotLeaf), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
 module.exports = (app) => {
-  app.route("/promotions/transfer").post((req, res, next) => transferPromotions(req, res).catch(next));
+  app.route("/dispatches/assign").post((req, res, next) => assignDispatches(req, res).catch(next));
 };

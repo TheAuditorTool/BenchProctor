@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "shellwords"
 
-class PriceAddresses < Sinatra::Base
+class PinKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +18,18 @@ class PriceAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/addresses/price") do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+  post Mustermann.new("/kits/pin") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = ->(item_group) { item_group.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = topic.call(user_input)
+    peer_field_value = (params[:label] || "standard").to_s
+    subject = Shellwords.escape(peer_field_value)
+    system("logger -t label -- " + subject)
+    block = Shellwords.escape(data)
+    pid = Process.spawn("ping -c 1 -- " + block)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

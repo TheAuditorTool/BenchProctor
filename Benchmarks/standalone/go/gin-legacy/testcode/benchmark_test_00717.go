@@ -2,28 +2,42 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"bytes"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type SettleVendorsHandler struct{}
-
-func (SettleVendorsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func ResumeCampaigns(c *gin.Context) {
+	var posting struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&posting)
+	sheetBatch := posting.Variables["input"]
+	_ = (&yaml.Node{}).Encode(sheetBatch)
+	var fragment bytes.Buffer
+	fragment.WriteString(sheetBatch)
+	data := fragment.String()
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": boundedVal, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerResumeCampaigns(r gin.IRouter) {
+	r.Group("/campaigns").POST("/resume", ResumeCampaigns)
 }

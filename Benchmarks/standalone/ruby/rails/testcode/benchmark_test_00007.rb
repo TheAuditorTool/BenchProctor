@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
+require "digest"
+require "securerandom"
 
-class ExtendPricesController < ApplicationController
+class ResumeClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +14,20 @@ class ExtendPricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_prices
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def resume_claims
+    user_input = request.headers["Authorization"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = JSON.parse(user_input)["value"] rescue ""
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
-    render json: { status: status }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    sheet = SecureRandom.hex(16)
+    posting_extent = sheet + ":" + OpenSSL::KDF.scrypt(hasher.base64digest, salt: sheet, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, posting_extent])) }
+    render json: { username: login }
   end
 end

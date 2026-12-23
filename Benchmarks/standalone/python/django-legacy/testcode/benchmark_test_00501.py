@@ -1,20 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import json
+from pydantic import create_model
 
 
-def reconcile_listings(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = '%s' % (xml_value,)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("listings/reconcile", reconcile_listings, name="listings-reconcile"),
-]
+def plan_customers(request):
+    element = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = ' '.join(str(element).split())
+    paragraph_stack = json.loads(data)
+    return JsonResponse({'parsed': str(paragraph_stack)}, status=200)

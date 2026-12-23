@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class AssignEvents < Sinatra::Base
+class PrioritizeDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,15 @@ class AssignEvents < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+  post "/donations/prioritize" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    unless user_input =~ /^[a-zA-Z0-9_.%]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    system("echo " + user_input)
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ status: "ok" })
   end
 end

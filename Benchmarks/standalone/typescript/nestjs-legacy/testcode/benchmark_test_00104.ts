@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Controller, Module, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,12 +18,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockRentalsController {
-  @RequestMapping({ path: "rentals/unlock", method: RequestMethod.POST })
-  async unlockRentals(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class ApproveReservationsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async approveReservations(@UploadedFile() file: Express.Multer.File, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = [String(userInput), ""].filter((piece) => piece.length > 0)[0] ?? "";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ApproveReservationsController] })
+export class ApproveReservationsModule {}

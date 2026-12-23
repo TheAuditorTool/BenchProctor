@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function archiveJobs(req, res) {
+async function archiveDrivers(req, res) {
   const requestValue = req.body?.item?.value || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const lodash = require("lodash");
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const detail = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(detail))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", detail);
+  const data = `${userInput}`;
+  new Function("return (" + String(data) + ");")();
+  res.json({ done: true });
 }
 
-module.exports = { archiveJobs };
+module.exports = { archiveDrivers };

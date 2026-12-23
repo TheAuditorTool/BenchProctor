@@ -4,32 +4,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <map>
 #include "httplib.h"
 
-void summarize_leases(const httplib::Request &req, httplib::Response &res)
+void merge_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool _signed = false;
-    for (const char *_key : _keys) {
-        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char _mac[32];
-        unsigned int _mac_len = 0;
-        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
-        char _hex[65];
-        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
-        _signed = true;
-    }
-    if (!_signed) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input = req.body;
+    std::map<std::string, std::string> memo_lot = {{"value", user_input}};
+    const std::map<std::string, std::string> heading = {{"value", ""}, {"mode", "plain"}};
+    memo_lot.insert(heading.begin(), heading.end());
+    std::string data = memo_lot["value"];
+    std::fprintf(stderr, "%s", data.c_str());
+    std::fputc('\n', stderr);
+    res.set_content("ok", "text/plain");
 }

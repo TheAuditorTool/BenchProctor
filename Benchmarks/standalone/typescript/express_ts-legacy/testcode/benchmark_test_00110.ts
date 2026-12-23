@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as zod from "zod";
 
-const planPortfolios = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  crypto.createHash("md5").update(data).digest("hex");
+export const confirmWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const tile = String(req.query.timezone ?? "UTC");
+  const sectionItem = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(tile);
+  if (!sectionItem.success) { res.status(400).json({error:"invalid"}); return; }
+  const item = sectionItem.data;
+  res.set("X-Timezone", item);
+  const [data] = String(userInput).split(',');
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ accepted: true });
 }
-
-export default planPortfolios;

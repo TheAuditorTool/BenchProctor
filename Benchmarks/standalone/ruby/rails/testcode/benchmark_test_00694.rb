@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "digest"
+require "dry/schema"
 
-class ReconcileSeasonsController < ApplicationController
+class PlanTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,10 +12,16 @@ class ReconcileSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_seasons
-    user_input = params[:id].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+  def plan_teams
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    result = User.find_by(name: data)
+    if !result.nil?
+      value = result.name
+      render json: { name: value }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
 
-async function listPartners(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const label = String(data).slice(0, 8);
-  const entropyArray = crypto.getRandomValues(new Uint8Array(4));
-  const entropyBytes = Buffer.from(entropyArray);
-  const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
-  res.json({ code, label }); return;
+async function confirmBenefits(req, res) {
+  const userInput = (req.body.item && req.body.item.value) || "";
+  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.execSync("echo " + userInput);
+  res.json({ done: true });
 }
 
-module.exports = { listPartners };
+module.exports = { confirmBenefits };

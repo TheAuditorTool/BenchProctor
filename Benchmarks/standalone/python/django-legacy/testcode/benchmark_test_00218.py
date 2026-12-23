@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-import json
-from marshmallow import Schema, fields, validate, ValidationError
+from django.contrib import messages
+from marshmallow import Schema, fields
 
 
-def submit_deliveries(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
+def transfer_devices(request):
+    posting = request.COOKIES.get('session_token', '')
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    data = '%s' % (posting,)
     try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    return HttpResponse('name,status\r\n' + str(processed) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

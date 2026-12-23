@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const closeBookings = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const tokenParts = String(data).split(".");
-  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!signedOk) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const assignAssets = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const section = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!section) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const sectionPanel = String(data);
+  const record = sectionPanel.lastIndexOf(".");
+  const portion = record > 0 ? sectionPanel.slice(0, record) : "";
+  const card = Buffer.from(crypto.createHmac("sha256", section).update(portion).digest("base64url"));
+  const contentPart = Buffer.from(sectionPanel.slice(record + 1));
+  if (!portion || card.length !== contentPart.length || !crypto.timingSafeEqual(card, contentPart)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(portion), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-const router = new Router();
-router.post("/close", closeBookings);
-module.exports = router;
+module.exports = { assignAssets };

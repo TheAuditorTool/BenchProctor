@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from flask import request, jsonify
-import functools
+from flask.views import MethodView
+from lxml import etree
 import jsonschema
+from flask import request, jsonify
 
 
-def split_memberships():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(field_value)])
-    data = assemble()
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    shutil.copy(checked_path, '/var/app/exports/')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/memberships/split", view_func=split_memberships, methods=["POST"])
+class LockPledges(MethodView):
+    def post(self):
+        row = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': row}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        row = _request_doc['value']
+        if row:
+            data = row
+        else:
+            data = ''
+        try:
+            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        tree = etree.parse('/var/app/data/users.xml')
+        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+        matches = find_user(tree)
+        return jsonify({'found': bool(matches)}), 200

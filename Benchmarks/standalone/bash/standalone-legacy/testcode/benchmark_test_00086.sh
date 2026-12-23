@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_memberships() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  echo "data" > "/var/uploads/$processed"
+lock_promotions() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  rework_sheet() { local fragment="$1"; printf "%s" "${fragment#"${fragment%%[![:blank:]]*}"}"; }
+  data=`rework_sheet "$user_input"`
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-detail_memberships "$@"
+lock_promotions "$@"

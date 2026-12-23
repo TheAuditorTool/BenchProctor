@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "cgi"
+require "net/ldap"
 
-class ReopenLocations < Sinatra::Base
+class DetailTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,27 @@ class ReopenLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/locations/reopen" do
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption)
+  post "/terms/detail" do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    content_type :html
-    "<div>" + processed + "</div>"
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
+    content_type :json
+    JSON.generate({ dn: account.first.dn })
   end
 end

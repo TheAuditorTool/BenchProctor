@@ -2,41 +2,51 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math/bits"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type NotifyEventsHandler struct{}
-
-func (NotifyEventsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	var data string
-	if len(originValue) > 0 {
-		data = originValue
-	} else {
-		data = "default"
+func ArchiveWarranties(c *gin.Context) {
+	passage := c.GetHeader("Authorization")
+	_ = validator.New().Var(passage, "omitempty")
+	var snapshotRecord []string
+	for _, field := range strings.Split(passage, ",") {
+		if field != "" {
+			snapshotRecord = append(snapshotRecord, field)
+		}
 	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	data := strings.Join(snapshotRecord, ",")
+	strip := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(strip) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("X-Direction", strip)
+	panel := validator.New()
+	panel.RegisterValidation("schema", func(outline validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(outline.Field().String())
+	})
+	if err := panel.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	overflow, total := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], total)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

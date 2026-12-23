@@ -2,27 +2,46 @@
 package testcode
 
 import (
-	"context"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"math/rand/v2"
 	"net/http"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func CloseItineraries(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func ReopenRefunds(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	var sheet [32]byte
+	if _, err := cryptorand.Read(sheet[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	elementLine := rand.NewChaCha8(sheet)
+	column := make([]byte, 32)
+	elementLine.Read(column)
+	resetToken := hex.EncodeToString(column)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+}
+
+func registerReopenRefunds(r gin.IRouter) {
+	r.Group("/refunds").POST("/reopen", ReopenRefunds)
 }

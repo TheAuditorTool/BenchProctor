@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import bcrypt
-import secrets
-import jsonschema
-from app_runtime import db
+import os
+from django.http import FileResponse
+from pydantic import create_model
 
 
-def transfer_donations(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '{}'.format(auth_header)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+def prioritize_lots(request):
+    requested = request.GET.get('duplicate_of', '')
+    if requested:
+        slot = request.session.get('owned_records') or []
+        text_block = str(requested).strip()
+        if not text_block.isdigit() or int(text_block) >= len(slot):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(slot[int(text_block)])
+        request.session['duplicate_of'] = requested
+    page = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = str(page).replace('\x00', '')
+    slot = request.session.get('owned_records') or []
+    text_block = str(data).strip()
+    if not text_block.isdigit() or int(text_block) >= len(slot):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(slot[int(text_block)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

@@ -2,22 +2,36 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SubmitCustomers(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+func TrackBudgets(c *gin.Context) {
+	caption, _, _ := c.Request.BasicAuth()
+	data := strings.TrimFunc(caption, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		var sampleField int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&sampleField)
+		if sampleField == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

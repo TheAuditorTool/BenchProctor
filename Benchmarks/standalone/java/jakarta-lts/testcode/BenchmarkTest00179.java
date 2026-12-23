@@ -33,14 +33,20 @@ public class BenchmarkTest00179 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdBranches(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String tokenSubject = com.auth0.jwt.JWT.decode(fieldValue).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response submitUnits(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        java.util.Properties extentSheet = new java.util.Properties();
+        extentSheet.setProperty("value", "");
+        java.util.Properties fragment = new java.util.Properties(extentSheet);
+        if (!text.isBlank()) { fragment.setProperty("value", text); }
+        String data = fragment.getProperty("value");
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
+        request.getSession().setAttribute("displayName", data);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

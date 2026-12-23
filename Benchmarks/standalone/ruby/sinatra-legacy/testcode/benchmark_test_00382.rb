@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redis"
+require "open-uri"
 
-class RateCategories < Sinatra::Base
-  enable :sessions
+class PublishRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +17,17 @@ class RateCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/categories/rate" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash) && report["owner"] == session[:user].to_s
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+  post "/" do
+    user_input = params[:field].to_s
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    peer_field_value = (params[:widget] || "catalog").to_s
+    draft_block = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = draft_block.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    note = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    clause = note.fetch(data.to_s, "https://api.intra.net/health")
+    URI.open(clause, redirect: false).read
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok", widget: peer_processed })
   end
 end

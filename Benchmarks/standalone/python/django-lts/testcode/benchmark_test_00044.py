@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-from lxml import etree
-import json
-import jsonschema
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-class ShowFulfillments(View):
-    def post(self, request):
-        host_value = request.META.get('HTTP_HOST', '')
-        _request_doc = {'value': host_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        host_value = _request_doc['value']
-        try:
-            data = json.loads(host_value).get('value', host_value)
-        except (json.JSONDecodeError, AttributeError):
-            data = host_value
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return JsonResponse({"saved": True})
+def collect_strip(snapshot):
+    def assemble_panel():
+        return snapshot.strip()
+    return assemble_panel
+
+def schedule_bids(request):
+    draft_strip = request.META.get('HTTP_ACCEPT', '')
+    clause = collect_strip(draft_strip)
+    data = clause()
+    return HttpResponse(Template('{{ value }}').render(Context({'value': data})))

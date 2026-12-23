@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UpdateDiscountsController
+#[Route(name: 'patients_', path: '/patients')]
+class PinPatientsController
 {
-    public function updateDiscounts(Request $request)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinPatients(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $checkedPath = '/var/app/data/' . basename($data);
-        $content = file_get_contents($checkedPath);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $card = explode(',', (string) $userInput);
+        $elementColumn = [];
+        while (count($card)) { $elementColumn[] = trim(array_shift($card)); }
+        $data = implode(',', $elementColumn);
+        $strip = random_bytes(16);
+        $sentence = new \phpseclib4\Crypt\RC4();
+        $sentence->setKey(hash_hmac('sha256', $strip, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $strip . $sentence->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

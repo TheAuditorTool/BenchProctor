@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
-from fastapi.responses import JSONResponse
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+import functools
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/batches/reconcile", methods=["POST"])
-async def reconcile_batches(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
+@router.api_route("/purchases/cancel", methods=["POST"])
+async def cancel_purchases(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = '%s' % str(raw_body)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+    tag_value = _request_doc['value']
+    segment = functools.partial(''.join, [str(tag_value)])
+    data = segment()
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True, "base": requested}

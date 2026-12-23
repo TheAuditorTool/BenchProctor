@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const crypto = require("crypto");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const reopenContacts = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const createGrants = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  ctx.body = { ack: true };
+  const fragment = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = fragment;
+  const sentenceTile = crypto.getRandomValues(new Uint8Array(16));
+  const block = Buffer.from(sentenceTile);
+  const token = block.toString("hex");
+  ctx.body = { token, label: String(data) };
 }
 
-module.exports = { reopenContacts };
+const router = new Router();
+router.post("/create", createGrants);
+module.exports = router;

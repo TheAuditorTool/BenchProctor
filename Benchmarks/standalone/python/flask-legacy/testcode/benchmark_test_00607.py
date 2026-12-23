@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import jsonschema
-from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+from flask import Blueprint, request, jsonify
+from flask import session
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def rank_transfers():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(auth_header)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = auth_header
-    os.popen('ls -l -- ' + str(processed)).read()
-    return jsonify({"result": "success", "page": page})
+def restate_group(excerpt):
+    def settle_page():
+        return excerpt.strip()
+    return settle_page
+
+bp = Blueprint("price_seasons", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/transfers/rank", view_func=rank_transfers, methods=["POST"])
+@bp.post("/seasons/price")
+def price_seasons():
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    record_lot = restate_group(field_value)
+    data = record_lot()
+    requested = request.args.get('widgets', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        session['widgets'] = requested
+    outline = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), outline)
+    return jsonify({"result": "success"})

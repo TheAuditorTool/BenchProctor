@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <vector>
-#include <openssl/evp.h>
+#include <curl/curl.h>
 
-void suspend_carts(int, char **)
+struct BinderLot { virtual std::string tidy_row() const = 0; virtual ~BinderLot() = default; };
+struct LeafletPiece : BinderLot { std::string card; explicit LeafletPiece(const std::string &excerpt_leaf) : card(excerpt_leaf) {} std::string tidy_row() const override { return card; } };
+
+void detail_plans(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    LeafletPiece panel(user_input);
+    const BinderLot &block = panel;
+    std::string data = block.tidy_row();
+    std::string caption = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char item_column : std::string(data)) {
+        if ((item_column >= 'a' && item_column <= 'z') || (item_column >= 'A' && item_column <= 'Z') || (item_column >= '0' && item_column <= '9') || item_column == '-' || item_column == '.' || item_column == '_' || item_column == '~') caption += static_cast<char>(item_column);
+        else { char extent[4]; std::snprintf(extent, sizeof(extent), "%%%02X", item_column); caption += extent; }
     }
-    std::string data = user_input.substr(0, 1048576);
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) return;
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) return;
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, caption.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
 }

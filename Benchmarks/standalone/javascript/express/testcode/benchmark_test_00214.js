@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const jsYaml = require("js-yaml");
+const express = require("express");
 
-async function scheduleProjects(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+async function confirmContracts(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const subject = new Map([["value", String(userInput)]]);
+  const data = subject.get("value") ?? "";
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = (app) => {
-  app.route("/projects/schedule").post(scheduleProjects);
-};
+const router = express.Router();
+router.post("/confirm", confirmContracts);
+module.exports = router;

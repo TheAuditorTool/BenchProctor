@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("memberships")
 @UseFilters(FailureFilter)
-export class ReconcileSegmentsController {
-  @Post()
-  async reconcileSegments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileSegments"])).rows[0]?.value ?? "");
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    console.info("user action: " + String(parsedNum));
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeReconcileSegments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileSegments", String(draft ?? "")]);
-    return { saved: true };
+export class PlanMembershipsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planMemberships(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const note = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+    const userInput = note.value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }
 
-@Module({ controllers: [ReconcileSegmentsController] })
-export class ReconcileSegmentsModule {}
+@Module({ controllers: [PlanMembershipsController] })
+export class PlanMembershipsModule {}

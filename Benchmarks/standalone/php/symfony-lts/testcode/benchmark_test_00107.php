@@ -5,17 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PublishPositionsController
+#[Route(name: 'plans_', path: '/plans')]
+class TallyPlansController
 {
-    #[Route(path: '/positions/publish', name: 'positions_publish', methods: ['POST'])]
-    public function publishPositions(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyPlans(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $upload = $request->files->get((string)$data);
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyPlans']) ?: '';
+        $strip = [];
+        foreach (explode(',', (string) $userInput) as $sectionStack) { $strip[] = trim($sectionStack); }
+        $data = implode(',', $strip);
+        $item = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return new JsonResponse(['archived' => $item], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyPlans', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

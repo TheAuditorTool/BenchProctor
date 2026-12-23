@@ -1,27 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const zod = require("zod");
 
-const estimateReturns = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+const pinTasks = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((sheet) => sheet.trim()).join(",");
+  const remarkExtent = String(data);
+  if (!remarkExtent.startsWith("/") || remarkExtent.startsWith("//") || remarkExtent.includes("\\") || /[\x00-\x20]/.test(remarkExtent)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.append("Refresh", "0; url=" + String(remarkExtent));
+  ctx.status = 200;
 }
 
-module.exports = { estimateReturns };
+module.exports = { pinTasks };

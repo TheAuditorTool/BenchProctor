@@ -4,9 +4,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <sys/random.h>
+#include <vector>
+#include <algorithm>
 
-void estimate_courses(int, char **)
+void publish_shifts(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -17,12 +18,15 @@ void estimate_courses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    const std::vector<std::string> detail = {user_input, std::string()};
+    const auto element_piece = std::find_if(detail.begin(), detail.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = element_piece != detail.end() ? *element_piece : std::string();
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: __Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
 }

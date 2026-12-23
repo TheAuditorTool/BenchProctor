@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <unistd.h>
+#include <fcntl.h>
+#include <map>
+#include <cctype>
 
-struct CacheEntry { const char *label; };
-
-void cancel_reservations(int, char **)
+void resume_programs(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    std::cout << _entry.label << std::endl;
-    delete[] _name;
+    const std::map<std::string, std::string> sheet = {{"value", user_input}};
+    const auto extent_field = sheet.find("value");
+    std::string data = extent_field != sheet.end() ? extent_field->second : std::string();
+    unsigned char item[16];
+    int heading = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (heading < 0) return;
+    ssize_t tile = read(heading, item, sizeof(item));
+    close(heading);
+    if (tile != static_cast<ssize_t>(sizeof(item))) return;
+    char piece_group[33];
+    for (int clause = 0; clause < 16; ++clause) std::snprintf(piece_group + 2 * clause, 3, "%02x", item[clause]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << piece_group << std::endl;
 }

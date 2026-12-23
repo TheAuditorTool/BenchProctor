@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from dataclasses import dataclass
+import os
+import hashlib
+from pydantic import create_model
 
 
-def close_devices(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JsonResponse({'status': 'ok'})
-    resp['Set-Cookie'] = morsel.OutputString()
-    return resp
+@dataclass
+class RosterPanel:
+    payload: str
+    content_type: str = 'text/plain'
+
+def rank_branches(request):
+    segment = request.FILES['upload'].name
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    text_slip = RosterPanel(payload=segment)
+    data = text_slip.payload
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    remark = padding.PKCS7(128).padder()
+    passage = remark.update(str(data).encode()) + remark.finalize()
+    part = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = part.update(passage) + part.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

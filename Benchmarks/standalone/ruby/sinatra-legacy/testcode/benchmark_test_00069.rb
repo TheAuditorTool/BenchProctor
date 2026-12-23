@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "socket"
 
-class ReopenRegistrations < Sinatra::Base
+class CancelBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,19 @@ class ReopenRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/registrations/reopen") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+  post "/bookings/cancel" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    outline = -> { user_input.to_s.strip }
+    data = outline.call
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

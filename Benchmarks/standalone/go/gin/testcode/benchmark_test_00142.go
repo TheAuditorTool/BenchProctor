@@ -2,36 +2,23 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"net/mail"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleTransfers(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func TrackFulfillments(c *gin.Context) {
+	note := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": note})
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(note)
+	titleLine, _ := mail.ParseAddress(data)
+	if titleLine == nil {
+		titleLine = &mail.Address{}
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(jsonValue, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerRescheduleTransfers(r gin.IRouter) {
-	r.Group("/transfers").POST("/reschedule", RescheduleTransfers)
+	slot := titleLine.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": slot})
 }

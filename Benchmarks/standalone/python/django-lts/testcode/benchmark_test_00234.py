@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import functools
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def batch_fleets(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    assemble = functools.partial(''.join, [str(tag_value)])
-    data = assemble()
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
-    return JsonResponse({"saved": True})
+def show_subscriptions(request):
+    strip = request.META.get('HTTP_ACCEPT', '')
+    strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip})['value']
+    data = '%s' % str(strip)
+    excerpt_block = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = excerpt_block['name']
+    return JsonResponse({'name': str(value)}, status=200)
+
+
+urlpatterns = [
+    path("subscriptions/show", show_subscriptions, name="subscriptions-show"),
+]

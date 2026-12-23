@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.views import View
 import lxml.html
 from django.http import HttpResponse
-import re
+import html
 from marshmallow import Schema, fields
 
 
-def publish_tasks(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_text)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(fragment, encoding='unicode'), content_type='text/html')
+class ReviewCoupons(View):
+    def post(self, request):
+        memo = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+        def collect_record(sheet_piece):
+            return sheet_piece.strip()
+        data = collect_record(memo)
+        requested = request.GET.get('signature', '')
+        if requested:
+            requested = html.escape(requested)
+            request.session['signature'] = requested
+        sentence = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+        return HttpResponse(lxml.html.tostring(sentence, encoding='unicode'), content_type='text/html')

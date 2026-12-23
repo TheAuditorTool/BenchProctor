@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
-const express = require("express");
+const zod = require("zod");
 
-async function submitCredits(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
+async function approveBudgets(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const summary = String(req.query.compact ?? "false");
+  const cellExtent = ["true", "1", "yes", "on"].includes(String(summary).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", cellExtent);
+  const data = String(userInput).split(",").map((content) => content.trim()).join(",");
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/submit", submitCredits);
-module.exports = router;
+module.exports = { approveBudgets };

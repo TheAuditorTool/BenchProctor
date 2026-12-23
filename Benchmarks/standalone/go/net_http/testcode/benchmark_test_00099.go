@@ -2,30 +2,42 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeChannels(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := fmt.Sprintf("%.65536s", authHeader)
-	cell := data
-	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
-		cell = "'" + cell
+type TrackFacilitiesHandler struct{}
+
+func (TrackFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	chunk := r.FormValue("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	data := strings.ReplaceAll(chunk, "\x00", "")
+	template := r.URL.Query().Get("template")
+	if template == "" {
+		template = "readme.md"
 	}
-	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
-	row := strings.Join([]string{cell, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
+	quoteBatch := "/var/app/data"
+	templateCheckedPath := filepath.Clean(filepath.Join(quoteBatch, template))
+	if templateCheckedPath != quoteBatch && !strings.HasPrefix(templateCheckedPath, quoteBatch+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTrackFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /facilities/track", TrackFacilitiesHandler{})
 }

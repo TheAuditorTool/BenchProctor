@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn merge_vendors(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn summarize_contacts(body: web::Bytes) -> HttpResponse {
+    let section = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
-    let processed = html_escape::encode_text(&data).to_string();
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+    let _ = validator::Validate::validate(&_RequestInput { value: &section });
+    let data: String = section.chars().take(1_048_576).collect();
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let excerpt_panel = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + excerpt_panel, excerpt_panel as u8);
+        for snapshot in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(snapshot.into());
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

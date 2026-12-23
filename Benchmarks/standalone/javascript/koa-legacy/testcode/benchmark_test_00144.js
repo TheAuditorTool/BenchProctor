@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const assignPositions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  ctx.body = { ack: true };
+const restoreRentals = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const field = [];
+  field.push(String(userInput));
+  const data = field.join("");
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  ctx.body = { quota }; return;
 }
 
-const router = new Router();
-router.post("/assign", assignPositions);
-module.exports = router;
+module.exports = { restoreRentals };

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
 from flask import Blueprint, request, jsonify
-import functools
-from pydantic import create_model
+import ctypes
 
 
-bp = Blueprint("price_subscriptions", __name__)
+bp = Blueprint("prioritize_pledges", __name__)
 
 
-@bp.post("/subscriptions/price")
-def price_subscriptions():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    assemble = functools.partial(''.join, [str(ua_value)])
-    data = assemble()
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
+@bp.post("/prioritize", endpoint="pledges_prioritize")
+def prioritize_pledges():
+    card = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    if card:
+        data = card
+    else:
+        data = ''
+    requested = int(str(data))
+    strip_slip = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': strip_slip}), 200

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class ResumeTermsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeTerms(@Req() req: Request): Promise<unknown> {
+export class CancelArticlesController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  async cancelArticles(@Req() req: Request, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    const userInput = joi.string().validate(requestValue).value;
+    const cell = String(audienceQuery ?? "all");
+    const cardRow = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(cell));
+    if (!cardRow.success) { throw new BadRequestException({error:"invalid"}); }
+    const page = cardRow.data;
+    res.set("X-Audience", page);
+    const data = `${userInput}`;
+    const phrase = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
+    if (!phrase.success) { throw new BadRequestException({error:"invalid"}); }
+    const slot = phrase.data;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(slot) + "\n");
     return { created: true };
   }
 }
 
-@Module({ controllers: [ResumeTermsController] })
-export class ResumeTermsModule {}
+@Module({ controllers: [CancelArticlesController] })
+export class CancelArticlesModule {}

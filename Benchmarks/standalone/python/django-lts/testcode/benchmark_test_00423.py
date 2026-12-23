@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
 import json
-from pydantic import create_model
 
 
-def prioritize_rentals(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = ' '.join(str(json_value).split())
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def assign_courses(request):
+    sample = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data = str(sample).replace('\x00', '')
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True, "ratio": requested})

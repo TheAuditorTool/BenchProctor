@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import json
-from fastapi import Form
 from fastapi.responses import JSONResponse
-import io
+import re
+import subprocess
+from app_runtime import db
 
 
-async def hold_dispatches(request: Request, field: str = Form('')):
-    field_value = field
-    buffer = io.StringIO()
-    buffer.write(str(field_value))
-    data = buffer.getvalue()
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def restore_prescriptions(request: Request):
+    card = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_prescriptions',)) or {'value': ''})['value']
+    data = '{}'.format(card)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return {"updated": True}
+
+
+async def store_restore_prescriptions(request: Request):
+    sheet_card = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_prescriptions', sheet_card))
+    return JSONResponse({'saved': True}, status_code=200)

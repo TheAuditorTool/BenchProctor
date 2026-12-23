@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "rexml/parsers/pullparser"
 
-class ApproveUnitsController < ApplicationController
+class TransferPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class ApproveUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_units
-    user_input = request.host.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def transfer_payments
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    parser = REXML::Parsers::PullParser.new(data.to_s)
+    values = []
+    while parser.has_next?
+      passage = parser.pull
+      values << passage[1] if passage.text?
+    end
+    render json: { values: values }
   end
 end

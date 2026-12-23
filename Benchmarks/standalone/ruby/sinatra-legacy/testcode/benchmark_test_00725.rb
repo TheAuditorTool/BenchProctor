@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
 
-class SettleTasks < Sinatra::Base
+class ConfirmFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +16,16 @@ class SettleTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tasks/settle") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
+    passage = Float(peer_field_value, exception: false).to_s
+    notice_extent = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    $stderr.puts("action=" + notice_extent.to_s)
     content_type :json
-    JSON.generate({ hosts: hosts })
+    JSON.generate({ weight: passage, logged: true })
   end
 end

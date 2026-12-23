@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/bids")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00468 {
     @InitBinder
@@ -29,14 +28,14 @@ public class BenchmarkTest00468 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/estimate", name = "bids.estimate")
-    public void estimateBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(forwardedIp);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(value = "/installments/list", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void listInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = xmlBody;
+        String fragmentCard = slot.matches("^(noop|identity|passthrough|echo)$") ? slot : "noop";
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(fragmentCard).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

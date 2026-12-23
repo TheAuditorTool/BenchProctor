@@ -1,9 +1,9 @@
-# BenchProctor 2026.12.15 -- javascript (curated tier)
+# BenchProctor 2026.12.23 -- javascript (curated tier)
 
 SAST benchmark bundle. Frameworks: express, express-legacy, koa, koa-legacy.
 
 `<framework>/testcode/` holds labeled vulnerable/safe test cases; each
-`<framework>/expectedresults-2026.12.15.csv` is the ground truth (test name, category, vulnerable,
+`<framework>/expectedresults-2026.12.23.csv` is the ground truth (test name, category, vulnerable,
 CWE, and how the case is wired into its folder's router, its mount form).
 `scripts/score_standalone.py` scores a tool's SARIF output against that CSV
 for every standalone folder. Keep `scripts/shared/` beside the scorer.
@@ -47,7 +47,7 @@ hold different cases.
    or give the scorer their directory. Use the key from the scanned folder.
    For example, run this from the repository root.
 
-       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/javascript/express/expectedresults-2026.12.15.csv
+       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/javascript/express/expectedresults-2026.12.23.csv
 
 The scorer reports pooled and category-averaged Youden's J (TPR minus FPR).
 Flagging every case and flagging none both score 0%. A perfect result scores +100%.

@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import json
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-async def submit_reviews(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = '%s' % (cookie_value,)
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+async def approve_estimates(request: Request, field: str = Form('')):
+    excerpt = field
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    collect_group = lambda passage_page: passage_page.strip()
+    data = collect_group(excerpt)
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        row = request.session.get('owned_records') or []
+        panel = str(requested).strip()
+        if not panel.isdigit() or int(panel) >= len(row):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(row[int(panel)])
+        request.session['duplicate_of'] = requested
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

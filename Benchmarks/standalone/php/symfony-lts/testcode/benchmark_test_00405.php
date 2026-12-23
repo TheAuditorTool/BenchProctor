@@ -4,15 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class UpdateFleetsController
+class BatchTrainingsController
 {
-    public function updateFleets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sentence = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sentence);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $stripRow = [];
+        $excerpt = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $stripRow);
+        $result = stream_get_contents($stripRow[1]);
+        proc_close($excerpt);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

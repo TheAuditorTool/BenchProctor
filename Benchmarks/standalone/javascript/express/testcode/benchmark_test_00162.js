@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function mergeWarranties(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+async function listBalances(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page = String(req.query.timezone ?? "UTC");
+  const chunkLot = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(page);
+  if (!chunkLot.success) { res.status(400).json({error:"invalid"}); return; }
+  const segment = chunkLot.data;
+  res.set("X-Timezone", segment);
+  const data = [String(userInput), ""].filter((clause) => clause.length > 0)[0] ?? "";
+  const quote = parseFloat(String(data));
+  const memoStrip = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + quote + "']", memoStrip);
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = mergeWarranties;
+module.exports = { listBalances };

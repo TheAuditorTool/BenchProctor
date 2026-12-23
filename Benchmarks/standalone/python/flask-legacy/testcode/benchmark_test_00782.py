@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import request, jsonify
+import lxml.html
+from flask import request
 
 
-logging.basicConfig(level=logging.INFO)
-
-def merge_shifts():
-    xml_value = request.get_data(as_text=True)
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+def settle_bids():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = '%s' % str(tag_value)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

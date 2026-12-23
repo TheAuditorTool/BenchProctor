@@ -2,45 +2,37 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type RankContractsHandler struct{}
+type PlanPartnersHandler struct{}
 
-func (RankContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PlanPartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := acceptValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fragment := strings.TrimPrefix(r.URL.Path, "/partners/plan/")
+	panelExtent := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panelExtent, r) {
+			return -1
+		}
+		return r
+	}, fragment)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(iv, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }
 
-func registerRankContracts(serveMux *http.ServeMux) {
-	serveMux.Handle("/contracts/rank", RankContractsHandler{})
+func registerPlanPartners(serveMux *http.ServeMux) {
+	serveMux.Handle("/partners/plan/", PlanPartnersHandler{})
 }

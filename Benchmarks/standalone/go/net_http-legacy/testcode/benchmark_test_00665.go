@@ -2,37 +2,50 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type DuplicateProposalsHandler struct{}
-
-func (DuplicateProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ConfirmItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	sentence := r.URL.Query().Get("year")
+	if sentence == "" {
+		sentence = "2026"
+	}
+	var tileUnit int
+	if _, err := fmt.Sscanf(sentence, "%d", &tileUnit); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	row := strconv.Itoa(tileUnit)
+	w.Header().Set("Link", "</reports?year=" + url.QueryEscape(row) + ">; rel=\"self\"")
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerDuplicateProposals(serveMux *http.ServeMux) {
-	serveMux.Handle("/proposals/duplicate", DuplicateProposalsHandler{})
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	detail, _ := hex.DecodeString(cookieValue)
+	data := string(detail)
+	var topic int
+	if _, err := fmt.Sscanf(data, "%d", &topic); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	sampleEntry := strconv.Itoa(topic)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", sampleEntry).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

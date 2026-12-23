@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from django.contrib.auth.models import User
+import os
+import re
+from pydantic import create_model
 
 
-def assign_pickups(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    User.objects.filter(id=data).first()
+def reserve_guests(request):
+    slot = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    data = ' '.join(str(slot).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
     return JsonResponse({"saved": True})

@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn cancel_itineraries(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = tag_header.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
-            let _ = _stmt.exists([]);
-        }
-    }
+pub async fn rank_subscriptions(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", clause).ok();
+    let paragraph_slip = params.get("dry_run").cloned().unwrap_or_default();
+    let text = matches!(paragraph_slip.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    log::info!("dry_run set to {}", text);
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function finalizeTransfers(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.redirect(data);
+async function mergeReturns(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = userInput;
+  const data = (card && card.length > 0) ? card : 'default';
+  const digest = crypto.hash("blake2b512", String(data));
+  res.json({ fingerprint: digest }); return;
 }
 
-module.exports = { finalizeTransfers };
+module.exports = { mergeReturns };

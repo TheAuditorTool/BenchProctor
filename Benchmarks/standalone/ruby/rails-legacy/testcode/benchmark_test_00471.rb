@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redis"
 
-class DetailProgramsController < ApplicationController
+class PlanMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +11,19 @@ class DetailProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_programs
-    user_input = request.headers["Accept"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
+  def plan_milestones
+    user_input = request.user_agent.to_s
+    phrase = lambda do |text_piece|
+      text_piece.to_s.strip
+    end
+    data = phrase.call(user_input)
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { report: report["body"] }
+    draft = Float(data, exception: false).to_s
+    Object.new.instance_eval(draft.to_s)
+    render json: { status: "ok", view: peer_field_value }
   end
 end

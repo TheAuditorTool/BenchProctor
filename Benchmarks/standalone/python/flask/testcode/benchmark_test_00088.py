@@ -1,30 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import request, jsonify
 import os
-import jsonschema
+from flask import Blueprint, send_file
+from flask import request, jsonify
+from flask import session
 from app_runtime import db
 
 
-def hold_rosters():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_rosters',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success", "page": page})
+bp = Blueprint("unlock_benefits", __name__)
 
 
-def store_hold_rosters():
+@bp.post("/benefits/unlock")
+def unlock_benefits():
+    requested = request.args.get('parent', '')
+    if requested:
+        quote = session.get('owned_records') or []
+        content_extent = str(requested).strip()
+        if not content_extent.isdigit() or int(content_extent) >= len(quote):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(quote[int(content_extent)])
+        session['parent'] = requested
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_benefits',)) or {'value': ''})['value']
+    data = '%s' % (stored_value,)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+
+
+@bp.post("/benefits/unlock/draft")
+def store_unlock_benefits():
     draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_rosters', draft))
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_benefits', draft))
     return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/rosters/hold", view_func=hold_rosters, methods=["POST"])
-    app.add_url_rule("/rosters/hold/draft", view_func=store_hold_rosters, methods=["POST"])

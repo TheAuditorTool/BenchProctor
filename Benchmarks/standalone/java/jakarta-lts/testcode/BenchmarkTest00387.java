@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,26 @@ public class BenchmarkTest00387 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String exportCell = headerValue;
-        if (!exportCell.isEmpty() && "=+-@\t\r".indexOf(exportCell.charAt(0)) >= 0) { exportCell = "'" + exportCell; }
-        exportCell = "\"" + exportCell.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(exportCell + ",active" + System.lineSeparator());
+    public Response createVendors(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("logo");
+        if (sideRequested != null) {
+            java.nio.file.Path portion = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path listingCard = portion.resolve(sideRequested).normalize();
+            if (!listingCard.startsWith(portion)) { return Response.status(403).build(); }
+            String sideCheckedPath = listingCard.toString();
+            response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        String tile = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = tile.isEmpty() ? "default" : tile;
+        java.nio.file.Path content = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path row = content.resolve(data).normalize();
+        if (!row.startsWith(content)) { return Response.status(403).build(); }
+        String cardEntry = row.toString();
+        return Response.ok(new java.io.File(cardEntry), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

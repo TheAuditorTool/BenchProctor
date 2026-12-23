@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const lockTrainings = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.app.context.announcement = String(processed);
-  ctx.body = { ack: true };
+const batchOrders = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const fragment = new Map([["value", String(userInput)]]);
+  const data = fragment.get("value") ?? "";
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-module.exports = lockTrainings;
+module.exports = { batchOrders };

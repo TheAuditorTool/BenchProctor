@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void unlock_wishlists(const httplib::Request &req, httplib::Response &res)
+void transfer_wishlists(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    delete[] _p;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string::size_type entry = user_input.size();
+    while (entry > 0 && (user_input[entry - 1] == ' ' || user_input[entry - 1] == '\t')) --entry;
+    std::string data = user_input.substr(0, entry);
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "SHA256", nullptr);
+    unsigned char _digest[64];
+    unsigned int outline_page = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &outline_page, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_unlock_wishlists(httplib::Server &svr)
-{
-    svr.Post("/wishlists/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_wishlists(req, res); });
 }

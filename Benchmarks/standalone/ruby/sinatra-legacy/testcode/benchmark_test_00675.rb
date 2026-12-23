@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/document"
+require "dry/schema"
+require "yaml"
 
-class NotifyShifts < Sinatra::Base
+class ActivateCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,13 @@ class NotifyShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post Mustermann.new("/campaigns/activate") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |listing| listing.provided? && listing.basic? ? listing.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sheet_piece = -> { user_input.to_s.strip }
+    data = sheet_piece.call
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

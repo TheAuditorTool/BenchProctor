@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/leads")
+@Path("/appointments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00404 {
 
@@ -49,14 +49,27 @@ public class BenchmarkTest00404 {
     }
 
     @GET
-    @Path("/schedule")
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleLeads(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        String data = cookieValue.replace("\u0000", "");
+    public Response closeAppointments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String text = sideRequested.replaceAll("[^a-zA-Z0-9_]", "");
+            try (java.sql.PreparedStatement memoLine = connection.prepareStatement("SELECT id, name FROM users ORDER BY " + text);
+                 java.sql.ResultSet paragraph = memoLine.executeQuery()) {
+                paragraph.next();
+            }
+        }
+        String quote = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String item = quote.indexOf(':') >= 0 ? quote.substring(0, quote.indexOf(':')) : quote;
+        String data;
+        if (item.length() > 65536) { data = item.substring(0, 65536); }
+        else { data = item; }
+        String partStrip = data.matches("^(asc|desc|name|created)$") ? data : "asc";
         javax.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        em.createQuery("SELECT u.email FROM User u WHERE u.name = '" + data + "'", String.class).getResultList();
+        org.hibernate.criterion.Criterion page = org.hibernate.criterion.Restrictions.sqlRestriction("name = ?", partStrip, org.hibernate.type.StandardBasicTypes.STRING);
+        java.util.List<?> element = em.unwrap(org.hibernate.Session.class).createCriteria(UserEntity.class).add(page).list();
+        response.setHeader("X-Matches", String.valueOf(element.size()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

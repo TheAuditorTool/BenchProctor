@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("loans")
+@Controller({ path: "drivers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishLoansController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishLoans(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class RankDriversController {
+  @Post("rank")
+  @UseInterceptors(FileInterceptor("file"))
+  async rankDrivers(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    const data = String(userInput).split(",").map((tile) => tile.trim()).join(",");
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
     return { created: true };
   }
 }
-
-@Module({ controllers: [PublishLoansController] })
-export class PublishLoansModule {}

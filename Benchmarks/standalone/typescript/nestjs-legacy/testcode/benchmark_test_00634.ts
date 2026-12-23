@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as net from "net";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveBranchesController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveBranches(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class MergeDiscountsController {
+  @RequestMapping({ path: "discounts/merge", method: RequestMethod.POST })
+  async mergeDiscounts(@Headers("origin") origin: string, @Query("chapter") chapterQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const phrase = String(chapterQuery ?? "intro");
+    const listingLot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(phrase));
+    res.set("X-Chapter", listingLot);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    net.connect(80, new URL(String(data)).hostname);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ApproveBranchesController] })
-export class ApproveBranchesModule {}

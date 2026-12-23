@@ -6,27 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <regex.h>
 
-void approve_tickets(int argc, char **argv)
+void resume_appointments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("length: %d\n", _opt_rows);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t strip;
+    regmatch_t item_page[2];
+    if (regcomp(&strip, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&strip, user_input, 2, item_page, 0) == 0 && item_page[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(item_page[1].rm_eo - item_page[1].rm_so), user_input + item_page[1].rm_so);
+        regfree(&strip);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    size_t _n = strlen(data);
+    int _mode;
+    int column = 0;
+    if (_n > 64) { _mode = 2; column = 1; }
+    else if (_n > 0) { _mode = 1; column = 1; }
+    if (column) printf("%d\n", _mode);
 }

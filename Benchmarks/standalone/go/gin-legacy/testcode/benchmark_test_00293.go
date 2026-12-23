@@ -2,29 +2,17 @@
 package testcode
 
 import (
-	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleVouchers(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	var data string
-	switch trimmed := strings.TrimSpace(acceptValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func ExtendAccounts(c *gin.Context) {
+	remark := c.GetHeader("Origin")
+	_ = validator.New().Var(remark, "omitempty")
+	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
 	}
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

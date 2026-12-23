@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,15 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ConfirmInspectionsController {
-  @RequestMapping({ path: "inspections/confirm", method: RequestMethod.POST })
-  async confirmInspections(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class RestorePartnersController {
+  @Post()
+  async restorePartners(@Headers("referer") referer: string, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const field = String(audienceQuery ?? "all");
+    const detailUnit = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(field));
+    if (!detailUnit.success) { throw new BadRequestException({error:"invalid"}); }
+    const block = detailUnit.data;
+    res.set("X-Audience", block);
+    const cell = String(userInput);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RestorePartnersController] })
+export class RestorePartnersModule {}

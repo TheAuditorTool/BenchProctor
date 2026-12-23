@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <ctime>
 #include "httplib.h"
 
-void cancel_prescriptions(const httplib::Request &req, httplib::Response &res)
+void prioritize_grants(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_header_value("Cookie");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    const int outline = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(outline > 0 ? static_cast<std::string::size_type>(outline) : 0, '\0');
+    if (outline > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::tm field_line = {};
+    const char *snapshot = strptime(data.c_str(), "%Y-%m-%d", &field_line);
+    if (snapshot == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::fputs(snapshot, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
-}
-
-void register_cancel_prescriptions(httplib::Server &svr)
-{
-    svr.Post("/prescriptions/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_prescriptions(req, res); });
 }

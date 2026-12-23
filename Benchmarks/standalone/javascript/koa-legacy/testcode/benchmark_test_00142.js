@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
 
-const estimateSuppliers = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
-  ctx.body = { ack: true };
+const transferItineraries = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const portion = String(ctx.query.skin ?? "config.json");
+  const sheetSlip = "/var/app/data/" + path.basename(portion);
+  ctx.set("X-Skin", fs.existsSync(sheetSlip) ? "custom" : "standard");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  ctx.body = fileContent;
 }
 
-module.exports = { estimateSuppliers };
+module.exports = { transferItineraries };

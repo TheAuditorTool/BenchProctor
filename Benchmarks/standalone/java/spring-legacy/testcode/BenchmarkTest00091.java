@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/clinics")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00091 {
     @InitBinder
@@ -40,20 +39,17 @@ public class BenchmarkTest00091 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @PostMapping(value = "/pin", name = "clinics.pin", consumes = "text/plain")
-    public void pinClinics(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
+    @RequestMapping(value = "/campaigns/rank", method = RequestMethod.GET)
+    @ResponseBody
+    public void rankCampaigns(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(uaValue);
         String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(rawData), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException base64Ex) { data = rawData; }
-        int parsedIntValue;
-        try { parsedIntValue = Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String parsedId = String.valueOf(parsedIntValue);
-        int coercedId = Integer.parseInt(parsedId);
-        try (java.sql.PreparedStatement lookupStmt = connection.prepareStatement("SELECT id, name FROM users WHERE id = " + coercedId);
-             java.sql.ResultSet lookupRows = lookupStmt.executeQuery()) {
-            lookupRows.next();
+        if (uaValue.length() > 65536) { data = uaValue.substring(0, 65536); }
+        else { data = uaValue; }
+        try (java.sql.PreparedStatement sheet = connection.prepareStatement("UPDATE users SET locked = 1 WHERE name = ?")) {
+            sheet.setString(1, data);
+            sheet.executeUpdate();
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

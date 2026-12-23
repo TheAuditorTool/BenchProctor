@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_shifts() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+rank_shifts() {
+  user_input="${PATH_INFO#/}"
+  printf -v data '%.8192s' "$user_input"
+  card="$data"
+  case "$card" in [=+@-]*|$'\t'*|$'\r'*) card="'$card";; esac
+  card=${card//'"'/'""'}
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n"%s",active\r\n' "$card"
 }
 
-update_shifts "$@"
+rank_shifts "$@"

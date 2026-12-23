@@ -2,23 +2,24 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/microcosm-cc/bluemonday"
 )
 
-func TrackRewards(w http.ResponseWriter, r *http.Request) {
+func NotifyCampaigns(w http.ResponseWriter, r *http.Request) {
 	refererValue := r.Header.Get("Referer")
-	data := strings.TrimFunc(refererValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	data := strings.ReplaceAll(refererValue, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

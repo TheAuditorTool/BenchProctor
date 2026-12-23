@@ -2,19 +2,25 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 import base64
-from pydantic import create_model
+import pickle
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def confirm_refunds(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = basic_user if basic_user else 'default'
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+async def review_programs(request: Request):
+    note = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_programs',)) or {'value': ''})['value']
+    data, detail_column, outline = str(note).partition('\x00')
+    pickle.loads(base64.b64decode(data))
+    return {"updated": True}
 
 
-router.add_api_route("/refunds/confirm", confirm_refunds, methods=["POST"])
+async def store_review_programs(request: Request):
+    card = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_programs', card))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/programs/review", review_programs, methods=["POST"])
+router.add_api_route("/programs/review/draft", store_review_programs, methods=["POST"])

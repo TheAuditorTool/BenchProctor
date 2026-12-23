@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "cgi/escape"
+require "nokogiri"
 
-class SubmitWarehousesController < ApplicationController
+class ReopenReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +14,12 @@ class SubmitWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_warehouses
-    user_input = cookies[:session_token].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    File.delete("/var/app/data/" + data)
-    render json: { status: "ok" }
+  def reopen_receipts
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    processed = CGI.escapeHTML(data)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

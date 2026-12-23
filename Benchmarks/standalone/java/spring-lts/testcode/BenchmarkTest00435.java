@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/enrollments")
 @Validated
 public class BenchmarkTest00435 {
     @InitBinder
@@ -29,17 +29,15 @@ public class BenchmarkTest00435 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/refunds/estimate", "/refunds/estimate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void estimateRefunds(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
+    @GetMapping(value = "/unlock", name = "enrollments.unlock")
+    public void unlockEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = strip.replace("\u0000", "");
+        java.util.Map<String, String> outlineLeaf = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String block = outlineLeaf.get(data);
+        boolean page = block.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(page));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -5,20 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class ArchiveTripsController
+#[Route('/batches/update', methods: ['POST'])]
+class UpdateBatchesController
 {
-    #[Route(path: '/trips/archive', name: 'trips_archive', methods: ['POST'])]
-    public function archiveTrips(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $quotedArg = escapeshellarg((string)$data);
-        $whois = popen('whois -- ' . (string)$quotedArg, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return new JsonResponse(['record' => $record], 200);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $peerField = (string) $request->headers->get('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['sort' => $peerField, 'result' => $result], 200);
     }
 }

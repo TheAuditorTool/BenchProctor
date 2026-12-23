@@ -2,28 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PauseCourses(c *gin.Context) {
-	pathValue := c.Param("id")
-	var fields []string
-	for _, field := range strings.Split(pathValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func SuspendFleets(c *gin.Context) {
+	memo := c.GetHeader("X-Forwarded-For")
+	arrangeRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	data := strings.Join(fields, ",")
-	tmpl, _ := template.New("view").Parse("{{.}}")
-	var buf bytes.Buffer
-	tmpl.Execute(&buf, data)
-	c.Data(200, "text/html", buf.Bytes())
+	data := strings.Map(arrangeRecord, memo)
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerPauseCourses(r gin.IRouter) {
-	r.Group("/courses").POST("/pause/:id", PauseCourses)
+func registerSuspendFleets(r gin.IRouter) {
+	r.Group("/fleets").POST("/suspend", SuspendFleets)
 }

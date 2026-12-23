@@ -33,15 +33,19 @@ public class BenchmarkTest00072 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelLeases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : forwardedHostValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response archiveBookings(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        byte[] extentLot = remark.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(extentLot, java.nio.charset.StandardCharsets.UTF_8);
+        String chunk = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(chunk);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

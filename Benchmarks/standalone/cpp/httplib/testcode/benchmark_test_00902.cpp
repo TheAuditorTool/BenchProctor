@@ -4,12 +4,16 @@
 #include <cstdio>
 #include "httplib.h"
 
-void submit_venues(const httplib::Request &req, httplib::Response &res)
+struct ChronicleRow { virtual std::string lay_part() const = 0; virtual ~ChronicleRow() = default; };
+struct PamphletStrip : ChronicleRow { std::string clause; explicit PamphletStrip(const std::string &block_extent) : clause(block_extent) {} std::string lay_part() const override { return clause; } };
+
+void show_lots(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string user_input = req.form.get_file("file").filename;
+    PamphletStrip block(user_input);
+    const ChronicleRow &excerpt = block;
+    std::string data = excerpt.lay_part();
+    std::string caption = std::string("/var/app/data/") + data;
+    if (FILE *memo_entry = std::fopen(caption.c_str(), "w")) std::fclose(memo_entry);
     res.set_content("ok", "text/plain");
 }

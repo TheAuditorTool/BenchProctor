@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,15 +28,17 @@ public class BenchmarkTest00183 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/portfolios/create", "/portfolios/create/"}, method = RequestMethod.GET)
-    public void createPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = acceptValue.substring(0, Math.min(acceptValue.length(), 1048576));
-        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    @PostMapping({"/forecasts/resume", "/forecasts/resume/"})
+    public void resumeForecasts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        java.util.List<String> elementLeaf = new java.util.ArrayList<>();
+        for (String card : entry.split(",")) { elementLeaf.add(card.trim()); }
+        String data = String.join(",", elementLeaf);
+        java.util.Map<String, String> note = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String title = note.get(data);
+        boolean paragraphItem = title.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(paragraphItem));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

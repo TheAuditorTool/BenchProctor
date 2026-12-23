@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ctypes
-from marshmallow import Schema, fields
+import zlib
+import json
+from pydantic import create_model
 
 
-def cancel_projects(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    data = '{}'.format(accept_value)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+class ListAllocations(View):
+    def post(self, request):
+        draft = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+        data = str(draft)[:1048576]
+        digest = '%08x' % zlib.crc32(str(data).encode())
+        return JsonResponse({'digest': str(digest)}, status=200)

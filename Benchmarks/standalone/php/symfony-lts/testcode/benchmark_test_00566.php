@@ -5,17 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class TransferCoursesController
+#[Route(name: 'customers_', path: '/customers')]
+class TallyCustomersController
 {
-    #[Route(path: '/courses/transfer/{id<.+>}', name: 'courses_transfer', methods: ['POST'])]
-    public function transferCourses(Request $request)
+    #[Route('/tally/{id<.+>}', methods: ['POST'])]
+    public function tallyCustomers(Request $request)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $draft = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $draft);
+        $remarkExtent = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($remarkExtent->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

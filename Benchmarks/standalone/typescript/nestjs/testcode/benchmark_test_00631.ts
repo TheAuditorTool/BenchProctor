@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class ActivateInspectionsController {
-  @RequestMapping({ path: "inspections/activate", method: RequestMethod.POST })
-  async activateInspections(@Headers("x-forwarded-host") forwardedHost: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(caption)); }
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class RescheduleKitsController {
+  @Post("reschedule/:id")
+  async rescheduleKits(@Param("id") pathId: string, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const part = String(widgetQuery ?? "account");
+    const recordBatch = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const clause = recordBatch.get(String(part));
+    if (clause === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", clause);
+    const convertTile = (piece: string): string => piece.trim();
+    const data: string = convertTile(userInput);
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

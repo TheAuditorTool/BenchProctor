@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+from app_runtime import db_conn
 
 
-class ArchiveBadges(View):
-    def post(self, request):
-        field_value = request.POST.get('field', '')
-        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-        _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-        etree.fromstring(str(field_value).encode(), _parser)
-        return JsonResponse({"saved": True})
+def confirm_agreements(request):
+    requested = request.GET.get('related', '2')
+    requested = [memo['name'] for memo in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    field_value = request.POST.get('field', '')
+    data = '%s' % (field_value,)
+    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+    return JsonResponse({"saved": True, "related": requested})
+
+
+urlpatterns = [
+    path("agreements/confirm", confirm_agreements, name="agreements-confirm"),
+]

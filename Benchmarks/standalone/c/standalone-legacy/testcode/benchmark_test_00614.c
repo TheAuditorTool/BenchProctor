@@ -7,19 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
 
-void rate_terms(int argc, char **argv)
+void prioritize_donations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char _msg[256];
-    snprintf(_msg, sizeof(_msg), data);
-    puts(_msg);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("view=%s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    char *_note = malloc(strlen(user_input) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, user_input);
+    c_store_note(_note);
 }

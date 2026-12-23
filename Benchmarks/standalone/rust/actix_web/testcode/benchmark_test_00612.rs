@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/refunds/list")]
-pub async fn list_refunds(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let mut data = String::with_capacity(referer_value.len());
-    for ch in referer_value.chars() {
-        if ch != '\0' { data.push(ch); }
+#[actix_web::post("/deliveries/tally")]
+pub async fn tally_deliveries(req: HttpRequest) -> HttpResponse {
+    let quote = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, heading_leaf) = match quote.strip_prefix('\u{feff}') {
+        Some(posting) => (posting.to_string(), true),
+        None => (quote.clone(), false),
+    };
+    let data = if heading_leaf { data.trim().to_string() } else { data };
+    let block = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", block)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
     }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": name, "body": body}).to_string()); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

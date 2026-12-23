@@ -3,22 +3,25 @@ package testcode
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmFulfillments(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var fields []string
-	for _, field := range strings.Split(userID, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+type ScheduleWorkordersHandler struct{}
+
+func (ScheduleWorkordersHandler) handle(c *gin.Context) {
+	row, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	data := strings.Join(fields, ",")
+	_ = (&yaml.Node{}).Encode(row)
+	data, _ := url.QueryUnescape(row)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
 	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

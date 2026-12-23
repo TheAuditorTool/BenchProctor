@@ -1,33 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <vector>
+#include <algorithm>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 
-struct Payload { std::string value; };
-
-void split_registrations(int, char **)
+void merge_products(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
-    std::string _blob = _unhex(data);
-    if (_blob.size() < 12 + 16 + 1 || _blob.size() > 540) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *_iv = reinterpret_cast<const unsigned char *>(_blob.data());
-    const unsigned char *_body = _iv + 12;
-    int _body_len = static_cast<int>(_blob.size()) - 12 - 16;
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
+    std::fclose(_kf);
+    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
+    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
+    unsigned char *_wrapped_at = _wrapped.data();
+    int _wrapped_len = 0;
+    unsigned char _eiv[12];
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_aes_256_gcm(), nullptr, _ckey, _iv);
-    unsigned char _plain[528]; int _plen = 0, _fin = 0;
-    bool _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _body, _body_len) == 1
-        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<char *>(_blob.data()) + 12 + _body_len) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
+    int panel = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
+    if (panel == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
+    unsigned char clause_item[16];
+    EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, clause_item);
     EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}" << std::endl;
+    EVP_PKEY_free(_recipient);
+    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
+    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
+    _wire.append(reinterpret_cast<const char *>(clause_item), sizeof(clause_item));
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
 }

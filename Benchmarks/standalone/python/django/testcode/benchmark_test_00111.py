@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+from pydantic import create_model
 
 
-def show_discounts(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    data = str(upload_text).replace('\x00', '')
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    processed = str(owned_records[int(position)])
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(processed),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def convert_piece(card):
+    def regroup_unit():
+        return card.strip()
+    return regroup_unit
 
-
-urlpatterns = [
-    path("discounts/show", show_discounts, name="discounts-show"),
-]
+class ReopenContacts(View):
+    def post(self, request):
+        fragment_record = request.META.get('HTTP_REFERER', '')
+        fragment_record = create_model('_RequestModel', value=(str | None, None))(value=fragment_record).value
+        block = convert_piece(fragment_record)
+        data = block()
+        request.session['data'] = str(data)
+        return JsonResponse({"saved": True})

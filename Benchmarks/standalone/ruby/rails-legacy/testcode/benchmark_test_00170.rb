@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "erb"
 
-class ArchiveRegistrationsController < ApplicationController
+class PinAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,10 @@ class ArchiveRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_registrations
-    user_input = request.host.to_s
-    data = format("%<value>s", value: user_input)
-    claims, _header = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |header|
-      key_file = File.join("/etc/app/keys", File.basename(header["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(key_file)
-      OpenSSL::PKey::RSA.new(File.read(key_file))
-    end
-    render json: { sub: claims["sub"] }, status: 200
+  def pin_assets
+    user_input = request.headers["Authorization"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    user = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT * FROM users WHERE id = ?", data]))
+    render json: { user: user }
   end
 end

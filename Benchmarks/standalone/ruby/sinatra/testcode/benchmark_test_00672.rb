@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "jwt"
+require "base64"
 
-class TrackTerms < Sinatra::Base
+class TransferVehicles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +20,39 @@ class TrackTerms < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
+    data = sprintf("%s", user_input)
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    sample = Base64.urlsafe_decode64(signature_b64.to_s)
+    heading_piece = File.basename(JSON.parse(payload)["kid"].to_s)
+    row = File.join("/etc/app/keys", heading_piece + ".pub")
+    unless !heading_piece.empty? && File.file?(row)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    partner_key = OpenSSL::PKey.read(File.read(row))
+    unless partner_key.verify("SHA256", sample, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok", page: page_number.to_i })
+    JSON.generate({ order: order["id"] })
   end
 end

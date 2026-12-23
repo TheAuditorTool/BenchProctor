@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
-require "stringio"
+require "digest"
 
-class HoldLeases < Sinatra::Base
+class DetailStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,12 @@ class HoldLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leases/hold" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    caption = params[:caption].to_s
-    unless caption.empty?
-      content_type :html
-      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
-    end
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    subject = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = subject["value"]
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

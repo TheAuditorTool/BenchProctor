@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeEventsController {
-  @Post("merge")
-  async mergeEvents(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class PublishDiscountsController {
+  @RequestMapping({ path: "discounts/publish", method: RequestMethod.POST })
+  async publishDiscounts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishDiscounts"])).rows[0]?.value ?? "");
+    const title = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = title.value;
+    const checkedPath = path.normalize(data);
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
     return { created: true };
+  }
+
+  @RequestMapping({ path: "discounts/publish/draft", method: RequestMethod.POST })
+  async storePublishDiscounts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishDiscounts", String(draft ?? "")]);
+    return { saved: true };
   }
 }

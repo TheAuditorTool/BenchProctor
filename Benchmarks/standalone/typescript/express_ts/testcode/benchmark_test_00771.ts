@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import * as zod from "zod";
 
-const lockPledges = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
-  res.json({ removed }); return;
+const summarizeListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const section = zod.z.string().safeParse(requestValue);
+  const userInput = section.success ? section.data : requestValue;
+  const stripPiece = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = stripPiece.value;
+  const entry = parseFloat(String(data));
+  process.stderr.write("user action: " + String(entry) + "\n");
+  res.json({ accepted: true });
 }
 
-export default lockPledges;
+export default summarizeListings;

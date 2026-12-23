@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask import Response
+import re
+import jsonschema
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("activate_addresses", __name__)
-
-
-@bp.post("/addresses/activate")
-def activate_addresses():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = '{}'.format(user_id)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return jsonify({'length': len(plaintext)}), 200
+def cancel_deposits():
+    requested = request.args.get('limit', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['limit'] = requested
+    paragraph = request.cookies.get('session_token', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    data = str(paragraph).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

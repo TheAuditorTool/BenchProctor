@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
-import io
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import jsonschema
 
 
-def review_positions(request, path_param):
-    path_value = path_param
-    buffer = io.StringIO()
-    buffer.write(str(path_value))
-    data = buffer.getvalue()
-    record_id = int(str(data))
-    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def settle_appointments(request):
+    text = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = '%s' % str(text)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

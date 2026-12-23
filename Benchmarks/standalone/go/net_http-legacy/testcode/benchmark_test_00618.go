@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveVenues(w http.ResponseWriter, r *http.Request) {
+func PinSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	element := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(element)
+	data := strings.ReplaceAll(element, "\x00", "")
+	detailPanel := "/var/app/data"
+	cell := filepath.Clean(filepath.Join(detailPanel, data))
+	strip, err := filepath.EvalSymlinks(cell)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(rawBody)
-	data := draftBuf.String()
-	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(processed)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+	if strip != detailPanel && !strings.HasPrefix(strip, detailPanel+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	os.Remove(strip)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPinSuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/suppliers/pin", func(w http.ResponseWriter, r *http.Request) { PinSuppliers(w, r) })
 }

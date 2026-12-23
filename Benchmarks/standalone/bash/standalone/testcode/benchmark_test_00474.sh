@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_tours() {
-  user_input="$QUERY_STRING"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+review_customers() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:0:1048576}"
+  case "$data" in config.json|index.html|readme.md) clause="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  head -c 65536 -- "$clause"
 }
 
-create_tours "$@"
+review_customers "$@"

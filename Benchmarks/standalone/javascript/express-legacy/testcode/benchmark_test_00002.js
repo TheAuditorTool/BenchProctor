@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function assignWishlists(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function reassignVehicles(req, res) {
+  const userInput = req.body || "";
+  const record = String(req.query.ratio ?? "0.5");
+  const slotSheet = parseFloat(String(record));
+  res.set("X-Ratio", String(slotSheet));
+  const outline = String(userInput);
+  const remark = [];
+  let heading = 0;
+  while (heading < outline.length) { remark.push(outline.slice(heading, heading + 4096)); heading += 4096; }
+  const data = remark.join('');
+  const clauseLine = parseFloat(String(data));
+  process.stderr.write("user action: " + String(clauseLine) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { assignWishlists };
+module.exports = reassignVehicles;

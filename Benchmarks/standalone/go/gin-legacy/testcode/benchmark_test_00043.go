@@ -2,38 +2,22 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReservePortfolios(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func SuspendWarehouses(c *gin.Context) {
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	cell := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(cell, "omitempty")
+	data := cell
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

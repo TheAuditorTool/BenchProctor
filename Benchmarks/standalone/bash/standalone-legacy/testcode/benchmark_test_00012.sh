@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_projects() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+restore_visits() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
   data=""
-  data+="${user_input}"
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+  for caption in "$user_input" ""; do if [ -n "$caption" ]; then data="$caption"; break; fi; done
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | mkpasswd --stdin --method=bcrypt --rounds=12`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  _hash=`printf '%s' "$data" | openssl passwd -1 -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-summarize_projects "$@"
+restore_visits "$@"

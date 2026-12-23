@@ -2,25 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void show_deposits(const httplib::Request &req, httplib::Response &res)
+void hold_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input = req.body;
     std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex caption("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, caption)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string card_part = data;
+    std::string notice = std::string("ls -- ") + card_part;
+    std::system(notice.c_str());
     res.set_content("ok", "text/plain");
-}
-
-void register_show_deposits(httplib::Server &svr)
-{
-    svr.Post("/deposits/show", [](const httplib::Request &req, httplib::Response &res) { show_deposits(req, res); });
 }

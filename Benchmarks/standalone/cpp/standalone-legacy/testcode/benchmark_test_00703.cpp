@@ -2,24 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <unistd.h>
+#include <vector>
 
-void reschedule_returns(int, char **)
+struct DossierStack { std::string entry; };
+
+void show_proposals(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *_head = static_cast<char *>(std::realloc(_p, _keep));
-    if (_head == nullptr) { std::free(_p); return; }
-    std::cout.write(_head, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(_head);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    DossierStack row_block{user_input};
+    std::string data = row_block.entry;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "region: " << _opt_text << std::endl;
+    const int page = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (page < 0) return;
+    std::vector<char> _dst(static_cast<std::size_t>(page) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
 }

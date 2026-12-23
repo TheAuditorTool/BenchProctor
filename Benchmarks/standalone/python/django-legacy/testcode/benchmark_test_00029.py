@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from jinja2 import Environment
-from django.http import HttpResponse
-import re
-import json
-import jsonschema
+import hashlib
+import os
+import bcrypt
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reschedule_seasons(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = str(nested_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(processed))
-    return HttpResponse(page, content_type='text/html')
+def cancel_purchases(request):
+    requested = request.GET.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(raw_body).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
+    return JsonResponse({'username': username}, status=201)
 
 
 urlpatterns = [
-    path("seasons/reschedule", reschedule_seasons, name="seasons-reschedule"),
+    path("purchases/cancel", cancel_purchases, name="purchases-cancel"),
 ]

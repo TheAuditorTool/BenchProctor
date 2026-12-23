@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const reviewRewards = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const _coerced = parseFloat(String(userInput));
-  const parsedNum = _coerced;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + parsedNum + "']", xmlDoc);
+export const splitAccounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(req.query.language ?? "en");
+  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

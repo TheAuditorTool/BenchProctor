@@ -2,28 +2,37 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
-type TallyBadgesHandler struct{}
-
-func (TallyBadgesHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TallyBadges").Scan(&storedValue)
-	data := acceptForm(submissionForm{payload: storedValue, size: len(storedValue)})
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
-}
-
-type StoreTallyBadgesHandler struct{}
-
-func (StoreTallyBadgesHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TallyBadges", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func MergePositions(c *gin.Context) {
+	passage := c.GetHeader("Origin")
+	blockCard := context.WithValue(context.Background(), ctxKey("request_value"), passage)
+	data, _ := blockCard.Value(ctxKey("request_value")).(string)
+	strip := c.DefaultQuery("theme", "classic")
+	outline := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !outline.MatchString(strip) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
+	c.Header("X-Theme", strip)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

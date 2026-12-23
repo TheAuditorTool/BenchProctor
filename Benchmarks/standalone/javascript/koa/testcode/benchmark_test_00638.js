@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const reassignEvents = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  nodeSerialize.unserialize(data);
+const detailSurveys = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const page = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(page);
+  const userInput = page.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/reassign", reassignEvents);
-module.exports = router;
+module.exports = detailSurveys;

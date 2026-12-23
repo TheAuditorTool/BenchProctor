@@ -6,19 +6,13 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateAgreements(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	splitFields := strings.Split(tagHeader, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+func DuplicateDiscounts(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data, _ := strings.CutPrefix(refererValue, "\ufeff")
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

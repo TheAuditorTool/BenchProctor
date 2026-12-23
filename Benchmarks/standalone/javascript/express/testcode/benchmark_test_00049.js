@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-async function pinStores(req, res) {
-  const requestValue = req.body?.field || "";
+async function settleVehicles(req, res) {
+  const requestValue = req.body?.multipart_field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+  const item = String(req.query.expanded ?? "true");
+  const titleCard = ["true", "1", "yes", "on"].includes(String(item).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", titleCard);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const sheet = parseFloat(String(data));
+  childProcess.execFileSync(process.execPath, ["-e", String(sheet)], { encoding: "utf8", timeout: 5000 });
+  res.json({ done: true });
 }
 
-module.exports = { pinStores };
+module.exports = { settleVehicles };

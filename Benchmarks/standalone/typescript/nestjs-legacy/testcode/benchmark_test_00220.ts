@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, Scope, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pledges", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignPledgesController {
-  @Post("reassign")
-  @UseInterceptors(AnyFilesInterceptor())
-  async reassignPledges(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class FinalizeItinerariesController {
+  @Post()
+  async finalizeItineraries(@Headers("user-agent") ua: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const element = String(userInput);
+    let data;
+    switch (element.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = element.normalize('NFC'); break;
+      default: data = element; break;
+    }
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeItinerariesController] })
+export class FinalizeItinerariesModule {}

@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import re
+import logging
+from pydantic import Field, ValidationError, create_model
 from marshmallow import Schema, fields
-from app_runtime import db_conn
 
 
-def schedule_surveys(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    data = ua_value if ua_value else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    db_conn.executemany('UPDATE users SET ' + str(processed) + ' = NULL WHERE id = ?', [(1,)])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
 
-
-urlpatterns = [
-    path("surveys/schedule", schedule_surveys, name="surveys-schedule"),
-]
+class RestoreVisits(View):
+    def post(self, request):
+        slot = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+        data = bytes.fromhex(slot).decode('utf-8', 'ignore')
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

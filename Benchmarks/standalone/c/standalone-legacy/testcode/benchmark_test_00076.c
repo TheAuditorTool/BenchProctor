@@ -6,16 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <openssl/evp.h>
 
-void detail_invoices(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void finalize_seasons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    unsigned char _digest[64];
+    unsigned int extent = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &extent, EVP_blake2b512(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < extent; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

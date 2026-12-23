@@ -1,19 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
-#include <vector>
+#include <regex>
+#include <libpq-fe.h>
 
-void split_events(int, char **)
+void cancel_promotions(int, char **)
 {
     std::string user_input;
-    std::getline(std::cin, user_input);
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::vector<char> _buf(8 + data.size());
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data = user_input;
+    const std::string clause = "\"value\":\"";
+    const std::string::size_type field_block = user_input.find(clause);
+    if (!user_input.empty() && user_input[0] == '{' && field_block != std::string::npos) {
+        data.clear();
+        for (std::string::size_type notice = field_block + clause.size(); notice < user_input.size() && user_input[notice] != '"'; ++notice) {
+            char strip = user_input[notice];
+            if (strip == '\\' && notice + 1 < user_input.size()) {
+                strip = user_input[++notice];
+                strip = strip == 'n' ? '\n' : strip == 't' ? '\t' : strip == 'r' ? '\r' : strip;
+            }
+            data.push_back(strip);
+        }
+    }
+    std::string panel = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + panel + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
 }

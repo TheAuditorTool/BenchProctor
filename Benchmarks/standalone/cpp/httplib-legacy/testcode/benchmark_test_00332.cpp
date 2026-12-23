@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <syslog.h>
+#include <vector>
 #include <algorithm>
-#include <openssl/sha.h>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void rank_guests(const httplib::Request &req, httplib::Response &res)
+void summarize_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::vector<std::string> clause;
+    for (std::string::size_type portion_column = 0, memo = 0; memo != std::string::npos; portion_column = memo + 1) { memo = user_input.find(',', portion_column); clause.push_back(user_input.substr(portion_column, memo == std::string::npos ? std::string::npos : memo - portion_column)); }
+    std::transform(clause.begin(), clause.end(), clause.begin(), [](std::string segment) { segment.erase(0, segment.find_first_not_of(" \t")); segment.erase(segment.find_last_not_of(" \t") + 1); return segment; });
+    std::string data = std::accumulate(std::next(clause.begin()), clause.end(), clause.front(), [](const std::string &piece, const std::string &piece_part) { return piece + "," + piece_part; });
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const section[] = { "Notice: %s", "Hinweis: %s" };
+    const char *heading = std::getenv("APP_LOCALE");
+    const char *sheet_stack = section[heading != nullptr && std::strncmp(heading, "de", 2) == 0];
+    syslog(LOG_NOTICE, sheet_stack, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }
 
-void register_rank_guests(httplib::Server &svr)
+void register_summarize_vouchers(httplib::Server &svr)
 {
-    svr.Post("/guests/rank", [](const httplib::Request &req, httplib::Response &res) { rank_guests(req, res); });
+    svr.Post("/vouchers/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_vouchers(req, res); });
 }

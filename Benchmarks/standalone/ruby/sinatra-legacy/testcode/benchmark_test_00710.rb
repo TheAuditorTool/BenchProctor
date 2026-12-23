@@ -4,9 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "securerandom"
 require "digest"
+require "sequel"
 
-class DetailAddresses < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +23,14 @@ class DetailAddresses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+    sample = []
+    user_input.to_s.split(',', -1).each { |token| sample << token.strip }
+    data = sample.join(',')
+    token = SecureRandom.alphanumeric(24)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ reset: "sent" })
   end
 end

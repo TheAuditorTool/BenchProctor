@@ -6,20 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 
-void unlock_refunds(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void finalize_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *(*sheet)(const char *) = c_passthrough;
+    const char *data = sheet(user_input);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char sample_card[32], text[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, sample_card, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, text, NULL);
+    unsigned char tile[16 + 528 + 32];
+    if (RAND_bytes(tile, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int fragment = 0, part_lot = 0;
+    int snapshot = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, sample_card, tile) == 1 && EVP_EncryptUpdate(_ctx, tile + 16, &fragment, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, tile + 16 + fragment, &part_lot) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!snapshot) return;
+    size_t strip = 16 + (size_t)(fragment + part_lot);
+    HMAC(EVP_sha256(), text, sizeof(text), tile, strip, tile + strip, NULL);
+    fwrite(tile, 1, strip + 32, stdout);
 }

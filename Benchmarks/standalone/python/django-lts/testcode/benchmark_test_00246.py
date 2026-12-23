@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
-from app_runtime import db
+import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-def track_trainings(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def reopen_patients(request):
+    requested = request.GET.get('reviewer', '')
+    if requested:
+        requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+        request.session['reviewer'] = requested
+    piece_strip = request.META.get('HTTP_USER_AGENT', '')
+    piece_strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece_strip})['value']
+    data = str(piece_strip).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return JsonResponse({"saved": True})

@@ -2,12 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
-require "sanitize"
-require "stringio"
 
-class UpdatePatientsController < ApplicationController
+class PublishUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,17 +11,14 @@ class UpdatePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_patients
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = Base64.decode64(user_input)
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
-      return
+  def publish_units
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    render html: (page.string).html_safe
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY " + ActiveRecord::Base.connection.quote_column_name(data), "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

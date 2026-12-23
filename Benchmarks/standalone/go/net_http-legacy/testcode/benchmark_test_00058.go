@@ -2,32 +2,44 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowInvoices(w http.ResponseWriter, r *http.Request) {
+func ReconcileClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	var sheet string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReconcileClaims").Scan(&sheet)
+	var data string
+	switch sampleRow := strings.TrimSpace(sheet); {
+	case sampleRow == "":
+		data = ""
+	case len(sampleRow) > 65536:
+		data = sampleRow[:65536]
+	default:
+		data = sampleRow
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func StoreReconcileClaims(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(jsonValue)
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	os.Remove(checkedPath)
+	tile := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReconcileClaims", tile); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open-uri"
+require "dry/schema"
 
-class NotifyReturnsController < ApplicationController
+class PriceTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,11 @@ class NotifyReturnsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_returns
-    user_input = request.headers["Accept"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  def price_tenants
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = sprintf("%s", user_input)
-    URI.open(data, redirect: false).read
+    JSON::Parser.new(data.to_s).parse
     render json: { status: "ok" }
   end
 end

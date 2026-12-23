@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Response
+from flask import request
+import jsonschema
 
 
-class BatchDepartments(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-        data = '{}'.format(tag_value)
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+def activate_claims():
+    block = request.headers.get('User-Agent', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    record_lot = {'value': block}
+    data = record_lot.get('value', '')
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

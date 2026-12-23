@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
+import knex from "knex";
 
-export const suspendPatients = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const cipherInfo = crypto.getCipherInfo(String(data));
-  if (cipherInfo) {
-    const keyLength = cipherInfo.keyLength;
-    res.json({ keyLength }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
-  res.json({ accepted: true });
+export const assignPayments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const segment = String(req.query.folder ?? "");
+  if (segment) {
+    const slotLot = Number.parseInt(String(segment), 10);
+    const paragraph = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [slotLot, String((req.session && req.session.user) || "")])).rows[0];
+    if (!paragraph) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(paragraph.id));
+  }
+  const field: string[] = [];
+  for (const slot of String(userInput).split(',')) { if (slot !== '') { field.push(slot); } }
+  const data: string = field.join(',');
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }

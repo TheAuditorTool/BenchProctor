@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
+from flask import Blueprint, request, jsonify
+from flask import session
 from lxml import etree
-from flask import request, jsonify
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-def estimate_rewards():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = multipart_value if multipart_value else 'default'
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+bp = Blueprint("update_leads", __name__)
+
+
+@bp.post("/leads/update")
+def update_leads():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    page = []
+    for posting_slip in str(json_value).split(','):
+        page.append(posting_slip.strip())
+    data = ','.join(page)
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    session['columns'] = requested
+    card = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), card)
     return jsonify({"result": "success"})

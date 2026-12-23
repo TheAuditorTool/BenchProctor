@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
-const cancelCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+const archiveDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const quote = String(userInput);
+  let data;
+  switch (quote.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = quote.normalize('NFC'); break;
+    default: data = quote; break;
+  }
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/cancel", (req: Request, res: Response, next: NextFunction): void => { cancelCategories(req, res).catch(next); });
-export default router;
+export default archiveDonations;

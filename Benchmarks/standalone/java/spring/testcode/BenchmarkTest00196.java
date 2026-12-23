@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tenants")
+@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00196 {
     @InitBinder
@@ -29,16 +29,15 @@ public class BenchmarkTest00196 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/list", name = "tenants.list", consumes = "multipart/form-data")
-    public void listTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = String.format("%.65536s", multipartValue);
-        javax.crypto.Mac fingerprintMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        fingerprintMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] contentFingerprint = fingerprintMac.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/merge", name = "projects.merge")
+    public void mergeProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.util.function.Function<String,String> excerptSheet = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = excerptSheet.apply(block);
+        String card = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", card, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/vendors")
 @Validated
 public class BenchmarkTest00065 {
     @InitBinder
@@ -28,15 +29,24 @@ public class BenchmarkTest00065 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/customers/plan", "/customers/plan/"}, consumes = "text/plain")
-    public void planCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(rawData);
-        String data = captured.matches() ? captured.group(1) : "";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @GetMapping(value = "/notify", name = "vendors.notify")
+    public void notifyVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("banner");
+        if (sideRequested != null) {
+            java.nio.file.Path phrase = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path portionSheet = phrase.resolve(sideRequested).normalize();
+            if (!portionSheet.startsWith(phrase)) { response.sendError(403); return; }
+            String sideCheckedPath = portionSheet.toString();
+            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        String piece = userAgent != null ? userAgent : "";
+        String data = piece.replace("\u0000", "");
+        java.util.Set<String> sheet = java.util.Set.of("config.json", "index.html");
+        if (!sheet.contains(data)) { response.sendError(403); return; }
+        String fragment = "/var/app/data/" + data;
+        java.nio.file.Path textPanel = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(textPanel, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(textPanel, java.nio.file.Paths.get(fragment), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

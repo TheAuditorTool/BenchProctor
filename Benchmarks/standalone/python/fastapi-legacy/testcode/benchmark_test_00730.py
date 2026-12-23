@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from urllib.parse import urlparse
+import random
 from fastapi.responses import JSONResponse
-import re
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/articles/suspend", methods=["POST"])
-async def suspend_articles(request: Request):
-    origin_value = request.headers.get('origin', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(origin_value)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.head(str(target_url), allow_redirects=False, timeout=5)
-    return {"updated": True}
+@router.api_route("/subscriptions/duplicate", methods=["POST"])
+async def duplicate_subscriptions(request: Request):
+    listing = request.headers.get('user-agent', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    data = ' '.join(str(listing).split())
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

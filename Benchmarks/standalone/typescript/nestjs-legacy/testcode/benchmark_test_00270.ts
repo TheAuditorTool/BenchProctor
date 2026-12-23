@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warehouses", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class CreateWarehousesController {
-  @Post("create")
-  @UseInterceptors(AnyFilesInterceptor())
-  async createWarehouses(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    req.session.data = String(data);
-    return { created: true };
+export class CancelVouchersController {
+  @RequestMapping({ path: "vouchers/cancel", method: RequestMethod.POST })
+  async cancelVouchers(@Headers("authorization") auth: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const tileItem = String(layoutQuery ?? "index.html");
+    const passage = "/var/app/data/" + path.basename(tileItem);
+    res.set("X-Layout", fs.existsSync(passage) ? "custom" : "standard");
+    const note = new Map([["value", String(userInput)]]);
+    const data = note.get("value") ?? "";
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

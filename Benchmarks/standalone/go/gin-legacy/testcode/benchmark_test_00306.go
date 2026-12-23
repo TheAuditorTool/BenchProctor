@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	texttemplate "text/template"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankReservations(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RankReservations").Scan(&storedValue)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, storedValue); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type RescheduleItinerariesHandler struct{}
+
+func (RescheduleItinerariesHandler) handle(c *gin.Context) {
+	caption := c.GetHeader("Accept")
+	_ = validator.New().Var(caption, "omitempty")
+	var data string
+	if caption != "" {
+		data = caption
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
-}
-
-func StoreRankReservations(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RankReservations", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Where("owner = ?", sessionUser(c.Request)).Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

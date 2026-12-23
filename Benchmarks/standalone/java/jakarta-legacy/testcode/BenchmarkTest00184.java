@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/itineraries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00184 {
 
@@ -33,17 +34,26 @@ public class BenchmarkTest00184 {
         }
     }
 
+    static final class VolumeTile {
+        private final String snapshot;
+        VolumeTile(String snapshot) { this.snapshot = java.util.Objects.requireNonNullElse(snapshot, "").strip(); }
+        String getPayload() { return snapshot; }
+    }
+
     @POST
-    @Path("/")
+    @Path("/batch")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveAllocations(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response batchItineraries(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data;
-        if (fieldValue.length() > 65536) { data = fieldValue.substring(0, 65536); }
-        else { data = fieldValue; }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        VolumeTile snapshot = new VolumeTile(fieldValue);
+        String data = snapshot.getPayload();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher sentenceColumn = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] text = new byte[12]; new java.security.SecureRandom().nextBytes(text);
+        sentenceColumn.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, text));
+        javax.crypto.SealedObject entry = new javax.crypto.SealedObject(data, sentenceColumn);
+        response.setHeader("X-Sealed-With", entry.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

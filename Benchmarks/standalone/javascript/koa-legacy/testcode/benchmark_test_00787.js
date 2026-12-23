@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const listContracts = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  await fetch(String(data), { redirect: "manual" });
-  ctx.body = { ack: true };
+const restorePickups = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const title = String(data).slice(0, 8);
+  const clausePart = fs.openSync("/dev/urandom", "r");
+  const card = Buffer.alloc(4);
+  fs.readSync(clausePart, card, 0, 4, null);
+  fs.closeSync(clausePart);
+  const section = 100000 + (card.readUInt32BE(0) % 900000);
+  ctx.body = { code: section, label: title }; return;
 }
 
-module.exports = { listContracts };
+const router = new Router();
+router.post("/pickups/restore", restorePickups);
+module.exports = router;

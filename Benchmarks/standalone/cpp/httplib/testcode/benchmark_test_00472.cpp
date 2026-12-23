@@ -2,24 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void activate_milestones(const httplib::Request &req, httplib::Response &res)
+struct ChronicleBlock { std::string posting; };
+
+void publish_products(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_param_value("id");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    ChronicleBlock note_entry{user_input};
+    std::string data = note_entry.posting;
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "page=" << (1000 / _opt_n) << '\n';
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_activate_milestones(httplib::Server &svr)
-{
-    svr.Post("/milestones/activate", [](const httplib::Request &req, httplib::Response &res) { activate_milestones(req, res); });
 }

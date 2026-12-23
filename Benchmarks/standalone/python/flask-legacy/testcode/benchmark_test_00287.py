@@ -1,18 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Blueprint, request, jsonify
-import functools
+from sqlalchemy import text
 from pydantic import create_model
+from app_runtime import db_conn
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("publish_purchases", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/purchases/publish")
-def publish_purchases():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    assemble = functools.partial(''.join, [str(tag_value)])
-    data = assemble()
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("reserve_prices", __name__)
+
+
+@bp.post("/prices/reserve")
+def reserve_prices():
+    card = request.headers.get('X-Forwarded-Host', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    if card:
+        data = card
+    else:
+        data = ''
+    requested = request.args.get('related', '')
+    if requested:
+        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
+    return jsonify({"result": "success", "related": requested})

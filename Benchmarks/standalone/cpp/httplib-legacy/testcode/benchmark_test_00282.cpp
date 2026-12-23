@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/md5.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
+#include <sstream>
 #include "httplib.h"
 
-void detail_shipments(const httplib::Request &req, httplib::Response &res)
+void notify_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data.data(), data.size());
-    MD5_Final(_digest, &_md5ctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    std::ostringstream cell;
+    cell << user_input;
+    std::string data = cell.str();
+    std::string page_field = data;
+    for (size_t summary = page_field.find("../"); summary != std::string::npos; summary = page_field.find("../", summary)) page_field.erase(summary, 3);
+    std::string paragraph = std::string("/var/app/data/") + page_field;
+    int column = open(paragraph.c_str(), O_RDONLY);
+    int notice_extent = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat item;
+    if (column >= 0 && notice_extent >= 0 && fstat(column, &item) == 0) sendfile(notice_extent, column, nullptr, static_cast<size_t>(item.st_size));
+    if (column >= 0) close(column);
+    if (notice_extent >= 0) close(notice_extent);
     res.set_content("ok", "text/plain");
 }

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn summarize_periods(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = raw_body.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn update_tasks(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let item = {
+        let mut section_leaf = String::new();
+        while let Ok(Some(segment)) = multipart.next_field().await {
+            if let Some(excerpt) = segment.file_name() { section_leaf = excerpt.to_string(); break; }
+        }
+        section_leaf
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let data = item.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        _client.get(&data).send().await.ok();
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

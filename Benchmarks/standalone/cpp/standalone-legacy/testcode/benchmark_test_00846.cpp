@@ -2,18 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <limits>
+#include <cstring>
+#include <unistd.h>
 
-void lock_pledges(int, char **)
+void finalize_devices(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *portion = static_cast<char *>(std::realloc(_p, _keep));
+    if (portion == nullptr) { std::free(_p); return; }
+    std::cout.write(portion, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(portion);
 }

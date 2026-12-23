@@ -6,19 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
 
-void transfer_credits(int argc, char **argv)
+static const char *arrange_strip(const char *portion) { while (*portion == ' ') portion++; return portion; }
+
+void finalize_bids(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = arrange_strip(user_input);
+    char _dst[16];
+    size_t draft_field = strlen(data);
+    memcpy(_dst, data, draft_field + 1);
+    printf("%s\n", _dst);
 }

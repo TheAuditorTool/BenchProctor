@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,22 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class CloseWarehousesController {
-  @RequestMapping({ path: "warehouses/close", method: RequestMethod.POST })
-  async closeWarehouses(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeWarehouses"])).rows[0]?.value ?? "");
-    const data = `${userInput}`;
-    const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-    const entropyBytes = Buffer.from(entropyArray);
-    const token = entropyBytes.toString("hex");
-    return { token, label: String(data) };
-  }
-
-  @RequestMapping({ path: "warehouses/close/draft", method: RequestMethod.POST })
-  async storeCloseWarehouses(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeWarehouses", String(draft ?? "")]);
-    return { saved: true };
+export class PrioritizeParcelsController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeParcels(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "hex").toString();
+    const snapshot = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const requested = snapshot;
+    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
+    const buf = Buffer.alloc(requested + 1);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [PrioritizeParcelsController] })
+export class PrioritizeParcelsModule {}

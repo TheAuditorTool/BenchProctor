@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
 
-export const transferVehicles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "hex").toString();
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+export const reservePackages = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const checkedPath = path.normalize(data);
+  fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
   res.json({ accepted: true });
 }

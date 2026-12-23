@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-import jsonschema
-from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/terms/approve")
-async def approve_terms(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    fields = {'value': json_value}
-    data = fields.get('value', '')
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return {"updated": True, "page": page}
+@router.api_route("/balances/reopen", methods=["POST"])
+async def reopen_balances(request: Request):
+    segment = request.cookies.get('session_token', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    def values(item):
+        yield item
+    data = next(values(segment))
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['direction'] = requested
+    exec(str(data))
+    return {"updated": True}

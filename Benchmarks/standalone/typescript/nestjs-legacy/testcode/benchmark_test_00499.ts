@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateBalancesController {
-  @Post()
-  async activateBalances(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export class ReserveVouchersController {
+  @Post("reserve")
+  async reserveVouchers(@Body("field") field: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const detail = String(userInput).split(',').filter((slotEntry) => slotEntry.length > 0);
+    const data = detail.join(' ');
+    res.append(
+      "Set-Cookie",
+      serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
     return { created: true };
   }
 }
-
-@Module({ controllers: [ActivateBalancesController] })
-export class ActivateBalancesModule {}

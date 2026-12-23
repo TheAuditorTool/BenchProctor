@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
+from lxml import etree
 from flask import request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-def split_bookings():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_bookings',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
-
-
-def store_split_bookings():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_bookings', draft))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/bookings/split", view_func=split_bookings, methods=["POST"])
-    app.add_url_rule("/bookings/split/draft", view_func=store_split_bookings, methods=["POST"])
+def schedule_segments():
+    excerpt = request.headers.get('X-Custom-Header', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = ' '.join(str(excerpt).split())
+    requested = request.args.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('zoom=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

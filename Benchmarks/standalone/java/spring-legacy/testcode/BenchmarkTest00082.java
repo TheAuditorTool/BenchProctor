@@ -28,14 +28,13 @@ public class BenchmarkTest00082 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/credits/unlock", "/credits/unlock/"}, method = RequestMethod.GET)
-    public void unlockCredits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(authHeader)) { response.sendError(403); return; }
-        String allowedBin = authHeader;
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder(allowedBin), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping({"/categories/batch", "/categories/batch/"})
+    public void batchCategories(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        ProcessBuilder draftLot = new ProcessBuilder(new String[]{"sh", "-c", "echo " + page});
+        draftLot.redirectErrorStream(true);
+        draftLot.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

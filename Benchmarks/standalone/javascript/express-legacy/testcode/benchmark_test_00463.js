@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
-const express = require("express");
+const zod = require("zod");
 
-async function reassignArticles(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+async function splitReturns(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function resolveLot(piece) { return String(piece).normalize("NFC"); }
+  const data = resolveLot(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const postingLine = drizzle(new Database(":memory:"));
+  await postingLine.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reassign", (req, res, next) => reassignArticles(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/returns/split/:id").post((req, res, next) => splitReturns(req, res).catch(next));
+};

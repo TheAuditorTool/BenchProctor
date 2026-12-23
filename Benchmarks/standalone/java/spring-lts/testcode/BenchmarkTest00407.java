@@ -28,20 +28,13 @@ public class BenchmarkTest00407 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/teams/publish", "/teams/publish/"}, method = RequestMethod.GET)
-    public void publishTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(refererValue);
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(data)) { response.sendError(403); return; }
-        String allowedBin = data;
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println(allowedBin);
-        }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/trips/plan")
+    public void planTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        java.util.regex.Matcher headingPiece = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(notice);
+        String data = headingPiece.matches() ? headingPiece.group(1) : "";
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

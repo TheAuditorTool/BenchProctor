@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
+from pydantic import create_model
 
 
-def lock_collections(request):
-    raw_body = request.body.decode('utf-8')
-    data = '%s' % str(raw_body)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.unlink(checked_path)
+def activate_workorders(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '{}'.format(user_id)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("workorders/activate", activate_workorders, name="workorders-activate"),
+]

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const fs = require("fs");
 const zod = require("zod");
 
-async function summarizeProducts(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function reopenVendors(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
   const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + processed + "'"));
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = { summarizeProducts };
+module.exports = reopenVendors;

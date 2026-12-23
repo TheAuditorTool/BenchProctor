@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as http from "http";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("orders")
 @UseFilters(FailureFilter)
-export class TransferPartnersController {
-  @RequestMapping({ path: "partners/transfer", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async transferPartners(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const label = String(data).slice(0, 8);
-    const code = Math.floor(Math.random() * 900000) + 100000;
-    return { code, label };
+export class UnlockOrdersController {
+  @Post("unlock")
+  async unlockOrders(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const piece: string = String(userInput);
+    const remarkStack: string[] = [];
+    let title = 0;
+    while (title < piece.length) { remarkStack.push(piece.slice(title, title + 4096)); title += 4096; }
+    const data: string = remarkStack.join('');
+    http.get(data);
+    return { created: true };
   }
 }

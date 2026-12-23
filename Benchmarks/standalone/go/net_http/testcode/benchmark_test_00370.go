@@ -2,43 +2,44 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-type FinalizeCollectionsHandler struct{}
-
-func (FinalizeCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ScheduleSurveys(w http.ResponseWriter, r *http.Request) {
+	avatar := r.URL.Query().Get("avatar")
+	if avatar == "" {
+		avatar = "default.png"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	switch trimmed := strings.TrimSpace(graphqlVar); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	sheet := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
+	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if avatarAsset, err := avatarAssetClient.Head(sheet); err == nil {
+		avatarAsset.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
 	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	cardRow := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(cardRow)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cardRow)[1]
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
-}
-
-func registerFinalizeCollections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /collections/finalize", FinalizeCollectionsHandler{})
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

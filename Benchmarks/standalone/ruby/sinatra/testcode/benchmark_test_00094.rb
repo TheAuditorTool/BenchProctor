@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "nokogiri"
 
-class PrioritizeMemberships < Sinatra::Base
+class MergeDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,12 @@ class PrioritizeMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/memberships/prioritize") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    File.write("/var/uploads/" + data, "data")
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

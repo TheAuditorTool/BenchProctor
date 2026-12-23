@@ -1,45 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 #include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <vector>
+#include <sqlite3.h>
 
-void estimate_locations(int, char **)
+void rank_lessons(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::map<std::string, std::string> column = {{"value", user_input}};
+    const std::map<std::string, std::string> section_strip = {{"value", ""}, {"mode", "plain"}};
+    column.insert(section_strip.begin(), section_strip.end());
+    std::string data = column["value"];
+    const char *block = std::getenv("REMOTE_USER");
+    std::string caption = block ? block : "";
+    sqlite3 *passage = nullptr;
+    sqlite3_stmt *listing_leaf = nullptr;
+    if (caption.empty() || sqlite3_open("app.db", &passage) != SQLITE_OK) { sqlite3_close(passage); return; }
+    sqlite3_prepare_v2(passage, "SELECT id FROM documents WHERE owner = ? ORDER BY id", -1, &listing_leaf, nullptr);
+    sqlite3_bind_text(listing_leaf, 1, caption.c_str(), -1, nullptr);
+    std::vector<std::string> summary;
+    while (sqlite3_step(listing_leaf) == SQLITE_ROW) { const unsigned char *title = sqlite3_column_text(listing_leaf, 0); if (title) summary.emplace_back(reinterpret_cast<const char *>(title)); }
+    sqlite3_finalize(listing_leaf);
+    sqlite3_close(passage);
+    const bool portion = !data.empty() && data.size() <= 6 && data.find_first_not_of("0123456789") == std::string::npos;
+    const std::size_t slot_record = portion ? static_cast<std::size_t>(std::stoul(data)) : summary.size();
+    if (slot_record >= summary.size()) return;
+    std::string subject_panel = summary[slot_record];
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); std::cerr << "document store unavailable" << std::endl; return; }
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, subject_panel.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); std::cerr << "no such document" << std::endl; return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    std::cout << _doc << std::endl;
 }

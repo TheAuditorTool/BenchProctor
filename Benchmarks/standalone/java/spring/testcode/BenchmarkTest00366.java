@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00366 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,17 +28,17 @@ public class BenchmarkTest00366 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/teams/price", "/teams/price/"}, consumes = "application/json")
-    public void priceTeams(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = java.util.Arrays.stream(graphqlVar.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int quantity = boundedVal;
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    @RequestMapping(value = "/donations/extend/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void extendDonations(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = pathId.replaceFirst("^/", "");
+        java.util.function.Function<String,String> itemStrip = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = itemStrip.apply(clause);
+        java.net.URL row = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection element = (java.net.HttpURLConnection) row.openConnection();
+        element.setInstanceFollowRedirects(false);
+        element.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(element.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

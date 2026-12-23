@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import ldap3
+import hashlib
 import os
+import secrets
 import jsonschema
-from pydantic import create_model
+from app_runtime import db
 
 
-class ApprovePurchases(View):
+class ArchiveBadges(View):
     def post(self, request):
-        upload_name = request.FILES['upload'].name
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        data = str(upload_name)[:1048576]
-        page = request.GET.get('page', '1')
-        try:
-            jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-        except jsonschema.ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-        return JsonResponse({"saved": True, "page": page})
+        note = request.META.get('HTTP_AUTHORIZATION', '')
+        excerpt_record = {'value': note}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(excerpt_record)
+        note = excerpt_record['value']
+        data = '%s' % (note,)
+        requested = request.GET.get('pin', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+        return JsonResponse({'username': username}, status=201)

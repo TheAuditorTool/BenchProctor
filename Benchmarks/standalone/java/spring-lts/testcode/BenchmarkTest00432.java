@@ -28,19 +28,18 @@ public class BenchmarkTest00432 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/events/transfer", "/events/transfer/"})
-    public void transferEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = normalize(authHeader);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @GetMapping({"/fulfillments/reopen", "/fulfillments/reopen/"})
+    public void reopenFulfillments(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = sessionToken != null ? sessionToken : "";
+        String data = java.net.URLDecoder.decode(entry, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            java.util.Set<String> memoRecord = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!memoRecord.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-Channel", sideRequested);
+        }
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

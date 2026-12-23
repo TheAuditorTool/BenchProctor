@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00297 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,20 +28,13 @@ public class BenchmarkTest00297 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/lessons/assign", method = RequestMethod.POST)
-    @ResponseBody
-    public void assignLessons(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", jsonValue);
-        String data = sw.toString();
-        java.net.URL probeUrl = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/estimates/reassign", "/estimates/reassign/"})
+    public void reassignEstimates(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String subjectSlip = memo.indexOf(':') >= 0 ? memo.substring(0, memo.indexOf(':')) : memo;
+        String data = java.util.Optional.ofNullable(subjectSlip).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> subjectSlip);
+        String piece = data.replaceAll("(?i)</?script[^>]*>", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + piece + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

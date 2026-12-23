@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,20 +17,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelTermsController {
-  @RequestMapping({ path: "terms/cancel", method: RequestMethod.POST })
-  async cancelTerms(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelTerms"])).rows[0]?.value ?? "");
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.writeFileSync("/var/uploads/" + processed, "data");
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "terms/cancel/draft", method: RequestMethod.POST })
-  async storeCancelTerms(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelTerms", String(draft ?? "")]);
-    return { saved: true };
+export class CreateStoresController {
+  @RequestMapping({ path: "stores/create", method: RequestMethod.POST })
+  async createStores(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const userInput = ua || "";
+    const clause: string[] = [];
+    const assembleCard = (rowSlip: string): void => { clause.push(rowSlip); };
+    String(userInput).split("\n").forEach(assembleCard);
+    const data: string = clause.join("\n");
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }

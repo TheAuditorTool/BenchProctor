@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
+import hashlib
 from flask import request, jsonify
-import re
-from pydantic import create_model
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class ArchivePrices(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
-        tool = shutil.which(str(data))
-        name = tool.rsplit('/', 1)[-1]
-        return jsonify({'tool': name}), 200
+def prioritize_donations():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

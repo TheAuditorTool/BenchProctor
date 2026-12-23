@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn update_quotes(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match host_value.chars().next() { Some(_) => host_value.clone(), None => "default".to_string() };
-    crate::shared::write_csv(&[&*data, "data"]);
+pub async fn show_orders(body: Bytes) -> impl IntoResponse {
+    let subject = url::form_urlencoded::parse(&body).filter(|(page_slip, _)| page_slip == "tag").map(|(_, chunk)| chunk.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", subject).ok();
+    use hmac::Mac;
+    let _ = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/quotes/update", axum::routing::post(update_quotes))
 }

@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
-import jsonschema
+from flask import Blueprint, redirect
+from flask import request
+from pydantic import create_model
 
 
-def submit_orders():
-    upload_name = request.files['upload'].filename
-    _request_doc = {'value': upload_name}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_name = _request_doc['value']
-    fields = {'value': upload_name}
-    data = fields.get('value', '')
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+bp = Blueprint("lock_vouchers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/orders/submit", view_func=submit_orders, methods=["POST"])
+@bp.post("/lock", endpoint="vouchers_lock")
+def lock_vouchers():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = f'{json_value!s}'
+    section = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = section.get(str(data), '/')
+    return redirect(str(data))

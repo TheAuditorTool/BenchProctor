@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn suspend_dispatches(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match graphql_var.chars().next() { Some(_) => graphql_var.clone(), None => "default".to_string() };
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        tls.disable_built_in_roots(true);
-        for entry in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(ca) = std::fs::read(entry.path()).ok().and_then(|pem| native_tls::Certificate::from_pem(&pem).ok()) { tls.add_root_certificate(ca); } }
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reconcile_products(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let asked_title = params.get("title").cloned().unwrap_or_default();
+    let mut extent = String::new();
+    pulldown_cmark::html::push_html(&mut extent, pulldown_cmark::Parser::new(&asked_title));
+    let tile_leaf = ammonia::clean(&extent);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", tile_leaf));
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/dispatches/suspend", axum::routing::post(suspend_dispatches))
+    axum::Router::new().route("/products/reconcile", axum::routing::post(reconcile_products))
 }

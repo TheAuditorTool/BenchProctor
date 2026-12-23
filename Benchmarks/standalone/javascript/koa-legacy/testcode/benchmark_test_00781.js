@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const zod = require("zod");
-const Router = require("@koa/router");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const estimateWarranties = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  crypto.createHash("md5").update(data).digest("hex");
-  ctx.body = { ack: true };
+const archivePayouts = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const element = new Map([["value", String(userInput)]]);
+  const data = element.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  ctx.body = { found: Boolean(account) }; return;
 }
 
-const router = new Router();
-router.post("/estimate", estimateWarranties);
-module.exports = router;
+module.exports = { archivePayouts };

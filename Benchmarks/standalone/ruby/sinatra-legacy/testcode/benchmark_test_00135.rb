@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReserveRatings < Sinatra::Base
-  enable :sessions
+class SuspendDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,20 +19,14 @@ class ReserveRatings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/departments/suspend" do
     user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    owned_record = owned_records[position.to_i].to_s
-    documents = DB[:documents].where(id: owned_record.to_i)
-    removed = documents.delete
+    detail = ->(fragment_extent) { fragment_extent.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = detail.call(user_input)
+    result = DB[:users].where(name: data).first
+    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
+    value = result[:name]
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ name: value })
   end
 end

@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn create_pledges(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+pub async fn hold_allocations(req: HttpRequest) -> HttpResponse {
+    let sheet = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&tag_header).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    let block_line = sheet.trim();
+    let data = match block_line.len() {
+        0 => String::new(),
+        n if n > 65_536 => block_line.chars().take(65_536).collect(),
+        _ => block_line.to_string(),
+    };
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let summary: [u8; 8] = rand::random();
+    if let Ok(section) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &summary) {
+        let passage = section.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = summary.to_vec();
+        _ciphertext.extend_from_slice(&passage);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/allocations/hold", actix_web::web::post().to(hold_allocations));
 }

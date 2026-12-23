@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-import jsonschema
-from app_runtime import db
+from flask import flash
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("batch_payments", __name__)
+class FolioStack:
+    def __init__(self, quote):
+        self._raw = quote
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/batch", endpoint="payments_batch")
-def batch_payments():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    fields = {'value': field_value}
-    data = fields.get('value', '')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def track_suppliers():
+    posting_slip = request.get_data(as_text=True)
+    data = FolioStack(posting_slip).value
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    flash(str(data), 'notice')
+    return jsonify({'queued': True}), 200

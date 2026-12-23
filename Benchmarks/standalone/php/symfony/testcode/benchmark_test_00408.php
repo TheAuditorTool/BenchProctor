@@ -4,17 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class UnlockStoresController
+#[Route(name: 'trips_', path: '/trips')]
+class PublishTripsController
 {
-    public function unlockStores(Request $request)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishTrips(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = base64_decode($userInput);
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $snapshot = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$snapshot) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_album', (int) $peerField);
+        }
+        $remarkLeaf = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $remarkLeaf], 200);
     }
 }

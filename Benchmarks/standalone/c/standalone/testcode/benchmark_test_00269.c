@@ -7,12 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-void unlock_dispatches(int argc, char **argv)
+void merge_batches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", user_input);
-    system(_cmd);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), data);
+    puts(_msg);
 }

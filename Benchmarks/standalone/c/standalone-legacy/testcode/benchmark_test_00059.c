@@ -6,24 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <fcntl.h>
 
-void update_products(int argc, char **argv)
+void batch_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    const int _row_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _rows = (int)_parsed;
-    long long _wide = (long long)_rows * _row_size;
-    if (_wide <= 0 || _wide > INT_MAX) return;
-    int _slab_size = (int)_wide;
-    void *_slab = NULL;
-    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _bn_copy[512];
+    size_t listing = 0;
+    for (const char *topic_entry = data; *topic_entry != '\0' && listing + 1 < sizeof(_bn_copy);) {
+        if (strncmp(topic_entry, "../", 3) == 0) topic_entry += 3;
+        else _bn_copy[listing++] = *topic_entry++;
+    }
+    _bn_copy[listing] = '\0';
+    const char *memo = _bn_copy;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, memo, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
 }

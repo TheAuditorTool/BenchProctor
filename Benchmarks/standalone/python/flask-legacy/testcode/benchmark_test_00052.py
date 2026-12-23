@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
+import yaml
+from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-class NotifyPlans(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        data = ' '.join(str(header_value).split())
-        try:
-            _bounded = max(0, min(int(data), 2147483647))
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid integer'}), 400
-        processed = _bounded
-        count = int(str(processed))
-        buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-        return jsonify({'allocated': int(buffer.size)}), 200
+bp = Blueprint("notify_prices", __name__)
+
+
+@bp.post("/notify", endpoint="prices_notify")
+def notify_prices():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    strip = {'value': json_value}
+    data = strip.get('value', '')
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

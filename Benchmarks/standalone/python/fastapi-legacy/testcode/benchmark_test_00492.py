@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+from fastapi import Request
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/merge")
-async def merge_benefits(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+async def cancel_vehicles(request: Request, id: str):
+    content_panel = id
+    data = str(content_panel).replace('\x00', '')
+    entry = request.session.get('owned_records') or []
+    row = str(data).strip()
+    if not row.isdigit() or int(row) >= len(entry):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(entry[int(row)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

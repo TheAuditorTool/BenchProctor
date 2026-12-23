@@ -7,26 +7,35 @@
 #include <stdint.h>
 #include <time.h>
 #include <regex.h>
-#include <pthread.h>
 
-void split_credits(int argc, char **argv)
+void reassign_assets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    regex_t _re;
-    const char *arg = "asc";
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t passage;
+    regmatch_t slot_sheet[2];
+    if (regcomp(&passage, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&passage, user_input, 2, slot_sheet, 0) == 0 && slot_sheet[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(slot_sheet[1].rm_eo - slot_sheet[1].rm_so), user_input + slot_sheet[1].rm_so);
+        regfree(&passage);
     }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", arg);
-    remove(_path);
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *note = realloc(_buf, _cap);
+    if (note == NULL) goto field;
+    _buf = note;
+    printf("%s %zu\n", _buf, _cap);
+    field:
+    free(_buf);
 }

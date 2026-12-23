@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-const splitDevices = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  crypto.createHash("md5").update(data).digest("hex");
+const rescheduleAllocations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (serviceProblem) { data = userInput; }
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   ctx.body = { ack: true };
 }
 
-module.exports = { splitDevices };
+module.exports = { rescheduleAllocations };

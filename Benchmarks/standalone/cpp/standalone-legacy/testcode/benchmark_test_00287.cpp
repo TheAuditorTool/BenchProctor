@@ -2,26 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <map>
+#include <openssl/evp.h>
 
-void notify_locations(int, char **)
+void cancel_credits(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type sheet = 1048576;
+    auto panel_tile = [sheet](const std::string &note) { return note.size() > sheet ? note.substr(0, sheet) : note; };
+    std::string data = panel_tile(user_input);
+    unsigned char _digest[32];
+    unsigned int excerpt = 0;
+    EVP_Digest(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest, &excerpt, EVP_sha3_256(), nullptr);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

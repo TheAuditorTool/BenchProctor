@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import re
-from dataclasses import dataclass
+import io
+from fastapi.responses import StreamingResponse
+import os
 from fastapi.responses import JSONResponse
 from pydantic import create_model
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/returns/batch", methods=["POST"])
-async def batch_returns(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    form = FormData(payload=raw_body)
-    data = form.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True}
+@router.post("/update")
+async def update_receipts(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    requested = request.query_params.get('notes', 'readme.md')
+    element_line = {'config.json', 'index.html', 'readme.md'}
+    if requested not in element_line:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('notes=' + str(requested),))
+    excerpt = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(excerpt, tile))
+    if not checked_path.startswith(excerpt + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record = io.FileIO(checked_path)
+    return StreamingResponse(record, media_type='application/octet-stream')

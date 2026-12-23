@@ -2,38 +2,30 @@
 package testcode
 
 import (
+	"math"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendPurchases(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	var fields []string
-	for _, field := range strings.Split(uaValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+func RateVouchers(c *gin.Context) {
+	passage := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(passage, "omitempty")
+	requested, err := strconv.ParseUint(passage, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	sampleField := uint64(requested) + 1
+	if sampleField > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "size too large")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	c.Header("X-Alloc-Size", strconv.FormatUint(sampleField, 10))
 }
 
-func registerExtendPurchases(r gin.IRouter) {
-	r.Group("/purchases").POST("/extend", ExtendPurchases)
+func registerRateVouchers(r gin.IRouter) {
+	r.Group("/vouchers").POST("/rate", RateVouchers)
 }

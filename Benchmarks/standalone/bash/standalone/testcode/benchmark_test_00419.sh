@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_menus() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+create_reviews() {
+  sample=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1)
+  sample="${sample:-summary}"
+  local -a quote_row=("printf" "%s" "$sample")
+  "${quote_row[@]}" >> /var/app/data/view_usage.log
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  local -a entry=("echo" "$data")
+  "${entry[@]}"
 }
 
-reassign_menus "$@"
+create_reviews "$@"

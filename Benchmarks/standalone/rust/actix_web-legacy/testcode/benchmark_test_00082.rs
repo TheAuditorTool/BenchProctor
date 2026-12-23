@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/coupons/lock")]
-pub async fn lock_coupons(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reschedule_suppliers(req: HttpRequest) -> HttpResponse {
+    if let Some(cell) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (memo_block, heading) = cell.rsplit_once('.').unwrap_or((cell.as_str(), ""));
+        use hmac::Mac;
+        let section = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if section.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let mut note = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(section.as_bytes()).unwrap();
+        note.update(memo_block.as_bytes());
+        if note.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(heading).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let panel_column: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(memo_block).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", panel_column["device"].as_str().unwrap_or_default());
+    }
+    let tile = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    let data: String = forwarded_host.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| forwarded_host.clone());
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((name, body))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": name, "body": body}).to_string()); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tile });
+    let data = tile.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    use base64::Engine;
+    let (claims_b64, strip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

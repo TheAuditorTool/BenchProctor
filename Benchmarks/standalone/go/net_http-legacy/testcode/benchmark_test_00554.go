@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os/exec"
 	"strings"
 
+	"golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-func ExtendTimesheets(w http.ResponseWriter, r *http.Request) {
+func PrioritizeTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	data := fmt.Sprintf("%.65536s", uaValue)
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
+	posting := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(posting)
+	cellPiece := strings.Split(posting, ",")
+	data := strings.Join(cellPiece, " ")
+	bodyDigest, _ := blake2b.New256(nil)
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(usage)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

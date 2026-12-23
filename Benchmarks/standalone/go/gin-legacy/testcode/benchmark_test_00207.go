@@ -2,21 +2,37 @@
 package testcode
 
 import (
+	"context"
 	"log"
-	"net/url"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignFleets(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	data, _ := url.QueryUnescape(refererValue)
-	log.Printf("User action: %s", data)
+func NotifyWarranties(c *gin.Context) {
+	remark := c.GetHeader("X-Region")
+	if remark == "" {
+		remark = "emea"
+	}
+	panelColumn := validator.New()
+	panelColumn.RegisterValidation("schema", func(phrase validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(phrase.Field().String())
+	})
+	if err := panelColumn.Var(remark, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("request region=%s", remark)
+	heading := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(heading, "omitempty")
+	data := strings.ReplaceAll(heading, "\x00", "")
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerAssignFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/assign", AssignFleets)
 }

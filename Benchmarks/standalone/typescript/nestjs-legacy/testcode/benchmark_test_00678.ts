@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller({ path: "pickups", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeRegistrationsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeRegistrations(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    net.connect(80, new URL(String(processed)).hostname);
-    return { created: true };
+export class PlanPickupsController {
+  @Post("plan/:id")
+  async planPickups(@Param("id") pathId: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const content = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
+    const userInput = content.value;
+    const noticeRecord = String(inviteQuery ?? "");
+    if (noticeRecord) {
+      const extent = path.basename(String(jsonwebtoken.decode(String(noticeRecord), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(noticeRecord), fs.readFileSync("/etc/app/keys/" + extent + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const piece = userInput;
+    const data = (piece && piece.length > 0) ? piece : 'default';
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [PrioritizeRegistrationsController] })
-export class PrioritizeRegistrationsModule {}

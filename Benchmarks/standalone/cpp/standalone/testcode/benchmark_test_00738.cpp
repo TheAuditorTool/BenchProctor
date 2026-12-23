@@ -3,20 +3,24 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
+#include <cstring>
+#include <syslog.h>
 
-void estimate_trainings(int, char **)
+void settle_discounts(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string::size_type strip = user_input.size();
+    while (strip > 0 && (user_input[strip - 1] == ' ' || user_input[strip - 1] == '\t')) --strip;
+    std::string data = user_input.substr(0, strip);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const fragment_leaf[] = { "Notice: %s", "Hinweis: %s" };
+    const char *entry = std::getenv("APP_LOCALE");
+    const char *listing = fragment_leaf[entry != nullptr && std::strncmp(entry, "de", 2) == 0];
+    syslog(LOG_NOTICE, listing, data.c_str());
+    closelog();
 }

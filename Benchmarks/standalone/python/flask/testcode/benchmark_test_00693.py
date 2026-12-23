@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+import json
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
 from app_runtime import db
 
 
-def restore_inspections():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '{}'.format(json_value)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+def duplicate_plans():
+    row = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_plans',)) or {'value': ''})['value']
+    data, panel_line, phrase = str(row).partition('\x00')
+    passage = json.loads(data)
+    return jsonify({'parsed': str(passage)}), 200
 
 
-def init_app(app):
-    app.add_url_rule("/inspections/restore", view_func=restore_inspections, methods=["POST"])
+def store_duplicate_plans():
+    caption = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_plans', caption))
+    return jsonify({'saved': True}), 200

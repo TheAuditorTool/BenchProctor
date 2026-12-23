@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import json
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+import io
+from app_runtime import db
 
 
-class ReconcileSegments(MethodView):
+class SchedulePositions(MethodView):
     def post(self):
-        origin_value = request.headers.get('Origin', '')
-        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-        data = '%s' % (origin_value,)
-        settings = json.loads(str(data))
-        tier = settings.get('plan', 'basic')
-        return jsonify({'plan': str(tier)}), 200
+        summary = request.headers.get('User-Agent', '')
+        field_batch = io.StringIO()
+        field_batch.write(str(summary))
+        data = field_batch.getvalue()
+        requested = request.args.get('parent', '')
+        if requested:
+            record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+            if record is None or record['owner'] != session.get('user'):
+                return jsonify({'error': 'forbidden'}), 403
+            session['parent'] = requested
+        block = session.get('owned_records') or []
+        notice = str(data).strip()
+        if not notice.isdigit() or int(notice) >= len(block):
+            return jsonify({'error': 'forbidden'}), 403
+        data = str(block[int(notice)])
+        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+        return jsonify({'record': dict(record) if record else None}), 200

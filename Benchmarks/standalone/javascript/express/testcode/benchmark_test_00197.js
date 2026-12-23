@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const joi = require("joi");
 
-async function rateBatches(req, res) {
+async function transferRatings(req, res) {
   const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  res.json({ done: true });
+  const userInput = joi.string().validate(requestValue).value;
+  const content = String(userInput);
+  let data;
+  switch (content.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = content.normalize('NFC'); break;
+    default: data = content; break;
+  }
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  res.json({ name: value }); return;
 }
 
-module.exports = { rateBatches };
+module.exports = { transferRatings };

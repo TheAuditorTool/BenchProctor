@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
 from pydantic import create_model
-import contextvars
+from pathlib import Path
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("finalize_ratings", __name__)
-
-
-@bp.post("/finalize", endpoint="ratings_finalize")
-def finalize_ratings():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    _request_value.set(json_value)
-    data = _request_value.get()
-    os.unlink('/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
+class ConfirmJobs(MethodView):
+    def post(self):
+        note = request.form.get('multipart_field', '')
+        note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+        def tidy_card(section_page):
+            return section_page.strip()
+        data = tidy_card(note)
+        Path('/var/app/data/' + str(data)).write_text('data')
+        return jsonify({"result": "success"})

@@ -2,6 +2,7 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,24 +10,33 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func PinVendors(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var fields []string
-	for _, field := range strings.Split(authHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func ResumeFacilities(c *gin.Context) {
+	var detail string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ResumeFacilities").Scan(&detail)
+	tidyField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	data := strings.Join(fields, ",")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	data := strings.Map(tidyField, detail)
+	sentenceLine, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	piece, err := net.Dial("tcp", net.JoinHostPort(sentenceLine.Hostname(), "80"))
+	if err == nil {
+		defer piece.Close()
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerPinVendors(r gin.IRouter) {
-	r.Group("/vendors").POST("/pin", PinVendors)
+func StoreResumeFacilities(c *gin.Context) {
+	entry := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ResumeFacilities", entry); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

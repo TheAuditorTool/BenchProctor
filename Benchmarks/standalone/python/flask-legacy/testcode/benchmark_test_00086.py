@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from urllib.parse import unquote
-from flask import jsonify
-from pydantic import create_model
+import requests
+from urllib.parse import urlparse
+import base64
+from flask import Blueprint, request, jsonify
+import re
 
 
-def rank_subscriptions(path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = unquote(path_value)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+bp = Blueprint("suspend_programs", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/subscriptions/rank/<path:path_param>", view_func=rank_subscriptions, methods=["POST"])
+@bp.post("/programs/suspend")
+def suspend_programs():
+    requested = request.args.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+    topic = request.headers.get('Authorization', '')
+    data = base64.b64decode(topic).decode('utf-8', 'ignore')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success", "docs_url": requested})

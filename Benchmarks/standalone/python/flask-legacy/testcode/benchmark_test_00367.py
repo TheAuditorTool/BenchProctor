@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
+import json
 from flask import request, jsonify
 from pydantic import create_model
-from pathlib import Path
+import importlib
 
 
-class CreateVehicles(MethodView):
-    def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-        options = {'value': '', 'mode': 'plain'} | {'value': host_value}
-        data = options['value']
-        base_dir = '/var/app/data'
-        full_path = os.path.realpath(os.path.join(base_dir, data))
-        if not full_path.startswith(base_dir + os.sep):
-            return jsonify({'error': 'forbidden'}), 403
-        checked_path = full_path
-        Path(checked_path).write_text('data')
-        return jsonify({"result": "success"})
+def compose_block(listing):
+    draft_batch = listing.pop('__type__', None)
+    if draft_batch is None:
+        return listing
+    strip, _, page = draft_batch.rpartition('.')
+    return getattr(importlib.import_module(strip), page)(**listing)
+
+def pin_programs():
+    text = (request.form.getlist('tags') or [''])[0]
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    data = '%s' % str(text)
+    segment_panel = json.JSONDecoder(object_hook=compose_block).decode(str(data))
+    return jsonify({'parsed': str(segment_panel)}), 200

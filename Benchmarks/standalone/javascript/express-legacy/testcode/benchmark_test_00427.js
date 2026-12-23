@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function extendContracts(req, res) {
-  const requestValue = req.headers.accept || "";
+async function submitContacts(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const detail = String(userInput);
+  let data;
+  switch (detail.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = detail.normalize('NFC'); break;
+    default: data = detail; break;
+  }
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
 
-module.exports = { extendContracts };
+module.exports = { submitContacts };

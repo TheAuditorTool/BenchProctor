@@ -4,18 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishInvoicesController
+class UnlockLeadsController
 {
-    public function publishInvoices(Request $request)
+    public function unlockLeads(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $_coerced = (float)$userInput;
-        $processed = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $entry = '/var/app/data/' . $data;
+        $remarkRecord = (string)$entry;
+        if (!is_file($remarkRecord) || !is_readable($remarkRecord)) { return response()->json(['error' => 'not found'], 404); }
+        $phrase = fopen($remarkRecord, 'rb');
+        $content = (string) stream_get_contents($phrase, 65536);
+        fclose($phrase);
+        return response()->json(['content' => $content], 200);
     }
 }

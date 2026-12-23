@@ -2,29 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/evp.h>
+#include <cstdlib>
+#include <functional>
 #include <openssl/rand.h>
 #include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-void transfer_grants(const httplib::Request &req, httplib::Response &res)
+void reassign_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _dk[32];
-    unsigned int _dk_len = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
-    EVP_DigestUpdate(_pwctx, user_input.data(), user_input.size());
-    EVP_DigestFinal_ex(_pwctx, _dk, &_dk_len);
-    EVP_MD_CTX_free(_pwctx);
+    std::string user_input = req.body;
+    auto element = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = element(user_input);
+    char *sample_row = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    if (sample_row == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    void *item = nullptr;
+    int memo = 0;
+    const char *piece = crypt_ra(data.c_str(), sample_row, &item, &memo);
+    std::free(sample_row);
+    std::string slot_line = piece != nullptr ? piece : "";
+    std::free(item);
+    if (slot_line.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
     auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
     unsigned char _nb[4];
     RAND_bytes(_nb, sizeof(_nb));
     std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "sha256$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
+    std::string _stored = slot_line;
     sqlite3 *_db = nullptr;
     if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
         sqlite3_stmt *_st = nullptr;
@@ -37,9 +40,4 @@ void transfer_grants(const httplib::Request &req, httplib::Response &res)
     }
     sqlite3_close(_db);
     res.set_content("ok", "text/plain");
-}
-
-void register_transfer_grants(httplib::Server &svr)
-{
-    svr.Post("/grants/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_grants(req, res); });
 }

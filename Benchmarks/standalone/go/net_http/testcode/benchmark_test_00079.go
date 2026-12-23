@@ -2,21 +2,21 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func RestoreDiscounts(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", authHeader)
-	data := relayBuilder.String()
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+func SettleReviews(w http.ResponseWriter, r *http.Request) {
+	title := r.Host
+	_ = (&yaml.Node{}).Encode(title)
+	data := fmt.Sprintf("%.65536s", title)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

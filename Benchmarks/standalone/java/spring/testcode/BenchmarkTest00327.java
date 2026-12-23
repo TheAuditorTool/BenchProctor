@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/bookings")
 @Validated
 public class BenchmarkTest00327 {
     @InitBinder
@@ -30,12 +30,14 @@ public class BenchmarkTest00327 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/lots/reserve", "/lots/reserve/"}, method = RequestMethod.POST)
-    public void reserveLots(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = java.net.URLDecoder.decode(fieldValue, java.nio.charset.StandardCharsets.UTF_8);
-        Files.delete(Paths.get("/var/app/data/" + data));
+    @PostMapping(value = "/reschedule", name = "bookings.reschedule", consumes = "multipart/form-data")
+    public void rescheduleBookings(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.List<String> sectionExtent = new java.util.ArrayList<>();
+        for (String row : extent.split(",")) { sectionExtent.add(row.trim()); }
+        String data = String.join(",", sectionExtent);
+        String portion = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        System.err.println("user action: " + portion);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

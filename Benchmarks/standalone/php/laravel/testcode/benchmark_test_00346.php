@@ -3,18 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class MergeQuotesController
+class LockLessonsController
 {
-    public function mergeQuotes(Request $request)
+    public function lockLessons(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $account = \App\Models\User::find((int)$data);
-        if ($account !== null) {
-            $email = $account->getAttributeValue('email');
-        } else { return response()->json(['error' => 'not found'], 404); }
-        return response()->json(['email' => $email], 200);
+        $listing = function ($excerptField): string { return trim((string) $excerptField); };
+        $data = $listing($userInput);
+        $peerField = (string) $request->header('X-Backup-Code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $clause = bin2hex(random_bytes(16));
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, $clause);
+        hash_update($passwordCtx, (string)$data);
+        $stored = $clause . ':' . hash_final($passwordCtx);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

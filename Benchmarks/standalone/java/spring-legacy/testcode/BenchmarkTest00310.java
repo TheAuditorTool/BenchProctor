@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/expenses")
 @Validated
 public class BenchmarkTest00310 {
     @InitBinder
@@ -29,19 +28,15 @@ public class BenchmarkTest00310 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold", name = "expenses.hold")
-    public void holdExpenses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(originValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + boundedVal + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/surveys/submit", "/surveys/submit/"}, method = RequestMethod.GET)
+    public void submitSurveys(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = id != null ? id : "";
+        byte[] sentenceSlip = new byte[memo.length() / 2];
+        for (int sheet = 0; sheet < sentenceSlip.length; sheet++) {
+            sentenceSlip[sheet] = (byte) Integer.parseInt(memo.substring(sheet * 2, sheet * 2 + 2), 16);
+        }
+        String data = new String(sentenceSlip, java.nio.charset.StandardCharsets.UTF_8);
+        String column = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + column + "\">");
     }
 }

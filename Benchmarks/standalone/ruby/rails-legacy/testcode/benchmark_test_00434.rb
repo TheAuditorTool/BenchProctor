@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "digest"
 
-class BatchCategoriesController < ApplicationController
+class UpdateSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,12 @@ class BatchCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_categories
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+  def update_segments
+    user_input = request.headers["X-Custom-Header"].to_s
+    portion = []
+    user_input.to_s.split(',', -1).each { |listing_sheet| portion << listing_sheet.strip }
+    data = portion.join(',')
+    digest = Digest::MD5.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as joi from "joi";
+import axios from "axios";
 
-const mergeCategories = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
+export const closeRentals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
+  const partSheet = { method: "get", url: String(segment), timeout: 5000, maxRedirects: 0 };
+  await axios.request(partSheet);
   res.json({ accepted: true });
 }
-
-export default mergeCategories;

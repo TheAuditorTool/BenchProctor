@@ -5,15 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/events")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00499 {
 
@@ -37,12 +34,18 @@ public class BenchmarkTest00499 {
     }
 
     @GET
-    @Path("/notify")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = java.util.stream.Stream.of(originValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+    public Response notifySuppliers(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        java.util.Map<String, String> itemLot = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        itemLot.putAll(java.util.Map.of("value", paragraph));
+        String data = itemLot.get("value");
+        java.nio.file.Path text = java.nio.file.Paths.get(data).getParent();
+        if (text == null) { return Response.status(400).entity("report path names no folder").build(); }
+        int row = text.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(row));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

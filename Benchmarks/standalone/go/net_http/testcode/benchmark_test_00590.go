@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-type PricePaymentsHandler struct{}
-
-func (PricePaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data, _ := strings.CutPrefix(forwardedHost, "\ufeff")
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func ReconcileBatches(w http.ResponseWriter, r *http.Request) {
+	quote := r.Header.Get("X-Theme")
+	if quote == "" {
+		quote = "classic"
+	}
+	noticePiece := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !noticePiece.MatchString(quote) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(processed)
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(quote) + ">; rel=\"self\"")
+	segment := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(segment)
+	var data string
+	if len(segment) > 0 {
+		data = segment
+	} else {
+		data = "default"
+	}
+	content, err := os.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerPricePayments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /payments/price", PricePaymentsHandler{})
+	w.Write(content)
 }

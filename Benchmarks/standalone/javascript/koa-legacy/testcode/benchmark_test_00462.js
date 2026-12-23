@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const mergeDiscounts = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const offsets = new Uint32Array(recordCount * 16);
+const finalizeDevices = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const recordCount = parseInt(String(data), 10);
+  const sentence = Math.imul(recordCount, 16) >>> 0;
+  if (sentence !== recordCount * 16) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const offsets = new Uint32Array(sentence);
   ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = { mergeDiscounts };
+module.exports = { finalizeDevices };

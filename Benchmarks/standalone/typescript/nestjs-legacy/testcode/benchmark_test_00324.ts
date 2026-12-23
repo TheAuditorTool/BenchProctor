@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,16 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ConfirmBatchesController {
-  @RequestMapping({ path: "batches/confirm", method: RequestMethod.POST })
-  async confirmBatches(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + processed + "']");
-    return { found: userMatches.length > 0 };
+export class ApproveBidsController {
+  @RequestMapping({ path: "bids/approve", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async approveBids(@UploadedFile() file: Express.Multer.File, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const listing = String(cityQuery ?? "none");
+    const pieceStrip = drizzle(new Database(":memory:"));
+    const note = await pieceStrip.get(sql`SELECT * FROM users WHERE id = ${listing}`);
+    res.set("X-City", Object.keys(note ?? {}).length > 0 ? "listed" : "new");
+    await pieceStrip.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+    return { created: true };
   }
 }

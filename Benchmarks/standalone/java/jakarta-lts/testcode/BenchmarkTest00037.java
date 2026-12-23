@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,11 +33,24 @@ public class BenchmarkTest00037 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createVenues(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        return Response.ok(headerValue + ",data\n", "text/csv").build();
+    public Response reopenDispatches(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        String data = String.format("%.65536s", excerpt);
+        javax.xml.parsers.SAXParserFactory quoteRecord = javax.xml.parsers.SAXParserFactory.newInstance();
+        quoteRecord.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        quoteRecord.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        quoteRecord.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        org.xml.sax.XMLReader snapshot = quoteRecord.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory memo = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = memo.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(snapshot, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

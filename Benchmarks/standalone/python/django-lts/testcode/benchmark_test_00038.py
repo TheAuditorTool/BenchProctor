@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
 import json
-import jsonschema
-from app_runtime import db
+import re
+import importlib
 
 
-class UpdateCarts(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        try:
-            data = json.loads(nested_value).get('value', nested_value)
-        except (json.JSONDecodeError, AttributeError):
-            data = nested_value
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-        return JsonResponse({'archived': changed.rowcount}, status=200)
+def collect_extent(posting):
+    field_card = posting.pop('__type__', None)
+    if field_card is None:
+        return posting
+    draft, _, segment = field_card.rpartition('.')
+    return getattr(importlib.import_module(draft), segment)(**posting)
+
+def lock_positions(request):
+    subject = request.FILES['upload'].name
+    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
+    element_slip = json.JSONDecoder(object_hook=collect_extent).decode(str(data))
+    return JsonResponse({'parsed': str(element_slip)}, status=200)
+
+
+urlpatterns = [
+    path("positions/lock", lock_positions, name="positions-lock"),
+]

@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_workorders() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+finalize_contracts() {
+  user_input="$(cat /dev/stdin)"
+  note="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$note" in
+    "{"*) data="${note%"${note##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo -n "$data" | md5sum
 }
 
-prioritize_workorders "$@"
+finalize_contracts "$@"

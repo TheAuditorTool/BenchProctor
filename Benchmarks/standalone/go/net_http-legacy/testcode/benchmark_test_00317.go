@@ -2,49 +2,56 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func PlanAssets(w http.ResponseWriter, r *http.Request) {
+type PauseEnrollmentsHandler struct{}
+
+func (PauseEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanAssets").Scan(&storedValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, storedValue)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, data); err != nil {
+	fragment := r.URL.Query().Get("sort")
+	if fragment == "" {
+		fragment = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Sort", fragment)
+	segmentPanel := strings.TrimPrefix(r.URL.Path, "/enrollments/pause/")
+	data, _ := url.QueryUnescape(segmentPanel)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
-}
-
-func registerPlanAssets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/assets/plan", func(w http.ResponseWriter, r *http.Request) { PlanAssets(w, r) })
-	serveMux.HandleFunc("/assets/plan/draft", func(w http.ResponseWriter, r *http.Request) { StorePlanAssets(w, r) })
-}
-
-func StorePlanAssets(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanAssets", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
 		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("/enrollments/pause/", PauseEnrollmentsHandler{})
 }

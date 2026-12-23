@@ -2,39 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/base64"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanInstallments(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+type PauseShipmentsHandler struct{}
+
+func (PauseShipmentsHandler) handle(c *gin.Context) {
+	segment := c.GetHeader("Authorization")
+	_ = validator.New().Var(segment, "omitempty")
+	decodedBytes, _ := base64.StdEncoding.DecodeString(segment)
+	data := string(decodedBytes)
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var owned int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&owned)
-	if owned == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	c.Data(200, "text/plain", output)
 }

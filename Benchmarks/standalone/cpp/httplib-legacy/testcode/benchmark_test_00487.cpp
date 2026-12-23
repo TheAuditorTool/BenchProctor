@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void assign_tasks(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char *_dst = new char[data.size() + 1];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
-}
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void register_assign_tasks(httplib::Server &svr)
+void submit_assets(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/tasks/assign", [](const httplib::Request &req, httplib::Response &res) { assign_tasks(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = cpp_own(user_input);
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string topic = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _script = std::string("getent hosts -- ") + topic + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    res.set_content("ok", "text/plain");
 }

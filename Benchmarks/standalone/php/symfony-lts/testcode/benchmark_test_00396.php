@@ -3,24 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class TransferLeasesController
+#[Route('/collections/create', methods: ['POST'])]
+class CreateCollectionsController
 {
-    #[Route(path: '/leases/transfer', name: 'leases_transfer', methods: ['POST'])]
-    public function transferLeases(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $pipes = [];
-        $whois = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $record = stream_get_contents($pipes[1]);
-        proc_close($whois);
-        return new JsonResponse(['record' => $record], 200);
+        $userInput = $request->query->get('id', '');
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

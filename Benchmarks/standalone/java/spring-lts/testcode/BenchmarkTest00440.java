@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00440 {
+    private static class AlbumUnit {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public AlbumUnit() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,14 +33,13 @@ public class BenchmarkTest00440 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/contracts/close/{*pathId}")
-    public void closeContracts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        System.err.println("user action: " + data);
+    @PostMapping(path="/donations/summarize", consumes="application/json")
+    public void summarizeDonations(@RequestBody AlbumUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        String data = java.util.stream.Stream.of(tile, "default").filter(postingRow -> !postingRow.isBlank()).findFirst().orElse("");
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

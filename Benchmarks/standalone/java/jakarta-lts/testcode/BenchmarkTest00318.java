@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/orders")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00318 {
+    private static class RegisterGroup {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RegisterGroup() {}
+        public RegisterGroup(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,18 +41,17 @@ public class BenchmarkTest00318 {
     }
 
     @POST
-    @Path("/transfer")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferOrders(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        String metricsHost = java.net.URI.create(data).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
+    public Response suspendPrices(@Valid RegisterGroup req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = req.payload;
+        java.util.Map<String, Object> blockLot = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (blockLot == null) {
+            blockLot = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", blockLot);
         }
+        blockLot.putAll(java.util.Map.of("displayName", remark));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

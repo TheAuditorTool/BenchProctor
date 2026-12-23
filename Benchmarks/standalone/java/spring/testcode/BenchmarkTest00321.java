@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00321 {
     @InitBinder
@@ -28,15 +28,13 @@ public class BenchmarkTest00321 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/collections/rate", method = RequestMethod.GET)
-    @ResponseBody
-    public void rateCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = java.util.Arrays.stream(userId.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String processed = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String auditEntry = processed.replace('\r', '_').replace('\n', '_');
-        System.err.println("user action: " + auditEntry);
+    @GetMapping({"/timesheets/approve", "/timesheets/approve/"})
+    public void approveTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(portion).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> portion);
+        ProcessBuilder pageRow = new ProcessBuilder().redirectErrorStream(true);
+        pageRow.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        pageRow.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

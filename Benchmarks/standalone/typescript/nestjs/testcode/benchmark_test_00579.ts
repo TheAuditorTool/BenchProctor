@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Redirect, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vehicles")
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class UpdateVehiclesController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  @Redirect()
-  async updateVehicles(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    return { url: data };
+export class ActivateWorkordersController {
+  @RequestMapping({ path: "activate", method: RequestMethod.POST })
+  async activateWorkorders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sentence: string[] = [];
+    for (const tileField of String(userInput).split(',')) { if (tileField !== '') { sentence.push(tileField); } }
+    const data: string = sentence.join(',');
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateVehiclesController] })
-export class UpdateVehiclesModule {}
+@Module({ controllers: [ActivateWorkordersController] })
+export class ActivateWorkordersModule {}

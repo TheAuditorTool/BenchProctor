@@ -4,16 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-class PublishParcelsController
+#[Route(name: 'tickets_', path: '/tickets')]
+class RestoreTicketsController
 {
-    public function publishParcels(Request $request)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreTickets(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $quantity = (int) $data;
-        $lineTotal = $quantity * 1999;
-        if (!is_int($lineTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->request->get('field', '');
+        $heading = explode(',', $userInput);
+        $data = implode(' ', $heading);
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sentenceStrip = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (string)$data);
+        $outline = $sentenceStrip->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($outline)], 200);
     }
 }

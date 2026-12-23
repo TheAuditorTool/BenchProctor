@@ -28,16 +28,16 @@ public class BenchmarkTest00228 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deliveries/review")
-    public void reviewDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = java.util.Optional.ofNullable(acceptValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> acceptValue);
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @PostMapping(value = {"/invoices/update", "/invoices/update/"}, consumes = "text/plain")
+    public void updateInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        java.util.Map<String, String> noteRow = java.util.Map.of("value", clause);
+        String data = noteRow.getOrDefault("value", "");
+        java.security.MessageDigest remark = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream element = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), remark);
+        element.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(remark.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
 
-class TransferWishlistsController < ApplicationController
+class NotifyLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +11,14 @@ class TransferWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_wishlists
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    processed = Shellwords.escape(data)
-    record = `whois -- #{processed}`
-    render json: { record: record }
+  def notify_leads
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = "#{user_input}"
+    unless data =~ /\A(asc|desc|name|created)/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE name = '#{data}'")
+    render json: { updated: updated }
   end
 end

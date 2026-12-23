@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import subprocess
-from marshmallow import Schema, fields, validate, ValidationError
+from lxml import etree
+import io
+from flask import Blueprint, request, jsonify
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def summarize_courses(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    subprocess.check_output('ls -l -- ' + str(path_value), shell=True)
-    return jsonify({"result": "success", "page": page})
+bp = Blueprint("settle_returns", __name__)
+
+
+@bp.post("/returns/settle")
+def settle_returns():
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    session['columns'] = requested
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

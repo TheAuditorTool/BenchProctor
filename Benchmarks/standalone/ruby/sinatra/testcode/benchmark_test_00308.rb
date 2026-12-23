@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "erb"
+require "net/http"
 
-class ActivateEstimates < Sinatra::Base
+class ReserveCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +18,16 @@ class ActivateEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/estimates/activate") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    data_key = OpenSSL::Random.random_bytes(32)
-    aead = OpenSSL::Cipher.new("chacha20-poly1305")
-    aead.encrypt
-    aead.key = data_key[0, aead.key_len]
-    nonce = aead.random_iv
-    aead.auth_data = ""
-    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
-    wrapped_key = partner.public_key.encrypt(data_key, rsa_padding_mode: "oaep")
+  post "/categories/reserve" do
+    user_input = params[:field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (params[:panel] || "status").to_s
+    topic = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = topic.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    segment_extent = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    delivery = Net::HTTP.post(URI(segment_extent.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ envelope: Base64.strict_encode64(wrapped_key + ciphertext) })
+    JSON.generate({ panel: peer_processed, delivered: delivery.code.to_i })
   end
 end

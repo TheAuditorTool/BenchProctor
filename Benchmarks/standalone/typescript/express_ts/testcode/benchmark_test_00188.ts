@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
+import * as nunjucks from "nunjucks";
 
-const settleMilestones = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  await fetch(String(data), { redirect: "manual" });
-  res.json({ accepted: true });
+export const rankTransfers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
-
-const router = Router();
-router.post("/settle", settleMilestones);
-export default router;

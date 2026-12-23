@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowToursController {
-  @Post("show")
-  async showTours(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
+export class NotifyRatingsController {
+  @Post()
+  async notifyRatings(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const note = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+    const userInput = note.value;
+    const textSheet = new Map([["value", String(userInput)]]);
+    const data = textSheet.get("value") ?? "";
     const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
     return { keyLength };
   }
 }
+
+@Module({ controllers: [NotifyRatingsController] })
+export class NotifyRatingsModule {}

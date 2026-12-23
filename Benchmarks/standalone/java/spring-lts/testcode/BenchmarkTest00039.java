@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/customers")
 @Validated
 public class BenchmarkTest00039 {
     @InitBinder
@@ -29,14 +28,24 @@ public class BenchmarkTest00039 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/pause", name = "customers.pause")
-    public void pauseCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headerValue);
-        String data = java.util.Optional.ofNullable(headerValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> headerValue);
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00039.class);
+
+    @RequestMapping(path = {"/purchases/plan", "/purchases/plan/"}, method = RequestMethod.GET)
+    public void planPurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("zoom"), "1");
+        double field;
+        try { field = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException loadProblem) { response.sendError(400); return; }
+        String elementEntry = String.valueOf(field);
+        response.setHeader("X-Zoom", elementEntry);
+        String passage = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(passage)); }
+        catch (NumberFormatException e) { data = passage; }
+        String sentence = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        String searchTerm = sentence.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

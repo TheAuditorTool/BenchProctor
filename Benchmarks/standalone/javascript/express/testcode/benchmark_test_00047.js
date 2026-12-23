@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const express = require("express");
+const crypto = require("crypto");
 
-async function unlockArticles(req, res) {
-  const userInput = req.body?.payload || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function reopenRentals(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const subject = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = subject.value;
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-const router = express.Router();
-router.post("/unlock", unlockArticles);
-module.exports = router;
+module.exports = reopenRentals;

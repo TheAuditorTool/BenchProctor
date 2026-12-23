@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-from marshmallow import Schema, fields
+import bcrypt
+import hashlib
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def settle_rewards(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    data = [item for item in [upload_name, None] if item is not None][0]
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
-
-
-urlpatterns = [
-    path("rewards/settle", settle_rewards, name="rewards-settle"),
-]
+def price_warranties(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = '%s' % str(auth_header)
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        remark = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), remark.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

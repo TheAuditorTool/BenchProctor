@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
 import * as joi from "joi";
-import { Router } from "express";
-import { stringifySetCookie } from "cookie";
 
-const reassignAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
+export const extendPayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ accepted: true });
+  const data = userInput != null ? userInput : '';
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + shared.escapeHtml(data) + "</section>"); return;
 }
-
-const router = Router();
-router.post("/reassign", reassignAssets);
-export default router;

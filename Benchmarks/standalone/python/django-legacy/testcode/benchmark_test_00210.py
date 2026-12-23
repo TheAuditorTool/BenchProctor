@@ -1,27 +1,43 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
-from marshmallow import Schema, fields
+import ldap
+import os
+import jsonschema
+from pydantic import Field, ValidationError, create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def show_contacts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    reader = make_reader(raw_body)
-    data = reader()
+def price_jobs(request):
+    page = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    slot_field = 'json' if str(page).lstrip().startswith('{') else 'text'
+    match slot_field:
+        case 'json':
+            data = str(page).strip()
+        case _:
+            data = str(page)
+    requested = request.GET.get('offset', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True, "offset": requested})
+
+
+urlpatterns = [
+    path("jobs/price", price_jobs, name="jobs-price"),
+]

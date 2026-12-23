@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import logging
 import re
-import json
-from pydantic import create_model
+from app_runtime import db, db_conn
 
 
-logging.basicConfig(level=logging.INFO)
-
-def archive_claims(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+def create_returns(request):
+    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_returns',)) or {'value': ''})['value']
+    data = content if content else 'default'
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
+    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
     return JsonResponse({"saved": True})
+
+
+def store_create_returns(request):
+    segment_block = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_returns', segment_block))
+    return JsonResponse({'saved': True}, status=200)
+
+
+urlpatterns = [
+    path("returns/create", create_returns, name="returns-create"),
+    path("returns/create/draft", store_create_returns, name="returns-create-draft"),
+]

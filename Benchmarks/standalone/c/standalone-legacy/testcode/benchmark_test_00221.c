@@ -6,25 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-struct c_record { const char *name; const char *email; };
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void create_products(int argc, char **argv)
+void hold_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _copy[256];
-    snprintf(_copy, sizeof(_copy), "%s", data);
-    struct c_record _rec = { NULL, NULL };
-    char *_save = NULL;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
-        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
-    puts(_rec.email);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    size_t panel = 0, snapshot_slip = 0;
+    for (const char *passage = user_input; ; ) {
+        const char *extent = strchr(passage, ',');
+        size_t section = extent != NULL ? (size_t)(extent - passage) : strlen(passage);
+        while (section > 0 && isspace((unsigned char)*passage)) { ++passage; --section; }
+        while (section > 0 && isspace((unsigned char)passage[section - 1])) --section;
+        if (snapshot_slip++ > 0 && panel < sizeof(data) - 1) data[panel++] = ',';
+        if (section > sizeof(data) - 1 - panel) section = sizeof(data) - 1 - panel;
+        memcpy(data + panel, passage, section);
+        panel += section;
+        data[panel] = '\0';
+        if (extent == NULL) break;
+        passage = extent + 1;
+    }
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    char *page_group = _note;
+    _note = NULL;
+    c_store_note(page_group);
+    free(_note);
 }

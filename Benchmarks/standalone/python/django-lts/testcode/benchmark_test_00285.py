@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db
+import csv
+import json
+from pydantic import create_model
 
 
-def update_subscriptions(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    data = '%s' % (tag_value,)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def estimate_purchases(request):
+    draft = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    extent_field = []
+    for clause in str(draft).split(','):
+        extent_field.append(clause.strip())
+    data = ','.join(extent_field)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True})

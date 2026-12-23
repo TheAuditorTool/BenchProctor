@@ -2,15 +2,11 @@
 import { Request, Response } from "express";
 import * as zod from "zod";
 
-export const scheduleAppointments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
+export const cancelFulfillments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.set("announcement", String(processed));
-  res.json({ accepted: true });
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(userInput))!;
+  res.json({ quota }); return;
 }

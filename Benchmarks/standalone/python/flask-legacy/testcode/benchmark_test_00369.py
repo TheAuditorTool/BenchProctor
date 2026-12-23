@@ -1,27 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
+import io
+from flask import Blueprint, Response
+import os
 from flask import request, jsonify
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
+class DossierStrip:
+    def __init__(self, slot):
+        self._raw = slot
     @property
     def value(self):
         return self._raw if self._raw is not None else ''
 
-def lock_lessons():
-    accept_value = request.headers.get('Accept', '')
-    data = RequestPayload(accept_value).value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return jsonify({'found': node is not None}), 200
+bp = Blueprint("archive_addresses", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/lessons/lock", view_func=lock_lessons, methods=["POST"])
+@bp.post("/archive", endpoint="addresses_archive")
+def archive_addresses():
+    posting_column = request.form.get('field', '')
+    _request_doc = {'value': posting_column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting_column = _request_doc['value']
+    data = DossierStrip(posting_column).value
+    draft = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(draft, data))
+    if not checked_path.startswith(draft + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    stream = io.FileIO(checked_path)
+    return Response(stream, mimetype='application/octet-stream')

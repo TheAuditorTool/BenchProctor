@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 const express = require("express");
 
-async function updatePackages(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
-  res.json({ quota }); return;
+async function trackTours(req, res) {
+  const userInput = req.headers.authorization || "";
+  const piece = String(userInput).split(',').filter((cardLine) => cardLine.length > 0);
+  const data = piece.join(' ');
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/update", (req, res, next) => updatePackages(req, res).catch(next));
+router.post("/track", (req, res, next) => trackTours(req, res).catch(next));
 module.exports = router;

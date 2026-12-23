@@ -1,31 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from pydantic import BaseModel
+from starlette.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import os
-import functools
-import secrets
+import json
+import re
 import jsonschema
 from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
 router = APIRouter()
 
 
-@router.api_route("/reservations/detail", methods=["POST"])
-async def detail_reservations(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.post("/finalize")
+async def finalize_proposals(request: Request):
+    phrase = request.cookies.get('session_token', '')
+    _request_doc = {'value': phrase}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    assemble = functools.partial(''.join, [str(json_value)])
-    data = assemble()
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+    phrase = _request_doc['value']
+    try:
+        data = json.loads(phrase).get('value', phrase)
+    except (json.JSONDecodeError, AttributeError):
+        data = phrase
+    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('docs_url=' + str(requested),))
+    return Response(status_code=302, headers={'Location': str(data)})

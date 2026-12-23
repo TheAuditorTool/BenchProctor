@@ -5,18 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ExtendBranchesController
+class HoldEstimatesController
 {
-    public function extendBranches(Request $request)
+    public function holdEstimates(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return response()->json(['status' => $upstream->getStatusCode()], 200);
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        $peerField = (string) $request->query('label', 'standard');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        session(['last_label' => $peerProcessed]);
+        $clauseLot = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $tile = new \GuzzleHttp\Client(['base_uri' => (string)$clauseLot, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $tile->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

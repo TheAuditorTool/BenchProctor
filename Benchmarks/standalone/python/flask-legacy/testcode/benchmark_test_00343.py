@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import os
+from itsdangerous import URLSafeSerializer
 from flask import Blueprint, request, jsonify
+import jwt
+from app_runtime import db
 
 
-bp = Blueprint("suspend_shipments", __name__)
+bp = Blueprint("rank_suppliers", __name__)
 
 
-@bp.post("/shipments/suspend")
-def suspend_shipments():
-    xml_value = request.get_data(as_text=True)
-    data = '%s' % (xml_value,)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+@bp.post("/rank", endpoint="suppliers_rank")
+def rank_suppliers():
+    requested = request.args.get('consent', '')
+    if requested:
+        field = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + field + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    host_value = request.headers.get('Host', '')
+    def arrange_extent(listing_leaf):
+        yield listing_leaf
+    data = next(arrange_extent(host_value))
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

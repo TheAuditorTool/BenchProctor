@@ -6,16 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void resume_drivers(int argc, char **argv)
+void review_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("length: %d\n", _opt_rows);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    char data[512] = "";
+    regex_t field;
+    regmatch_t piece_slip[2];
+    if (regcomp(&field, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&field, user_input, 2, piece_slip, 0) == 0 && piece_slip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(piece_slip[1].rm_eo - piece_slip[1].rm_so), user_input + piece_slip[1].rm_so);
+        regfree(&field);
+    }
+    size_t _n = strlen(data);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    printf("%d\n", _mode);
 }

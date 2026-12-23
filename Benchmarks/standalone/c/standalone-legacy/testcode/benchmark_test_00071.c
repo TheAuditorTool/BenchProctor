@@ -6,24 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libgen.h>
 
-static void c_release_text(char **_slot) { free(*_slot); }
-
-void reassign_listings(int argc, char **argv)
+void confirm_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf __attribute__((cleanup(c_release_text))) = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *_grown = realloc(_buf, _cap);
-    if (_grown == NULL) return;
-    _buf = _grown;
-    printf("%s %zu\n", _buf, _cap);
+    char data[4097];
+    size_t listing = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, listing);
+    data[listing] = '\0';
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char text_block[1024];
+    snprintf(text_block, sizeof(text_block), "/var/app/data/%s", basename(_bn_copy));
+    const char *sheet = text_block;
+    rename("/var/app/staging/upload.part", sheet);
 }

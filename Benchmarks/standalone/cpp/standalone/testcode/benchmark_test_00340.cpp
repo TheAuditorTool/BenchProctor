@@ -4,10 +4,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <sys/random.h>
+#include <regex>
 
-void rate_tours(int, char **)
+void approve_locations(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,10 +18,7 @@ void rate_tours(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input.substr(0, 1048576);
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    static const std::regex posting("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string excerpt_unit = std::regex_replace(user_input.substr(0, 1024), posting, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", excerpt_unit.c_str()); std::fclose(_log); }
 }

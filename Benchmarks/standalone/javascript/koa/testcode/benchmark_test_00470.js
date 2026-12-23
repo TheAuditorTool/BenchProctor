@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
 const nodeUtil = require("util");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const confirmDeliveries = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmDeliveries"])).rows[0]?.value ?? "");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const axios = require("axios");
-  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+const rankPledges = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part = String(ctx.query.probe ?? "ls");
+  if (!["ls", "cat", "date", "whoami"].includes(part)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  ctx.set("X-Probe", part);
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-const storeConfirmDeliveries = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmDeliveries", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { confirmDeliveries, storeConfirmDeliveries };
+const router = new Router();
+router.post("/pledges/rank", rankPledges);
+module.exports = router;

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/donations/schedule")]
-pub async fn schedule_donations(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = String::with_capacity(ua_value.len());
-    for ch in ua_value.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn estimate_contacts(req: HttpRequest) -> HttpResponse {
+    let strip = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", strip).ok();
+    use diesel::prelude::*;
+    if let Ok(mut page_card) = diesel::SqliteConnection::establish(":memory:") {
+        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut page_card);
     }
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

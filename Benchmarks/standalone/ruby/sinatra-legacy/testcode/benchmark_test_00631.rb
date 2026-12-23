@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "redis"
+require "base64"
 
-class EstimateDispatches < Sinatra::Base
-  enable :sessions
+class ReopenReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,25 +18,20 @@ class EstimateDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post "/reviews/reopen" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    owned_record = owned_records[position.to_i].to_s
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + owned_record.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    content = user_input.to_s.split(',', -1)
+    subject_tile = []
+    subject_tile << content.shift.strip until content.empty?
+    data = subject_tile.join(',')
+    sealed = Base64.strict_decode64(data.to_s)
+    row = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    row.decrypt
+    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, row.key_len]
+    row.iv = sealed[0, 8]
+    record = row.update(sealed[8..]) + row.final
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

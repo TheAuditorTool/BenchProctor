@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
+import ldap
+import os
 from flask import request, jsonify
-import hashlib
-import io
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-class ReconcileRatings(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
-        buffer = io.StringIO()
-        buffer.write(str(accept_value))
-        data = buffer.getvalue()
-        token = '%032x' % random.SystemRandom().getrandbits(128)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+def reschedule_projects():
+    section = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = str(section)[:1048576]
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})

@@ -6,7 +6,7 @@ require "openssl"
 require "dry/schema"
 require "base64"
 
-class TrackEstimates < Sinatra::Base
+class SummarizeWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,16 @@ class TrackEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/estimates/track" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    payload_b64, _signature = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    piece = OpenSSL::Cipher.new("des-ede3-cbc")
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
+    iv = piece.random_iv
+    card_piece = iv + piece.update(data.to_s) + piece.final
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ ciphertext: Base64.strict_encode64(card_piece) })
   end
 end

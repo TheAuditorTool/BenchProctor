@@ -7,11 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void resume_pickups(int argc, char **argv)
+void schedule_vehicles(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing operator %s\n", _opt_text);
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
 }

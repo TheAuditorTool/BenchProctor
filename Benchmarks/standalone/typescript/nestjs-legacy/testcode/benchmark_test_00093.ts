@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("accounts")
 @UseFilters(FailureFilter)
-export class PriceTasksController {
-  @Post()
-  async priceTasks(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class CloseAccountsController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeAccounts(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const paragraph = { method: "get", url: String(userInput), timeout: 5000, maxRedirects: 0 };
+    await axios.request(paragraph);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PriceTasksController] })
-export class PriceTasksModule {}
+@Module({ controllers: [CloseAccountsController] })
+export class CloseAccountsModule {}

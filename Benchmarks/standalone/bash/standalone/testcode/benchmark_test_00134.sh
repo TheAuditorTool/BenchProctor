@@ -1,12 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_registrations() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  reset_code=$(uuidgen --random)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+show_drivers() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  extend_slip() { local page="$1"; printf "%s" "${page%"${page##*[![:space:]]}"}"; }
+  data=$(extend_slip "$user_input")
+  statement="${HTTP_X_DEVICE_STATEMENT:-}"
+  if [ -n "$statement" ]; then
+    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    statement_claims=$(printf '%s' "${statement%%.*}" | base64 -d)
+    statement_device=$(jq -r '.device // empty' <<< "$statement_claims")
+    logger -t report-api "device=$statement_device"
+  fi
+  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-unlock_registrations "$@"
+show_drivers "$@"

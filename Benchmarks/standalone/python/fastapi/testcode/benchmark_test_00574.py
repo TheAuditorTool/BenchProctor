@@ -1,36 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from OpenSSL import SSL
-import socket
-import urllib.parse
+import csv
 from fastapi.responses import JSONResponse
-import json
-from cryptography import x509
-from pydantic import create_model
+import re
+import io
 
 
 router = APIRouter()
 
 
-async def restore_accounts(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations('/etc/app/tls/ca.pem')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    leaf = conn.get_peer_certificate().to_cryptography()
-    names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in names:
-        conn.close()
-        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(graphql_var)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
+@router.post("/listings/assign")
+async def assign_listings(request: Request):
+    strip = ((await request.form()).getlist('tags') or [''])[0]
+    element_line = io.StringIO()
+    element_line.write(str(strip))
+    data = element_line.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return {"updated": True}
-
-
-router.add_api_route("/accounts/restore", restore_accounts, methods=["POST"])

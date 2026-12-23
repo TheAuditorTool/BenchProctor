@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "sequel"
+require "active_model"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReassignRosters < Sinatra::Base
-  enable :sessions
+class RateWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,23 +18,12 @@ class ReassignRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rosters/reassign") do
-    user_input = DB[:kv_cache].where(k: "draft:reassign_rosters").get(:value).to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash) && report["owner"] == session[:user].to_s
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+  post "/warehouses/rate" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ report: report["body"] })
-  end
-
-  post Mustermann.new("/rosters/reassign/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reassign_rosters", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ digest: digest })
   end
 end

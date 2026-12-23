@@ -28,19 +28,21 @@ public class BenchmarkTest00361 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/menus/cancel", "/menus/cancel/"})
-    public void cancelMenus(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(hostValue)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + hostValue, 3600, "true");
-        }
+    @RequestMapping(path = {"/installments/price", "/installments/price/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void priceInstallments(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        java.util.Map<String, String> captionItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        captionItem.putAll(java.util.Map.of("value", title));
+        String data = captionItem.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

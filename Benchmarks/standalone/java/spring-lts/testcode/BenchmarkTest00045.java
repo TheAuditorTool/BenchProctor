@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00045 {
     @InitBinder
@@ -28,15 +28,17 @@ public class BenchmarkTest00045 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/warehouses/pin", "/warehouses/pin/"}, consumes = "application/xml")
-    public void pinWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = String.format("%.65536s", xmlValue);
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    private static String deliverLine(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/warranties/list", method = RequestMethod.GET)
+    @ResponseBody
+    public void listWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = host != null ? host : "";
+        String data = deliverLine(fragment);
+        com.fasterxml.jackson.databind.JsonNode portionCard = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode remark = java.util.Optional.ofNullable(portionCard.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
+        String page = remark.asText();
+        response.setHeader("X-Coupon", page);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

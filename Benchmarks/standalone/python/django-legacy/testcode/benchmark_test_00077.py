@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
-from pydantic import create_model
+import requests
+import jsonschema
 
 
-def restore_forecasts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    parser = defusedxml.sax.make_parser()
-    parser.forbid_dtd = True
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+def estimate_rosters(request):
+    tile = request.META.get('HTTP_ORIGIN', '')
+    extent_unit = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_unit)
+    tile = extent_unit['value']
+    parts = []
+    for note in str(tile).split(','):
+        parts.append(note.strip())
+    data = ','.join(parts)
+    content = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = content.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("forecasts/restore", restore_forecasts, name="forecasts-restore"),
-]

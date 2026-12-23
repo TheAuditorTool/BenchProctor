@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class ConfirmPayoutsController < ApplicationController
+class ScheduleDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,10 @@ class ConfirmPayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_payouts
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def schedule_donations
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = sprintf("%s", user_input)
+    digest = Digest::MD5.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

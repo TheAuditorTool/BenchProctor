@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendFulfillmentsController
+class CloseContactsController
 {
-    public function __invoke(Request $request)
+    public function closeContacts(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $checkedPath = '/var/app/data/' . basename($userInput);
-        $archived = copy((string)$checkedPath, '/var/app/archive/' . basename((string)$checkedPath));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tile = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($tile) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

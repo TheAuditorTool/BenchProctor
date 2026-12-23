@@ -3,13 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
+require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class NotifySuppliers < Sinatra::Base
+class HoldProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,17 +20,17 @@ class NotifySuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/suppliers/notify" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post Mustermann.new("/products/hold") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    item = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case item
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    result = DB[:users].where(name: data).first || { name: "anonymous" }
+    value = result[:name]
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ name: value })
   end
 end

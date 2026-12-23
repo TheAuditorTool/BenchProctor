@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'programs_', path: '/programs')]
-class TallyProgramsController
+class PrioritizeStoresController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyPrograms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $digest = hash('md5', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = [];
+        foreach (explode(',', (string) $userInput) as $captionLine) { $record[] = trim($captionLine); }
+        $data = implode(',', $record);
+        $notice = base64_decode((string)$data, true) ?: '';
+        $detail = openssl_decrypt(substr($notice, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($notice, 0, 12), substr($notice, 12, 16));
+        return new JsonResponse(['claims' => $detail === false ? null : json_decode($detail, true)], 200);
     }
 }

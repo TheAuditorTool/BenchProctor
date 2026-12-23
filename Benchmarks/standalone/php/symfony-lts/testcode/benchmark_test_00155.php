@@ -4,18 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class PinKitsController
+class HoldDeliveriesController
 {
-    #[Route(path: '/kits/pin', name: 'kits_pin', methods: ['POST'])]
-    public function pinKits(Request $request)
+    public function holdDeliveries(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $hasher = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = sha1((string)$data);
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

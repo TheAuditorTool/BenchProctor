@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
 
-class PinStoresController < ApplicationController
+class PinKitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,15 @@ class PinStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_stores
-    user_input = cookies[:session_token].to_s
+  def pin_kits
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
+    data = sprintf("%s", user_input)
+    unless data =~ /\A(asc|desc|name|created)/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = normalize.call(user_input)
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+    user = ActiveRecord::Base.lease_connection.select_one("SELECT * FROM users ORDER BY " + data.to_s + " LIMIT 1")
+    render json: { user: user }
   end
 end

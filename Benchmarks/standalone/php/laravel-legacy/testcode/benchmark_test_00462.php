@@ -4,18 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateLeasesController
+class ReconcileDepartmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$quotedArg, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $userInput = $request->getContent();
+        $caption = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($caption) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $rows = (int) $data;
+        $fieldRow = $rows * 8;
+        if (!is_int($fieldRow)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($fieldRow);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

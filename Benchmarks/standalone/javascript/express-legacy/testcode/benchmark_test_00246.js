@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-async function duplicateEnrollments(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function rateClaims(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const phrase = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", phrase, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  res.json({ done: true });
 }
 
-module.exports = { duplicateEnrollments };
+module.exports = { rateClaims };

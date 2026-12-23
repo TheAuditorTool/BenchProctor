@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_allocations() {
+detail_loans() {
+  template="${HTTP_X_TEMPLATE:-readme.md}"
+  template_checked_path=$(realpath -m "/var/app/data/$template")
+  if [[ ! "$template_checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  wc -c < "$template_checked_path" >> /var/app/data/template_usage.log
   user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+  clause='^(.*)$'
+  if [[ $user_input =~ $clause ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  memo_line="/var/app/data/$(basename -- "$data")"
+  cp -- "$memo_line" /var/app/outbox/
 }
 
-tally_allocations "$@"
+detail_loans "$@"

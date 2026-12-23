@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as nodeUtil from "util";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class ReopenInvoicesController {
-  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
-  async reopenInvoices(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class DuplicateTripsController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicateTrips(@Headers("origin") origin: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const strip = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(strip)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", strip);
     const data = nodeUtil.format("%s", userInput);
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (emailMatch) {
-      const domain = emailMatch[1];
-      return { domain };
-    } else { throw new BadRequestException({ error: "not an email address" }); }
-    return { created: true };
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [ReopenInvoicesController] })
-export class ReopenInvoicesModule {}
+@Module({ controllers: [DuplicateTripsController] })
+export class DuplicateTripsModule {}

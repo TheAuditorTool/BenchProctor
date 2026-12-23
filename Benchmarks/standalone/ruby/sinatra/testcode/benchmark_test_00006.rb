@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "net/http"
 
-class MergeEnrollments < Sinatra::Base
+class FinalizeProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,15 @@ class MergeEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/merge" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+  post "/" do
+    user_input = params[:field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (params[:panel] || "status").to_s
+    topic = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = topic.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ panel: peer_processed, delivered: delivery.code.to_i })
   end
 end

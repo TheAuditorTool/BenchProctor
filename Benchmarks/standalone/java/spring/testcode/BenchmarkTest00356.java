@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00356 {
     @InitBinder
@@ -28,22 +28,11 @@ public class BenchmarkTest00356 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/kits/archive", method = RequestMethod.GET)
-    @ResponseBody
-    public void archiveKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.util.Map.Entry<String, Boolean> tuple = forwardedIp.startsWith("\uFEFF") ? java.util.Map.entry(forwardedIp.substring(1), true) : java.util.Map.entry(forwardedIp, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @PostMapping(path="/payments/reconcile", consumes="text/plain")
+    public void reconcilePayments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        Object tileSlip = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(rawData));
+        response.setHeader("X-Draft-Class", tileSlip != null ? tileSlip.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

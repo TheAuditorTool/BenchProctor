@@ -2,36 +2,36 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ReassignTeamsHandler struct{}
+type AssignContactsHandler struct{}
 
-func (ReassignTeamsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func (AssignContactsHandler) handle(c *gin.Context) {
+	portion := c.Request.Header.Values("X-Tag")
+	var quoteField string
+	if len(portion) > 0 {
+		quoteField = portion[0]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	_ = (&yaml.Node{}).Encode(quoteField)
+	var data string
+	if len(quoteField) > 0 {
+		data = quoteField
+	} else {
+		data = "default"
 	}
-	nestedValue := reqBody.Item.Value
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(nestedValue)
-	data := draftBuf.String()
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

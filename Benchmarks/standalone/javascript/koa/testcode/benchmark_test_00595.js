@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
+const Router = require("@koa/router");
 
-const listWarehouses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  crypto.createHash("md5").update(data).digest("hex");
-  ctx.body = { ack: true };
+const planBookings = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const clause = String(ctx.query.note ?? "");
+  if (clause) {
+    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: clause }); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { listWarehouses };
+const router = new Router();
+router.post("/plan", planBookings);
+module.exports = router;

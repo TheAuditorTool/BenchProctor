@@ -2,41 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListPartners(w http.ResponseWriter, r *http.Request) {
+func ReopenMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	caption := strings.TrimPrefix(r.URL.Path, "/memberships/reopen/")
+	_ = jwt.MapClaims{"value": caption}
+	data, _ := strings.CutPrefix(caption, "\ufeff")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerListPartners(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/partners/list", func(w http.ResponseWriter, r *http.Request) { ListPartners(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

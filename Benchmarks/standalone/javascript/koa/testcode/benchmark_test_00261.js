@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const https = require("https");
+const joi = require("joi");
 
-const summarizeFleets = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const tallyProposals = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (taskProblem) { data = userInput; }
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  ctx.body = { ack: true };
 }
 
-module.exports = { summarizeFleets };
+module.exports = { tallyProposals };

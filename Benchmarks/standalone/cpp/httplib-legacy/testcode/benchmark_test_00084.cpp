@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <cstring>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-struct ProfileRecord { int id; char name[16]; };
-struct ReconcileCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct BookletItem { std::string notice; };
 
-void ReconcileCoursesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("User-Agent");
+    BookletItem subject_part{user_input};
+    std::string data = subject_part.notice;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char clause[32];
+    EVP_Digest(_kv, std::strlen(_kv), clause, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), clause, _civ, 1, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

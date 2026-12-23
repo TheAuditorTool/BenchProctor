@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_claims(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&path_value) { return HttpResponse::BadRequest().finish(); }
-    let processed = path_value.clone();
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
+pub async fn restore_batches(req: HttpRequest) -> HttpResponse {
+    let page = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = page.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let posting_line = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let passage = posting_line.parse::<i64>().unwrap_or(0);
+    let notice = passage.clamp(0, 4096) as usize;
+    let piece = vec![0u8; notice];
+    log::info!("upload buffer ready, {} bytes", piece.len());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

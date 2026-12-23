@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_reservations() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
+transfer_partners() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
   export APP_REQUEST_VALUE="$user_input"
   data=`printenv APP_REQUEST_VALUE`
-  checked_path=`realpath -m "/var/app/data/$data"`
-  case "$checked_path" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
-  rm -f "$checked_path"
+  block=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^sort=//p' | head -n 1`
+  block="${block:-created}"
+  remark_line='^(asc|desc|name|created)$'
+  if [[ ! "$block" =~ $remark_line ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$block"
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-confirm_reservations "$@"
+transfer_partners "$@"

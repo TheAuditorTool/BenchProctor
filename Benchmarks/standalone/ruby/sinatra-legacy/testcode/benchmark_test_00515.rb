@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class DuplicateTasks < Sinatra::Base
+class PriceDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,21 @@ class DuplicateTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tasks/duplicate") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    excerpt = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case excerpt
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (params[:label] || "standard").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.write("/var/uploads/" + data, "data")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", label: peer_field_value })
   end
 end

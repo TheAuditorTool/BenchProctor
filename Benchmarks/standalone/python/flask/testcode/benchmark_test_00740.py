@@ -1,19 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import bcrypt
-from flask import request, jsonify
-import secrets
+import ldap
+import os
+from flask import Blueprint, request, jsonify
+from flask import session
 import re
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-class ActivateAppointments(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("merge_packages", __name__)
+
+
+@bp.post("/packages/merge")
+def merge_packages():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+    segment = request.form.get('field', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(segment) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})

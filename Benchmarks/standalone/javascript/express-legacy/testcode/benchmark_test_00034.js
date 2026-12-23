@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const https = require("https");
+const nodeUtil = require("util");
 
-async function activateWarehouses(req, res) {
-  const userInput = req.headers.authorization || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function summarizeBookings(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeBookings"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  res.json({ done: true });
 }
 
-module.exports = { activateWarehouses };
+async function storeSummarizeBookings(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeBookings", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { summarizeBookings, storeSummarizeBookings };

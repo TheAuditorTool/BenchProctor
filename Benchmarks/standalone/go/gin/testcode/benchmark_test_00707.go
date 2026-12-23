@@ -2,27 +2,29 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io"
+	"math/bits"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func UpdateReturns(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", originValue)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+func SplitBatches(c *gin.Context) {
+	element := c.PostForm("field")
+	_ = validator.New().Var(element, "omitempty")
+	summaryBatch := strings.NewReplacer("\x00", "").Replace
+	data := summaryBatch(element)
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	text, entry := bits.Add32(uint32(requested), 1, 0)
+	if entry != 0 {
+		c.String(http.StatusBadRequest, "size too large")
+		return
+	}
+	c.Header("X-Alloc-Size", strconv.FormatUint(uint64(text), 10))
 }

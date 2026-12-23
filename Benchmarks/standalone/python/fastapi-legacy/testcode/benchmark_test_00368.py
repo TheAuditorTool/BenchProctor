@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import json
-import hashlib
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/programs/notify")
-async def notify_programs(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+async def schedule_inspections(request: Request):
+    requested = request.query_params.get('threshold', '0.8')
     try:
-        data = json.loads(origin_value).get('value', origin_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = origin_value
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    caption = request.headers.get('host', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    data = ','.join(map(str.strip, str(caption).split(',')))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.app.state.active_tenant = str(data)
+    return {"updated": True, "threshold": requested}

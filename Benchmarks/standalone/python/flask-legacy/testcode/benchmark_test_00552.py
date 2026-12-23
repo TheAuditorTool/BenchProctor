@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+import timeit
 from flask import request, jsonify
 from pydantic import create_model
+from app_runtime import db
 
 
-def settle_refunds():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '{}'.format(raw_body)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
-
-
-def init_app(app):
-    app.add_url_rule("/refunds/settle", view_func=settle_refunds, methods=["POST"])
+def list_collections():
+    requested = request.args.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
+    heading = request.headers.get('X-Forwarded-For', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = ' '.join(str(heading).split())
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

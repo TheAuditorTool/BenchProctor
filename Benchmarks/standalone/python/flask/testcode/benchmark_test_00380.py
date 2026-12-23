@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+import io
+import xml.sax
 from flask import Blueprint, request, jsonify
-import os
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("restore_programs", __name__)
+bp = Blueprint("resume_workorders", __name__)
 
 
-@bp.post("/restore", endpoint="programs_restore")
-def restore_programs():
-    accept_value = request.headers.get('Accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = str(accept_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+@bp.post("/resume", endpoint="workorders_resume")
+def resume_workorders():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % (json_value,)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

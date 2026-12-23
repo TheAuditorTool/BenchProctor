@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import bcrypt
+import hashlib
+import os
+import base64
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
+import secrets
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/installments/reopen", methods=["POST"])
-async def reopen_installments(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    kind = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(nested_value).strip()
-        case _:
-            data = str(nested_value)
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+@router.post("/rentals/settle")
+async def settle_rentals(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

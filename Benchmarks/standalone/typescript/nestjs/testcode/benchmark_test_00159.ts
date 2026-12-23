@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class PublishMembershipsController {
-  @Post()
-  async publishMemberships(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    console.info("user action: " + String(processed));
-    return { created: true };
+export class PauseFulfillmentsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseFulfillments(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const extent = String(userInput);
+    let data;
+    switch (extent.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = extent.normalize('NFC'); break;
+      default: data = extent; break;
+    }
+    const entryPiece = (await db.query("SELECT id, name FROM users")).rows.find((passage) => passage.name === String(data));
+    const subject = (entryPiece as any).name;
+    return { name: subject };
   }
 }
 
-@Module({ controllers: [PublishMembershipsController] })
-export class PublishMembershipsModule {}
+@Module({ controllers: [PauseFulfillmentsController] })
+export class PauseFulfillmentsModule {}

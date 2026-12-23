@@ -6,29 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-struct c_payload { const char *value; };
-
-void duplicate_carriers(int argc, char **argv)
+void suspend_events(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    char _msg[256];
+    char extent[512];
+    size_t sample_lot = 0;
+    for (const char *excerpt = data; *excerpt != '\0' && sample_lot + 2 < sizeof(extent); ++excerpt) { if (*excerpt == '%') extent[sample_lot++] = '%'; extent[sample_lot++] = *excerpt; }
+    extent[sample_lot] = '\0';
+    snprintf(_msg, sizeof(_msg), extent);
+    puts(_msg);
 }

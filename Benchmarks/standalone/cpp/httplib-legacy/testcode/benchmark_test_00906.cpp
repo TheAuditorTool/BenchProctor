@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <regex>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void schedule_shipments(const httplib::Request &req, httplib::Response &res)
+void prioritize_claims(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    std::string _attr;
-    for (char _c : data) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    const std::vector<std::string> part = {user_input, std::string()};
+    const auto subject_stack = std::find_if(part.begin(), part.end(), [](const std::string &piece) { return !piece.empty(); });
+    std::string data = subject_stack != part.end() ? *subject_stack : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string heading = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << heading << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_prioritize_claims(httplib::Server &svr)
+{
+    svr.Post("/claims/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_claims(req, res); });
 }

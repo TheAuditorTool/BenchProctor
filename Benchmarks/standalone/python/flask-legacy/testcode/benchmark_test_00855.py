@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from flask import Blueprint, request, jsonify
-import os
+import random
+from flask import request, jsonify
 import hashlib
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("restore_balances", __name__)
-
-
-@bp.post("/restore", endpoint="balances_restore")
-def restore_balances():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = tag_value if tag_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+def reassign_credits():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    parts = []
+    for token in str(multipart_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

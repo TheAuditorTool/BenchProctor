@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import hashlib
+import io
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RankExpenses(MethodView):
-    def post(self):
-        host_value = request.headers.get('Host', '')
-        host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-        data = f'{host_value!s}'
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        return Response('name,status\r\n' + str(processed) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+bp = Blueprint("detail_donations", __name__)
+
+
+@bp.post("/detail", endpoint="donations_detail")
+def detail_donations():
+    segment = request.headers.get('Referer', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = '%s' % (segment,)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

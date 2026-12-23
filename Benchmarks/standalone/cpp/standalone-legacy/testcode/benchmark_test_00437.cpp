@@ -2,24 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <vector>
+#include <numeric>
+#include <iterator>
 #include <fstream>
+#include <regex>
 
-void extend_orders(int, char **)
+struct BulletinRow { virtual std::string resolve_panel() const = 0; virtual ~BulletinRow() = default; };
+struct CasebookLeaf : BulletinRow { std::string record; explicit CasebookLeaf(const std::string &s) : record(s) {} std::string resolve_panel() const override { return record; } };
+
+void submit_programs(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _path = std::string("/var/app/data/") + data;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    CasebookLeaf page_card(user_input);
+    const BulletinRow &page = page_card;
+    std::string data = page.resolve_panel();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string clause = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    const std::vector<std::string> _fields = {"user", clause, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
 }

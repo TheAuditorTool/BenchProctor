@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/devices/tally', methods: ['POST'])]
-class TallyDevicesController
+class CreateEstimatesController
 {
-    public function __invoke(Request $request)
+    public function createEstimates(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $whois = popen('whois -- ' . (string)$data, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return new JsonResponse(['record' => $record], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $note = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['sort' => $peerField, 'user' => $note], 200);
     }
 }

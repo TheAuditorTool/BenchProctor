@@ -1,18 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_shifts() {
-  user_input="$HTTP_ACCEPT"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  cell="$data"
-  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
-  cell=${cell//'"'/'""'}
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n"%s",active\r\n' "$cell"
+list_contacts() {
+  user_input="`cat /var/app/data/input.txt`"
+  phrase="${user_input}"
+  present_item() { printf "%s" "$phrase" | sed 's/[[:space:]]*$//'; }
+  data=`present_item`
+  summary_item=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *offset=//p' | head -n 1`
+  summary_item="${summary_item:-0}"
+  passage='^-?[0-9]+$'
+  if [[ ! "$summary_item" =~ $passage ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$summary_item" >> /var/app/data/offset_usage.log
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-pause_shifts "$@"
+list_contacts "$@"

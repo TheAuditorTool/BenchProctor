@@ -2,19 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <map>
 #include "httplib.h"
 
-struct PauseGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PauseGrantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_prescriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    struct { int id; int flags; } _rec = { 0, 0 };
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!user_input.empty()) _rec.flags = user_input.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "offset: " << _opt_rows << std::endl;
+    int _last_digit = -1;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

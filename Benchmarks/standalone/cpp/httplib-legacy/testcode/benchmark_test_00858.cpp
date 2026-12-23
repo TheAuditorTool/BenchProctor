@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
+#include <cstdio>
 #include <algorithm>
+#include <vector>
 #include "httplib.h"
 
-struct SuspendPurchasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ResumeWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SuspendPurchasesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ResumeWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _path = std::string("/var/app/data/") + data;
-    res.set_file_content(_path);
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing locale " << _opt_text << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const int sample = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (sample < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::vector<char> _dst(static_cast<std::size_t>(sample) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
+    res.set_content("ok", "text/plain");
 }

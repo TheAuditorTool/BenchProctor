@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const restoreExpenses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const restoreEstimates = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const themeParam = String(ctx.query.theme ?? "light");
+  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = { restoreExpenses };
+const router = new Router();
+router.post("/estimates/restore", restoreEstimates);
+module.exports = router;

@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import logging
-from marshmallow import Schema, fields, validate, ValidationError
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-logging.basicConfig(level=logging.INFO)
-
-class FinalizeBranches(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = RequestPayload(xml_value).value
-        page = request.GET.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        logging.info('User action: ' + str(processed))
-        return JsonResponse({"saved": True, "page": page})
+def activate_donations(request):
+    piece = (request.POST.getlist('tags') or [''])[0]
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    block_entry = list(str(piece).split(','))
+    remark = []
+    while block_entry:
+        remark.append(block_entry.pop(0).strip())
+    data = ','.join(remark)
+    requested = request.GET.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['folder'] = requested
+    part = [posting.strip() for posting in str(data).split(',') if posting.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(posting,) for posting in part])
+    return JsonResponse({'deleted': len(part)}, status=200)

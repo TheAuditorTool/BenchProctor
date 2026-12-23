@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const zod = require("zod");
 
-async function settleCategories(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("") + "-" + String(userInput).slice(0, 8);
-  res.json({ token }); return;
+async function finalizeTenants(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const gatherStrip = (chunk) => String(chunk).trim();
+  const data = gatherStrip(userInput);
+  const captionTile = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: memo } = captionTile.get(String(data)) ?? { quota: 0 };
+  res.json({ quota: memo }); return;
 }
 
-module.exports = { settleCategories };
+module.exports = { finalizeTenants };

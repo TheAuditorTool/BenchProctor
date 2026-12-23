@@ -2,30 +2,39 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"math/big"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferContacts(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
-	inviteValue, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+type ReschedulePackagesHandler struct{}
+
+func (ReschedulePackagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(record)
+	data, _ := url.QueryUnescape(record)
+	sectionPanel := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !sectionPanel.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	inviteCode := inviteValue.Text(36)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+	procState, err := proc.Wait()
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }
 
-func registerTransferContacts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /contacts/transfer", func(w http.ResponseWriter, r *http.Request) { TransferContacts(w, r) })
+func registerReschedulePackages(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /packages/reschedule/{id}", ReschedulePackagesHandler{})
 }

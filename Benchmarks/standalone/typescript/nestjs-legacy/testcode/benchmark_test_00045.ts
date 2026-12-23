@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller({ path: "invoices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleVendorsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleVendors(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
-    return { created: true };
+export class ReserveInvoicesController {
+  @Post("reserve")
+  async reserveInvoices(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [RescheduleVendorsController] })
-export class RescheduleVendorsModule {}

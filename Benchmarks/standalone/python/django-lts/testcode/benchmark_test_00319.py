@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import base64
+import io
 import numpy as np
-from app_runtime import db
+import os
+import hashlib
+import hmac
 
 
-def cancel_addresses(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_addresses',)) or {'value': ''})['value']
-    def values(item):
-        yield item
-    data = next(values(stored_value))
-    items = str(data).split(',')
-    count = np.int16(0)
-    for _item in items:
-        count += np.int16(1)
-    return JsonResponse({'count': int(count)}, status=200)
+def reshape_item(posting):
+    def compose_tile():
+        return posting.strip()
+    return compose_tile
 
-
-def store_cancel_addresses(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_addresses', draft))
-    return JsonResponse({'saved': True}, status=200)
+def unlock_vendors(request):
+    page_entry = request.COOKIES.get('session_token', '')
+    subject = reshape_item(page_entry)
+    data = subject()
+    sentence = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not sentence:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, draft = str(data).rpartition('.')
+    tile_line = base64.urlsafe_b64encode(hmac.new(sentence.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(draft.encode(), tile_line):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    segment = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JsonResponse({'items': int(segment.size)}, status=200)

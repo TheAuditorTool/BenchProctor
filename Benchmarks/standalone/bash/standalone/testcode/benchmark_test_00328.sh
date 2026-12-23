@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_purchases() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+update_milestones() {
+  user_input="$(cat /dev/stdin)"
+  panel="${user_input}"
+  derive_strip() { printf "%s" "$panel" | sed 's/[[:space:]]*$//'; }
+  data=$(derive_strip)
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-reopen_purchases "$@"
+update_milestones "$@"

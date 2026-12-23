@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReviewPromotionsController {
-  @RequestMapping({ path: "promotions/review", method: RequestMethod.POST })
-  async reviewPromotions(@Res() res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewPromotions"])).rows[0]?.value ?? "");
-    const data = nodeUtil.format("%s", userInput);
-    res.writeHead(302, { Location: String(data) }).end(); return;
-  }
-
-  @RequestMapping({ path: "promotions/review/draft", method: RequestMethod.POST })
-  async storeReviewPromotions(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewPromotions", String(draft ?? "")]);
-    return { saved: true };
+export class DuplicateRegistrationsController {
+  @Post()
+  async duplicateRegistrations(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const strip = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = strip;
+    const segmentPanel = crypto.getRandomValues(new Uint8Array(12));
+    const snapshot = Buffer.from(segmentPanel);
+    const token = snapshot.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [DuplicateRegistrationsController] })
+export class DuplicateRegistrationsModule {}

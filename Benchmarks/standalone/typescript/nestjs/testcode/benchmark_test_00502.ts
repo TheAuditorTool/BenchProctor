@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as nodeUtil from "util";
-import * as nunjucks from "nunjucks";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class ActivateAddressesController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateAddresses(@Req() req: Request, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.sanitizeHtml(caption); }
-    const data = nodeUtil.format("%s", userInput);
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class DetailCampaignsController {
+  @RequestMapping({ path: "detail", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async detailCampaigns(@Body("multipart_field") mf: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const data = userInput != null ? userInput : '';
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [ActivateAddressesController] })
-export class ActivateAddressesModule {}
+@Module({ controllers: [DetailCampaignsController] })
+export class DetailCampaignsModule {}

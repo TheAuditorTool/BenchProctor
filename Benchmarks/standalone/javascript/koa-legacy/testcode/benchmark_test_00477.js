@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const prioritizeCampaigns = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
+const approveDeposits = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const paragraph = String(ctx.query.scale ?? "1.5");
+  const remarkField = parseFloat(String(paragraph));
+  ctx.set("X-Scale", String(remarkField));
+  const entry = [];
+  const regroupPage = (remark) => { entry.push(remark); };
+  String(userInput).split("\n").forEach(regroupPage);
+  const data = entry.join("\n");
+  vm.runInThisContext(String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { prioritizeCampaigns };
+const router = new Router();
+router.post("/approve", approveDeposits);
+module.exports = router;

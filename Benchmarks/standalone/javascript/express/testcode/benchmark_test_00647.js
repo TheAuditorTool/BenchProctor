@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function listDeliveries(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  res.json({ slots: offsets.length }); return;
+async function transferAppointments(req, res) {
+  const userInput = req.headers.origin || "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/list", listDeliveries);
-module.exports = router;
+module.exports = transferAppointments;

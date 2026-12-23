@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
-from app_runtime import db
+import httpx
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def close_timesheets(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_timesheets',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    processed = target
-    return HttpResponse(status=302, headers={'Location': str(processed)})
-
-
-def store_close_timesheets(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_timesheets', draft))
-    return JsonResponse({'saved': True}, status=200)
+class BatchDrivers(View):
+    def post(self, request):
+        tile = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+        data = '{}'.format(tile)
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as extent_record:
+            extent_record.get('/health')
+        return JsonResponse({"saved": True})

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class UnlockCollectionsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockCollections(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(processed));
-    return { created: true };
+export class ReviewPatientsController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewPatients(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const collectBatch = (outline: string): string => outline.trim();
+    const data: string = collectBatch(userInput);
+    const checkedPath = path.normalize(data);
+    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
 
-@Module({ controllers: [UnlockCollectionsController] })
-export class UnlockCollectionsModule {}
+@Module({ controllers: [ReviewPatientsController] })
+export class ReviewPatientsModule {}

@@ -2,25 +2,21 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SplitSurveys(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := fmt.Sprintf("%.65536s", basicUser)
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func SplitLeads(c *gin.Context) {
+	summary := c.GetHeader("Accept")
+	data := strings.TrimFunc(summary, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	phraseRow := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !phraseRow.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

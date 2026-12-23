@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from pydantic import create_model
+from markupsafe import Markup
+import re
+from flask import request, jsonify
+from flask import render_template_string
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("rank_enrollments", __name__)
-
-
-@bp.post("/enrollments/rank/<path:path_param>")
-def rank_enrollments(path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    reader = make_reader(path_value)
-    data = reader()
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+def rank_itineraries():
+    paragraph = request.get_data(as_text=True)
+    data = ' '.join(str(paragraph).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)

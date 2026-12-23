@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
-from flask import request, jsonify
+from flask.views import MethodView
+import lxml.html
+import markdown
+import bleach
+from flask import request
 
 
-def tally_teams():
-    origin_value = request.headers.get('Origin', '')
-    def values(item):
-        yield item
-    data = next(values(origin_value))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = ChaCha20_Poly1305.new(key=key)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/teams/tally", view_func=tally_teams, methods=["POST"])
+class TransferForecasts(MethodView):
+    def post(self):
+        summary_line = request.headers.get('X-Forwarded-For', '')
+        data = summary_line if summary_line else 'default'
+        data = bleach.clean(markdown.markdown(data))
+        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

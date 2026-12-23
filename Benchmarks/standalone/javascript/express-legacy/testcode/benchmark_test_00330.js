@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const fs = require("fs");
+const zod = require("zod");
 
-async function reopenLoans(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenLoans"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  new Function("return (" + String(data) + ");")();
+async function extendStores(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const piece = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(piece)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", piece);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const itemStrip = '"' + cell.replace(/"/g, '""') + '"';
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(itemStrip + ",active\n");
   res.json({ done: true });
 }
 
-async function storeReopenLoans(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenLoans", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { reopenLoans, storeReopenLoans };
+module.exports = { extendStores };

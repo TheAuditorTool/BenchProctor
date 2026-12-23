@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
 from flask import request, jsonify
-from flask import session
-import jsonschema
+from pydantic import create_model
 
 
-def reschedule_quotes():
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    owned_records = session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = str(owned_records[int(position)])
-    record_id = int(str(processed))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
-
-
-def init_app(app):
-    app.add_url_rule("/quotes/reschedule", view_func=reschedule_quotes, methods=["POST"])
+class DuplicateCredits(MethodView):
+    def post(self):
+        piece = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+        data, field_batch, item = str(piece).partition('\x00')
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        tree = ET.parse('/var/app/data/users.xml')
+        node = tree.find(".//user[@name='" + str(data) + "']")
+        return jsonify({'found': node is not None}), 200

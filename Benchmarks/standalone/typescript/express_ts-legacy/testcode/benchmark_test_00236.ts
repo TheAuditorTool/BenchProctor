@@ -2,15 +2,13 @@
 import { Request, Response } from "express";
 import * as zod from "zod";
 
-const summarizeKits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const estimateMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const token = new URLSearchParams(String(data)).get("token")!.trim();
-  res.json({ token }); return;
+  const detail = userInput;
+  const data = (detail && detail.length > 0) ? detail : 'default';
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
-
-export default summarizeKits;

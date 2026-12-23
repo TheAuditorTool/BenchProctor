@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
+import ldap
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import os
+import re
+import jsonschema
+import contextvars
 
 
-bp = Blueprint("confirm_carts", __name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("cancel_enrollments", __name__)
 
 
-@bp.post("/confirm", endpoint="carts_confirm")
-def confirm_carts():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    parser = defusedxml.sax.make_parser()
-    parser.forbid_dtd = True
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@bp.post("/enrollments/cancel")
+def cancel_enrollments():
+    sentence = request.get_data(as_text=True)
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    _request_value.set(sentence)
+    data = _request_value.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return jsonify({"result": "success"})

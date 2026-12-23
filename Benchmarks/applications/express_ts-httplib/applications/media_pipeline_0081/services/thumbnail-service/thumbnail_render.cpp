@@ -3,9 +3,8 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <regex>
 #include <sstream>
-#include <cctype>
 #include <algorithm>
 #include <vector>
 #include <pwd.h>
@@ -36,12 +35,8 @@ void render_thumbnail(const httplib::Request &req, httplib::Response &res)
             heading.push_back(_ch);
         }
     }
-    std::string _seen = heading;
-    for (char &_c : _seen) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stderr, "received %s\n", _seen.c_str());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(heading.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::string montage = heading.size() <= 256 && std::regex_match(heading, std::regex("^(config|data|index|schema)$")) ? heading : std::string("config");
+    std::string _path = std::string("/var/app/data/") + montage;
+    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
     res.set_content("ok", "text/plain");
 }

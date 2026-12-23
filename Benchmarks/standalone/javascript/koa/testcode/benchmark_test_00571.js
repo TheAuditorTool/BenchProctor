@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const fs = require("fs");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const showSegments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const finalizeTimesheets = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  ctx.body = page;
+  const data = String(userInput).replace(/\u0000/g, "");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = showSegments;
+const router = new Router();
+router.post("/timesheets/finalize", finalizeTimesheets);
+module.exports = router;

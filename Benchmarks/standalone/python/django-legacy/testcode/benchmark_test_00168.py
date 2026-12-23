@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-import jsonschema
-from app_runtime import db
+import re
+from marshmallow import Schema, fields
+from django.contrib.auth.models import User
 
 
-def transfer_contracts(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+class ReassignProposals(View):
+    def post(self, request):
+        listing = request.GET.get('id', '')
+        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+        data = '{}'.format(listing)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        snapshot_block = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+        return JsonResponse({'matches': snapshot_block}, status=200)

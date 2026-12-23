@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "nokogiri"
 
-class PinPositionsController < ApplicationController
+class FinalizeProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,13 @@ class PinPositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_positions
-    user_input = request.body.read
+  def finalize_products
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    digest = Digest(:SHA256).hexdigest(data.to_s)
-    render json: { digest: digest }
+    extent = ->(snapshot_item) { snapshot_item.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = extent.call(user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

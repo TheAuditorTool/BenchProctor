@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "erb"
 
-class PlanDriversController < ApplicationController
+class ConfirmFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,10 @@ class PlanDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_drivers
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+  def confirm_facilities
+    user_input = (params[:variables] || {})[:input].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

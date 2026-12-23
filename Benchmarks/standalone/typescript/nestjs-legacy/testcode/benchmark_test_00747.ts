@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("contacts")
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveContactsController {
-  @Post("archive")
-  @UseInterceptors(AnyFilesInterceptor())
-  async archiveContacts(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = `${userInput}`;
-    process.stderr.write("user action: " + String(data) + "\n");
+export class SuspendTenantsController {
+  @RequestMapping({ path: "tenants/suspend", method: RequestMethod.POST })
+  async suspendTenants(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }

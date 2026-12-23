@@ -2,31 +2,26 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/blake2b"
 )
 
-func SettleProposals(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	var data string
-	if originValue != "" {
-		data = originValue
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+type RescheduleBadgesHandler struct{}
+
+func (RescheduleBadgesHandler) handle(c *gin.Context) {
+	snapshot := c.Query("id")
+	_ = jwt.MapClaims{"value": snapshot}
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(snapshot)
+	data := draftBuf.String()
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

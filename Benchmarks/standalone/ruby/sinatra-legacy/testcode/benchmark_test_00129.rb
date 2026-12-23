@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "securerandom"
-require "sequel"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CloseCarts < Sinatra::Base
+class DuplicateCarts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,17 +18,11 @@ class CloseCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carts/close") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    _salt = SecureRandom.hex(16)
-    stored = _salt + ":" + OpenSSL::KDF.scrypt(hasher.base64digest, salt: _salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "shipments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RatePaymentsController {
-  @Post()
-  async ratePayments(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+export class ReserveShipmentsController {
+  @Post("reserve")
+  async reserveShipments(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const sheet = zod.z.string().safeParse(requestValue);
+    const userInput = sheet.success ? sheet.data : requestValue;
+    const blockField = String(archivedQuery ?? "false");
+    const panel = ["true", "1", "yes", "on"].includes(String(blockField).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", panel);
+    const posting = String(userInput);
+    const caption = Object.freeze({ payload: posting, size: Buffer.byteLength(posting) });
+    if (caption.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = caption.payload;
+    vm.compileFunction(String(data))();
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RatePaymentsController] })
-export class RatePaymentsModule {}

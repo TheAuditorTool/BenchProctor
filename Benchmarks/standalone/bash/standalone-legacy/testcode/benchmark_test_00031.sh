@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_discounts() {
-  user_input="$HTTP_USER_AGENT"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
+transfer_reservations() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  for element in "$user_input" ""; do if [ -n "$element" ]; then data="$element"; break; fi; done
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-suspend_discounts "$@"
+transfer_reservations "$@"

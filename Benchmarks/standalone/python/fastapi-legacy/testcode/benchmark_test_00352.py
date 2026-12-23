@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from pydantic import create_model
+from starlette.responses import Response
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/budgets/hold", methods=["POST"])
-async def hold_budgets(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(auth_header), 'active'])
-    return {"updated": True}
+@router.post("/addresses/price")
+async def price_addresses(request: Request):
+    requested = request.query_params.get('next_step', '/orders')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(notice) <= 32 for notice in requested):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('next_step=' + str(requested),))
+    sheet_card = request.cookies.get('session_token', '')
+    _request_doc = {'value': sheet_card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet_card = _request_doc['value']
+    def reshape_entry(chunk):
+        return chunk.strip()
+    data = reshape_entry(sheet_card)
+    return Response(status_code=302, headers={'Location': str(data)})

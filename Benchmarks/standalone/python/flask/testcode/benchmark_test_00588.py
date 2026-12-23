@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
+import os
 from flask import request, jsonify
-import json
+import hashlib
+from app_runtime import db
 
 
-def reopen_donations():
-    xml_value = request.get_data(as_text=True)
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
+def notify_warehouses():
+    sentence = request.get_data(as_text=True)
+    extent_leaf = []
+    for token in str(sentence).split(','):
+        extent_leaf.append(token.strip())
+    data = ','.join(extent_leaf)
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

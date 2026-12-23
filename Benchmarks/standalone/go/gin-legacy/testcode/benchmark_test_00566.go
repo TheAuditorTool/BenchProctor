@@ -2,6 +2,7 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -9,29 +10,22 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveBookings(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func UnlockFulfillments(c *gin.Context) {
+	segmentColumn := c.Param("id")
+	_ = jwt.MapClaims{"value": segmentColumn}
+	data, _ := strings.CutPrefix(segmentColumn, "\ufeff")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReserveBookings(r gin.IRouter) {
-	r.Group("/bookings").POST("/reserve", ReserveBookings)
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

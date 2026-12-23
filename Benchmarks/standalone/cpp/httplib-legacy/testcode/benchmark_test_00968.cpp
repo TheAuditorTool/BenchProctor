@@ -2,19 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <map>
+#include <algorithm>
 #include "httplib.h"
 
-struct PlanUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PlanUnitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_returns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::string _path = std::string("/var/app/data/") + data;
-    std::remove(_path.c_str());
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("__Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

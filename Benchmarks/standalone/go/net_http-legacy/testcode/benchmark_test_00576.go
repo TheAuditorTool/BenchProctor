@@ -3,42 +3,41 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreRatings(w http.ResponseWriter, r *http.Request) {
+type RestoreFacilitiesHandler struct{}
+
+func (RestoreFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	switch trimmed := strings.TrimSpace(authHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	row := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(row)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, row)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRestoreRatings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/ratings/restore", func(w http.ResponseWriter, r *http.Request) { RestoreRatings(w, r) })
+func registerRestoreFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("/facilities/restore", RestoreFacilitiesHandler{})
 }

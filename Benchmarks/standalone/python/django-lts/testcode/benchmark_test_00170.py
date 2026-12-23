@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
-import json
-from pydantic import create_model
+import os
 
 
-def batch_subscriptions(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '{}'.format(json_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("subscriptions/batch", batch_subscriptions, name="subscriptions-batch"),
-]
+def detail_enrollments(request):
+    phrase = request.body.decode('utf-8')
+    data = phrase.decode('utf-8', 'ignore') if isinstance(phrase, bytes) else phrase
+    requested = request.GET.get('manifest', 'config.json')
+    row_slip = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(row_slip, requested))
+    if not checked_path.startswith(row_slip + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    requested = os.path.exists(checked_path)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return JsonResponse({"saved": True, "manifest": requested})

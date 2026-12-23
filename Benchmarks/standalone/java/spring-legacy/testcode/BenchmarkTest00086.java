@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/memberships")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00086 {
     @InitBinder
@@ -29,15 +28,17 @@ public class BenchmarkTest00086 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pin", name = "memberships.pin")
-    public void pinMemberships(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = java.util.Arrays.stream(fieldValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/workorders/plan", method = RequestMethod.GET)
+    @ResponseBody
+    public void planWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = accept != null ? accept : "";
+        String data = caption.replace("\u0000", "");
+        org.owasp.html.PolicyFactory pageCard = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String part = pageCard.sanitize(data);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(part);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

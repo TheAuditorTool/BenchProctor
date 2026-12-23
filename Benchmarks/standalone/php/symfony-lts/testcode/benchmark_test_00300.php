@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class DuplicateContractsController
+class HoldFulfillmentsController
 {
-    public function duplicateContracts(Request $request)
+    #[Route(path: '/fulfillments/hold', name: 'fulfillments_hold', methods: ['POST'])]
+    public function holdFulfillments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$processed, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $chunk = " \t";
+        $data = implode("\n", array_map(function (string $fieldPiece) use ($chunk): string { return rtrim($fieldPiece, $chunk); }, explode("\n", (string) $userInput)));
+        $text = [];
+        proc_open(['echo', (string)$data], [], $text);
         return new JsonResponse(["committed" => true]);
     }
 }

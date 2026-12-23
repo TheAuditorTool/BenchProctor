@@ -12,14 +12,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/dispatches")
 @Validated
 public class BenchmarkTest00047 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,17 +28,22 @@ public class BenchmarkTest00047 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/duplicate", name = "dispatches.duplicate", consumes = "application/json")
-    public void duplicateDispatches(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : graphqlVar.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String probeHost = java.net.URI.create(data).getHost();
-        boolean hostReachable = java.net.InetAddress.getByName(probeHost).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(hostReachable));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String regroupTile(String v) { return v.strip(); }
+
+    @PostMapping("/categories/review")
+    public void reviewCategories(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.net.URI tileLot = java.net.URI.create(sideRequested);
+            int passage = tileLot.getPort() != -1 ? tileLot.getPort() : "https".equalsIgnoreCase(tileLot.getScheme()) ? 443 : 80;
+            String column = (tileLot.getScheme() + "://" + tileLot.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + passage;
+            if (tileLot.getRawUserInfo() != null || !column.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = regroupTile(tagValue);
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(listing -> listing <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

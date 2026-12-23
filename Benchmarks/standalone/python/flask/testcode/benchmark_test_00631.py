@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
-from dataclasses import dataclass
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("pin_inspections", __name__)
+bp = Blueprint("unlock_jobs", __name__)
 
 
-@bp.post("/pin", endpoint="inspections_pin")
-def pin_inspections():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    form = FormData(payload=nested_value)
-    data = form.payload
-    cookie = SimpleCookie()
-    cookie['__Host-session'] = str(data)
-    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
-    return resp
+@bp.post("/unlock", endpoint="jobs_unlock")
+def unlock_jobs():
+    row = (request.get_json(silent=True) or {}).get('payload', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    cell_row = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(cell_row, DES.MODE_ECB).encrypt(pad(str(row).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

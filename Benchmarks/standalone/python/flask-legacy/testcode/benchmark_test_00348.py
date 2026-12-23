@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import Blueprint, request, jsonify
+from flask import Response
+from flask import request
+from flask import session
 from pydantic import create_model
 
 
-bp = Blueprint("batch_projects", __name__)
+def update_bids():
+    card = request.headers.get('Accept', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = '%s' % (card,)
+    requested = request.args.get('area', 'orders')
+    snapshot_panel = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = snapshot_panel.get(str(requested), '/')
+    session['area'] = requested
+    return Response(status=302, headers={'Location': str(data)})
 
 
-@bp.post("/batch", endpoint="projects_batch")
-def batch_projects():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    fields = {'value': header_value}
-    data = fields.get('value', '')
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+def init_app(app):
+    app.add_url_rule("/bids/update", view_func=update_bids, methods=["POST"])

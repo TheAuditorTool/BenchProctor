@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_prescriptions() {
-  user_input="$APP_INPUT"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+unlock_shifts() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  compose_tile() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(compose_tile "$user_input")
+  excerpt='^-?[0-9]+$'
+  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users WHERE id = $data"
 }
 
-batch_prescriptions "$@"
+unlock_shifts "$@"

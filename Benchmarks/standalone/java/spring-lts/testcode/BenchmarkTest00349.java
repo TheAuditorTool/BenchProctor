@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/coupons")
 @Validated
 public class BenchmarkTest00349 {
     @InitBinder
@@ -28,12 +29,21 @@ public class BenchmarkTest00349 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/forecasts/extend", "/forecasts/extend/"})
-    public void extendForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue.substring(0, Math.min(headerValue.length(), 1048576));
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @GetMapping(value = "/prioritize", name = "coupons.prioritize")
+    public void prioritizeCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Section", sideRequested);
+        String field = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = field.isEmpty() ? "default" : field;
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        java.util.Map<String, Object> pieceColumn = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (pieceColumn == null) {
+            pieceColumn = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", pieceColumn);
+        }
+        pieceColumn.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

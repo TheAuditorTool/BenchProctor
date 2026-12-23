@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -35,15 +34,17 @@ public class BenchmarkTest00277 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitInstallments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(hostValue)); }
-        catch (NumberFormatException e) { data = hostValue; }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response showProducts(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        java.util.Map<String, String> detailBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        detailBlock.putAll(java.util.Map.of("value", tile));
+        String data = detailBlock.get("value");
+        com.fasterxml.jackson.databind.ObjectMapper phrase = new com.fasterxml.jackson.databind.ObjectMapper();
+        phrase.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode field = phrase.readTree(data);
+        return Response.ok(field.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

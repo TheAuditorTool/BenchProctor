@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TrackRefunds < Sinatra::Base
+class ResumeProjects < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +18,12 @@ class TrackRefunds < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    clause = []
+    user_input.to_s.split(',', -1).each { |row_stack| clause << row_stack.strip }
+    data = clause.join(',')
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ status: "ok" })
   end
 end

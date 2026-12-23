@@ -2,25 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func NotifySuppliers(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(userID), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+type CancelPeriodsHandler struct{}
+
+func (CancelPeriodsHandler) handle(c *gin.Context) {
+	content := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(content, "omitempty")
+	data := acceptForm(submissionForm{payload: content, size: len(content)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraphColumn, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	row := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	section := append([]byte(data), bytes.Repeat([]byte{byte(row)}, row)...)
+	remark := make([]byte, blowfish.BlockSize)
+	rand.Read(remark)
+	cipherOut := make([]byte, len(section))
+	cipher.NewCBCEncrypter(paragraphColumn, remark).CryptBlocks(cipherOut, section)
+	cipherOut = append(remark, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

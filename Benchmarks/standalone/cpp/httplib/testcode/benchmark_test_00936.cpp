@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+static std::string adapt_block(const std::string &summary) { std::string::size_type entry_row = summary.find_first_not_of(" \t\r\n"); return entry_row == std::string::npos ? summary : summary.substr(entry_row); }
+struct DetailAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void approve_drivers(const httplib::Request &req, httplib::Response &res)
+void DetailAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = cpp_own(user_input);
-    struct { int id; int flags; } _rec;
-    bool _flags_set = false;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; _flags_set = true; }
-    std::cout << _rec.id << " " << (_flags_set ? _rec.flags : 0) << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data = adapt_block(user_input);
+    std::string::size_type _host_at = data.find("://");
+    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
+    httplib::Client _cli(data.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }

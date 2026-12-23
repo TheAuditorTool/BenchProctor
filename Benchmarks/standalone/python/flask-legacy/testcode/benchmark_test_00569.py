@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import jsonschema
+from markupsafe import Markup
+import html
+import bleach
+from flask import Blueprint, request
+from flask import render_template_string
+from flask import session
 
 
-bp = Blueprint("rate_trips", __name__)
+bp = Blueprint("close_pickups", __name__)
 
 
-@bp.post("/trips/rate")
-def rate_trips():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(forwarded_host)
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return jsonify({'plan': str(tier)}), 200
+@bp.post("/pickups/close")
+def close_pickups():
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = bleach.clean(requested)
+        session['bio'] = requested
+    phrase = request.headers.get('Accept', '')
+    resolve_part = lambda tile_sheet: tile_sheet.strip()
+    data = resolve_part(phrase)
+    data = html.escape(data)
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)

@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <limits>
+#include <unistd.h>
+#include <fstream>
 #include "httplib.h"
 
-void duplicate_tasks(const httplib::Request &req, httplib::Response &res)
+void assign_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    struct { int id; int flags; } _rec;
-    std::memset(&_rec, 0, sizeof(_rec));
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
+    std::cout << "showing view " << _opt_path << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string paragraph = std::string("/var/app/data/") + user_input;
+    std::ifstream _in(paragraph);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
+}
+
+void register_assign_leases(httplib::Server &svr)
+{
+    svr.Post("/leases/assign", [](const httplib::Request &req, httplib::Response &res) { assign_leases(req, res); });
 }

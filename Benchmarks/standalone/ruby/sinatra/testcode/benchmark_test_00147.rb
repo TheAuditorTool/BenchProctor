@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UpdateAssets < Sinatra::Base
+class TallyDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,11 +17,17 @@ class UpdateAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/assets/update" do
-    user_input = params[:q].to_s
-    token = SecureRandom.hex(32)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + user_input.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |cell| cell.provided? && cell.basic? ? cell.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note_group = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = note_group["value"]
+    peer_field_value = (params[:comment] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ exported: true })
   end
 end

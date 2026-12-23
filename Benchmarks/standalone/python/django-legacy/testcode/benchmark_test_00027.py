@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import json
-from lxml import etree
-from pydantic import create_model
+import subprocess
+import sys
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def schedule_loans(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = json.loads(json_value).get('value', '')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+def close_parcels(request):
+    content = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    parts = str(content).split(',')
+    data = ' '.join(parts)
+    requested = request.GET.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('threshold=' + str(requested),))
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("loans/schedule", schedule_loans, name="loans-schedule"),
+    path("parcels/close", close_parcels, name="parcels-close"),
 ]

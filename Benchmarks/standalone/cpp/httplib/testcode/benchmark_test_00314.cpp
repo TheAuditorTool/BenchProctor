@@ -3,16 +3,21 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void settle_locations(const httplib::Request &req, httplib::Response &res)
+struct EstimateGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void EstimateGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex row("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string title_record = std::regex_replace(_opt.substr(0, 1024), row, std::string("****"));
+    std::cout << "format: " << title_record << std::endl;
+    std::string user_input = req.body;
+    const std::vector<std::string> portion = {user_input, std::string()};
+    const auto card = std::find_if(portion.begin(), portion.end(), [](const std::string &title) { return !title.empty(); });
+    std::string data = card != portion.end() ? *card : std::string();
+    std::cerr << "login attempt user=" << data << std::endl;
     res.set_content("ok", "text/plain");
 }

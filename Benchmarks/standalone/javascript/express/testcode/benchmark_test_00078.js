@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
+const { renderMarkdown } = require("./shared");
 
-async function submitCoupons(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function reopenEstimates(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+  const phrase = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(phrase);
+  const userInput = phrase.value;
+  const chunkPart = String(req.query.note ?? "");
+  if (chunkPart) {
+    const column = renderMarkdown(chunkPart);
+    res.send("<p>" + column + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const processed = isoDompurify.sanitize(String(data));
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/coupons/submit").post(submitCoupons);
-};
+module.exports = { reopenEstimates };

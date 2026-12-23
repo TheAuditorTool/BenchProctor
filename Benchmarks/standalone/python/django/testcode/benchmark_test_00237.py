@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-import json
+import timeit
 from pydantic import create_model
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def transfer_badges(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    reader = make_reader(json_value)
-    data = reader()
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def track_batches(request):
+    tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    text_panel = str(tile).split(',')
+    data = ' '.join(text_panel)
+    requested = request.GET.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
+    timeit.timeit(stmt=str(data), number=1)
     return JsonResponse({"saved": True})

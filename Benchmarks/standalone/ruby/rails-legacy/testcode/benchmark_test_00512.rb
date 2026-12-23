@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
 
-class ShowFleetsController < ApplicationController
+class ReschedulePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +11,13 @@ class ShowFleetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_fleets
+  def reschedule_purchases
     user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      render json: { error: "invalid redirect" }, status: 400
-      return
-    end
-    processed = target
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(processed.to_s) + "\">"
-    render html: (page).html_safe
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = JSON.parse(user_input)["value"] rescue ""
+    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
+    cookies[:layout] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

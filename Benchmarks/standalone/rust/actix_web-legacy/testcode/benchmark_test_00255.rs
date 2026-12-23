@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn close_units(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = raw_body.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    tokio::fs::rename("/var/app/incoming/upload.part", &checked_path).await.ok();
+pub async fn estimate_tours(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let excerpt = {
+        let mut part_panel = String::new();
+        while let Some(Ok(title)) = payload.next().await {
+            if let Some(phrase) = title.content_disposition().and_then(|draft| draft.get_filename()) { part_panel = phrase.to_string(); break; }
+        }
+        part_panel
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
+    struct LedgerSheet { value: String }
+    let LedgerSheet { value: data } = LedgerSheet { value: excerpt.clone() };
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

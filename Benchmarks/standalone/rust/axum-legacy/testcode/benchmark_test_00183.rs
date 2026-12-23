@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn review_accounts(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let mut data = String::with_capacity(path_value.len());
-    for ch in path_value.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn approve_batches(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = tag_header.replace("\t", " ");
+    if let Some(entry) = params.get("service").cloned() {
+        let content_block = match entry.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("service={}", content_block));
     }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", processed)) {
-            let _ = _stmt.exists([]);
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+    axum::response::Redirect::to(data.as_str()).into_response()
 }

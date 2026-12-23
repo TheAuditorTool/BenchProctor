@@ -1,7 +1,9 @@
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+FROM python:3.14.8-slim-trixie@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY . .
-USER node
-CMD ["npm", "start"]
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY --chown=1000:1000 . .
+RUN python -m compileall -q . && mkdir -p /data && chown 1000:1000 /data
+ENV DATABASE_PATH=/data/app.db
+USER 1000:1000
+CMD ["python", "main.py"]

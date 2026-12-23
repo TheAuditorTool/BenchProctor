@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/warranties")
 @Validated
 public class BenchmarkTest00277 {
+    private static class AlbumLot {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public AlbumLot() {}
+        public AlbumLot(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +35,14 @@ public class BenchmarkTest00277 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/show", name = "warranties.show")
-    public void showWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(acceptValue);
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/leases/rank", "/leases/rank/"}, method = RequestMethod.POST)
+    public void rankLeases(@Valid @RequestBody AlbumLot req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        com.fasterxml.jackson.databind.JsonNode phraseStrip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(part);
+        String data = phraseStrip.path("value").asText();
+        System.err.println("user action: " + data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

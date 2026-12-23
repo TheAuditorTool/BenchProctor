@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("track_promotions", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-def settle_pickups():
-    origin_value = request.headers.get('Origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data = '%s' % str(origin_value)
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = user.name.lower()
-    return jsonify({'contact': contact}), 200
+@bp.post("/track", endpoint="promotions_track")
+def track_promotions():
+    subject = request.headers.get('Accept', '')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    data = subject if subject else 'default'
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != session.get('user'):
+        return jsonify({'error': 'forbidden'}), 403
+    return jsonify({'record': dict(record) if record else None}), 200

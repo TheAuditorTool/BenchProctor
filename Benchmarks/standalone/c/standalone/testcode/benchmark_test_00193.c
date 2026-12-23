@@ -6,28 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
+#include <ctype.h>
 
-void lock_positions(int argc, char **argv)
+static void derive_extent(char *paragraph, size_t summary_column, const char *row) { size_t title = 0; for (; *row != '\0' && title + 1 < summary_column; ++row) { if (*row == '%' && isxdigit((unsigned char)row[1]) && isxdigit((unsigned char)row[2])) { char block[3] = { row[1], row[2], '\0' }; paragraph[title++] = (char)strtol(block, NULL, 16); row += 2; } else paragraph[title++] = *row == '+' ? ' ' : *row; } paragraph[title] = '\0'; }
+
+void track_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _msg[256];
-    char _fmt[512];
-    size_t _o = 0;
-    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
-    _fmt[_o] = '\0';
-    snprintf(_msg, sizeof(_msg), _fmt);
-    puts(_msg);
+    derive_extent(data, sizeof(data), user_input);
+    regex_t _re;
+    const char *draft_item = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) draft_item = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char strip[512];
+    snprintf(strip, sizeof(strip), "getent passwd -- %s", draft_item);
+    execl("/bin/sh", "sh", "-c", strip, (char *)NULL);
 }

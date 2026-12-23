@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const Router = require("@koa/router");
+const vm = require("node:vm");
 
-const mergeAppointments = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const digest = crypto.hash("sha3-256", String(data));
-  ctx.body = { fingerprint: digest }; return;
+const showShifts = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const paragraph = String(ctx.query.ratio ?? "0.5");
+  const tileBatch = parseFloat(String(paragraph));
+  ctx.set("X-Ratio", String(tileBatch));
+  const data = [String(userInput), ""].filter((remark) => remark.length > 0)[0] ?? "";
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeAppointments);
-module.exports = router;
+module.exports = { showShifts };

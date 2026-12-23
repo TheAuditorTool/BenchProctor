@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
 
-const detailContracts = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "base64").toString();
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const holdBalances = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const note = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(note))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", note);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { detailContracts };
+module.exports = { holdBalances };

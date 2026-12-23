@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
+require "sequel"
 
-class CreateFacilities < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +20,22 @@ class CreateFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/facilities/create") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_bool.to_s) }
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:rank_contacts").get(:value).to_s
+    content = -> { user_input.to_s.strip }
+    data = content.call
+    remark_record = OpenSSL::Cipher.new("des-ede3-cbc")
+    remark_record.encrypt
+    remark_record.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, remark_record.key_len]
+    sentence = remark_record.random_iv
+    phrase = sentence + remark_record.update(data.to_s) + remark_record.final
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_contacts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

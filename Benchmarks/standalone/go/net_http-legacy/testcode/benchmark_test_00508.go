@@ -2,38 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func CancelTeams(w http.ResponseWriter, r *http.Request) {
+func NotifyDrivers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	entry := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(entry)
+	tileItem := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(tileItem, r) {
+			return -1
+		}
+		return r
+	}, entry)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(xmlBody)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	content, err := ioutil.ReadFile("/var/app/data/" + processed)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

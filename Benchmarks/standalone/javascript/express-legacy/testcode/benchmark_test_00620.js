@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
 
-async function approveWishlists(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function reassignClinics(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const subject = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(subject))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", subject);
+  const data = [String(userInput), ""].filter((listingExtent) => listingExtent.length > 0)[0] ?? "";
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { approveWishlists };
+module.exports = (app) => {
+  app.route("/clinics/reassign").post((req, res, next) => reassignClinics(req, res).catch(next));
+};

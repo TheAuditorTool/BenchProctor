@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const notifyDevices = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const assignLessons = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const city = profile.address.city.toUpperCase();
-  ctx.body = { city }; return;
+  const memo = String(userInput).split(',').filter((captionBatch) => captionBatch.length > 0);
+  const data = memo.join(' ');
+  const part = String(ctx.query.owner ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const remark = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(part);
+  ctx.set("X-Owner", Object.keys(remark ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/devices/notify", notifyDevices);
-module.exports = router;
+module.exports = { assignLessons };

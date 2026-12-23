@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
-from app_runtime import db_conn
+import hashlib
+import os
+from dataclasses import dataclass
+import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def summarize_venues(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    db_conn.execute('SELECT * FROM users ORDER BY ' + str(processed))
-    return JsonResponse({"saved": True})
+@dataclass
+class RegisterColumn:
+    payload: str
+    content_type: str = 'text/plain'
+
+def schedule_workorders(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    element = RegisterColumn(payload=json_value)
+    data = element.payload
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

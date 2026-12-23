@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "trips", scope: Scope.DEFAULT })
+@Controller({ path: "programs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeTripsController {
-  @Post("finalize")
-  async finalizeTrips(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-    return { created: true };
+export class RankProgramsController {
+  @Post("rank")
+  async rankPrograms(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const summary = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = summary.value;
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }

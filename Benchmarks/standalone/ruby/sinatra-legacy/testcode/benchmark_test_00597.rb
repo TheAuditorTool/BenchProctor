@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
 
-class SubmitDonations < Sinatra::Base
+class ResumeFulfillments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,13 @@ class SubmitDonations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/donations/submit") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    headers["Location"] = processed
-    halt 302
+  post Mustermann.new("/fulfillments/resume") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    summary = { payload: user_input.to_s }
+    data = summary.fetch(:payload)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

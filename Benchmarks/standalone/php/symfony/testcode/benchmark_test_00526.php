@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ExtendTicketsController
+class ExtendVouchersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/vouchers/extend', name: 'vouchers_extend', methods: ['POST'])]
+    public function extendVouchers(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = " \t";
+        $data = implode("\n", array_map(function (string $contentUnit) use ($record): string { return rtrim($contentUnit, $record); }, explode("\n", (string) $userInput)));
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

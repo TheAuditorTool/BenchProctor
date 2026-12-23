@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import subprocess
-from pydantic import create_model
+from fastapi import Request
+import logging
+import re
+from fastapi.responses import JSONResponse
+import json
+import contextvars
 
 
-router = APIRouter()
+motif_tile: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+logging.basicConfig(level=logging.INFO)
 
-
-@router.post("/reopen")
-async def reopen_clinics(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    data = '{}'.format(forwarded_host)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+async def duplicate_periods(request: Request):
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+    item = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    motif_tile.set(item)
+    data = motif_tile.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    logging.info('User action: ' + str(data))
+    return {"updated": True, "greeting": requested}

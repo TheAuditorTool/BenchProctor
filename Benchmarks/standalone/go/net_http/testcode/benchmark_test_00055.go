@@ -2,31 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ActivateDonations(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func UnlockItineraries(w http.ResponseWriter, r *http.Request) {
+	_, topic, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+	clauseCard := topic.Filename
+	_, _ = bson.Marshal(bson.M{"value": clauseCard})
+	panel := strings.NewReplacer("\x00", "").Replace
+	data := panel(clauseCard)
+	slot := strings.ToLower(data)
+	if !strings.HasPrefix(slot, "t") && !strings.HasPrefix(slot, "f") && slot != "1" && slot != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	portion := strconv.FormatBool(strings.HasPrefix(slot, "t") || slot == "1")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
-}
-
-func registerActivateDonations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /donations/activate", func(w http.ResponseWriter, r *http.Request) { ActivateDonations(w, r) })
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", portion))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

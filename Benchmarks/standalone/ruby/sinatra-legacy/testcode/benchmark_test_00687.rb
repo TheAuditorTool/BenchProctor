@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ResumePledges < Sinatra::Base
+class TransferItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,17 +19,16 @@ class ResumePledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pledges/resume") do
-    user_input = DB[:kv_cache].where(k: "draft:resume_pledges").get(:value).to_s
-    { value: user_input } => { value: data }
-    token = SecureRandom.urlsafe_base64(16)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/itineraries/transfer" do
+    user_input = DB[:kv_cache].where(k: "draft:transfer_itineraries").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ moved: true })
   end
 
-  post Mustermann.new("/pledges/resume/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:resume_pledges", value: params[:draft].to_s)
+  post "/itineraries/transfer/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:transfer_itineraries", value: params[:draft].to_s)
     content_type :json
     JSON.generate({ saved: true })
   end

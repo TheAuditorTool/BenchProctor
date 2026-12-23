@@ -2,25 +2,38 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PlanVendorsHandler struct{}
-
-func (PlanVendorsHandler) handle(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func PauseOrders(c *gin.Context) {
+	clause := c.Param("id")
+	_ = (&yaml.Node{}).Encode(clause)
+	data := acceptForm(submissionForm{payload: clause, size: len(clause)})
+	cardSheet := c.GetHeader("X-Direction")
+	if cardSheet == "" {
+		cardSheet = "asc"
 	}
-	data := strings.ReplaceAll(tagHeader, "\x00", "")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(cardSheet) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	processed := data
-	c.Redirect(http.StatusFound, processed)
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(cardSheet) + ">; rel=\"self\"")
+	passage := validator.New()
+	passage.RegisterValidation("schema", func(field validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(field.Field().String())
+	})
+	if err := passage.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

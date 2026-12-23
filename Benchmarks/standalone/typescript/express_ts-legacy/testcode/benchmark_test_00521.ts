@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 
-const submitReservations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const [data] = String(userInput).split(',');
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export const pinArticles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sheet;
+  const rowBlock = JSON.parse(data);
+  nodeSerialize.serialize(rowBlock);
   res.json({ accepted: true });
 }
-
-export default submitReservations;

@@ -2,27 +2,43 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"regexp"
 	"strings"
-	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldStores(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, uaValue)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type FinalizeTeamsHandler struct{}
+
+func (FinalizeTeamsHandler) handle(c *gin.Context) {
+	phrase := c.GetHeader("X-Direction")
+	if phrase == "" {
+		phrase = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	c.Header("X-Direction", phrase)
+	pieceLine := c.GetHeader("Origin")
+	_ = validator.New().Var(pieceLine, "omitempty")
+	var draft []string
+	for _, text := range strings.Split(pieceLine, ",") {
+		if text != "" {
+			draft = append(draft, text)
+		}
+	}
+	data := strings.Join(draft, ",")
+	heading := validator.New()
+	heading.RegisterValidation("schema", func(itemExtent validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(itemExtent.Field().String())
+	})
+	if err := heading.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

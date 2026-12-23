@@ -2,43 +2,29 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TransferPatientsHandler struct{}
-
-func (TransferPatientsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReassignBranches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	splitFields := strings.Split(cookieValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+	panel := r.FormValue("field")
+	_ = jwt.MapClaims{"value": panel}
+	data, _ := strings.CutPrefix(panel, "\ufeff")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerTransferPatients(serveMux *http.ServeMux) {
-	serveMux.Handle("/patients/transfer", TransferPatientsHandler{})
+func registerReassignBranches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/branches/reassign", func(w http.ResponseWriter, r *http.Request) { ReassignBranches(w, r) })
 }

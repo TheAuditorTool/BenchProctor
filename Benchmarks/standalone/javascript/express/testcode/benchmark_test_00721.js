@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function archiveInvoices(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  res.json({ slots: offsets.length }); return;
+async function prioritizeSegments(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const segment = String(req.query.zoom ?? "1");
+  const elementRow = parseFloat(String(segment));
+  res.set("X-Zoom", String(elementRow));
+  const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
+  const entry = parseFloat(String(data));
+  console.info("user action: " + String(entry));
+  res.json({ done: true });
 }
 
-module.exports = { archiveInvoices };
+module.exports = prioritizeSegments;

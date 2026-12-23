@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ReconcileShipments < Sinatra::Base
+class RescheduleCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,11 @@ class ReconcileShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
+  post "/carriers/reschedule" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    JSON::Parser.new(data, create_additions: false).parse
+    data = user_input.to_s[0, 1_048_576]
+    JSON.parse(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

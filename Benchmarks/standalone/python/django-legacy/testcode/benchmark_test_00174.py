@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
+from django.contrib.auth.models import User
 from pydantic import create_model
-from app_runtime import db
 
 
-def reopen_registrations(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    match {'value': graphql_var}:
-        case {'value': data}:
-            pass
-    if request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def reopen_departments(request):
+    piece = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    quote_group = list(str(piece).split(','))
+    column = []
+    while quote_group:
+        column.append(quote_group.pop(0).strip())
+    data = ','.join(column)
+    portion = User.objects.filter(username=str(data)).first()
+    panel = portion.email.lower()
+    return JsonResponse({'contact': panel}, status=200)
+
+
+urlpatterns = [
+    path("departments/reopen", reopen_departments, name="departments-reopen"),
+]

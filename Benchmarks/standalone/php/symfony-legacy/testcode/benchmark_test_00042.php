@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class RatePartnersController
+class SubmitGuestsController
 {
-    public function __invoke(Request $request)
+    public function submitGuests(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$processed . "\n", FILE_APPEND);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = " \t";
+        $data = implode("\n", array_map(function (string $sheetEntry) use ($part): string { return rtrim($sheetEntry, $part); }, explode("\n", (string) $userInput)));
+        $strip = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $page = new \GuzzleHttp\Client(['base_uri' => (string)$strip, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $page->get('v1/status')->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

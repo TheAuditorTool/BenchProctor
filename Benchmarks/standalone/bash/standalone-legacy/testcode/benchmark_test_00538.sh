@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_units() {
-  user_input="$HTTP_ACCEPT"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  jq -rn --arg name "$processed" '[$name, "active"] | @csv' >> /var/data/output.csv
+finalize_enrollments() {
+  user_input="`cat /dev/stdin`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _schema_re='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  eval echo "~$data"
 }
 
-merge_units "$@"
+finalize_enrollments "$@"

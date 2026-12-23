@@ -2,38 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewTransfers(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = validator.New().Var(basicUser, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(basicUser); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+type AssignDispatchesHandler struct{}
+
+func (AssignDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	noteRow := r.FormValue("field")
+	_ = validator.New().Var(noteRow, "omitempty")
+	adaptSlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	data := strings.Map(adaptSlip, noteRow)
+	draft := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !draft.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }
 
-func registerReviewTransfers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /transfers/review", func(w http.ResponseWriter, r *http.Request) { ReviewTransfers(w, r) })
+func registerAssignDispatches(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /dispatches/assign", AssignDispatchesHandler{})
 }

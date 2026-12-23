@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class MergePurchases < Sinatra::Base
+class PrioritizeCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +17,16 @@ class MergePurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/purchases/merge") do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/carriers/prioritize") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:scale] || "1").to_s
+    content = Float(peer_field_value, exception: false).to_s
+    excerpt_sheet = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + excerpt_sheet + "']")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ scale: content, found: accounts.length })
   end
 end

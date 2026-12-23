@@ -2,40 +2,36 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
 	"io/ioutil"
 	"net/http"
-	"os"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type SettleTrainingsHandler struct{}
-
-func (SettleTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	column, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	cellPiece := string(column)
+	clause := strings.Split(cellPiece, ",")
+	data := strings.Join(clause, " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
 	}
-	data := strings.Map(toPlainSpace, rawBody)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSettleTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("/trainings/settle", SettleTrainingsHandler{})
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }

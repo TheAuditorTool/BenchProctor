@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import yaml
 from fastapi.responses import JSONResponse
-import numpy as np
+import json
+import jsonschema
 
 
-async def show_shipments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    requested = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            allocated = np.int32(requested) + np.int32(1)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'requested size too large'}, status_code=400)
-    return JSONResponse({'allocated': int(allocated)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/extend")
+async def extend_orders(request: Request):
+    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    detail_extent = {'value': fragment}
+    data = detail_extent.get('value', '')
+    remark = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(remark)}, status_code=200)

@@ -28,15 +28,18 @@ public class BenchmarkTest00106 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/reviews/prioritize", "/reviews/prioritize/"}, method = RequestMethod.POST)
-    public void prioritizeReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = fieldValue.replace("\u0000", "");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @PostMapping({"/categories/approve", "/categories/approve/"})
+    public void approveCategories(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        java.util.List<String> slotEntry = new java.util.ArrayList<>();
+        for (String entry : card.split(",")) { slotEntry.add(entry.trim()); }
+        String data = String.join(",", slotEntry);
+        java.util.Map<String, String> note = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String sentence = note.get(data);
+        if (sentence == null) { response.sendError(404, "unknown region"); return; }
+        boolean clauseEntry = sentence.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(clauseEntry));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

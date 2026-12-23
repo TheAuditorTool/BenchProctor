@@ -2,34 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendDiscounts(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ShowDriversHandler struct{}
 
-func registerSuspendDiscounts(r gin.IRouter) {
-	r.Group("/discounts").POST("/suspend", SuspendDiscounts)
+func (ShowDriversHandler) handle(c *gin.Context) {
+	sheet := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": sheet})
+	var data string
+	if sheet != "" {
+		data = sheet
+	}
+	resetToken := rand.Text()
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }

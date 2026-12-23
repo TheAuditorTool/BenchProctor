@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/addresses")
 @Validated
 public class BenchmarkTest00338 {
     @InitBinder
@@ -28,17 +29,15 @@ public class BenchmarkTest00338 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/departments/split")
-    public void splitDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(fieldValue);
-        String data = dataBuilder.toString();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/review", name = "addresses.review")
+    public void reviewAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheet);
+        java.util.function.Function<String,String> cellUnit = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cellUnit.apply(sheet);
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

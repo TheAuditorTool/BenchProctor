@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,14 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockPartnersController {
-  @RequestMapping({ path: "partners/lock/:id", method: RequestMethod.POST })
-  async lockPartners(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+export class ReschedulePatientsController {
+  @RequestMapping({ path: "patients/reschedule", method: RequestMethod.POST })
+  async reschedulePatients(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const snapshot: string[] = [];
+    for (const draftPanel of String(userInput).split(',')) { if (draftPanel !== '') { snapshot.push(draftPanel); } }
+    const data: string = snapshot.join(',');
+    process.stderr.write("user action: " + String(data) + "\n");
     return { created: true };
   }
 }

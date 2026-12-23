@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class PriceCustomersController {
-  @RequestMapping({ path: "customers/price/:id", method: RequestMethod.POST })
-  async priceCustomers(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
+export class UnlockTeamsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async unlockTeams(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence: string = String(userInput);
+    const snapshotLot: string[] = [];
+    let outline = 0;
+    while (outline < sentence.length) { snapshotLot.push(sentence.slice(outline, outline + 4096)); outline += 4096; }
+    const data: string = snapshotLot.join('');
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockTeamsController] })
+export class UnlockTeamsModule {}

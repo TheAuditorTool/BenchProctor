@@ -2,31 +2,43 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitBatches(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	resetBytes := make([]byte, 16)
-	rand.Read(resetBytes)
-	resetToken := hex.EncodeToString(resetBytes)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func DuplicateTerms(c *gin.Context) {
+	var notice struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&notice)
+	sentenceRow := notice.Variables["input"]
+	_ = (&yaml.Node{}).Encode(sentenceRow)
+	var data string
+	if len(sentenceRow) > 0 {
+		data = sentenceRow
+	} else {
+		data = "default"
+	}
+	item := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	posting, listing := item[data]
+	if !listing {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerSubmitBatches(r gin.IRouter) {
-	r.Group("/batches").POST("/submit", SubmitBatches)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(posting, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

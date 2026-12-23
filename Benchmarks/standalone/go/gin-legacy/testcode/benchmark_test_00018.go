@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"net"
+	"context"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func LockDispatches(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
+func AssignDeposits(c *gin.Context) {
+	paragraph, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(paragraph)
+	data, _ := strings.CutPrefix(paragraph, "\ufeff")
+	segmentPart := validator.New()
+	segmentPart.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(memo.Field().String())
+	})
+	if err := segmentPart.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	dialURL, dialErr := url.Parse(processed)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }
 
-func registerLockDispatches(r gin.IRouter) {
-	r.Group("/dispatches").POST("/lock", LockDispatches)
+func registerAssignDeposits(r gin.IRouter) {
+	r.Group("/deposits").POST("/assign", AssignDeposits)
 }

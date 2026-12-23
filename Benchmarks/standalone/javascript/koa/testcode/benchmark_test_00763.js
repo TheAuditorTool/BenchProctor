@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const zod = require("zod");
 
-const summarizeDeliveries = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+const prioritizeForecasts = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const summary = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const summaryStack = summary.get(String(data));
+  if (summaryStack === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const axios = require("axios");
+  await axios.post(String(summaryStack), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
   ctx.body = { ack: true };
 }
 
-module.exports = { summarizeDeliveries };
+module.exports = { prioritizeForecasts };

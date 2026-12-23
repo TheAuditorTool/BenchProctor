@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -15,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitLotsController {
-  @Post()
-  async submitLots(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class ExtendTransfersController {
+  @Post("extend")
+  async extendTransfers(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const label = String(data).slice(0, 8);
-    const tokenArray = crypto.getRandomValues(new Uint8Array(16));
-    const tokenBytes = Buffer.from(tokenArray);
-    return { token: Buffer.from(tokenBytes).toString("hex"), label };
+    const passage = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = passage;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const summaryItem = crypto.createHash("sha256").update(keyMaterial).digest();
+    const strip = crypto.randomBytes(12);
+    const entry = crypto.createCipheriv("aes-256-gcm", summaryItem, strip);
+    const sample = Buffer.concat([entry.update(String(data), "utf8"), entry.final()]);
+    const paragraphLot = entry.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([strip, paragraphLot, sample]));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SubmitLotsController] })
-export class SubmitLotsModule {}

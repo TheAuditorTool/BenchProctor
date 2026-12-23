@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-class EstimateRostersController
+#[Route(name: 'fulfillments_', path: '/fulfillments')]
+class PlanFulfillmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planFulfillments(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $reports = new \Redis();
-        $reports->connect('cache', 6379);
-        $report = json_decode((string) $reports->get('report:' . (int)$userInput), true);
-        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
+        $page = " \t";
+        $data = implode("\n", array_map(function (string $excerptCard) use ($page): string { return rtrim($excerptCard, $page); }, explode("\n", (string) $userInput)));
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,31 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import hmac
-import secrets
-import jsonschema
-from app_runtime import db
+import ldap
+import re
+import json
+import os
+from marshmallow import Schema, fields
 
 
-def update_prescriptions(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def duplicate_transfers(request):
+    requested = request.GET.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    memo = json.loads(request.body or b'{}').get('payload', '')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    convert_block = lambda title_part: title_part.strip()
+    data = convert_block(memo)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "locale": requested})
 
 
 urlpatterns = [
-    path("prescriptions/update", update_prescriptions, name="prescriptions-update"),
+    path("transfers/duplicate", duplicate_transfers, name="transfers-duplicate"),
 ]

@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from marshmallow import Schema, fields
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+import re
+import base64
+from pydantic import create_model
 
 
-def merge_loans(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(header_value))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
-
-
-urlpatterns = [
-    path("loans/merge", merge_loans, name="loans-merge"),
-]
+class PlanCarriers(View):
+    def post(self, request):
+        requested = request.GET.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        segment = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+        def tidy_group(caption_lot):
+            return caption_lot.strip()
+        data = tidy_group(segment)
+        User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+        return JsonResponse({"saved": True, "locale": requested})

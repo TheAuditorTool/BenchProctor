@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/budgets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00464 {
 
@@ -34,16 +35,20 @@ public class BenchmarkTest00464 {
     }
 
     @GET
-    @Path("/")
+    @Path("/price")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishTransfers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(basicUser);
-        String data = captured.matches() ? captured.group(1) : "";
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response priceBudgets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        java.io.StringWriter remarkPart = new java.io.StringWriter();
+        new java.io.PrintWriter(remarkPart).printf("%s", excerpt);
+        String data = remarkPart.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher cell = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+        byte[] entry = new byte[12]; new java.security.SecureRandom().nextBytes(entry);
+        cell.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(entry));
+        javax.crypto.SealedObject posting = new javax.crypto.SealedObject(data, cell);
+        response.setHeader("X-Sealed-With", posting.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

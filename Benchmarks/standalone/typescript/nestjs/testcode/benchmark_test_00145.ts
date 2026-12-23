@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Controller, Module, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class RatePackagesController {
-  @Post("rate")
-  async ratePackages(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const entropyArray = crypto.getRandomValues(new Uint8Array(12));
-    const entropyBytes = Buffer.from(entropyArray);
-    const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class TallyMilestonesController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyMilestones(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const part = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
+    const userInput = part.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [TallyMilestonesController] })
+export class TallyMilestonesModule {}

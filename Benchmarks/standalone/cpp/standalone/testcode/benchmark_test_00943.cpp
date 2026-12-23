@@ -2,17 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
+#include <vector>
+#include <new>
 
-void restore_suppliers(int, char **)
+void submit_kits(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing client " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::cerr << "login attempt user=" << data << std::endl;
+    if (!user_input.empty()) data = user_input;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    std::vector<char> _buf(16);
+    std::strcpy(_buf.data(), "record");
+    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
+    std::cout << _buf.data() << " " << _cap << std::endl;
 }

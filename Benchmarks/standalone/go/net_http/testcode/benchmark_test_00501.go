@@ -3,27 +3,43 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockPlans(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+type CreateAccountsHandler struct{}
+
+func (CreateAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Values("X-Tag")
+	var passageExtent string
+	if len(section) > 0 {
+		passageExtent = section[0]
+	}
+	_, _ = bson.Marshal(bson.M{"value": passageExtent})
+	outline := strings.Split(passageExtent, ",")
+	for i, piece := range outline {
+		outline[i] = strings.TrimSpace(piece)
+	}
+	data := strings.Join(outline, ",")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionCookie.Value)
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
 	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerLockPlans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /plans/lock", func(w http.ResponseWriter, r *http.Request) { LockPlans(w, r) })
+func registerCreateAccounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /accounts/create", CreateAccountsHandler{})
 }

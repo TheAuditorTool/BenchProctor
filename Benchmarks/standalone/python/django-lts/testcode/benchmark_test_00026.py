@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import base64
-import pickle
+import jsonschema
+import jwt
 
 
-class SettlePortfolios(View):
-    def post(self, request):
-        accept_value = request.META.get('HTTP_ACCEPT', '')
-        data = ' '.join(str(accept_value).split())
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+def duplicate_addresses(request):
+    clause = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    draft_card = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(draft_card)
+    clause = draft_card['value']
+    data = '{}'.format(clause)
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

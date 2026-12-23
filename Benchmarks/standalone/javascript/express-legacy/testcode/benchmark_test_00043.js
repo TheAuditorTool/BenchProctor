@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
 
-async function resumeFulfillments(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
+async function showGrants(req, res) {
+  const requestValue = req.body || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const cell = userInput;
+  const data = (cell && cell.length > 0) ? cell : 'default';
+  crypto.createHash("md5").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/fulfillments/resume").post((req, res, next) => resumeFulfillments(req, res).catch(next));
-};
+module.exports = { showGrants };

@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-struct NotifyPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void NotifyPartnersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void suspend_vehicles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing view " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_dst = new char[data.size() + 1];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_suspend_vehicles(httplib::Server &svr)
+{
+    svr.Post("/vehicles/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_vehicles(req, res); });
 }

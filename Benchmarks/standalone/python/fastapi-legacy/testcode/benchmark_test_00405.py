@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-from pydantic import BaseModel
+import json
 from fastapi.responses import JSONResponse
-import os
-import jsonschema
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def schedule_bids(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = str(json_value)[:1048576]
-    page = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True, "page": page}
+async def reconcile_trips(request: Request):
+    sample = request.headers.get('x-custom-header', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = sample if sample else 'default'
+    clause_extent = json.loads(str(data)).get('profile')
+    if clause_extent is not None:
+        name = clause_extent['display_name'].strip()
+        return JSONResponse({'name': name}, status_code=200)
+    else:
+        return JSONResponse({'error': 'no profile'}, status_code=400)
+    return {"updated": True}
 
 
-router.add_api_route("/bids/schedule", schedule_bids, methods=["POST"])
+router.add_api_route("/trips/reconcile", reconcile_trips, methods=["POST"])

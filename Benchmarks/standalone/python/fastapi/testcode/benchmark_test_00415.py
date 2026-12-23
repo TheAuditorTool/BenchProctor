@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-from fastapi.responses import JSONResponse
+import io
+from lxml import etree
 from pydantic import create_model
+from app_runtime import db
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-async def list_terms(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = str(tag_value).replace('\x00', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
+async def create_transfers(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '%s' % (raw_body,)
+    requested = request.query_params.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return {"updated": True}
 
 
-router.add_api_route("/terms/list", list_terms, methods=["POST"])
+router.add_api_route("/transfers/create", create_transfers, methods=["POST"])

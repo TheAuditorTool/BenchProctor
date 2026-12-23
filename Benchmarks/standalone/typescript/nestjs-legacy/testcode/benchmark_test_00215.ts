@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignWarrantiesController {
-  @RequestMapping({ path: "warranties/reassign", method: RequestMethod.POST })
-  async reassignWarranties(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class SuspendToursController {
+  @Post()
+  async suspendTours(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = `${userInput}`;
+    const part = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const recordCount = part;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const offsets = new Uint32Array(recordCount * 16);
+    return { slots: offsets.length };
   }
 }
+
+@Module({ controllers: [SuspendToursController] })
+export class SuspendToursModule {}

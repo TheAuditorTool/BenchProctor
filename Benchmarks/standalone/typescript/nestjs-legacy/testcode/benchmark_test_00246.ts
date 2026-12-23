@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "campaigns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignPrescriptionsController {
-  @Post()
-  async assignPrescriptions(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class DuplicateCampaignsController {
+  @Post("duplicate")
+  async duplicateCampaigns(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const reworkUnit = (text: string): string => text.trim();
+    const data: string = reworkUnit(userInput);
+    const draftBlock = crypto.getRandomValues(new Uint8Array(12));
+    const content = Buffer.from(draftBlock);
+    const token = content.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [AssignPrescriptionsController] })
-export class AssignPrescriptionsModule {}

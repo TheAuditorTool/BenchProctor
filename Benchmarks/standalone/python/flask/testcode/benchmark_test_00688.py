@@ -1,19 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+import jsonschema
 
 
-class CancelProposals(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        parts = []
-        for token in str(xml_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-        parser.feed(str(data).encode())
-        text = ''.join(element.text or '' for _event, element in parser.read_events())
-        return jsonify({'text': text}), 200
+@dataclass
+class PortfolioPart:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("review_vehicles", __name__)
+
+
+@bp.post("/review", endpoint="vehicles_review")
+def review_vehicles():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+    topic = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    summary_line = PortfolioPart(payload=topic)
+    data = summary_line.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

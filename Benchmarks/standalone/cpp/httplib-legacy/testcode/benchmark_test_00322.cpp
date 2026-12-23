@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <map>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-struct CloseAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseAllocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void list_tours(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    res.set_redirect(arg, 302);
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::map<std::string, std::string> card = {{"value", user_input}};
+    const auto summary_item = card.find("value");
+    std::string data = summary_item != card.end() ? summary_item->second : std::string();
+    bool tile = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') tile = false;
+    if (!tile) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string draft = data;
+    std::string _loc = draft;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
+    res.set_content("ok", "text/plain");
+}
+
+void register_list_tours(httplib::Server &svr)
+{
+    svr.Post("/tours/list", [](const httplib::Request &req, httplib::Response &res) { list_tours(req, res); });
 }

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const ldapjs = require("ldapjs");
 const joi = require("joi");
-const express = require("express");
 
-async function finalizePayments(req, res) {
-  const requestValue = req.body || "";
+async function batchParcels(req, res) {
+  const requestValue = req.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  const [data] = String(userInput).split(',');
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/finalize", (req, res, next) => finalizePayments(req, res).catch(next));
-module.exports = router;
+module.exports = { batchParcels };

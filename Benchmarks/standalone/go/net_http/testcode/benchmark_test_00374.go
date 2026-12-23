@@ -2,30 +2,42 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"math/bits"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowKits(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func LockVisits(w http.ResponseWriter, r *http.Request) {
+	part := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(part)
+	var data string
+	if len(part) > 0 {
+		data = part
+	} else {
+		data = "default"
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	w.Write(greeting.Bytes())
+	listingLine, segment := bits.Mul32(uint32(quantity), unitPriceCents)
+	if listingLine != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	section := make([]byte, 12)
+	copy(section[0:4], "SETL")
+	binary.BigEndian.PutUint32(section[4:8], segment)
+	binary.BigEndian.PutUint32(section[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(section)})
 }
 
-func registerShowKits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /kits/show", func(w http.ResponseWriter, r *http.Request) { ShowKits(w, r) })
+func registerLockVisits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /visits/lock", func(w http.ResponseWriter, r *http.Request) { LockVisits(w, r) })
 }

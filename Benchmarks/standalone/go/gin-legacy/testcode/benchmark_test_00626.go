@@ -2,40 +2,30 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
-	"math"
+	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReopenTasks(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+func ListContracts(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(xmlBody)[1]
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+	tile := reqBody.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tile)[1]
+	blockColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !blockColumn.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	requested, err := strconv.Atoi(boundedVal)
-	if err != nil || requested < 0 || requested >= math.MaxInt32 {
-		c.String(http.StatusBadRequest, "invalid size")
-		return
-	}
-	allocated := int32(requested + 1)
-	c.Header("X-Alloc-Size", strconv.Itoa(int(allocated)))
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

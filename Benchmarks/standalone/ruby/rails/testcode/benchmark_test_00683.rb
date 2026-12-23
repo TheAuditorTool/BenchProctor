@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "dry/schema"
+require "socket"
 
-class CloseMilestonesController < ApplicationController
+class HoldArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,21 @@ class CloseMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_milestones
+  def hold_articles
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    phrase = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case phrase
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { report: report["body"] }
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    render json: { sent: sent }
   end
 end

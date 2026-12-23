@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
+require "dry/schema"
 
-class ScheduleBatchesController < ApplicationController
+class PrioritizeGrantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,17 @@ class ScheduleBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_batches
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    token = SecureRandom.uuid
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def prioritize_grants
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    note = -> { user_input.to_s.strip }
+    data = note.call
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    user = User.find_by(id: data)
+    render json: { region: peer_field_value, user: user }
   end
 end

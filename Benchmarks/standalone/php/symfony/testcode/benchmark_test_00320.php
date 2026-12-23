@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class TallyFulfillmentsController
+#[Route('/departments/settle/{id<.+>}', methods: ['POST'])]
+class SettleDepartmentsController
 {
-    #[Route(path: '/fulfillments/tally', name: 'fulfillments_tally', methods: ['POST'])]
-    public function tallyFulfillments(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $data = urldecode($userInput);
+        $part = (int) $data;
+        $sheetTile = (float) $part + 1;
+        if (abs($sheetTile) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'request too large'], 400); }
+        $tile = (int) $sheetTile;
+        return new JsonResponse(['allocated' => $tile], 200);
     }
 }

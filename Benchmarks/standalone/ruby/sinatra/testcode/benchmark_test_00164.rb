@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class FinalizeVisits < Sinatra::Base
+class BatchOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +17,12 @@ class FinalizeVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/finalize" do
+  post "/orders/batch" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + user_input.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

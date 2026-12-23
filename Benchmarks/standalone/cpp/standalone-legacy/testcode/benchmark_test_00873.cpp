@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <algorithm>
 
-struct Payload { std::string value; };
-
-void reconcile_portfolios(int, char **)
+void show_expenses(int argc, char **argv)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    _head = nullptr;
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _buf.data() << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
 }

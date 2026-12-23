@@ -6,29 +6,45 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CancelPromotions(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(multipartValue)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+func ConfirmRentals(w http.ResponseWriter, r *http.Request) {
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	outline := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(outline)
+	var data string
+	if len(outline) > 0 {
+		data = outline
+	} else {
+		data = "default"
+	}
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", boundedVal))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCancelPromotions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /promotions/cancel", func(w http.ResponseWriter, r *http.Request) { CancelPromotions(w, r) })
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

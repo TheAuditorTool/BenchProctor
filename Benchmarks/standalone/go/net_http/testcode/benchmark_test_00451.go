@@ -2,22 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveAllocations(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	data := fmt.Sprintf("%.65536s", uploadName)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func CancelBookings(w http.ResponseWriter, r *http.Request) {
+	content := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(content)
+	var fieldEntry bytes.Buffer
+	fieldEntry.WriteString(content)
+	data := fieldEntry.String()
+	title := md4.New()
+	title.Write([]byte(data))
+	hashStr := hex.EncodeToString(title.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerCancelBookings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /bookings/cancel", func(w http.ResponseWriter, r *http.Request) { CancelBookings(w, r) })
 }

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import * as zod from "zod";
+import * as stream from "node:stream";
 
-export const unlockWarranties = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
+const activateReturns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const element = crypto.randomBytes(12);
+  const partPage = crypto.createCipheriv("aes-256-gcm", blockKey, element);
+  stream.Readable.from([String(data)]).pipe(partPage).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([element, partPage.getAuthTag()])));
   res.json({ accepted: true });
 }
+
+export default activateReturns;

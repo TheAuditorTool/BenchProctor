@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
-from flask import request, jsonify
-import jsonschema
-import contextvars
+import random
+import string
+from flask import Blueprint, request, jsonify
+import hashlib
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("transfer_packages", __name__)
 
-def price_channels():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    _request_value.set(referer_value)
-    data = _request_value.get()
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+
+@bp.post("/packages/transfer")
+def transfer_packages():
+    quote = request.get_data(as_text=True)
+    gather_row = lambda strip_column: strip_column.strip()
+    data = gather_row(quote)
+    sentence = list(string.ascii_letters + string.digits)
+    random.shuffle(sentence)
+    token = ''.join(sentence[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

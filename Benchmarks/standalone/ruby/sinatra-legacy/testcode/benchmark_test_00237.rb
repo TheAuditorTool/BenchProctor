@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sequel"
+require "active_model"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ScheduleFleets < Sinatra::Base
+class PinPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +18,16 @@ class ScheduleFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:schedule_fleets").get(:value).to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    DB[:users].where(id: data).all
+  post "/packages/pin" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    chunk = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    topic_card = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + topic_card.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:schedule_fleets", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ expanded: chunk, roles: roles.map(&:text) })
   end
 end

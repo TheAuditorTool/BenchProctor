@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
-import string
-from fastapi.responses import JSONResponse
-import hashlib
-import re
-from pydantic import create_model
-from app_runtime import db
+from fastapi import Request
+import io
+from lxml import etree
+import defusedxml.ElementTree
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/review")
-async def review_parcels(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = re.fullmatch(r'(.*)', str(ua_value), re.DOTALL).group(1)
-    pool = list(string.ascii_letters + string.digits)
-    random.SystemRandom().shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def extend_clinics(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = '%s' % str(multipart_value)
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return {"updated": True}

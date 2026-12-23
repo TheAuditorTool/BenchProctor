@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const extendPurchases = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const emailMatch = String(userInput).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+const assignRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const outline = userInput;
+  const data = (outline && outline.length > 0) ? outline : 'default';
+  const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+  res.json({ keyLength }); return;
 }
+
+const router = Router();
+router.post("/assign", (req: Request, res: Response, next: NextFunction): void => { assignRegistrations(req, res).catch(next); });
+export default router;

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <map>
+#include <regex>
 #include "httplib.h"
 
-void approve_batches(const httplib::Request &req, httplib::Response &res)
+struct NotifyEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void NotifyEventsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::printf("%s", data.c_str());
-    std::printf("\n");
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data = user_input.substr(0, 1048576);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string subject = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + subject + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

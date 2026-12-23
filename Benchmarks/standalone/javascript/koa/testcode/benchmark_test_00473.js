@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const joi = require("joi");
 
-const reviewPrices = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const confirmVouchers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
-  ctx.body = { ack: true };
+  const detail = userInput;
+  const data = (detail && detail.length > 0) ? detail : 'default';
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  ctx.body = { total }; return;
 }
 
-module.exports = { reviewPrices };
+module.exports = { confirmVouchers };

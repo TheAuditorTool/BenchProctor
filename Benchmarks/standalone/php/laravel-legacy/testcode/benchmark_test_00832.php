@@ -3,17 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class AssignShiftsController
+class FinalizeForecastsController
 {
-    public function __invoke(Request $request)
+    public function finalizeForecasts(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->json('payload', '');
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $userInput . '\'');
+        return response()->json(['updated' => $updated], 200);
     }
 }

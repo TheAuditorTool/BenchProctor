@@ -2,22 +2,34 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitPledges(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := pathValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ArchiveParcels(c *gin.Context) {
+	portion := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(portion) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.Header("X-Direction", portion)
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	clauseLine, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(clauseLine)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

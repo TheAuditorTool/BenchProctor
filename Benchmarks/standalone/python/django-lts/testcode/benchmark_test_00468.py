@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.urls import path
+import markdown
+import bleach
+from django.http import HttpResponse
 from pydantic import create_model
 
 
-def show_benefits(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = ' '.join(str(tag_value).split())
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    eval(str(processed))
-    return JsonResponse({"saved": True})
+def regroup_line(clause):
+    def resolve_leaf():
+        return clause.strip()
+    return resolve_leaf
+
+def cancel_programs(request):
+    field_leaf = request.GET.get('id', '')
+    field_leaf = create_model('_RequestModel', value=(str | None, None))(value=field_leaf).value
+    snapshot = regroup_line(field_leaf)
+    data = snapshot()
+    data = bleach.clean(markdown.markdown(data))
+    element = HttpResponse(content_type='text/html')
+    element.write('<div>' + str(data) + '</div>')
+    return element
+
+
+urlpatterns = [
+    path("programs/cancel", cancel_programs, name="programs-cancel"),
+]

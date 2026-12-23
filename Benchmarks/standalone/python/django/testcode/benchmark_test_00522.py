@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
 
 
-class TransferDispatches(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = [item for item in [xml_value, None] if item is not None][0]
-        os.unlink('/var/app/data/' + str(data))
-        return JsonResponse({"saved": True})
+def split_pledges(request):
+    excerpt = (request.POST.getlist('tags') or [''])[0]
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = '%s' % (excerpt,)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

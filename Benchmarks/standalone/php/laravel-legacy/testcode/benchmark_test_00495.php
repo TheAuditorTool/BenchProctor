@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldReceiptsController
+class ReserveAppointmentsController
 {
-    public function holdReceipts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $userInput = (string) $request->json('item.value', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $card = [];
+        $lookup = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $card);
+        $record = (string) stream_get_contents($card[1]);
+        proc_close($lookup);
+        return response()->json(['record' => $record], 200);
     }
 }

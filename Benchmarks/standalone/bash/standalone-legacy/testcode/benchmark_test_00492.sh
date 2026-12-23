@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_parcels() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+pause_collections() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-show_parcels "$@"
+pause_collections "$@"

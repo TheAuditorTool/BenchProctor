@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "base64"
 
-class ReopenVendors < Sinatra::Base
+class NotifyTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,18 @@ class ReopenVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vendors/reopen" do
-    user_input = request.body.read
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
+  post "/*id" do
+    user_input = params[:id].to_s
+    data = +""
+    data << user_input.to_s
+    detail = OpenSSL::Cipher.new("chacha20-poly1305")
+    detail.encrypt
+    detail.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, detail.key_len]
+    portion_card = detail.random_iv
+    detail.auth_data = ""
+    extent = portion_card + detail.update(data.to_s) + detail.final + detail.auth_tag
+    sealed = Base64.strict_encode64(extent)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

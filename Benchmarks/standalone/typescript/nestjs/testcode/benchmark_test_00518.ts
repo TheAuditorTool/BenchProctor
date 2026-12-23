@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warehouses")
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveWarehousesController {
-  @Post("archive")
-  async archiveWarehouses(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class BatchTeamsController {
+  @RequestMapping({ path: "teams/batch", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async batchTeams(@Body("multipart_field") mf: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const slot = String(compactQuery ?? "false");
+    const listingPage = ["true", "1", "yes", "on"].includes(String(slot).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", listingPage);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

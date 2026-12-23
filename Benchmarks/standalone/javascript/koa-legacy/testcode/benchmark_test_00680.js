@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const prioritizeTenants = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const splitLeases = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page = userInput;
+  const data = (page && page.length > 0) ? page : 'default';
+  const recordGroup = String(data);
+  if (!recordGroup.startsWith("/") || recordGroup.startsWith("//") || recordGroup.includes("\\") || /[\x00-\x20]/.test(recordGroup)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(recordGroup) }).end();
 }
 
-module.exports = prioritizeTenants;
+const router = new Router();
+router.post("/leases/split", splitLeases);
+module.exports = router;

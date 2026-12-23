@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
-import jwt
+from lxml import etree
+import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("publish_warranties", __name__)
-
-
-@bp.post("/publish", endpoint="warranties_publish")
-def publish_warranties():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = str(forwarded_ip)[:1048576]
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def suspend_parcels():
+    caption = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    tile_leaf = list(str(caption).split(','))
+    block = []
+    while tile_leaf:
+        block.append(tile_leaf.pop(0).strip())
+    data = ','.join(block)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

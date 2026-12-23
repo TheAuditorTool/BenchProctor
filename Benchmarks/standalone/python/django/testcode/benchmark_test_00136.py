@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import jsonschema
+from django.http import JsonResponse
+import os
+from itsdangerous import URLSafeSerializer
+import jwt
+from marshmallow import Schema, fields
 
 
-def finalize_returns(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = str(host_value).replace('\x00', '')
-    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    processed = destinations.get(str(data), '/')
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(processed)
-    return resp
+def reassign_vehicles(request):
+    text = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = '%s' % (text,)
+    requested = request.GET.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['device_token'] = requested
+    subject_lot = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    heading, block = subject_lot.loads_unsafe(str(data))
+    if not heading:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': block.get('email') if isinstance(block, dict) else None}, status=200)

@@ -8,20 +8,19 @@ use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'timesheets_', path: '/timesheets')]
-class SplitTimesheetsController
+#[Route('/bookings/show/{id<.+>}', methods: ['POST'])]
+class ShowBookingsController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitTimesheets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $subject = " \t";
+        $data = implode("\n", array_map(function (string $chunkBatch) use ($subject): string { return rtrim($chunkBatch, $subject); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        $part = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
+        if (count($part) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import re
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from fastapi import APIRouter, Request
 import os
-from sqlalchemy import create_engine
+from fastapi import Form
+from fastapi.responses import JSONResponse
+from starlette.responses import PlainTextResponse
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+router = APIRouter()
 
-async def submit_wishlists(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
-    return {"updated": True}
+
+@router.post("/periods/detail")
+async def detail_periods(request: Request, field: str = Form('')):
+    requested = request.query_params.get('cover', 'index.html')
+    tile = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(tile, requested))
+    if not checked_path.startswith(tile + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    requested = os.path.exists(checked_path)
+    request.session['cover'] = requested
+    remark_unit = field
+    record = {'value': remark_unit}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(record)
+    remark_unit = record['value']
+    data = '%s' % str(remark_unit)
+    with open('/var/app/data/' + str(data), 'r') as posting:
+        clause = posting.read()
+    return PlainTextResponse(clause)

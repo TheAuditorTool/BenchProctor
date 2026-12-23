@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
+from flask.views import MethodView
+import subprocess
+import re
 from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-def schedule_discounts():
-    multipart_value = request.form.get('multipart_field', '')
-    fields = {'value': multipart_value}
-    data = fields.get('value', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
-
-
-def init_app(app):
-    app.add_url_rule("/discounts/schedule", view_func=schedule_discounts, methods=["POST"])
+class CloseMenus(MethodView):
+    def post(self):
+        basic_user = request.authorization.username if request.authorization else ''
+        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+        column = str(basic_user).split(',')
+        data = ' '.join(column)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.Popen('echo ' + str(data), shell=True).wait()
+        return jsonify({"result": "success"})

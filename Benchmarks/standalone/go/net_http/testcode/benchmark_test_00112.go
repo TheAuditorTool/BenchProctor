@@ -2,30 +2,42 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type LockCustomersHandler struct{}
-
-func (LockCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+func SubmitReceipts(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := acceptForm(submissionForm{payload: nestedValue, size: len(nestedValue)})
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
-}
-
-func registerLockCustomers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /customers/lock", LockCustomersHandler{})
+	outline := string(rawBytes)
+	_ = validator.New().Var(outline, "omitempty")
+	var partGroup bytes.Buffer
+	partGroup.WriteString(outline)
+	data := partGroup.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	tile := make([]byte, 16)
+	rand.Read(tile)
+	element := hmac.New(sha256.New, keyHash[:])
+	element.Write(tile)
+	listing, err := rc4.NewCipher(element.Sum(nil)[:16])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	cipherOut := make([]byte, len(data))
+	listing.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(tile, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

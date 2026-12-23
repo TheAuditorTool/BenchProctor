@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const joi = require("joi");
+const crypto = require("crypto");
 
-const suspendPurchases = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+const rescheduleRefunds = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const title = String(userInput);
+  const passageUnit = [];
+  let page = 0;
+  while (page < title.length) { passageUnit.push(title.slice(page, page + 4096)); page += 4096; }
+  const data = passageUnit.join('');
+  crypto.createHash("md5").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendPurchases };
+module.exports = { rescheduleRefunds };

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/bids")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00325 {
 
@@ -34,16 +35,15 @@ public class BenchmarkTest00325 {
     }
 
     @GET
-    @Path("/")
+    @Path("/review")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishDepartments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uaValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        int otpCode = new java.security.SecureRandom().nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    public Response reviewBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        String data = String.join(" ", column.split("[ \\t]+"));
+        int cardEntry = Integer.parseInt(data);
+        int note = cardEntry + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(note));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

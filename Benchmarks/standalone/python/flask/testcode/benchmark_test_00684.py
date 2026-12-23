@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import request, jsonify
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+import re
 from marshmallow import Schema, fields
 
 
-def activate_vouchers():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    data = '%s' % (referer_value,)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+bp = Blueprint("assign_dispatches", __name__)
+
+
+@bp.post("/dispatches/assign")
+def assign_dispatches():
+    note = request.headers.get('X-Custom-Header', '')
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    quote_batch = 'json' if str(note).lstrip().startswith('{') else 'text'
+    match quote_batch:
+        case 'json':
+            data = str(note).strip()
+        case _:
+            data = str(note)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return '', 200, {'Refresh': '0; url=' + str(data)}

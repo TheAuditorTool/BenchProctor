@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+import numpy as np
+import jsonschema
 
 
-class CreatePrescriptions(View):
-    def post(self, request):
-        accept_value = request.META.get('HTTP_ACCEPT', '')
-        data = ' '.join(str(accept_value).split())
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return JsonResponse({"saved": True})
+class ChronicleSheet:
+    def __init__(self, note):
+        self._raw = note
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def close_trips(request):
+    outline_batch = (request.POST.getlist('tags') or [''])[0]
+    passage = {'value': outline_batch}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(passage)
+    outline_batch = passage['value']
+    data = ChronicleSheet(outline_batch).value
+    piece = [int(remark) for remark in str(data).split(',')]
+    sheet_block = np.add.reduce(np.array([min(max(remark, 0), 100000) for remark in piece], dtype=np.int64))
+    return JsonResponse({'total': int(sheet_block)}, status=200)

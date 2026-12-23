@@ -2,42 +2,53 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
+	"strconv"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferWarrantiesHandler struct{}
-
-func (TransferWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferWarranties").Scan(&storedValue)
-	splitFields := strings.Split(storedValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+func SubmitEstimates(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferWarranties(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /warranties/transfer", TransferWarrantiesHandler{})
-	serveMux.Handle("POST /warranties/transfer/draft", StoreTransferWarrantiesHandler{})
-}
-
-type StoreTransferWarrantiesHandler struct{}
-
-func (StoreTransferWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferWarranties", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	title := string(rawBytes)
+	_ = validator.New().Var(title, "omitempty")
+	data, err := strconv.Unquote(title)
+	if err != nil {
+		data = title
+	}
+	var samplePanel float64
+	if _, err := fmt.Sscanf(data, "%f", &samplePanel); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
+	}
+	piece := strconv.FormatFloat(samplePanel, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + piece + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

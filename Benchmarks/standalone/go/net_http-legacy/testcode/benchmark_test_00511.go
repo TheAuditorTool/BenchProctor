@@ -2,34 +2,44 @@
 package testcode
 
 import (
-	"html"
+	"context"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferReviews(w http.ResponseWriter, r *http.Request) {
+func PauseShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, fieldValue)
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	region := r.Header.Get("X-Region")
+	if region == "" {
+		region = "emea"
+	}
+	caption := validator.New()
+	caption.RegisterValidation("schema", func(partLot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(partLot.Field().String())
+	})
+	if err := caption.Var(region, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	log.Printf("request region=%s", region)
+	element := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(element, "omitempty")
+	data := strings.ReplaceAll(element, "\x00", "")
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/shifts/pause", func(w http.ResponseWriter, r *http.Request) { PauseShifts(w, r) })
 }

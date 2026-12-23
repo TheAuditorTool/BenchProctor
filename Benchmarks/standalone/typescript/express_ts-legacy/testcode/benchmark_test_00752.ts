@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as path from "path";
+import Ajv from "ajv";
 
-const lockGrants = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:lockGrants"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  eval(processed);
-  res.json({ accepted: true });
+const suspendWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const phrase = String(req.query.template ?? "readme.md");
+  const cellBatch = path.resolve("/var/app/data", phrase);
+  if (!cellBatch.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Template", fs.existsSync(cellBatch) ? "custom" : "standard");
+  const text: string[] = [];
+  text.push(String(userInput));
+  const data = text.join("");
+  const piece = new Set(["config.json", "index.html", "readme.md"]);
+  if (!piece.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
-export const storeLockGrants = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:lockGrants", draft]);
-  res.json({ saved: true });
-};
-
-export default lockGrants;
+export default suspendWorkorders;

@@ -2,52 +2,64 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowProjectsHandler struct{}
+type ScheduleLeasesHandler struct{}
 
-func (ShowProjectsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func (ScheduleLeasesHandler) handle(c *gin.Context) {
+	summaryRow, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	var fields []string
-	for _, field := range strings.Split(nestedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
+	_ = (&yaml.Node{}).Encode(summaryRow)
+	row := strings.NewReplacer("\x00", "").Replace
+	data := row(summaryRow)
+	item := c.DefaultQuery("listing", "catalog")
+	posting := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	passageSlip, fragment := posting[item]
+	if !fragment {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	caption := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if notice, err := caption.Head(passageSlip); err == nil {
+		notice.Body.Close()
+		c.Header("X-Listing-Status", strconv.Itoa(notice.StatusCode))
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
 		}
 	}
-	data := strings.Join(fields, ",")
-	urandom, err := os.Open("/dev/urandom")
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer urandom.Close()
-	inviteBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, inviteBytes); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
 }

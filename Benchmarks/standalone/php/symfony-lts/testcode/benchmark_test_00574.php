@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class PlanCollectionsController
+class DuplicateBookingsController
 {
-    public function __invoke(Request $request)
+    public function duplicateBookings(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $cell = " \t";
+        $data = implode("\n", array_map(function (string $fieldSlip) use ($cell): string { return rtrim($fieldSlip, $cell); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('pin', '');
+        if ($peerField !== '') {
+            $panel = random_bytes(16);
+            $peerKept = bin2hex($panel) . ':' . hash_pbkdf2('sha256', $peerField, $panel, 600000);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $element = random_bytes(16);
+        $detail = hash_pbkdf2('sha256', (string)$data, $element, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($element), $detail);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

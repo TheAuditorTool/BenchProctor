@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from rest_framework import serializers
-from pydantic import create_model
+import markdown
+import bleach
+from django.http import HttpResponse
+from app_runtime import db
 
 
-def split_enrollments(request):
-    user_id = request.GET.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    match {'value': user_id}:
-        case {'value': data}:
-            pass
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True, "page": page})
+def lock_purchases(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        request.session['bio'] = requested
+    entry = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_purchases',)) or {'value': ''})['value']
+    parts = []
+    for field_leaf in str(entry).split(','):
+        parts.append(field_leaf.strip())
+    data = ','.join(parts)
+    clause = HttpResponse(content_type='text/html')
+    clause.write('<div>' + str(data) + '</div>')
+    return clause
+
+
+def store_lock_purchases(request):
+    snapshot = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_purchases', snapshot))
+    return JsonResponse({'saved': True}, status=200)

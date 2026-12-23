@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackCustomers < Sinatra::Base
+class UnlockContracts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,19 @@ class TrackCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/customers/track") do
-    user_input = request.body.read
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    return halt 404, JSON.generate({ error: "not found" }) if profile.nil?
-    email = profile.dig("contact", "email")
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
+from fastapi import APIRouter, Request
+import ldap3
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
+import os
+import re
+from pydantic import create_model
 
 
-async def suspend_reviews(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = user_id if user_id else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/summarize")
+async def summarize_shifts(request: Request):
+    notice = (await request.body()).decode('utf-8')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    try:
+        data = json.loads(notice).get('value', notice)
+    except (json.JSONDecodeError, AttributeError):
+        data = notice
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

@@ -2,31 +2,35 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func EstimateCustomers(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := headerValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+func PinAppointments(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	element := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(element, r) {
+			return -1
+		}
+		return r
+	}, fieldValue)
+	topicPart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	block, err := topicPart.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	block.Body.Close()
+	if block.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPinAppointments(r gin.IRouter) {
+	r.Group("/appointments").POST("/pin", PinAppointments)
 }

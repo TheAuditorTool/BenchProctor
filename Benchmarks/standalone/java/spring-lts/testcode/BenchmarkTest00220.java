@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,14 +29,19 @@ public class BenchmarkTest00220 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tasks/reconcile", "/tasks/reconcile/"}, method = RequestMethod.GET)
-    public void reconcileTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = java.util.stream.Stream.of(forwardedHostValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/positions/duplicate", "/positions/duplicate/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void duplicatePositions(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        String data = entry.replace("\u0000", "");
+        record AlbumEntry(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String value) {}
+        jakarta.validation.Validator fieldBlock = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!fieldBlock.validate(new AlbumEntry(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

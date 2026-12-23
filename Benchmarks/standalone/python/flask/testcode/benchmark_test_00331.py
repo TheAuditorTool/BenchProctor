@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, request, jsonify
-import jsonschema
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import request, jsonify
+import os
+import hashlib
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("reopen_channels", __name__)
-
-
-@bp.post("/channels/reopen")
-def reopen_channels():
-    host_value = request.headers.get('Host', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(host_value)
-    page = request.args.get('page', '1')
-    try:
-        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success", "page": page})
+class RankPackages(MethodView):
+    def post(self):
+        entry = request.files['upload'].filename
+        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+        data = re.fullmatch(r'(.*)', str(entry), re.DOTALL).group(1)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        draft_lot = padding.PKCS7(128).padder()
+        subject = draft_lot.update(str(data).encode()) + draft_lot.finalize()
+        posting = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+        ciphertext = posting.update(subject) + posting.finalize()
+        return jsonify({'length': len(ciphertext)}), 200

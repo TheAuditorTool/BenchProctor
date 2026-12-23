@@ -2,27 +2,22 @@
 package testcode
 
 import (
-	"context"
+	"crypto/sha3"
+	"encoding/hex"
 	"fmt"
-	"log"
+	"io"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func LockTasks(c *gin.Context) {
-	userID := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), userID)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	log.Printf("User action: %s", boundedVal)
-	c.JSON(200, gin.H{"code": "OK"})
+func TrackLocations(c *gin.Context) {
+	field := c.Request.Host
+	_ = (&yaml.Node{}).Encode(field)
+	data := fmt.Sprintf("%.65536s", field)
+	digest := sha3.New256()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

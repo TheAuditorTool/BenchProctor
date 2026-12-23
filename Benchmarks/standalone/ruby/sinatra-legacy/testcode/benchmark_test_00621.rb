@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
+require "active_model"
+require "base64"
 
-class DuplicateCarts < Sinatra::Base
+class RestoreRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,16 @@ class DuplicateCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/carts/duplicate/*id" do
-    user_input = params[:id].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    phrase = OpenSSL::Cipher.new("des-ede3-cbc")
+    phrase.encrypt
+    phrase.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, phrase.key_len]
+    content_item = phrase.random_iv
+    content = content_item + phrase.update(data.to_s) + phrase.final
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(content) })
   end
 end

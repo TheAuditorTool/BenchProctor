@@ -7,20 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-void publish_balances(int argc, char **argv)
+void lock_assets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(user_input));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    _head = _buf;
-    strcat(_buf, user_input);
-    printf("%s\n", _head);
-    free(_buf);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("showing view %s\n", _opt_text);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t topic = strlen(data);
+    memcpy(_dst, data, topic + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

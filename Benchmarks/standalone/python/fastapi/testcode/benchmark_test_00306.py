@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from fastapi import APIRouter, Request
+import socket
+import urllib.parse
+from pydantic import create_model
 
 
-async def tally_claims(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    match {'value': referer_value}:
-        case {'value': data}:
-            pass
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+class BulletinLine:
+    def __init__(self, section):
+        self._raw = section
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
+
+
+async def activate_leads(request: Request):
+    clause_card = ((await request.form()).getlist('tags') or [''])[0]
+    clause_card = create_model('_RequestModel', value=(str | None, None))(value=clause_card).value
+    data = BulletinLine(clause_card).value
+    requested = request.query_params.get('topic', 'status')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    request.session['topic'] = requested
+    text = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = text.get(str(data), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as segment:
+        segment.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return {"updated": True}
+
+
+router.add_api_route("/leads/activate", activate_leads, methods=["POST"])

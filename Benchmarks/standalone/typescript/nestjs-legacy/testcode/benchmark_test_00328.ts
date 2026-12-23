@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Post, Query, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,18 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SettleLocationsController {
+export class TrackDispatchesController {
   @Post()
-  async settleLocations(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    fs.unlinkSync("/var/app/data/" + data);
+  async trackDispatches(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const outline = path.resolve("/var/app/data", data);
+    if (!outline.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.copyFileSync(outline, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
 
-@Module({ controllers: [SettleLocationsController] })
-export class SettleLocationsModule {}
+@Module({ controllers: [TrackDispatchesController] })
+export class TrackDispatchesModule {}

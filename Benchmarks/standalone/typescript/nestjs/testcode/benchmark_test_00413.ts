@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect, Scope, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,22 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bookings", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignBookingsController {
-  @Post("reassign")
-  @UsePipes(new ValidationPipe())
-  @Redirect()
-  async reassignBookings(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    return { url: processed };
+export class FinalizeCustomersController {
+  @Post()
+  async finalizeCustomers(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const passage = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const quantity = passage;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }
+
+@Module({ controllers: [FinalizeCustomersController] })
+export class FinalizeCustomersModule {}

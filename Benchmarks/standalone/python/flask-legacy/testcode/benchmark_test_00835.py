@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, jsonify
-from app_runtime import db
+import json
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("list_leases", __name__)
+bp = Blueprint("rate_menus", __name__)
 
 
-@bp.post("/leases/list/<path:path_param>")
-def list_leases(path_param):
-    path_value = path_param
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return jsonify({'record': dict(record) if record else None}), 200
+@bp.post("/rate", endpoint="menus_rate")
+def rate_menus():
+    quote = request.headers.get('Host', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    data = '%s' % str(quote)
+    draft_batch = json.loads(str(data)).get('profile')
+    name = draft_batch['display_name'].strip()
+    return jsonify({'name': name}), 200

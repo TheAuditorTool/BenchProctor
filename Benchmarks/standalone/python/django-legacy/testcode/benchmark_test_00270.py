@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-import os
-import hashlib
+from django.http import HttpResponse
+import re
 import jsonschema
 
 
-def assign_collections(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = '%s' % str(header_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def notify_enrollments(request):
+    outline = request.META.get('HTTP_ACCEPT', '')
+    title_lot = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(title_lot)
+    outline = title_lot['value']
+    data = str(outline)[:1048576]
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['tab'] = requested
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

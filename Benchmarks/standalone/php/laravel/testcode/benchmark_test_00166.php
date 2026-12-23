@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class MergeBranchesController
+class TransferVenuesController
 {
-    public function __invoke(Request $request)
+    public function transferVenues(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        logger()->info('action=' . (string)$processed);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $passage = ['value' => $userInput];
+        $data = $passage['value'] ?? '';
+        $peerField = (string) $request->header('X-Locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        return new \Illuminate\Http\JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

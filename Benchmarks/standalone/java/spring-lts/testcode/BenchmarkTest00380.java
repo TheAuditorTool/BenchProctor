@@ -13,13 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/trainings")
 @Validated
 public class BenchmarkTest00380 {
-    private static class UserInput {
+    private static class ScrollBatch {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public ScrollBatch() {}
+        public ScrollBatch(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,21 +36,14 @@ public class BenchmarkTest00380 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bookings/split", "/bookings/split/"}, method = RequestMethod.POST)
-    public void splitBookings(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!jsonValue.isBlank()) { holder.setProperty("value", jsonValue); }
-        String data = holder.getProperty("value");
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        long requested = boundedVal;
-        long allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @PostMapping(value = "/reassign", name = "trainings.reassign")
+    public void reassignTrainings(@Valid @RequestBody ScrollBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        StringBuilder sentencePage = new StringBuilder();
+        sentencePage.append(part);
+        String data = sentencePage.toString();
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

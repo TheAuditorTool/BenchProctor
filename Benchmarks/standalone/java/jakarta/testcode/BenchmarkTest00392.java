@@ -33,18 +33,18 @@ public class BenchmarkTest00392 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignPlans(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = java.util.Arrays.stream(fieldValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String boundedVal = data;
-        request.getServletContext().setAttribute("siteBanner", boundedVal);
+    public Response rescheduleCredits(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.util.Map<String, String> portionBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        portionBlock.putAll(java.util.Map.of("value", segment));
+        String data = portionBlock.get("value");
+        java.nio.file.Path notice = java.nio.file.Paths.get(data).getParent();
+        int row = notice.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(row));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

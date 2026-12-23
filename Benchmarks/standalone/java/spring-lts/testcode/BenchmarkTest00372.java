@@ -28,14 +28,16 @@ public class BenchmarkTest00372 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/memberships/cancel", "/memberships/cancel/"}, method = RequestMethod.GET)
-    public void cancelMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = java.util.stream.Stream.of(authHeader, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        java.nio.file.Path stagedUpload = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(stagedUpload, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(stagedUpload, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @RequestMapping(path = {"/positions/review", "/positions/review/"}, method = RequestMethod.POST)
+    public void reviewPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data = chunk.replace("\u0000", "");
+        int partRow = Integer.parseInt(data);
+        int element = 0;
+        for (int cell = 0; cell < 24; cell++) { element += partRow; }
+        if (element > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(element));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trips")
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class ReserveTripsController {
-  @Post("reserve")
-  @UseInterceptors(FileInterceptor("file"))
-  async reserveTrips(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class SplitAgreementsController {
+  @Post("split")
+  async splitAgreements(@Headers("x-custom-header") hdr: string, @Query("menu") menuQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const field = String(menuQuery ?? "home");
+    const passageBatch = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const topic = passageBatch.get(String(field));
+    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Menu", topic);
     const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
-    return { created: true };
+    const fragment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const detail = fragment.get(String(data));
+    if (detail === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(detail)) + '">';
   }
 }

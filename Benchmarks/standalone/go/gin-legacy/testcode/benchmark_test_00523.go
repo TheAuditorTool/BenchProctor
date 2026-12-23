@@ -2,8 +2,8 @@
 package testcode
 
 import (
-	"bytes"
 	"crypto/cipher"
+	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
@@ -12,30 +12,33 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blowfish"
+	"gopkg.in/yaml.v3"
 )
 
-type SubmitEventsHandler struct{}
-
-func (SubmitEventsHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", acceptValue)
-	data := relayBuilder.String()
+func PrioritizeRosters(c *gin.Context) {
+	paragraph := c.Query("id")
+	_ = (&yaml.Node{}).Encode(paragraph)
+	var outlineExtent []string
+	for _, field := range strings.Split(paragraph, ",") {
+		if field != "" {
+			outlineExtent = append(outlineExtent, field)
+		}
+	}
+	data := strings.Join(outlineExtent, ",")
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
+	chunk, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	padLen := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	iv := make([]byte, blowfish.BlockSize)
-	rand.Read(iv)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
-	cipherOut = append(iv, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	detail := make([]byte, des.BlockSize)
+	rand.Read(detail)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(chunk, detail).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(detail, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerPrioritizeRosters(r gin.IRouter) {
+	r.Group("/rosters").POST("/prioritize", PrioritizeRosters)
 }

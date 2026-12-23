@@ -1,4 +1,4 @@
-# BenchProctor Apps 2026.12.15 -- applications (curated tier)
+# BenchProctor Apps 2026.12.23 -- applications (curated tier)
 
 Service graphs in this bundle include express-django, express_ts-flask, express_ts-httplib, fastapi-spring, jakarta-nestjs, nestjs-spring.
 
@@ -11,7 +11,7 @@ with a primary flow, additional vulnerable flows and benign controls.
 The build files and container images identify the API generation of each
 service. Each graph has two answer keys.
 
-- `<graph>/expectedresults-2026.12.15.csv` -- one row per flow and one per front door, columns
+- `<graph>/expectedresults-2026.12.23.csv` -- one row per flow and one per front door, columns
   `key,category,vulnerable,cwe,kind,truth,app_id,archetype,service,file,line,line_end`.
   For a flow, `kind` is `primary`, `planted` or `benign` and `truth` is
   `UNSANITIZED`, `SANITIZED_BROKEN` or `SANITIZED_EFFECTIVE`. For a front door,
@@ -19,7 +19,7 @@ service. Each graph has two answer keys.
   or `ENTRY_CONTROLLED`. `file` is relative to the graph root. `line` and
   `line_end` give the inclusive sink span. A front door repeats its one line
   in both columns. The full rule is in Scoring.md section 4.
-- `<graph>/expectedresults-chains-2026.12.15.csv` -- one row per chain edge per application, columns
+- `<graph>/expectedresults-chains-2026.12.23.csv` -- one row per chain edge per application, columns
   `app_id,archetype,edge_index,from_node,from_service,from_file,to_node,to_service,to_file,boundary,entry_service,entry_file,entry_cwe,entry_weakness_real,impact_cwe,chain_completes,planted_cwes`
   (`planted_cwes` joined with `;`; an application with no edge has one row with
   the edge columns empty).
@@ -38,7 +38,7 @@ Lines starting with `#` are comments in both files.
    to `--tool-sarif`. Use both keys from the scanned graph. Keep `scripts/shared/`
    beside the scorer. For example, run this from the repository root.
 
-       python scripts/score_apps.py --flows Benchmarks/applications/express-django/expectedresults-2026.12.15.csv --chains Benchmarks/applications/express-django/expectedresults-chains-2026.12.15.csv --tool-sarif your_results.sarif
+       python scripts/score_apps.py --flows Benchmarks/applications/express-django/expectedresults-2026.12.23.csv --chains Benchmarks/applications/express-django/expectedresults-chains-2026.12.23.csv --tool-sarif your_results.sarif
 
 Use `--accept-no-application-findings` only after confirming the tool covered
 the graph and reported findings exclusively outside its applications.

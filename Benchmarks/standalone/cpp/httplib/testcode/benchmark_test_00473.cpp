@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void restore_portfolios(const httplib::Request &req, httplib::Response &res)
+struct SplitShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SplitShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    char _dst[16];
-    size_t _n = user_input.size();
-    std::memcpy(_dst, user_input.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
 }

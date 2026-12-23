@@ -3,43 +3,22 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-type ReviewParcelsHandler struct{}
-
-func (ReviewParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data := hostValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func SuspendDiscounts(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("X-Forwarded-For")
+	recastPiece := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	data := strings.Map(recastPiece, page)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewParcels(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /parcels/review", ReviewParcelsHandler{})
+func registerSuspendDiscounts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /discounts/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendDiscounts(w, r) })
 }

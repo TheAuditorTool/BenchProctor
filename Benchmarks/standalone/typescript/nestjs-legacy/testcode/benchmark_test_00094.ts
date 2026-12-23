@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller()
 @UseFilters(FailureFilter)
-export class PinListingsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async pinListings(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class ShowTasksController {
+  @RequestMapping({ path: "tasks/show", method: RequestMethod.POST })
+  async showTasks(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    fs.writeFileSync("/var/uploads/" + data, "data");
+    const data = userInput != null ? userInput : '';
+    net.connect(80, new URL(String(data)).hostname);
     return { created: true };
   }
 }
-
-@Module({ controllers: [PinListingsController] })
-export class PinListingsModule {}

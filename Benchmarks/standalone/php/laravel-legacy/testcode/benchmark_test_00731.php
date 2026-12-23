@@ -3,14 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SuspendPeriodsController
+class RankPlansController
 {
-    public function suspendPeriods(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $remark = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $remark['value'];
+        $jwt = (string)$data;
+        $recordCard = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$cell] = explode('.', $jwt);
+        $title = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($cell));
+        $caption = new \Firebase\JWT\Key($recordCard, (string) ($title->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $caption);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

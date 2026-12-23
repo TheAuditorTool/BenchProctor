@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_contracts() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  coerced_float=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  xsltproc --param user "'$coerced_float'" /etc/app/user_lookup.xsl /var/data/users.xml
+archive_products() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-price_contracts "$@"
+archive_products "$@"

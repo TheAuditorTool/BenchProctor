@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RestoreMenus < Sinatra::Base
+class CancelJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +16,12 @@ class RestoreMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    processed = destinations.fetch(data.to_s, "/")
-    response.redirect(processed, 303)
+  post "/jobs/cancel" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |entry| entry.provided? && entry.basic? ? entry.username : "" }.to_s
+    column_unit = []
+    user_input.to_s.split(',', -1).each { |segment| column_unit << segment.strip }
+    data = column_unit.join(',')
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function closeAssets(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  eval(data);
+async function approvePartners(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const condenseLeaf = (remark) => String(remark).trim();
+  const data = condenseLeaf(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = closeAssets;
+module.exports = { approvePartners };

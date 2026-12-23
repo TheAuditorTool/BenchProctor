@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import yaml
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import os
+import hashlib
+import hmac
+import base64
 
 
 router = APIRouter()
 
 
-@router.post("/submit/{id:path}")
-async def submit_clinics(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(processed))
+@router.api_route("/assets/hold", methods=["POST"])
+async def hold_assets(request: Request):
+    title = request.headers.get('accept', '')
+    data = '{}'.format(title)
+    text_record = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not text_record:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, fragment = str(data).rpartition('.')
+    notice = base64.urlsafe_b64encode(hmac.new(text_record.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(fragment.encode(), notice):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}

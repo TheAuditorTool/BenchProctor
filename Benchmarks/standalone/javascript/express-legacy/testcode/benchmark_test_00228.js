@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function planInspections(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+async function suspendBenefits(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(heading))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", heading);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const paragraphBatch = parseFloat(String(data));
+  console.info("user action: " + String(paragraphBatch));
   res.json({ done: true });
 }
 
-module.exports = planInspections;
+module.exports = { suspendBenefits };

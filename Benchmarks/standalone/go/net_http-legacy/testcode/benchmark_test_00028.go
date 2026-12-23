@@ -2,34 +2,22 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockCategories(w http.ResponseWriter, r *http.Request) {
+func RateDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(multipartValue)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	portion := r.URL.Query().Get("view")
+	if portion == "" {
+		portion = "summary"
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-view", Value: portion, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	hostValue := r.Host
+	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
+	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <cstdlib>
+#include <limits>
 
-void suspend_plans(int, char **)
+void finalize_patients(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    std::memset(_p, 0, _n + 1);
-    delete[] _p;
+    data.reserve(user_input.size());
+    for (char fragment : user_input) { if (fragment == '\0') break; data.push_back(fragment); }
+    const int _unit_cents = 1999;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _qty = static_cast<int>(_parsed);
+    int _total = _qty * _unit_cents;
+    std::cout << "total=" << _total << std::endl;
 }

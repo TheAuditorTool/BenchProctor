@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import request, jsonify
-from pydantic import create_model
+import yaml
+from flask import Blueprint, request, jsonify
 
 
-def show_prescriptions():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    subprocess.run(['echo', data], shell=False)
+bp = Blueprint("finalize_itineraries", __name__)
+
+
+@bp.post("/itineraries/finalize")
+def finalize_itineraries():
+    part = request.headers.get('Accept', '')
+    data = '{}'.format(part)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return jsonify({"result": "success"})

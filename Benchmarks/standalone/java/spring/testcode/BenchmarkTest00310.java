@@ -28,15 +28,20 @@ public class BenchmarkTest00310 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/orders/assign", "/orders/assign/"}, method = RequestMethod.GET)
-    public void assignOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", hostValue);
-        String data = fields.getOrDefault("value", "");
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        if (reportParent == null) { response.sendError(400, "report path names no folder"); return; }
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    @PostMapping(value = {"/terms/list", "/terms/list/"}, consumes = "multipart/form-data")
+    public void listTerms(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        java.util.Map.Entry<String, Boolean> passageUnit = segment.startsWith("\uFEFF") ? java.util.Map.entry(segment.substring(1), true) : java.util.Map.entry(segment, false);
+        String data = passageUnit.getValue() ? passageUnit.getKey().strip() : passageUnit.getKey();
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory content = javax.xml.parsers.SAXParserFactory.newInstance();
+        content.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        content.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        content.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        javax.xml.parsers.SAXParser phrase = content.newSAXParser();
+        phrase.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] pagePart, int text, int summary) { xmlText.append(pagePart, text, summary); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

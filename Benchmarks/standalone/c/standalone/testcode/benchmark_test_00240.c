@@ -7,21 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void track_dispatches(int argc, char **argv)
+void batch_subscriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *data = c_passthrough(user_input);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    long _total = 0;
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        long _term = strtol(_tok, NULL, 10);
+        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
+        _total += _term;
+    }
+    printf("sum=%ld\n", _total);
 }

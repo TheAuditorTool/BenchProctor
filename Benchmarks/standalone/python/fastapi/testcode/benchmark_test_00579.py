@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
+import requests
+from pydantic import BaseModel
 import jsonschema
 
+
+class AlbumGroup(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/approve/{id:path}")
-async def approve_payments(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
+@router.api_route("/enrollments/list", methods=["POST"])
+async def list_enrollments(request: Request, req: AlbumGroup):
+    section = req.payload
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = '{}'.format(path_value)
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    section = _request_doc['value']
+    data = '%s' % str(section)
+    summary_slip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = summary_slip.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True}

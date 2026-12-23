@@ -3,23 +3,32 @@ package testcode
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-type RankBalancesHandler struct{}
-
-func (RankBalancesHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedIP)
-	data := draftBuf.String()
-	sum := blake2b.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ConfirmBids(c *gin.Context) {
+	row := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(row)
+	data, _ := url.QueryUnescape(row)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	captionCard, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	section := aes.BlockSize - len(data)%aes.BlockSize
+	page := append([]byte(data), bytes.Repeat([]byte{byte(section)}, section)...)
+	cipherOut := make([]byte, len(page))
+	for content := 0; content < len(page); content += aes.BlockSize {
+		captionCard.Encrypt(cipherOut[content:content+aes.BlockSize], page[content:content+aes.BlockSize])
+	}
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

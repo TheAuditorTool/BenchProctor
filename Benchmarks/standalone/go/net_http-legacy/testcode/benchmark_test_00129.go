@@ -2,41 +2,35 @@
 package testcode
 
 import (
+	"encoding/base64"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ActivatePositions(w http.ResponseWriter, r *http.Request) {
+func SplitMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, tagHeader)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	tile, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	noteLot := tile.Value
+	_ = (&yaml.Node{}).Encode(noteLot)
+	clause, _ := base64.StdEncoding.DecodeString(noteLot)
+	data := string(clause)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func registerSplitMenus(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/menus/split", func(w http.ResponseWriter, r *http.Request) { SplitMenus(w, r) })
 }

@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_partners() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input:-default}"
-  printf '%s' "$data" | cksum
+pin_suppliers() {
+  user_input="$HTTP_REFERER"
+  if caption=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$caption"
+  else
+    data="${user_input}"
+  fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-merge_partners "$@"
+pin_suppliers "$@"

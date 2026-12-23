@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
 import json
-from pydantic import create_model
+import re
+from app_runtime import db_conn
 
 
-def list_coupons(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
-    name = profile['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
+class ApproveArticles(View):
+    def post(self, request):
+        tile = json.loads(request.body or b'{}').get('payload', '')
+        data = '{}'.format(tile)
+        requested = request.GET.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+        return JsonResponse({"saved": True, "direction": requested})

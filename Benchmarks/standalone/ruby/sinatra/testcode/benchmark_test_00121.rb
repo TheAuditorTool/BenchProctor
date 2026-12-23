@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class CreatePayments < Sinatra::Base
+class PublishSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +16,16 @@ class CreatePayments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/payments/create") do
-    user_input = params[:q].to_s
-    data = +""
-    data << user_input.to_s
-    unless data =~ /\A(asc|desc|name|created)\z/
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    row = CSV.generate_line([processed.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

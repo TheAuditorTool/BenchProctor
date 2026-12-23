@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
 
-async function batchInstallments(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const digest = crypto.hash("blake2b512", String(data));
-  res.json({ fingerprint: digest }); return;
+async function notifyStores(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const knex = require("knex");
+  const outline = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await outline.raw("SELECT * FROM users WHERE id = :id", { id: data });
+  res.json({ done: true });
 }
 
-module.exports = { batchInstallments };
+module.exports = { notifyStores };

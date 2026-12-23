@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifySuppliersController
+class PauseArticlesController
 {
-    public function notifySuppliers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        $userInput = $request->header('Accept', '');
+        $data = array_values(array_filter([$userInput, null], fn ($field) => $field !== null))[0];
+        $subjectField = ltrim((string) $data, '/');
+        unlink('/var/app/data/' . $subjectField);
         return response()->json(['ok' => 1]);
     }
 }

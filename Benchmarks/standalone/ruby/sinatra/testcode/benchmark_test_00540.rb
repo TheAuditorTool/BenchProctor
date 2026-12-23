@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreWishlists < Sinatra::Base
-  enable :sessions
+class ApproveBudgets < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +17,16 @@ class RestoreWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/restore" do
-    user_input = request.body.read
+  post Mustermann.new("/budgets/approve") do
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    documents = DB[:documents].where(id: user_input.to_i)
-    archived = documents.update(owner: "archive")
+    sentence = -> { user_input.to_s.strip }
+    data = sentence.call
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    extent_leaf = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    sample = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    logger.info("Action: " + sample)
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ status: "ok", expanded: extent_leaf })
   end
 end

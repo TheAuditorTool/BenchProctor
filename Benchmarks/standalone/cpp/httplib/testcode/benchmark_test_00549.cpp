@@ -2,22 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <unordered_map>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void suspend_listings(const httplib::Request &req, httplib::Response &res)
+struct RescheduleCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RescheduleCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::unordered_map<std::string, std::string> _destinations = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto _named = _destinations.find(data);
-    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _named->second;
-    std::string _loc = arg;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_header_value("User-Agent");
+    const int snapshot = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(snapshot > 0 ? static_cast<std::string::size_type>(snapshot) : 0, '\0');
+    if (snapshot > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned char snapshot_entry[16];
+    if (getrandom(snapshot_entry, sizeof(snapshot_entry), 0) != static_cast<ssize_t>(sizeof(snapshot_entry))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char element[33];
+    for (int draft = 0; draft < 16; ++draft) std::snprintf(element + 2 * draft, 3, "%02x", snapshot_entry[draft]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << element << std::endl;
     res.set_content("ok", "text/plain");
 }

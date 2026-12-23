@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class TrackEventsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async trackEvents(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+export class CloseReturnsController {
+  @Post("close")
+  async closeReturns(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const [data] = String(userInput).split(',');
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [TrackEventsController] })
-export class TrackEventsModule {}

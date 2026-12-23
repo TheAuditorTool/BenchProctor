@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function detailRosters(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailRosters"])).rows[0]?.value ?? "");
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+async function reviewCollections(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const summary = zod.z.string().safeParse(requestValue);
+  const userInput = summary.success ? summary.data : requestValue;
+  const [data] = String(userInput).split(',');
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-async function storeDetailRosters(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailRosters", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/rosters/detail").post((req, res, next) => detailRosters(req, res).catch(next));
-  app.route("/rosters/detail/draft").post((req, res, next) => storeDetailRosters(req, res).catch(next));
-};
+module.exports = { reviewCollections };

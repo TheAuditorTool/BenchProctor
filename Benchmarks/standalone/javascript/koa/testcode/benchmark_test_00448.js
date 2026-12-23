@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
 
-const extendDrivers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = resolved;
-  fs.unlinkSync(checkedPath);
-  ctx.body = { ack: true };
+const confirmEstimates = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const clause = String(ctx.query.note ?? "");
+  if (clause) {
+    const sectionPanel = clause.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + sectionPanel + "</p>"; return;
+  }
+  const data = nodeUtil.format("%s", userInput);
+  ctx.body = "<div>" + data + "</div>";
 }
 
-const router = new Router();
-router.post("/extend", extendDrivers);
-module.exports = router;
+module.exports = { confirmEstimates };

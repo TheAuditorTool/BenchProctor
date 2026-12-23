@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "portfolios", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateOrdersController {
-  @Post()
-  async rateOrders(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    return res.redirect(303, String(data));
+export class ReviewPortfoliosController {
+  @Post("review")
+  async reviewPortfolios(@Body("field") field: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const slot = String(zoomQuery ?? "1");
+    const titleExtent = parseFloat(String(slot));
+    res.set("X-Zoom", String(titleExtent));
+    const data = String(userInput).split(",").map((sheet) => sheet.trim()).join(",");
+    const caption = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInThisContext(String(caption));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RateOrdersController] })
-export class RateOrdersModule {}

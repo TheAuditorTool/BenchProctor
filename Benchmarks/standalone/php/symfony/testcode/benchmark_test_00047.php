@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ScheduleLeadsController
+#[Route(name: 'rosters_', path: '/rosters')]
+class SplitRostersController
 {
-    public function scheduleLeads(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitRosters(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$processed . "\n");
-        $status = pclose($shell);
-        return new JsonResponse(['exit_status' => $status], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $data = "{$userInput}";
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $section = $catalog->getElementById((string)$data);
+        $sectionCard = (int) $section->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $sectionCard], 200);
     }
 }

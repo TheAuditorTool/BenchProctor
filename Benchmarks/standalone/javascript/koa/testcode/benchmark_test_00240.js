@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-const createLeases = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  ctx.body = { total }; return;
+const reserveTours = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const title = String(ctx.query.audience ?? "all");
+  const fragmentPart = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(title);
+  if (!fragmentPart.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const part = fragmentPart.data;
+  ctx.set("X-Audience", part);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { createLeases };
+module.exports = { reserveTours };

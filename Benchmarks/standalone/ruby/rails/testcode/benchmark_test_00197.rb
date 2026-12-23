@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class SummarizeAddressesController < ApplicationController
+class CancelAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,18 @@ class SummarizeAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_addresses
-    user_input = request.host.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
-    render json: { status: "ok" }
+  def cancel_addresses
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Warehouse-Order"] || "site").to_s
+    piece = ActiveRecord::Base.lease_connection.select_all("SELECT * FROM warehouses ORDER BY " + ActiveRecord::Base.lease_connection.quote_column_name(peer_field_value)).to_a
+    session[:last_warehouses] = piece.size
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    posting_strip = User.where("name = '#{data}'").to_a
+    render json: { matches: posting_strip.size }
   end
 end

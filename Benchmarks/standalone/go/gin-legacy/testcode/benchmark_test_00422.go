@@ -2,28 +2,27 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"net/http"
+	"encoding/json"
+	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-type CancelSeasonsHandler struct{}
+type SummarizeChannelsHandler struct{}
 
-func (CancelSeasonsHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, originValue)
-	contentSum := blake2b.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func (SummarizeChannelsHandler) handle(c *gin.Context) {
+	var cell struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&cell)
+	captionColumn := cell.Variables["input"]
+	_ = (&yaml.Node{}).Encode(captionColumn)
+	var quote strings.Builder
+	fmt.Fprintf(&quote, "%s", captionColumn)
+	data := quote.String()
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
 const fs = require("fs");
+const Router = require("@koa/router");
 
-const publishInstallments = async (ctx) => {
+const archiveDeliveries = async (ctx) => {
   const userInput = ctx.request.headers["user-agent"] || "";
-  const recordId = Number.parseInt(String(userInput), 10);
-  const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
-  if (!owned) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const [data] = String(userInput).split(',');
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  ctx.body = { ack: true };
 }
 
-module.exports = publishInstallments;
+const router = new Router();
+router.post("/archive", archiveDeliveries);
+module.exports = router;

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
-export const finalizeTickets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+const archiveInvoices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const extent = String(userInput).split(',').filter((phraseLot) => phraseLot.length > 0);
+  const data = extent.join(' ');
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
   res.json({ accepted: true });
 }
+
+export default archiveInvoices;

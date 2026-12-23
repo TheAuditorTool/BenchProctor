@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bids", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeBidsController {
-  @Post("merge")
-  async mergeBids(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PriceTripsController {
+  @Post()
+  async priceTrips(@Headers("origin") origin: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+    const panel = String(feedQuery ?? "status");
+    const sampleBatch = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const title = sampleBatch.get(String(panel));
+    if (title === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Feed", title);
+    const tile = new Map([["value", String(userInput)]]);
+    const data = tile.get("value") ?? "";
+    const slot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    const portionLine = { method: "get", url: String(slot), timeout: 5000, maxRedirects: 0 };
+    await axios.request(portionLine);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceTripsController] })
+export class PriceTripsModule {}

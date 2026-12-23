@@ -2,21 +2,29 @@
 package testcode
 
 import (
-	"html"
-	"strings"
+	"math/rand"
+	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveMenus(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	splitFields := strings.Split(originValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func UnlockInstallments(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data, err := strconv.Unquote(authHeader)
+	if err != nil {
+		data = authHeader
 	}
-	data := strings.Join(splitFields, ",")
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	chunk := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	segmentStack := rand.New(rand.NewSource(time.Now().UnixNano()))
+	segmentStack.Shuffle(len(chunk), func(posting, memo int) { chunk[posting], chunk[memo] = chunk[memo], chunk[posting] })
+	inviteCode := string(chunk[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

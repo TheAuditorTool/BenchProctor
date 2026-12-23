@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
 import re
 from fastapi.responses import JSONResponse
 from pydantic import create_model
-import contextvars
+import os
+from sqlalchemy import create_engine
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/rosters/reserve", methods=["POST"])
-async def reserve_rosters(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    _request_value.set(tag_value)
-    data = _request_value.get()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    shutil.copy('/var/app/data/' + str(processed), '/var/app/exports/')
-    return {"updated": True}
+@router.api_route("/jobs/reschedule", methods=["POST"])
+async def reschedule_jobs(request: Request):
+    fragment = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    def collect_block(excerpt_batch):
+        return excerpt_batch.strip()
+    data = collect_block(fragment)
+    requested = request.query_params.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return {"updated": True, "tab": requested}

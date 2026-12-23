@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/sha.h>
 
-void hold_milestones(int, char **)
+static std::string prepare_unit(const std::string &quote) { std::string::size_type topic_strip = quote.find_first_not_of(" \t\r\n"); return topic_strip == std::string::npos ? quote : quote.substr(topic_strip); }
+
+void reserve_orders(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,8 +18,15 @@ void hold_milestones(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(data.data()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data = prepare_unit(user_input);
+    std::string sample;
+    for (char _c : data) {
+        if (_c == '&') sample += "&amp;";
+        else if (_c == '<') sample += "&lt;";
+        else if (_c == '>') sample += "&gt;";
+        else sample.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + sample + "\">" + sample + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
 }

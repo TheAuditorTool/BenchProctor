@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
 import * as vm from "node:vm";
-import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const reopenRentals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInThisContext(String(processed));
+export const pauseTransfers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const column = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", column);
+  const sentenceRow = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sentenceRow;
+  vm.runInThisContext(String(data));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reopen", (req: Request, res: Response, next: NextFunction): void => { reopenRentals(req, res).catch(next); });
-export default router;

@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from flask import jsonify
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class CreateTimesheets(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        data = ' '.join(str(path_value).split())
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        iv = os.urandom(8)
-        ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
-        return jsonify({'length': len(ciphertext)}), 200
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("pause_batches", __name__)
+
+
+@bp.post("/pause", endpoint="batches_pause")
+def pause_batches():
+    heading = (request.headers.getlist('X-Tag') or [''])[0]
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    form = FormData(payload=heading)
+    data = form.payload
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

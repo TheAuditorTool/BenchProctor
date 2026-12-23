@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <functional>
+#include <climits>
 #include "httplib.h"
 
-struct ListContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct LogbookGroup { virtual std::string convert_piece() const = 0; virtual ~LogbookGroup() = default; };
+struct ChronicleRow : LogbookGroup { std::string excerpt; explicit ChronicleRow(const std::string &remark_part) : excerpt(remark_part) {} std::string convert_piece() const override { return excerpt; } };
 
-void ListContractsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pin_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string user_input = req.form.get_file("file").filename;
+    ChronicleRow outline(user_input);
+    const LogbookGroup &block = outline;
+    std::string data = block.convert_piece();
+    std::string notice = std::string("/var/app/data/") + data;
+    char chunk_block[PATH_MAX];
+    if (!realpath(notice.c_str(), chunk_block)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (std::string(chunk_block).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string clause = chunk_block;
+    if (FILE *caption = std::fopen(clause.c_str(), "w")) std::fclose(caption);
     res.set_content("ok", "text/plain");
 }

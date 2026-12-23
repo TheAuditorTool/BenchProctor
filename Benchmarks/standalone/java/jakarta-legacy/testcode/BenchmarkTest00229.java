@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,9 +12,15 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/expenses")
+@Path("/parcels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00229 {
+    private static class VolumePart {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumePart() {}
+        public VolumePart(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,20 +41,28 @@ public class BenchmarkTest00229 {
         }
     }
 
-    @GET
-    @Path("/create")
+    @POST
+    @Path("/reconcile")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createExpenses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] gcmNonce = new byte[12]; new java.security.SecureRandom().nextBytes(gcmNonce);
-        org.bouncycastle.crypto.modes.GCMModeCipher blockMode = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, gcmNonce));
-        byte[] plain = uaValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += blockMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sealedLen)));
+    public Response reconcileParcels(@Valid VolumePart req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.io.StringWriter portionLine = new java.io.StringWriter();
+        new java.io.PrintWriter(portionLine).printf("%s", memo);
+        String data = portionLine.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        class FolioSlip {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String sideValue;
+            FolioSlip(String sideValue) { this.sideValue = sideValue; }
+        }
+        javax.validation.Validator subject = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!subject.validate(new FolioSlip(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Format", sideRequested);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

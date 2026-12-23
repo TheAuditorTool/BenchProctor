@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "open-uri"
+require "net/http"
 
-class FinalizeContractsController < ApplicationController
+class SubmitTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,20 @@ class FinalizeContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_contracts
-    user_input = request.headers["Accept"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    unless user_input =~ /\A[a-zA-Z0-9_.%]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = user_input
-    pid = Process.spawn("ping -c 1 -- " + processed)
-    _, status = Process.wait2(pid)
-    render json: { exit_status: status.exitstatus }
+  def submit_timesheets
+    user_input = request.query_parameters[:q].to_s
+    cell = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = cell["value"]
+    peer_field_value = (request.query_parameters[:label] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_label] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_path = "/etc/app/tls/certs"
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { status: status }
   end
 end

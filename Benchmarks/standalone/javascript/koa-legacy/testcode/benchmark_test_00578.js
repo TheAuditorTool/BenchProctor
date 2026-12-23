@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const scheduleDepartments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  ctx.body = { ack: true };
+const cancelLocations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const note = zod.z.string().safeParse(requestValue);
+  const userInput = note.success ? note.data : requestValue;
+  const clauseField = [];
+  const presentBlock = (block) => { clauseField.push(block); };
+  String(userInput).split("\n").forEach(presentBlock);
+  const data = clauseField.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
 const router = new Router();
-router.post("/departments/schedule", scheduleDepartments);
+router.post("/locations/cancel", cancelLocations);
 module.exports = router;

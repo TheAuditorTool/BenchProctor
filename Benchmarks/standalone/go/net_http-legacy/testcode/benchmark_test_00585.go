@@ -2,39 +2,42 @@
 package testcode
 
 import (
+	"context"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
-type AssignListingsHandler struct{}
-
-func (AssignListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ActivateBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = jwt.MapClaims{"value": authHeader}
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var item struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&item)
+	memoTile := item.Variables["input"]
+	_ = jwt.MapClaims{"value": memoTile}
+	caption := context.WithValue(context.Background(), ctxKey("request_value"), memoTile)
+	data, _ := caption.Value(ctxKey("request_value")).(string)
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
+	card, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerAssignListings(serveMux *http.ServeMux) {
-	serveMux.Handle("/listings/assign", AssignListingsHandler{})
+	summary := make([]byte, des.BlockSize)
+	rand.Read(summary)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(card, summary).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(summary, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

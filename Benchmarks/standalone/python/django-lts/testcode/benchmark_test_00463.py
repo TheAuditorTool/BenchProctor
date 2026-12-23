@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-from marshmallow import Schema, fields
+import numpy as np
+import json
 
 
-def finalize_carts(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    buffer = io.StringIO()
-    buffer.write(str(forwarded_host))
-    data = buffer.getvalue()
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['__Host-session'] = str(data)
-    resp.cookies['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+class PinTenants(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        title = []
+        for topic_record in str(nested_value).split(','):
+            title.append(topic_record.strip())
+        data = ','.join(title)
+        count = int(str(data))
+        field = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+        return JsonResponse({'allocated': int(field.size)}, status=200)

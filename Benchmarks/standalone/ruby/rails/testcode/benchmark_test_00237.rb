@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class SubmitCarriersController < ApplicationController
+class PlanWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +11,17 @@ class SubmitCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_carriers
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    if !match.nil?
-      domain = match[:domain].downcase
-      render json: { domain: domain }
-    else
-      render json: { error: "not found" }, status: 404
+  def plan_workorders
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    card = ->(part_strip) { part_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = card.call(user_input)
+    unless data =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,24 +28,20 @@ public class BenchmarkTest00375 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {
-        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @PostMapping(value = {"/quotes/show", "/quotes/show/"}, consumes = "multipart/form-data")
-    public void showQuotes(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        FormData payload = new FormData(uploadContent);
-        String data = payload.payload();
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+    @GetMapping({"/proposals/assign", "/proposals/assign/"})
+    public void assignProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String portionLeaf = detail.indexOf(':') >= 0 ? detail.substring(0, detail.indexOf(':')) : detail;
+        new org.yaml.snakeyaml.Yaml().dump(portionLeaf);
+        String data = java.util.Optional.ofNullable(portionLeaf).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> portionLeaf);
+        java.nio.file.Path caption = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path passage = caption.resolve(data).normalize();
+        if (!passage.startsWith(caption)) { response.sendError(403); return; }
+        String topicRecord = passage.toString();
+        org.springframework.core.io.Resource item = new org.springframework.core.io.FileSystemResource(topicRecord);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream entry = item.getInputStream()) {
+            entry.transferTo(response.getOutputStream());
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
+import * as http from "http";
+import * as joi from "joi";
 
-const pauseWishlists = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const reconcileBadges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk: string[] = [];
+  chunk.push(String(userInput));
+  const data = chunk.join("");
+  const sampleRecord = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  http.get(sampleRecord);
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/pause", (req: Request, res: Response, next: NextFunction): void => { pauseWishlists(req, res).catch(next); });
-export default router;

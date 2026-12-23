@@ -2,28 +2,33 @@
 package testcode
 
 import (
+	"html"
+	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RatePledges(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(originValue)
-	data := strings.TrimFunc(originValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func ScheduleTenants(c *gin.Context) {
+	posting := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": posting})
+	contentPage := strings.Split(posting, ",")
+	data := strings.Join(contentPage, " ")
+	element := c.GetHeader("X-Canonical")
+	if element == "" {
+		element = "/orders"
+	}
+	if !strings.HasPrefix(element, "/") || strings.HasPrefix(element, "//") || strings.ContainsRune(element, '\\') || strings.IndexFunc(element, func(topic rune) bool { return topic <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerRatePledges(r gin.IRouter) {
-	r.Group("/pledges").POST("/rate", RatePledges)
+	log.Printf("request canonical=%s", element)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(panel rune) bool { return panel <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

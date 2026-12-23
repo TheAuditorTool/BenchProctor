@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from sqlalchemy import text
-import jsonschema
 import os
-from sqlalchemy import create_engine
+from flask import jsonify
+import hashlib
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-def rank_warranties():
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = bytes.fromhex(cookie_value).decode('utf-8', 'ignore')
-    with _engine.connect() as conn:
-        row = conn.scalar(text('SELECT * FROM users WHERE id = :id').bindparams(id=data))
-    return jsonify({'found': row is not None}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/warranties/rank", view_func=rank_warranties, methods=["POST"])
+def reassign_quotes(path_param):
+    block = path_param
+    parts = []
+    for token in str(block).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

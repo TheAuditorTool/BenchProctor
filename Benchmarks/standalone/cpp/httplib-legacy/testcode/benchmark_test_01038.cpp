@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-void activate_quotes(const httplib::Request &req, httplib::Response &res)
+void reserve_events(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("lang");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
     std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::map<std::string, std::string> piece = {{"value", user_input}};
+    const std::map<std::string, std::string> title_leaf = {{"value", ""}, {"mode", "plain"}};
+    piece.insert(title_leaf.begin(), title_leaf.end());
+    std::string data = piece["value"];
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
-}
-
-void register_activate_quotes(httplib::Server &svr)
-{
-    svr.Post("/quotes/activate", [](const httplib::Request &req, httplib::Response &res) { activate_quotes(req, res); });
 }

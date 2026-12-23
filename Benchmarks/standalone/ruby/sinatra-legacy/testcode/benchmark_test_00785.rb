@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class ReopenProposals < Sinatra::Base
+class PublishCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +18,24 @@ class ReopenProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/proposals/reopen" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/carts/publish/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    listing = user_input.split(',')
+    data = listing.join(' ')
+    listing_piece = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if listing_piece.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
       return
     end
-    processed = data
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
+    piece, _, passage = data.to_s.rpartition(".")
+    cell = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", listing_piece, piece))
+    unless !piece.empty? && passage.bytesize == cell.bytesize && OpenSSL.fixed_length_secure_compare(cell, passage)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
     end
+    JSON.parse(piece, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

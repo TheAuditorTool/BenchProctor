@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function holdReturns(req, res) {
-  const userInput = req.headers.host || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function activatePlans(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function deliverRow(portion) { return String(portion).normalize("NFC"); }
+  const data = deliverRow(userInput);
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = holdReturns;
+module.exports = { activatePlans };

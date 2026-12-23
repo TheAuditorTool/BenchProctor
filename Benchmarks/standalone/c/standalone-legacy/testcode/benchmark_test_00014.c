@@ -6,30 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
+#include <openssl/evp.h>
 
-void estimate_workorders(int argc, char **argv)
+void detail_credits(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data);
-    closelog();
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    EVP_MD_CTX *row = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int listing_slip = 0;
+    EVP_DigestInit_ex(row, EVP_sha3_256(), NULL);
+    EVP_DigestUpdate(row, data, strlen(data));
+    EVP_DigestFinal_ex(row, _digest, &listing_slip);
+    EVP_MD_CTX_free(row);
 }

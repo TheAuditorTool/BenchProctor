@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReopenLeadsController
+class TallyPayoutsController
 {
-    public function reopenLeads(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $account = \App\Models\User::find((int)$data);
-        $email = $account->getAttributeValue('email');
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $extent = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $extent);
+        $entryLot = new \Illuminate\Support\HtmlString((string)$data);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $entryLot]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -2,45 +2,31 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 )
 
-type ShowOrdersHandler struct{}
-
-func (ShowOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func PrioritizeTours(w http.ResponseWriter, r *http.Request) {
+	phrase := r.FormValue("field")
+	var sampleBatch strings.Builder
+	fmt.Fprintf(&sampleBatch, "%s", phrase)
+	data := sampleBatch.String()
+	column := r.URL.Query().Get("product")
+	if column == "" {
+		column = "Notebook"
 	}
-	data := strings.Map(toPlainSpace, headerValue)
-	urandom, err := os.Open("/dev/urandom")
-	if err != nil {
+	var segment int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", column).Scan(&segment)
+	w.Header().Set("X-Product-Count", strconv.FormatInt(segment, 10))
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer urandom.Close()
-	buf := make([]byte, 32)
-	if _, err := io.ReadFull(urandom, buf); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerShowOrders(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /orders/show", ShowOrdersHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

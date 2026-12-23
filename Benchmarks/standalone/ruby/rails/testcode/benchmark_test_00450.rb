@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class DetailTasksController < ApplicationController
+class PinTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,15 @@ class DetailTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_tasks
+  def pin_terms
     user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    render json: { name: doc.at_xpath("//name")&.text }
+    paragraph = user_input.to_s.split(',', -1)
+    field_record = []
+    field_record << paragraph.shift.strip until paragraph.empty?
+    data = field_record.join(',')
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

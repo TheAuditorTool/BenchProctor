@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+import io
+from pydantic import create_model
 
 
-def price_courses():
-    ua_value = request.headers.get('User-Agent', '')
-    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-    data = f'{ua_value!s}'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("detail_teams", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/courses/price", view_func=price_courses, methods=["POST"])
+@bp.post("/teams/detail")
+def detail_teams():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    passage = io.StringIO()
+    passage.write(str(nested_value))
+    data = passage.getvalue()
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(notice_batch) <= 32 for notice_batch in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return '', 302, {'Location': str(data)}

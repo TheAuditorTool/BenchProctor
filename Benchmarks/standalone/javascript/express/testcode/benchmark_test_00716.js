@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const https = require("https");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function reserveClinics(req, res) {
+async function summarizeSuppliers(req, res) {
   const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  fs.writeFileSync("/var/uploads/" + data, "data");
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ done: true });
 }
 
-module.exports = { reserveClinics };
+module.exports = { summarizeSuppliers };

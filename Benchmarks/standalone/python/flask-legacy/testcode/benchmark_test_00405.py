@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
+from Crypto.Hash import SHA256
 from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+import functools
+from pydantic import create_model
 
 
-bp = Blueprint("list_shifts", __name__)
+bp = Blueprint("notify_bids", __name__)
 
 
-@bp.post("/list", endpoint="shifts_list")
-def list_shifts():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '{}'.format(ua_value)
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/notify", endpoint="bids_notify")
+def notify_bids():
+    heading = request.args.get('id', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    item_block = functools.partial(''.join, [str(heading)])
+    data = item_block()
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

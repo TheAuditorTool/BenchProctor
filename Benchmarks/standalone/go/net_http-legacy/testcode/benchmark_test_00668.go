@@ -2,38 +2,55 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RestorePledges(w http.ResponseWriter, r *http.Request) {
+func LockJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	excerpt, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := fmt.Sprintf("%.65536s", nestedValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	noteTile := string(excerpt)
+	_ = (&yaml.Node{}).Encode(noteTile)
+	data := strings.ReplaceAll(noteTile, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + processed + ",active\r\n")
+	caption, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	card, err := cipher.NewGCM(caption)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sealed) < card.NonceSize() {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut, err := card.Open(nil, sealed[:card.NonceSize()], sealed[card.NonceSize():], nil)
+	if err != nil {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

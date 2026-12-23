@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as zod from "zod";
+import axios from "axios";
 
-export const detailCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+export const rankCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunk = String(req.query.chapter ?? "intro");
+  const snapshotUnit = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(chunk));
+  res.set("X-Chapter", snapshotUnit);
+  function settleRow(summary: string): string { return summary.normalize("NFC"); }
+  const data: string = settleRow(userInput);
+  const notice = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const item = notice.get(String(data));
+  if (item === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  await axios.create({ baseURL: String(item), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  res.json({ accepted: true });
 }

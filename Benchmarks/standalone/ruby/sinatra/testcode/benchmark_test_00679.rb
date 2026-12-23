@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
 
-class PublishPackages < Sinatra::Base
+class HoldBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,25 +17,19 @@ class PublishPackages < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    key_id = File.basename(JSON.parse(payload)["kid"].to_s)
-    key_file = File.join("/etc/app/keys", key_id + ".pub")
-    unless !key_id.empty? && File.file?(key_file)
-      halt 403, JSON.generate({ error: "invalid signature" })
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    partner_key = OpenSSL::PKey.read(File.read(key_file))
-    unless partner_key.verify("SHA256", signature, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    order = JSON.parse(payload)
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ status: "ok" })
   end
 end

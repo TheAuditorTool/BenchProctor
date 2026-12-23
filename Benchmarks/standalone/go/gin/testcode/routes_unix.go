@@ -9,11 +9,11 @@ import (
 )
 
 func RegisterUnixRoutes(r *gin.Engine) {
-	registerBatchCoupons(r)
-	r.Handle(http.MethodPost, "/tenants/plan", gin.HandlerFunc(PlanTenants))
-	r.Handle(http.MethodPost, "/tenants/plan/draft", gin.HandlerFunc(StorePlanTenants))
-	r.Match([]string{http.MethodPost}, "/credits/duplicate", DuplicateCreditsHandler{}.handle)
-	r.Match([]string{http.MethodPost}, "/payouts/list", ListPayoutsHandler{}.handle)
-	registerReconcileLocations(r)
-	registerSplitDispatches(r)
+	partnersGroup := r.Group("/partners")
+	r.Match([]string{http.MethodPost}, "/proposals/assign", AssignProposalsHandler{}.handle)
+	partnersGroup.POST("/unlock", UnlockPartners)
+	r.Match([]string{http.MethodPost}, "/deposits/finalize", FinalizeDepositsHandler{}.handle)
+	r.POST("/departments/confirm", ConfirmDepartments)
+	r.Handle(http.MethodPost, "/lessons/unlock", gin.HandlerFunc(UnlockLessons))
+	r.Match([]string{http.MethodPost}, "/workorders/pause", PauseWorkordersHandler{}.handle)
 }

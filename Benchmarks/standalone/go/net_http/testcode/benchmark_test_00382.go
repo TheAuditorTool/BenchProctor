@@ -2,35 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PinDepartments(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data := fmt.Sprintf("%.65536s", authHeader)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func AssignPlans(w http.ResponseWriter, r *http.Request) {
+	_, cell, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	tileField := cell.Filename
+	_ = validator.New().Var(tileField, "omitempty")
+	var data string
+	if tileField != "" {
+		data = tileField
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerPinDepartments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /departments/pin", func(w http.ResponseWriter, r *http.Request) { PinDepartments(w, r) })
+func registerAssignPlans(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /plans/assign", func(w http.ResponseWriter, r *http.Request) { AssignPlans(w, r) })
 }

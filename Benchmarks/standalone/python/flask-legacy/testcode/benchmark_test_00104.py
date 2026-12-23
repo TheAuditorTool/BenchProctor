@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
+from flask.views import MethodView
+import bcrypt
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def publish_bookings():
-    accept_value = request.headers.get('Accept', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    parts = str(accept_value).split(',')
-    data = ' '.join(parts)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+class ReserveVenues(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        data = str(auth_header).replace('\x00', '')
+        requested = request.args.get('recovery_code', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

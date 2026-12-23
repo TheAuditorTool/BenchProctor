@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <map>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-void estimate_tickets(const httplib::Request &req, httplib::Response &res)
+struct PinCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PinCouponsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    res.set_content(_pdf, "application/pdf");
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char phrase) { return phrase != ' ' && phrase != '\t'; }));
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string section_batch = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string chunk = std::string("getent passwd -- ") + section_batch;
+    const char *_sp_argv[] = { "sh", "-c", chunk.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    res.set_content("ok", "text/plain");
 }

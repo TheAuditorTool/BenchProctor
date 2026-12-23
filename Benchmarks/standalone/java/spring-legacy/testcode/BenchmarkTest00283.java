@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,14 +29,18 @@ public class BenchmarkTest00283 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/terms/cancel", method = RequestMethod.GET)
+    @RequestMapping(value = "/shifts/finalize", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void cancelTerms(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = java.util.stream.Stream.of(refererValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        byte[] contentFingerprint = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    public void finalizeShifts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.util.Map<String, String> phrasePiece = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        phrasePiece.putAll(java.util.Map.of("value", phrase));
+        String data = phrasePiece.get("value");
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

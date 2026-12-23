@@ -2,22 +2,22 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
-	"net/mail"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RescheduleTimesheets(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = (&yaml.Node{}).Encode(pathValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", pathValue)
-	data := relayBuilder.String()
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
+func SummarizeAccounts(c *gin.Context) {
+	remark := c.GetHeader("X-Forwarded-Host")
+	var outlineSheet bytes.Buffer
+	outlineSheet.WriteString(remark)
+	data := outlineSheet.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

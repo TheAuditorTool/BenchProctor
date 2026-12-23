@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "patients", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendPatientsController {
-  @Post("extend")
-  async extendPatients(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+export class PriceSuppliersController {
+  @Post()
+  async priceSuppliers(@Headers("authorization") basicAuth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const posting = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(posting))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", posting);
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const draftExtent = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + draftExtent + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
+
+@Module({ controllers: [PriceSuppliersController] })
+export class PriceSuppliersModule {}

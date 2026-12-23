@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/refunds/reconcile', methods: ['POST'])]
-class ReconcileRefundsController
+class SettleRatingsController
 {
-    public function __invoke(Request $request)
+    public function settleRatings(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $content = realpath('/var/app/data/' . $data);
+        if ($content === false || strpos($content, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        file_put_contents((string)$content, 'data');
+        return new JsonResponse(["committed" => true]);
     }
 }

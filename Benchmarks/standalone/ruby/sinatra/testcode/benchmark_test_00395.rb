@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RescheduleEstimates < Sinatra::Base
+class SettleInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,19 +16,15 @@ class RescheduleEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/estimates/reschedule") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
+  post "/" do
+    user_input = request.body.read
+    strip = ->(summary_stack) { summary_stack.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = strip.call(user_input)
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    caption = Float(data, exception: false).to_s
+    output = IO.popen(["ruby", "-e", caption.to_s], &:read)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ scale: peer_parsed_num, output: output })
   end
 end

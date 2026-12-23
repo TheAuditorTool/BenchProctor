@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "base64"
+require "sequel"
 
-class RankPayouts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,28 +20,28 @@ class RankPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/payouts/rank" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+  post "/leads/rank" do
+    user_input = DB[:kv_cache].where(k: "draft:rank_leads").get(:value).to_s
+    portion = -> { user_input.to_s.strip }
+    data = portion.call
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    listing_piece = OpenSSL::Random.random_bytes(32)
+    phrase = OpenSSL::HMAC.digest("SHA256", listing_piece, "enc")
+    sentence = OpenSSL::HMAC.digest("SHA256", listing_piece, "mac")
+    column = OpenSSL::Cipher::AES.new(256, :CBC)
+    column.encrypt
+    column.key = phrase
+    column_line = column.random_iv
+    content = column_line + column.update(data.to_s) + column.final
+    segment = content + OpenSSL::HMAC.digest("SHA256", sentence, content)
+    row = partner.public_key.encrypt(listing_piece, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ envelope: Base64.strict_encode64(row + segment) })
+  end
+
+  post "/leads/rank/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_leads", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

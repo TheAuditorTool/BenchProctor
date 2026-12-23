@@ -2,27 +2,32 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/json"
 	"net/http"
 	"strings"
-	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PricePackages(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	var fields []string
-	for _, field := range strings.Split(forwardedIP, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func ReserveRosters(c *gin.Context) {
+	phrase := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(phrase)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(phrase)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	data := strings.Join(fields, ",")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		c.String(http.StatusBadRequest, "shipping address missing")
+	}
 }

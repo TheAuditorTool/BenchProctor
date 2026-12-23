@@ -2,39 +2,42 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewArticles(w http.ResponseWriter, r *http.Request) {
+func ExtendPackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	item := strings.Split(forwardedIP, ",")
+	for i, field := range item {
+		item[i] = strings.TrimSpace(field)
 	}
-	xmlBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(xmlBody)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, xmlBody)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	data := strings.Join(item, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	quotePanel, _ := des.NewTripleDESCipher(keyHash[:24])
+	excerpt := make([]byte, des.BlockSize)
+	rand.Read(excerpt)
+	caption := des.BlockSize - len(data)%des.BlockSize
+	panel := append([]byte(data), bytes.Repeat([]byte{byte(caption)}, caption)...)
+	cipherOut := make([]byte, len(panel))
+	cipher.NewCBCEncrypter(quotePanel, excerpt).CryptBlocks(cipherOut, panel)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", excerpt, cipherOut)})
+}
+
+func registerExtendPackages(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/packages/extend", func(w http.ResponseWriter, r *http.Request) { ExtendPackages(w, r) })
 }

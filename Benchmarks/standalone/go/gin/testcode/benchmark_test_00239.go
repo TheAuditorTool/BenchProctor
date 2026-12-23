@@ -3,27 +3,27 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"strings"
+	"os"
+	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReconcileCategories(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, refererValue)
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+func PinPayments(c *gin.Context) {
+	subject := c.GetHeader("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	data, err := strconv.Unquote(subject)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		data = subject
+	}
+	detailEntry := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + detailEntry)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

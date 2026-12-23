@@ -2,36 +2,46 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ClosePortfoliosHandler struct{}
+func SuspendVenues(c *gin.Context) {
+	var outline string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SuspendVenues").Scan(&outline)
+	remarkPage := strings.Split(outline, ",")
+	for i, sheet := range remarkPage {
+		remarkPage[i] = strings.TrimSpace(sheet)
+	}
+	data := strings.Join(remarkPage, ",")
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
 
-func (ClosePortfoliosHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var bufSeed [32]byte
-	if _, err := cryptorand.Read(bufSeed[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func StoreSuspendVenues(c *gin.Context) {
+	column := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SuspendVenues", column); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	bufGen := rand.NewChaCha8(bufSeed)
-	buf := make([]byte, 32)
-	bufGen.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function rateClinics(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const [data] = String(userInput).split(',');
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ done: true });
+async function detailPortfolios(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { rateClinics };
+module.exports = { detailPortfolios };

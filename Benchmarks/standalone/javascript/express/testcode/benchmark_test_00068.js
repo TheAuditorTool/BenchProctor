@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
 
-async function reopenAccounts(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  eval(data);
-  res.json({ done: true });
+async function notifySubscriptions(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const summary = String(userInput);
+  const sheetPart = [];
+  let listing = 0;
+  while (listing < summary.length) { sheetPart.push(summary.slice(listing, listing + 4096)); listing += 4096; }
+  const data = sheetPart.join('');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { reopenAccounts };
+module.exports = { notifySubscriptions };

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const reviewVisits = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const finalizeClaims = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = block;
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = reviewVisits;
+const router = new Router();
+router.post("/claims/finalize", finalizeClaims);
+module.exports = router;

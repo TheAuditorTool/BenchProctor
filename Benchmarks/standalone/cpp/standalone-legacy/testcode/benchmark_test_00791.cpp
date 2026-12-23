@@ -2,14 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <stdexcept>
+#include <cstdlib>
+#include <cstring>
+#include <algorithm>
 
-void track_rewards(int argc, char **argv)
+void close_milestones(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_dst = new char[data.size() + 1];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
 }

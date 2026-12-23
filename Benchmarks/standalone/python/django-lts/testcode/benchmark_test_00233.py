@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
-from pydantic import create_model
+import secrets
+import json
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def detail_budgets(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    reader = make_reader(multipart_value)
-    data = reader()
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("budgets/detail", detail_budgets, name="budgets-detail"),
-]
+class FinalizeRewards(View):
+    def post(self, request):
+        title = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        _request_doc = {'value': title}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        title = _request_doc['value']
+        memo_row = {'value': '', 'mode': 'plain'} | {'value': title}
+        data = memo_row['value']
+        token = '%06d' % secrets.randbelow(1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

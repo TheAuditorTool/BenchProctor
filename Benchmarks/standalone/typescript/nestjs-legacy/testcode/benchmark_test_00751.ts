@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("contracts")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferContractsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async transferContracts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const recordCount = parseInt(String(data), 10);
-    if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
+export class PauseBatchesController {
+  @RequestMapping({ path: "batches/pause", method: RequestMethod.POST })
+  async pauseBatches(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const passage = parseFloat(String(data));
+    vm.runInNewContext(String(passage), { Math });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TransferContractsController] })
-export class TransferContractsModule {}

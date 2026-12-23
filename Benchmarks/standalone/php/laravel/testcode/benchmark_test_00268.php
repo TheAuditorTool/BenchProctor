@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class DetailInspectionsController
+class TallyMilestonesController
 {
-    public function detailInspections(Request $request)
+    public function tallyMilestones(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $records = (int) $data;
-        $frameBytes = $records * 16;
-        if (!is_int($frameBytes)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $frameBytes);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $entry = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        config(['tenant.display_name' => (string) $entry]);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -7,16 +7,16 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/claims/schedule', methods: ['POST'])]
-class ScheduleClaimsController
+#[Route(name: 'milestones_', path: '/milestones')]
+class FinalizeMilestonesController
 {
-    public function __invoke(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeMilestones(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $data = str_replace("\0", '', $userInput);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

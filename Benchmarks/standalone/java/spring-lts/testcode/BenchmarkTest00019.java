@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00019 {
     @InitBinder
@@ -28,17 +28,14 @@ public class BenchmarkTest00019 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/refunds/create", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void createRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(boundedVal).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @RequestMapping(path = {"/deliveries/submit", "/deliveries/submit/"}, method = RequestMethod.POST)
+    public void submitDeliveries(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = outline.replace("\u0000", "");
+        java.security.MessageDigest topicBatch = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream element = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), topicBatch);
+        element.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(topicBatch.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

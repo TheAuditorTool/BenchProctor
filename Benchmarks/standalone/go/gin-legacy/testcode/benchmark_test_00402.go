@@ -2,33 +2,60 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenTimesheets(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func PinSubscriptions(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planRoots := x509.NewCertPool()
+	phrase, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, listingStrip := range phrase {
+		if planCaPEM, err := ioutil.ReadFile(listingStrip); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := fmt.Sprintf("%.65536s", uploadName)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	topic := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(topic)
+	var data string
+	switch draft := strings.TrimSpace(topic); {
+	case draft == "":
+		data = ""
+	case len(draft) > 65536:
+		data = draft[:65536]
+	default:
+		data = draft
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

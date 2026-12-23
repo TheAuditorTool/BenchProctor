@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/invoices")
 @Validated
 public class BenchmarkTest00203 {
+    private static class RosterRecord {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RosterRecord() {}
+        public RosterRecord(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,17 +36,12 @@ public class BenchmarkTest00203 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/positions/reopen", "/positions/reopen/"})
-    public void reopenPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(hostValue);
-        String data = normalize(hostValue);
-        org.springframework.web.servlet.FlashMap accountFlash = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        accountFlash.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/duplicate", name = "invoices.duplicate")
+    public void duplicateInvoices(@Valid @RequestBody RosterRecord req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        response.setContentType("text/html;charset=UTF-8");
+        String snapshotLot = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(phrase) + "\">";
+        response.getWriter().print(snapshotLot);
     }
 }

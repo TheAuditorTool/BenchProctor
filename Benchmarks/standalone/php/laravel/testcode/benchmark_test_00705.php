@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ScheduleRegistrationsController
+class ShowVisitsController
 {
-    public function scheduleRegistrations(Request $request)
+    public function showVisits(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $text = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $portionSheet = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $text . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $text, $portionSheet);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

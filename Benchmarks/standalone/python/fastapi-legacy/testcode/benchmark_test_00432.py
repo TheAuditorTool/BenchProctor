@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-import jwt
+import json
+from pydantic import create_model
 
 
-async def transfer_positions(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '%s' % (auth_header,)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+async def archive_lessons(request: Request):
+    summary = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    data = ' '.join(str(summary).split())
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(notice_lot) <= 32 for notice_lot in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})
+
+
+router.add_api_route("/lessons/archive", archive_lessons, methods=["POST"])

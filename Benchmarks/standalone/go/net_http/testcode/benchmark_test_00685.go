@@ -2,33 +2,22 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockDepartments(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data, _ := strings.CutPrefix(authHeader, "\ufeff")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func ListPatients(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	topic := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := topic.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
-}
-
-func registerUnlockDepartments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /departments/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockDepartments(w, r) })
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

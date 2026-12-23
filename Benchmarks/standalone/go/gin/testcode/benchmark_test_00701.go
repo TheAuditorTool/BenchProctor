@@ -2,44 +2,41 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailPrices(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type ReopenPickupsHandler struct{}
+
+func (ReopenPickupsHandler) handle(c *gin.Context) {
+	view := c.GetHeader("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	subject := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !subject.MatchString(view) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-View", view)
+	segmentEntry := c.Param("id")
+	_ = (&yaml.Node{}).Encode(segmentEntry)
+	data, _ := url.QueryUnescape(segmentEntry)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	tokenParts := strings.SplitN(cookieValue, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	signingKey := os.Getenv("JWT_SIGNING_KEY")
-	if signingKey == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(signingKey))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	procState, err := proc.Wait()
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

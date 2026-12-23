@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import request, jsonify
+import ctypes
+import contextvars
 
 
-bp = Blueprint("resume_donations", __name__)
+manifesto_batch: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@bp.post("/donations/resume")
-def resume_donations():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    pending = list(str(xml_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return jsonify({"result": "success"})
+class PrioritizeCollections(MethodView):
+    def post(self):
+        fragment = request.get_data(as_text=True)
+        manifesto_batch.set(fragment)
+        data = manifesto_batch.get()
+        requested = int(str(data))
+        summary_piece = ctypes.c_int32(requested + 1).value
+        return jsonify({'wrapped': summary_piece}), 200

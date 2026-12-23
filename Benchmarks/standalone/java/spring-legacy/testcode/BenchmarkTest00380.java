@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00380 {
     @InitBinder
@@ -29,14 +29,16 @@ public class BenchmarkTest00380 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/confirm/{*pathId}", name = "orders.confirm")
-    public void confirmOrders(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = java.util.Optional.ofNullable(pathValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> pathValue);
-        java.nio.file.Path reportParent = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    @PostMapping(value = {"/programs/cancel", "/programs/cancel/"}, consumes = "multipart/form-data")
+    public void cancelPrograms(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = outline;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Date columnStrip = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (columnStrip != null) {
+            long subject = columnStrip.getTime();
+            response.setHeader("X-Delivery-Epoch", String.valueOf(subject));
+        } else { response.sendError(400, "unreadable delivery date"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

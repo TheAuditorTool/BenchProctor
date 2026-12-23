@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-import os
+import uuid
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
+
+class RegisterUnit(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/reconcile")
-async def reconcile_devices(request: Request):
-    user_id = request.query_params.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/detail")
+async def detail_kits(request: Request, req: RegisterUnit):
+    remark = req.payload
+    data, subject_strip, chunk = str(remark).partition('\x00')
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

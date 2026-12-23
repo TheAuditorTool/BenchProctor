@@ -3,21 +3,27 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'tours_', path: '/tours')]
-class HoldToursController
+class ConfirmShipmentsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdTours(Request $request, Connection $conn)
+    #[Route(path: '/shipments/confirm', name: 'shipments_confirm', methods: ['POST'])]
+    public function confirmShipments(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $card = [];
+        foreach (explode(',', (string) $userInput) as $pieceTile) { $card[] = trim($pieceTile); }
+        $data = implode(',', $card);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $snapshot = new \DOMDocument();
+        $snapshot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $record = $snapshot->createDocumentFragment();
+        $record->appendXML((string)$processed);
+        $snapshot->getElementsByTagName('div')->item(0)->appendChild($record);
+        $html = $snapshot->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

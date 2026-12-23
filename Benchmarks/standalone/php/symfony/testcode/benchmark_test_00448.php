@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class RankPatientsController
+class ConfirmTransfersController
 {
-    public function rankPatients(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        unlink('/var/app/data/' . $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $segment = ['value' => $userInput];
+        $data = $segment['value'] ?? '';
+        $rows = (int) $data;
+        $blockPage = (float) $rows * 8;
+        if (abs($blockPage) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray((int) $blockPage);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

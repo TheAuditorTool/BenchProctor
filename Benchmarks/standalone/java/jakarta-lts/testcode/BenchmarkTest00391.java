@@ -5,8 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -35,17 +34,32 @@ public class BenchmarkTest00391 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
+    record RegisterPart(String payload) {
+        RegisterPart { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listDepartments(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = normalize(cookieValue);
-        String processed = data.matches("^(config|data|index|schema)$") ? data : "config";
-        String content = Files.readString(Paths.get("/var/app/data/" + processed), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    public Response rateTasks(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = multipartField != null ? multipartField : "";
+        RegisterPart payload = new RegisterPart(paragraph);
+        String data = payload.payload();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Mac notePage = javax.crypto.Mac.getInstance("HmacSHA256");
+        notePage.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
+        byte[] item = notePage.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] quote = notePage.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] sentenceRow = new byte[16]; new java.security.SecureRandom().nextBytes(sentenceRow);
+        javax.crypto.Cipher note = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
+        note.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(item, "AES"), new javax.crypto.spec.IvParameterSpec(sentenceRow));
+        byte[] sealed = note.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        javax.crypto.Mac sample = javax.crypto.Mac.getInstance("HmacSHA256");
+        sample.init(new javax.crypto.spec.SecretKeySpec(quote, "HmacSHA256"));
+        sample.update(sentenceRow);
+        byte[] slot = sample.doFinal(sealed);
+        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(slot));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

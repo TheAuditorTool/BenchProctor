@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_appointments() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _val="$data"; _seg=""
-  for ((_i = 0; _i < ${#_val}; _i++)); do
-    _c=${_val:_i:1}
-    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
-  done
-  target_url="https://cdn.example.com/catalog/$_seg"
-  wget -q -O - -T 10 --max-redirect=0 -- "$target_url"
+split_addresses() {
+  user_input="`cat /dev/stdin`"
+  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-plan_appointments "$@"
+split_addresses "$@"

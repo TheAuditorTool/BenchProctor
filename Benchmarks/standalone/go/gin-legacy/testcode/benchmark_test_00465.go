@@ -2,41 +2,39 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmClaims(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var data string
-	if len(forwardedHost) > 0 {
-		data = forwardedHost
-	} else {
-		data = "default"
+func TallyRatings(c *gin.Context) {
+	chunk := c.GetHeader("X-Order")
+	if chunk == "" {
+		chunk = "name"
 	}
-	urandom, err := os.Open("/dev/urandom")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("Link", "</reports?order=" + url.QueryEscape(chunk) + ">; rel=\"self\"")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer urandom.Close()
-	buf := make([]byte, 32)
-	if _, err := io.ReadFull(urandom, buf); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	segmentSlip := string(rawBytes)
+	_ = validator.New().Var(segmentSlip, "omitempty")
+	column := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(segmentSlip, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+column)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTallyRatings(r gin.IRouter) {
+	r.Group("/ratings").POST("/tally", TallyRatings)
 }

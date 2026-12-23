@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const zod = require("zod");
 
-async function activateSuppliers(req, res) {
-  const requestValue = req.body.field || "";
+async function tallyFleets(req, res) {
+  const requestValue = req.body.multipart_field || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = String(profile?.address?.city ?? "").toUpperCase();
+  res.json({ city }); return;
 }
 
-module.exports = activateSuppliers;
+module.exports = { tallyFleets };

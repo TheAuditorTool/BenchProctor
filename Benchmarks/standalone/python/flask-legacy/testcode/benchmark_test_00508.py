@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
 from flask import session
-from marshmallow import Schema, fields
+from flask import request, jsonify
 from app_runtime import db
 
 
-class DetailPledges(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-        data = str(tag_value)[:1048576]
-        owned_records = session.get('owned_records') or []
-        position = str(data).strip()
-        if not position.isdigit() or int(position) >= len(owned_records):
-            return jsonify({'error': 'forbidden'}), 403
-        processed = str(owned_records[int(position)])
-        ids = [item.strip() for item in str(processed).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+def reopen_invoices():
+    requested = request.args.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
+    raw_body = request.get_data(as_text=True)
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

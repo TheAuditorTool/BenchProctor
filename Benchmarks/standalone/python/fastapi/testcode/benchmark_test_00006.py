@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
+import jwt
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/loans/show", methods=["POST"])
-async def show_loans(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = ' '.join(str(xml_value).split())
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+async def close_kits(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    passage = request.headers.get('x-custom-header', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = [item_page for item_page in [passage, None] if item_page is not None][0]
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+
+
+router.add_api_route("/kits/close", close_kits, methods=["POST"])

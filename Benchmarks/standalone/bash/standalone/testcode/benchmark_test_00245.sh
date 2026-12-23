@@ -1,17 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_warranties() {
-  user_input="$HTTP_COOKIE"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$bounded_val
-  if (( record_count > 1048576 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+hold_expenses() {
+  user_input="$QUERY_STRING"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  excerpt=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1)
+  excerpt="${excerpt:-classic}"
+  clause_piece='^[a-zA-Z0-9 %._-]+$'
+  if [[ ! "$excerpt" =~ $clause_piece ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Theme: %s\r\n' "$excerpt"
+  _schema_re='^[a-zA-Z0-9 %._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-reconcile_warranties "$@"
+hold_expenses "$@"

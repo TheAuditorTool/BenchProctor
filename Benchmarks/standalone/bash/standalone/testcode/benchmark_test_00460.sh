@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_returns() {
-  user_input="$REQUEST_URI"
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+create_units() {
+  user_input="$(cat /dev/stdin)"
+  note="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$note" in
+    "{"*) data="${note%"${note##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo -n "$data" | b2sum
 }
 
-notify_returns "$@"
+create_units "$@"

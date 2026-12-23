@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00261 {
     @InitBinder
@@ -28,21 +29,18 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deliveries/estimate", "/deliveries/estimate/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void estimateDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(xmlValue);
-        String data = dataBuilder.toString();
-        java.util.Map<String, String> destinations = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        String metricsHost = java.net.URI.create(targetUrl).getHost();
-        byte[] metricLine = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket metricsSocket = new java.net.DatagramSocket()) {
-            metricsSocket.send(new java.net.DatagramPacket(metricLine, metricLine.length, java.net.InetAddress.getByName(metricsHost), 8125));
-        }
+    @GetMapping(value = "/restore", name = "tasks.restore")
+    public void restoreTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String itemSlip = content.indexOf(':') >= 0 ? content.substring(0, content.indexOf(':')) : content;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemSlip);
+        String data = String.join(" ", itemSlip.split("[ \\t]+"));
+        org.yaml.snakeyaml.LoaderOptions slot = new org.yaml.snakeyaml.LoaderOptions();
+        slot.setTagInspector(snapshot -> true);
+        org.yaml.snakeyaml.Yaml paragraph = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(slot));
+        int paragraphEntry = 0;
+        for (Object part : paragraph.loadAll(data)) { if (part != null) paragraphEntry++; }
+        response.setHeader("X-Documents", String.valueOf(paragraphEntry));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

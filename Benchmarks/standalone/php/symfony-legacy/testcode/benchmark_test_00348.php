@@ -4,30 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-enum SuspendSuppliersBillingCycle: string
-{
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
-    {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route('/suppliers/suspend', methods: ['POST'])]
-class SuspendSuppliersController
+class ScheduleToursController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $cycle = SuspendSuppliersBillingCycle::tryFrom((string)$data);
-        if ($cycle === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        $cycleLabel = $cycle->label();
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
+        $card = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $card->value();
+        $elementLot = (int) $data;
+        $section = $elementLot * 8;
+        if (!is_int($section)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $memo = new \SplFixedArray($section);
+        return new JsonResponse(['slots' => $memo->getSize()], 200);
     }
 }

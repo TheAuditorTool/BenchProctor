@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
+import subprocess
+import sys
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def split_contacts():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return jsonify({"result": "success"})
+class PauseProjects(MethodView):
+    def post(self):
+        element = request.get_data(as_text=True)
+        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+        data = str(element).replace('\x00', '')
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success"})

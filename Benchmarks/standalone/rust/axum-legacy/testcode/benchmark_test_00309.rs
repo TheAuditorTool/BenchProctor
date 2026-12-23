@@ -4,23 +4,21 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn merge_categories(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let (data, had_bom) = match user_id.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (user_id.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE id = {}", processed)) {
-            let _ = _stmt.exists([]);
+pub async fn approve_guests(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let section = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &section });
+    fn rework_strip(value: String) -> String { value.trim().to_string() }
+    let data = rework_strip(section.clone());
+    let fragment_extent = std::ffi::CString::new(data.to_string()).unwrap_or_default();
+    let caption = [c"grep".as_ptr(), c"-e".as_ptr(), fragment_extent.as_ptr(), c"/var/log/app.log".as_ptr(), std::ptr::null()];
+    let piece = [c"PATH=/usr/bin:/bin".as_ptr(), std::ptr::null()];
+    let mut paragraph = 0;
+    unsafe {
+        if libc::posix_spawnp(&mut paragraph, c"grep".as_ptr(), std::ptr::null(), std::ptr::null(), caption.as_ptr() as *const *mut libc::c_char, piece.as_ptr() as *const *mut libc::c_char) == 0 {
+            libc::waitpid(paragraph, std::ptr::null_mut(), 0);
         }
     }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/categories/merge", axum::routing::post(merge_categories))
 }

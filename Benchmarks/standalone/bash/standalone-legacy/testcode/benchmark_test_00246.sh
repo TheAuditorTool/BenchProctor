@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_rewards() {
-  user_input="$HTTP_HOST"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+pause_prices() {
+  user_input="$HTTP_COOKIE"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-list_rewards "$@"
+pause_prices "$@"

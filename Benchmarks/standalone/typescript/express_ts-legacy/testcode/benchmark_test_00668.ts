@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const scheduleTours = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+export const reserveProducts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.field as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const note = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!note.success) { res.status(400).json({error:"invalid"}); return; }
+  const sheetBatch = note.data;
+  req.app.set("announcement", String(sheetBatch));
+  res.json({ accepted: true });
 }

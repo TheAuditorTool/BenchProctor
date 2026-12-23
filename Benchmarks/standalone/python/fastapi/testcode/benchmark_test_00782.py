@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from app_runtime import db
+from starlette.responses import HTMLResponse
+import bleach
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def reassign_tickets(request: Request, id: str):
-    path_value = id
-    data = '{}'.format(path_value)
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(processed),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
-
-
-router.add_api_route("/tickets/reassign/{id:path}", reassign_tickets, methods=["POST"])
+@router.api_route("/parcels/settle/{id:path}", methods=["POST"])
+async def settle_parcels(request: Request, id: str):
+    content = id
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = '%s' % (content,)
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = bleach.clean(requested)
+        request.session['greeting'] = requested
+    return HTMLResponse('<div>' + str(data) + '</div>')

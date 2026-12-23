@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_suppliers() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+close_appointments() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input//$'\t'/ }"
+  excerpt=$(echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
+  echo "$(date -u +%FT%TZ)" "user action: $excerpt" >&2
 }
 
-finalize_suppliers "$@"
+close_appointments "$@"

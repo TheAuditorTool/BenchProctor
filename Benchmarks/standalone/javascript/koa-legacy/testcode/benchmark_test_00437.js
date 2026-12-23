@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const estimateContracts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  ctx.body = { username }; return;
+const rateRentals = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const textField = String(ctx.query.topic ?? "start");
+  const sample = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(textField));
+  ctx.set("X-Topic", sample);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const tile = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(tile), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/contracts/estimate", estimateContracts);
-module.exports = router;
+module.exports = { rateRentals };

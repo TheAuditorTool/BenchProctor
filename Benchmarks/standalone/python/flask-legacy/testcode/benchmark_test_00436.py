@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import request, jsonify
+import subprocess
 import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def lock_channels():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    data = re.fullmatch(r'(.*)', str(forwarded_host), re.DOTALL).group(1)
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            size = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'buffer too large'}), 400
-    buffer = np.zeros(size, dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+bp = Blueprint("reconcile_programs", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/channels/lock", view_func=lock_channels, methods=["POST"])
+@bp.post("/programs/reconcile")
+def reconcile_programs():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+    data = ' '.join(str(tag_value).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success"})

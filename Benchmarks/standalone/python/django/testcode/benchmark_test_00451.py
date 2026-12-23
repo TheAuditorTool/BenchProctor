@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
+import functools
+from pydantic import create_model
 
 
-def duplicate_partners(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def finalize_promotions(request):
+    sample = (request.POST.getlist('tags') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    listing_strip = functools.partial(''.join, [str(sample)])
+    data = listing_strip()
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['ratio'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    exec(str(data))
+    return JsonResponse({"saved": True})

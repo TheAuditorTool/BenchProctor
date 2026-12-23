@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
+from flask import session
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-class DetailDeposits(MethodView):
+class ArchivePurchases(MethodView):
     def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-        data = str(tag_header)[:1048576]
-        match = re.match(r'^[^@]+@([^@]+)$', str(data))
-        domain = match.group(1)
-        return jsonify({'domain': domain}), 200
+        row = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': row}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        row = _request_doc['value']
+        segment_panel = list(str(row).split(','))
+        content = []
+        while segment_panel:
+            content.append(segment_panel.pop(0).strip())
+        data = ','.join(content)
+        session.update({'data': str(data)})
+        return jsonify({"result": "success"})

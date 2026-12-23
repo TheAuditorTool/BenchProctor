@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
-import { Router } from "express";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
 
-const rateLocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ accepted: true });
+export const rankPrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tidyPart = (summary: string): string => summary.trim();
+  const data: string = tidyPart(userInput);
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
-
-const router = Router();
-router.post("/rate", rateLocations);
-export default router;

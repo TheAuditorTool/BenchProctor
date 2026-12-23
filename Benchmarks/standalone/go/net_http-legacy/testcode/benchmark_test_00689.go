@@ -2,27 +2,33 @@
 package testcode
 
 import (
-	"crypto"
-	"encoding/hex"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
-	_ "golang.org/x/crypto/blake2b"
 )
 
-func DuplicatePrograms(w http.ResponseWriter, r *http.Request) {
+func ExtendReservations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	fingerprint := crypto.BLAKE2b_256.New()
-	fingerprint.Write([]byte(originValue))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerDuplicatePrograms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/programs/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicatePrograms(w, r) })
+	page := r.FormValue("field")
+	_ = validator.New().Var(page, "omitempty")
+	remarkExtent := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(remarkExtent, r) {
+			return -1
+		}
+		return r
+	}, page)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

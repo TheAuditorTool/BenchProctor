@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import make_response
-from flask import request, jsonify
+import markdown
+import bleach
+from flask import request
+from flask import render_template_string
+from flask import session
+from marshmallow import Schema, fields
 
 
-class ActivateVouchers(MethodView):
+class UpdateRegistrations(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        data = f'{auth_header!s}'
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
-        return resp
+        chunk = request.headers.get('Authorization', '')
+        chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+        present_row = lambda remark_card: remark_card.strip()
+        data = present_row(chunk)
+        requested = request.args.get('bio', '')
+        if requested:
+            requested = bleach.clean(markdown.markdown(requested))
+            session['bio'] = requested
+        return render_template_string('<div>{{ value }}</div>', value=str(data))

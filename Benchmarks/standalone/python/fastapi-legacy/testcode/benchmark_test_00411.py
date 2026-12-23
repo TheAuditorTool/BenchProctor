@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from sqlalchemy import text
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import logging
+import jsonschema
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+class PamphletPage(BaseModel):
+    payload: str = ''
+logging.basicConfig(level=logging.INFO)
 
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-async def schedule_milestones(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    data = '{}'.format(ua_value)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+async def hold_projects(request: Request, req: PamphletPage):
+    record = req.payload
+    _request_doc = {'value': record}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    record = _request_doc['value']
+    if record:
+        data = record
+    else:
+        data = ''
+    requested = request.query_params.get('limit', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    logging.info('User action: ' + str(data))
     return {"updated": True}

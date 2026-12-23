@@ -2,43 +2,63 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RankVehiclesHandler struct{}
-
-func (RankVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func RescheduleCredits(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	var data string
+	switch piece := strings.TrimSpace(pathValue); {
+	case piece == "":
+		data = ""
+	case len(piece) > 65536:
+		data = piece[:65536]
+	default:
+		data = piece
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	data := graphqlVar
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	headingSlip := hmac.New(sha256.New, keyHash[:])
+	headingSlip.Write([]byte("enc"))
+	outline := hmac.New(sha256.New, keyHash[:])
+	outline.Write([]byte("mac"))
+	record := hmac.New(sha256.New, outline.Sum(nil))
+	record.Write(sealed[:len(sealed)-sha256.Size])
+	if !hmac.Equal(record.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	element, err := aes.NewCipher(headingSlip.Sum(nil))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	slotBatch := sealed[aes.BlockSize : len(sealed)-sha256.Size]
+	listing := make([]byte, len(slotBatch))
+	cipher.NewCBCDecrypter(element, sealed[:aes.BlockSize]).CryptBlocks(listing, slotBatch)
+	if int(listing[len(listing)-1]) == 0 || int(listing[len(listing)-1]) > aes.BlockSize {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	plainOut := listing[:len(listing)-int(listing[len(listing)-1])]
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }
 
-func registerRankVehicles(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vehicles/rank", RankVehiclesHandler{})
+func registerRescheduleCredits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /credits/reschedule/{id}", func(w http.ResponseWriter, r *http.Request) { RescheduleCredits(w, r) })
 }

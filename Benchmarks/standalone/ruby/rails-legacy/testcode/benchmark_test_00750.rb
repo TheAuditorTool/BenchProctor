@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "digest"
 
-class ShowEventsController < ApplicationController
+class ListInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +13,17 @@ class ShowEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_events
-    user_input = request.referer.to_s
+  def list_installments
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    owned_record = owned_records[position.to_i].to_s
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", owned_record.to_i]))
-    render json: { removed: removed }
+    listing = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case listing
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    outline_field = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = outline_field.shuffle.first(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

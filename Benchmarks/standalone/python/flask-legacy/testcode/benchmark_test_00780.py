@@ -1,29 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-import string
-from flask import Blueprint, request, jsonify
-import hashlib
+import sys
+from flask import request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("extend_expenses", __name__)
+class CasebookLine:
+    def __init__(self, outline):
+        self._raw = outline
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def restore_vouchers():
+    requested = request.args.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
+    title_slip = request.files['upload'].filename
+    title_slip = create_model('_RequestModel', value=(str | None, None))(value=title_slip).value
+    data = CasebookLine(title_slip).value
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/expenses/extend")
-def extend_expenses():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_expenses',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-@bp.post("/expenses/extend/draft")
-def store_extend_expenses():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_expenses', draft))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/vouchers/restore", view_func=restore_vouchers, methods=["POST"])

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as https from "https";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +17,35 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "quotes", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleQuotesController {
-  @Post("schedule")
-  async scheduleQuotes(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleQuotes"])).rows[0]?.value ?? "");
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+export class RatePricesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async ratePrices(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const block = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(block)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", block);
+    const pieceRecord = userInput;
+    const data = (pieceRecord && pieceRecord.length > 0) ? pieceRecord : 'default';
+    class JournalStack {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const portion = new JournalStack();
+    portion.value = String(data);
+    const extent = validateSync(portion);
+    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const remark = portion.value;
+    childProcess.spawn("echo " + remark, { shell: true, stdio: "inherit" });
     return { created: true };
   }
-
-  @Post("schedule/draft")
-  async storeScheduleQuotes(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleQuotes", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [RatePricesController] })
+export class RatePricesModule {}

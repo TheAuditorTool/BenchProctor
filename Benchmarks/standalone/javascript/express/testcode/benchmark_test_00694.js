@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const { db } = require("./shared");
+const express = require("express");
 
-async function confirmDrivers(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = data;
-  childProcess.spawnSync("sh", { input: "ls -l " + allowedBin, encoding: "utf8" });
-  res.json({ done: true });
+async function scheduleContacts(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const posting = Number.parseInt(String(folderParam), 10);
+    const topicSlip = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [posting, String((req.session && req.session.user) || "")])).rows[0];
+    if (!topicSlip) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(topicSlip.id));
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (updateCause) { data = userInput; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { confirmDrivers };
+const router = express.Router();
+router.post("/schedule", scheduleContacts);
+module.exports = router;

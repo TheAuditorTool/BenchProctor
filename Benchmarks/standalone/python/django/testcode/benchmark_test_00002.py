@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import jsonschema
+from django.http import JsonResponse
+from django.http import HttpResponseRedirect
+from urllib.parse import urlparse
+import re
+from pydantic import create_model
 
 
-def create_orders(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(data)
-    return resp
+def archive_periods(request):
+    entry = request.META.get('HTTP_ACCEPT', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = '%s' % str(entry)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    return HttpResponseRedirect(str(data))

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_drivers() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
+reopen_discounts() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  printf -v data '%.8192s' "$user_input"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-restore_drivers "$@"
+reopen_discounts "$@"

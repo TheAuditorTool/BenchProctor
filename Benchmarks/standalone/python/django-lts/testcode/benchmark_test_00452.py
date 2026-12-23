@@ -1,32 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import ldap
-from dataclasses import dataclass
+import hashlib
+import hmac
 import os
-from pydantic import Field, ValidationError, create_model
+import base64
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def finalize_loans(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True, "page": page})
-
-
-urlpatterns = [
-    path("loans/finalize", finalize_loans, name="loans-finalize"),
-]
+class DuplicateClinics(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        data = '{}'.format(field_value)
+        requested = request.GET.get('pin', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+        with open('/run/secrets/password_pepper', 'rb') as fh:
+            pepper = fh.read().strip()
+        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', base64.b64encode(peppered.digest()), salt, 600000)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        return JsonResponse({'username': username}, status=201)

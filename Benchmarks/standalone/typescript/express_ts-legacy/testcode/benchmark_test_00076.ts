@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
-import Database from "better-sqlite3";
+import * as net from "net";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-const archiveEvents = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+export const reconcileMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = String(req.query.chapter ?? "intro");
+  const rowBlock = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(sheet));
+  res.set("X-Chapter", rowBlock);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/archive", (req: Request, res: Response, next: NextFunction): void => { archiveEvents(req, res).catch(next); });
-export default router;

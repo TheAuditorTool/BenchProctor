@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import uuid
+import json
+import hashlib
+import jsonschema
 from app_runtime import db
 
 
-def lock_branches(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = ' '.join(str(header_value).split())
-    if request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
-
-
-urlpatterns = [
-    path("branches/lock", lock_branches, name="branches-lock"),
-]
+def price_vouchers(request):
+    entry = json.loads(request.body or b'{}').get('payload', '')
+    content_entry = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_entry)
+    entry = content_entry['value']
+    def prepare_stack(note):
+        yield note
+    data = next(prepare_stack(entry))
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

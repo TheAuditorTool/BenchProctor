@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_periods() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+price_orders() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:0:1048576}"
+  head -c 65536 -- "/var/app/data/$data"
 }
 
-transfer_periods "$@"
+price_orders "$@"

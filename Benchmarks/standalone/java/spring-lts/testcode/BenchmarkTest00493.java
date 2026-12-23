@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00493 {
     @InitBinder
@@ -28,14 +29,25 @@ public class BenchmarkTest00493 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/installments/approve")
-    public void approveInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+    @PostMapping(value = "/summarize", name = "contacts.summarize")
+    public void summarizeContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = String.format("%.65536s", fieldValue);
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + processed), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        StringBuilder tile = new StringBuilder();
+        tile.append(fieldValue);
+        String data = tile.toString();
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String contentLot = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+            response.setHeader("X-Locale", contentLot);
+        }
+        double block;
+        try { block = Double.parseDouble(data); }
+        catch (NumberFormatException handlerIssue) { response.sendError(400); return; }
+        String snapshot = String.valueOf(block);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + snapshot + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

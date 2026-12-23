@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-from dataclasses import dataclass
-import urllib.parse
+import hashlib
+from fastapi.responses import JSONResponse
+import jsonschema
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/lots/cancel", methods=["POST"])
-async def cancel_lots(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    form = FormData(payload=multipart_value)
-    data = form.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@router.api_route("/articles/pin/{id:path}", methods=["POST"])
+async def pin_articles(request: Request, id: str):
+    content = id
+    _request_doc = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    content = _request_doc['value']
+    subject_panel = str(content).split(',')
+    data = ' '.join(subject_panel)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

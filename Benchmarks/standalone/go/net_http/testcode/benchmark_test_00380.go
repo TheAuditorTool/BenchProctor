@@ -2,20 +2,37 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelMemberships(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := acceptForm(submissionForm{payload: headerValue, size: len(headerValue)})
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+func PrioritizeBudgets(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
+	slot := string(rawBytes)
+	_ = validator.New().Var(slot, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", slot)
+	data := relayBuilder.String()
+	draftStrip := r.Header.Get("X-Channel")
+	if draftStrip == "" {
+		draftStrip = "retail"
+	}
+	row := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !row.MatchString(draftStrip) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Channel", draftStrip)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

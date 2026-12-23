@@ -7,20 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-void assign_deposits(int argc, char **argv)
+struct album_piece { const char *item; };
+static const char *arrange_strip(const struct album_piece *column_sheet) { const char *record = column_sheet->item; while (*record == ' ') record++; return record; }
+
+void list_addresses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct album_piece note = { user_input };
+    const char *data = arrange_strip(&note);
+    char _bn_copy[512];
+    size_t posting = 0;
+    for (const char *phrase_strip = data; *phrase_strip != '\0' && posting + 1 < sizeof(_bn_copy);) {
+        if (strncmp(phrase_strip, "../", 3) == 0) phrase_strip += 3;
+        else _bn_copy[posting++] = *phrase_strip++;
+    }
+    _bn_copy[posting] = '\0';
+    const char *detail = _bn_copy;
+    char passage[512];
+    snprintf(passage, sizeof(passage), "/var/app/data/%s", detail);
+    FILE *_f = fopen(passage, "w");
+    if (_f) fclose(_f);
 }

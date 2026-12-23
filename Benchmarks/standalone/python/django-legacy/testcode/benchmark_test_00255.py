@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-import io
-from django.http import HttpResponse
-from django.template import Template, Context
-import json
-import jsonschema
+from django.http import JsonResponse
+import httpx
+import requests
+from pydantic import create_model
+from app_runtime import db
 
 
-class ReopenCarts(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        page = io.StringIO()
-        page.writelines(['<main>', Template('<div>{{ value }}</div>').render(Context({'value': str(nested_value)})), '</main>'])
-        return HttpResponse(page.getvalue(), content_type='text/html')
+def confirm_fleets(request):
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
+    memo = request.body.decode('utf-8')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = '%s' % (memo,)
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True})

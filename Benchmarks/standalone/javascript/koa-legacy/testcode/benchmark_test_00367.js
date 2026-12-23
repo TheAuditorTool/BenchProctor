@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const crypto = require("crypto");
 
-const updateRentals = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateRentals"])).rows[0]?.value ?? "");
-  const data = userInput != null ? userInput : '';
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const cancelBadges = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  const part = [];
+  part.push(String(userInput));
+  const data = part.join("");
+  const noteSlip = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, noteSlip]);
+  ctx.body = { username }; return;
 }
 
-const storeUpdateRentals = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateRentals", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { updateRentals, storeUpdateRentals };
+module.exports = cancelBadges;

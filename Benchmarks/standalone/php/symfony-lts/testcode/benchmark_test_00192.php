@@ -3,14 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TransferDispatchesController
+#[Route(name: 'portfolios_', path: '/portfolios')]
+class ArchivePortfoliosController
 {
-    public function transferDispatches(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archivePortfolios(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $page = '/var/app/data/' . $data;
+        $noticeField = copy((string)$page, '/var/app/archive/' . basename((string)$page));
+        return new JsonResponse(['archived' => $noticeField], 200);
     }
 }

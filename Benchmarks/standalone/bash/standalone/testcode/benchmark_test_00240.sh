@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_segments() {
-  user_input="$HTTP_HOST"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+resume_subscriptions() {
+  detail="${HTTP_X_LOCALE:-en_US}"
+  notice_stack='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$detail" =~ $notice_stack ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$detail" >> /var/app/data/locale_usage.log
+  user_input="$(cat /dev/stdin)"
+  data=""
+  IFS="," read -r -d '' -a topic < <(printf '%s' "${user_input}") || true
+  for cell in "${topic[@]}"; do data+="${data:+,}${cell}"; done
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-reopen_segments "$@"
+resume_subscriptions "$@"

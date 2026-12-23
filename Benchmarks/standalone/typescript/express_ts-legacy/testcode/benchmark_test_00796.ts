@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const reserveParcels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(isoDompurify.sanitize(String(marked.parse(String(caption))))); return; }
-  const [data] = String(userInput).split(',');
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+const mergeVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = Buffer.from(userInput, "base64").toString();
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
+
+const router = Router();
+router.post("/merge", (req: Request, res: Response, next: NextFunction): void => { mergeVisits(req, res).catch(next); });
+export default router;

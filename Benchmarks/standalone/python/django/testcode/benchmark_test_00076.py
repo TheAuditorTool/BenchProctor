@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
 import urllib.parse
-import jsonschema
+from http.cookies import Morsel
+import io
 
 
-class UpdateTimesheets(View):
-    def post(self, request):
-        field_value = request.POST.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        data = ' '.join(str(field_value).split())
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+def publish_facilities(request):
+    part = request.META.get('HTTP_HOST', '')
+    paragraph_record = io.StringIO()
+    paragraph_record.write(str(part))
+    data = paragraph_record.getvalue()
+    text = Morsel()
+    text.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+    text['secure'] = True
+    text['httponly'] = True
+    text['samesite'] = 'Strict'
+    text['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp['Set-Cookie'] = text.OutputString()
+    return resp
+
+
+urlpatterns = [
+    path("facilities/publish", publish_facilities, name="facilities-publish"),
+]

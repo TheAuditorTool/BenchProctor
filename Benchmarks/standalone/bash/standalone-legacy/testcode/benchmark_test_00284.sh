@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_clinics() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  checked_path=`realpath -m "/var/app/data/$data"`
-  case "$checked_path" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
-  cat "$checked_path"
+split_pledges() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  sheet='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-batch_clinics "$@"
+split_pledges "$@"

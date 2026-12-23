@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "itineraries", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateItinerariesController {
-  @Post("update")
-  async updateItineraries(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+export class SummarizeTimesheetsController {
+  @RequestMapping({ path: "timesheets/summarize/:id", method: RequestMethod.POST })
+  async summarizeTimesheets(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }

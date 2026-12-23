@@ -6,21 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/evp.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void review_portfolios(int argc, char **argv)
+void reschedule_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned char _digest[64];
+    unsigned int fragment = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &fragment, EVP_sha256(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

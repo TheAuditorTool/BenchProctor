@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function listTickets(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.post(String(processed), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function settleUnits(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/tickets/list").post((req, res, next) => listTickets(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/settle", (req, res, next) => settleUnits(req, res).catch(next));
+module.exports = router;

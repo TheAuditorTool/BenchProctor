@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import json
+from starlette.responses import Response
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_patients(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    data = '%s' % (forwarded_host,)
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/schedule")
+async def schedule_leads(request: Request):
+    phrase = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    data = ','.join(map(str.strip, str(phrase).split(',')))
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(listing_unit) <= 32 for listing_unit in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    return Response(status_code=302, headers={'Location': str(data)})

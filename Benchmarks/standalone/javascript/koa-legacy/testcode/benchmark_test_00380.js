@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const zod = require("zod");
-const { escapeHtml } = require("./shared");
 
-const rateDiscounts = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const detailSuppliers = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
+  const data = nodeUtil.format("%s", userInput);
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-module.exports = { rateDiscounts };
+module.exports = { detailSuppliers };

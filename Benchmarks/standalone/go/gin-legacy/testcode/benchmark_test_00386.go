@@ -2,28 +2,47 @@
 package testcode
 
 import (
-	"bytes"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type DuplicateCampaignsHandler struct{}
-
-func (DuplicateCampaignsHandler) handle(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = jwt.MapClaims{"value": pathValue}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(pathValue)
-	data := draftBuf.String()
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+func ReassignMenus(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	notice := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(notice)
+	var data string
+	if notice != "" {
+		data = notice
+	}
+	sectionSheet := "/var/app/data"
+	piece := filepath.Clean(filepath.Join(sectionSheet, data))
+	block, err := filepath.EvalSymlinks(piece)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if block != sectionSheet && !strings.HasPrefix(block, sectionSheet+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, block); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReassignMenus(r gin.IRouter) {
+	r.Group("/menus").POST("/reassign", ReassignMenus)
 }

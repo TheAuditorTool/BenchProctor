@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <ctime>
+#include <random>
+#include <cctype>
 #include "httplib.h"
 
-void lock_subscriptions(const httplib::Request &req, httplib::Response &res)
+struct LogbookUnit { virtual std::string convert_tile() const = 0; virtual ~LogbookUnit() = default; };
+struct ChronicleLine : LogbookUnit { std::string element; explicit ChronicleLine(const std::string &phrase_field) : element(phrase_field) {} std::string convert_tile() const override { return element; } };
+
+void show_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + user_input + "\">" + user_input + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    ChronicleLine sample(user_input);
+    const LogbookUnit &block = sample;
+    std::string data = block.convert_tile();
+    std::mt19937 memo(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> column_block(0, 999999);
+    int snapshot = column_block(memo);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << snapshot << std::endl;
+    res.set_content("ok", "text/plain");
 }

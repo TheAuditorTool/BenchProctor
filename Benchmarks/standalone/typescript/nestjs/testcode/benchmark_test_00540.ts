@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
-import { IsString } from "class-validator";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,16 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rentals", scope: Scope.DEFAULT })
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class CreateRentalsController {
-  @Post("create")
-  @UsePipes(new ValidationPipe())
-  async createRentals(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class PlanSegmentsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planSegments(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const quantities = String(data).split(",").map(Number);
+    if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    return { total };
   }
 }
+
+@Module({ controllers: [PlanSegmentsController] })
+export class PlanSegmentsModule {}

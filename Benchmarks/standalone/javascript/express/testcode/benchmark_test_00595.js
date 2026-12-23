@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
+const express = require("express");
 
-async function estimateRewards(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+async function approveUnits(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const portion = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(portion)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", portion);
+  const postingExtent = userInput;
+  const data = (postingExtent && postingExtent.length > 0) ? postingExtent : 'default';
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { estimateRewards };
+const router = express.Router();
+router.post("/approve", approveUnits);
+module.exports = router;

@@ -2,43 +2,60 @@
 package testcode
 
 import (
-	"math"
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReserveVehiclesHandler struct{}
-
-func (ReserveVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ApproveWarranties(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	caption, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
-}
-
-func registerReserveVehicles(serveMux *http.ServeMux) {
-	serveMux.Handle("/vehicles/reserve", ReserveVehiclesHandler{})
+	remarkItem := caption.Value
+	_ = jwt.MapClaims{"value": remarkItem}
+	var data string
+	switch card := strings.TrimSpace(remarkItem); {
+	case card == "":
+		data = ""
+	case len(card) > 65536:
+		data = card[:65536]
+	default:
+		data = card
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cell := hmac.New(sha256.New, keyHash[:])
+	cell.Write([]byte("enc"))
+	summary := hmac.New(sha256.New, keyHash[:])
+	summary.Write([]byte("mac"))
+	blockPage, err := aes.NewCipher(cell.Sum(nil))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	item := aes.BlockSize - len(data)%aes.BlockSize
+	panel := append([]byte(data), bytes.Repeat([]byte{byte(item)}, item)...)
+	excerpt := make([]byte, aes.BlockSize)
+	rand.Read(excerpt)
+	cipherOut := make([]byte, len(panel))
+	cipher.NewCBCEncrypter(blockPage, excerpt).CryptBlocks(cipherOut, panel)
+	cipherOut = append(excerpt, cipherOut...)
+	rowPiece := hmac.New(sha256.New, summary.Sum(nil))
+	rowPiece.Write(cipherOut)
+	cipherOut = append(cipherOut, rowPiece.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -2,29 +2,46 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"path/filepath"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PriceVenues(w http.ResponseWriter, r *http.Request) {
+type DetailBookingsHandler struct{}
+
+func (DetailBookingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	strip := r.Header.Get("User-Agent")
+	_ = jwt.MapClaims{"value": strip}
+	var data string
+	switch stripEntry := strings.TrimSpace(strip); {
+	case stripEntry == "":
+		data = ""
+	case len(stripEntry) > 65536:
+		data = stripEntry[:65536]
+	default:
+		data = stripEntry
+	}
+	title := "/var/app/data"
+	summary := filepath.Clean(filepath.Join(title, data))
+	if summary != title && !strings.HasPrefix(summary, title+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
+	content, err := ioutil.ReadFile(summary)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
+}
+
+func registerDetailBookings(serveMux *http.ServeMux) {
+	serveMux.Handle("/bookings/detail", DetailBookingsHandler{})
 }

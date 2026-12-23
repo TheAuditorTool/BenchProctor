@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import functools
-import secrets
-import jsonschema
-from app_runtime import db
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-class SummarizeLoans(View):
-    def post(self, request):
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        assemble = functools.partial(''.join, [str(auth_header)])
-        data = assemble()
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-        return JsonResponse({'username': username}, status=201)
+def suspend_segments(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = str(raw_body).replace('\x00', '')
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    chunk_tile = ''.join(element.text or '' for topic, element in parser.read_events())
+    return JsonResponse({'text': chunk_tile}, status=200)

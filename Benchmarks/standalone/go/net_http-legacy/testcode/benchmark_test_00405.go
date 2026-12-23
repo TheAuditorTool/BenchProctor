@@ -3,34 +3,39 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"strings"
+	"os"
+	"regexp"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func EstimateGuests(w http.ResponseWriter, r *http.Request) {
+func TransferStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	slot, _, _ := r.BasicAuth()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(slot) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(usage)
-}
-
-func registerEstimateGuests(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/guests/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateGuests(w, r) })
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+slot+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

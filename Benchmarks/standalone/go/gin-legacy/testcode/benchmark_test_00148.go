@@ -2,43 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
+	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateSegments(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = jwt.MapClaims{"value": graphqlVar}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func CloseGrants(c *gin.Context) {
+	phrase := c.DefaultQuery("compact", "false")
+	portionUnit := strings.ToLower(phrase)
+	if !strings.HasPrefix(portionUnit, "t") && !strings.HasPrefix(portionUnit, "f") && portionUnit != "1" && portionUnit != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	portion := strconv.FormatBool(strings.HasPrefix(portionUnit, "t") || portionUnit == "1")
+	log.Printf("request compact=%s", portion)
+	remark := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": remark}
+	var data string
+	if remark != "" {
+		data = remark
+	}
+	var draft float64
+	if _, err := fmt.Sscanf(data, "%f", &draft); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
+	panelLot := strconv.FormatFloat(draft, 'f', -1, 64)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", panelLot, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

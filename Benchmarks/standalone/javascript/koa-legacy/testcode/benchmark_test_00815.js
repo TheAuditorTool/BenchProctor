@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const unlockTenants = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-  ctx.body = { ack: true };
+const holdAppointments = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const topic = String(userInput);
+  const extentCard = Object.freeze({ payload: topic, size: Buffer.byteLength(topic) });
+  if (extentCard.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = extentCard.payload;
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { unlockTenants };
+const router = new Router();
+router.post("/appointments/hold", holdAppointments);
+module.exports = router;

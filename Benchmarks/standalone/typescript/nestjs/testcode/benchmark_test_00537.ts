@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "discounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SummarizeBookingsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async summarizeBookings(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
+export class ListDiscountsController {
+  @Post("list")
+  async listDiscounts(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = decodeURIComponent(userInput);
-    req.session.data = String(data);
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const segment = crypto.getRandomValues(new Uint8Array(16));
+    const textColumn = Buffer.from(segment);
+    const token = textColumn.toString("hex");
+    return { token, label: String(data) };
   }
 }
-
-@Module({ controllers: [SummarizeBookingsController] })
-export class SummarizeBookingsModule {}

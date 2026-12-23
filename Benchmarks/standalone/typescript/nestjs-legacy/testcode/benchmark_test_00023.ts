@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("invoices")
 @UseFilters(FailureFilter)
-export class TallyBidsController {
-  @RequestMapping({ path: "bids/tally", method: RequestMethod.POST })
-  async tallyBids(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const _coerced = parseInt(String(data), 10);
-    const parsedId = _coerced;
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + parsedId + "'; ANALYZE users;");
-    return { created: true };
+export class FinalizeInvoicesController {
+  @RequestMapping({ path: "finalize/:id", method: RequestMethod.POST })
+  async finalizeInvoices(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const element = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = element;
+    const sectionLine = parseFloat(String(data));
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + sectionLine + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
+
+@Module({ controllers: [FinalizeInvoicesController] })
+export class FinalizeInvoicesModule {}

@@ -2,27 +2,24 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto"
+	"crypto/hmac"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowPledges(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	upstreamBase, err := url.Parse(processed)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
-		return
-	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+func EstimateTrainings(c *gin.Context) {
+	text := c.PostForm("field")
+	_ = jwt.MapClaims{"value": text}
+	data, _ := strings.CutPrefix(text, "\ufeff")
+	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

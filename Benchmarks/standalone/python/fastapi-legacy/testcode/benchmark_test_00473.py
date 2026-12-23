@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-import os
 from fastapi.responses import JSONResponse
-import io
+import re
+import subprocess
 
 
 router = APIRouter()
 
 
-@router.post("/archive")
-async def archive_positions(request: Request):
-    accept_value = request.headers.get('accept', '')
-    buffer = io.StringIO()
-    buffer.write(str(accept_value))
-    data = buffer.getvalue()
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/tickets/merge", methods=["POST"])
+async def merge_tickets(request: Request):
+    phrase = request.headers.get('user-agent', '')
+    data = str(phrase).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True}

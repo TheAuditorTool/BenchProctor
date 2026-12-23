@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from flask.views import MethodView
 from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
-def track_addresses():
-    ua_value = request.headers.get('User-Agent', '')
-    data = str(ua_value).replace('\x00', '')
-    token = '%06d' % random.SystemRandom().randrange(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/addresses/track", view_func=track_addresses, methods=["POST"])
+class ListFleets(MethodView):
+    def post(self):
+        element = request.authorization.username if request.authorization else ''
+        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+        data = str(element).replace('\x00', '')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('output.csv', 'a') as fh:
+            fh.write(str(data) + ',data\n')
+        return jsonify({"result": "success"})

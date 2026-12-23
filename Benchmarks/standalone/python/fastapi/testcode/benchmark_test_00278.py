@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 import json
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
+from pydantic import create_model
+import importlib
 
 
-router = APIRouter()
+@dataclass
+class LogbookSheet:
+    payload: str
+    content_type: str = 'text/plain'
+def extend_leaf(outline):
+    tile_piece = outline.pop('__type__', None)
+    if tile_piece is None:
+        return outline
+    clause, _, portion = tile_piece.rpartition('.')
+    return getattr(importlib.import_module(clause), portion)(**outline)
 
-
-@router.post("/show")
-async def show_portfolios(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = '%s' % (raw_body,)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def reopen_articles(request: Request):
+    sheet = request.headers.get('authorization', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    page_leaf = LogbookSheet(payload=sheet)
+    data = page_leaf.payload
+    note = json.JSONDecoder(object_hook=extend_leaf).decode(str(data))
+    return JSONResponse({'parsed': str(note)}, status_code=200)

@@ -4,18 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PublishUnitsController
+#[Route(name: 'warehouses_', path: '/warehouses')]
+class SettleWarehousesController
 {
-    public function __invoke(Request $request)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleWarehouses(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
-        $metrics = stream_socket_client('udp://' . parse_url((string)$processed, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
-        return new JsonResponse(['sent' => $sent], 200);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sentence);
+        $data = $sentence[1];
+        $peerField = (string) $request->headers->get('X-Folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_folder', $peerOwnedRecord);
+        }
+        $sheetRecord = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $sheetRecord], 200);
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class CancelGuestsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelGuests(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class BatchWarehousesController {
+  @Post("batch")
+  async batchWarehouses(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const text = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const topicGroup = text.get(String(data));
+    if (topicGroup === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    net.connect(80, new URL(String(topicGroup)).hostname);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CancelGuestsController] })
-export class CancelGuestsModule {}

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function assignOrders(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function archiveProposals(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element = String(userInput).split(',').filter((columnRecord) => columnRecord.length > 0);
+  const data = element.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const { Sequelize } = require("sequelize");
+  const piece = new Sequelize("sqlite::memory:", { logging: false });
+  await piece.query("SELECT * FROM users ORDER BY " + data);
+  res.json({ done: true });
 }
 
-module.exports = { assignOrders };
+module.exports = { archiveProposals };

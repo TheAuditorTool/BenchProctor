@@ -2,25 +2,31 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"os"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func CreateWishlists(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+func ReconcileOrders(c *gin.Context) {
+	notice := c.GetHeader("Authorization")
+	var captionPiece []string
+	for _, posting := range strings.Split(notice, ",") {
+		if posting != "" {
+			captionPiece = append(captionPiece, posting)
+		}
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+	data := strings.Join(captionPiece, ",")
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

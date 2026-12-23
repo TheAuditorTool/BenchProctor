@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/workorders")
 @Validated
 public class BenchmarkTest00181 {
     @InitBinder
@@ -29,13 +28,25 @@ public class BenchmarkTest00181 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/schedule", name = "workorders.schedule")
-    public void scheduleWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data = String.format("%.65536s", forwardedIp);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @GetMapping({"/donations/reopen", "/donations/reopen/"})
+    public void reopenDonations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        String data = caption.replace("\u0000", "");
+        String sideRequested = request.getParameter("spacing");
+        if (sideRequested != null) {
+            double detailBatch;
+            try { detailBatch = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException renderIssue) { response.sendError(400); return; }
+            String section = String.valueOf(detailBatch);
+            response.setHeader("X-Spacing", section);
+        }
+        java.util.Map<String, Object> slot = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (slot == null) {
+            slot = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", slot);
+        }
+        slot.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,14 +28,17 @@ public class BenchmarkTest00333 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/venues/rate", consumes="multipart/form-data")
-    public void rateVenues(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", uploadContent);
-        String data = sw.toString();
-        System.setProperty("app.support.contact", data);
+    @RequestMapping(path = {"/pledges/notify", "/pledges/notify/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void notifyPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = remark.replace("\u0000", "");
+        java.util.Map<String, String> titleSheet = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String panel = titleSheet.get(data);
+        if (panel == null) { response.sendError(400, "unknown destination"); return; }
+        String topic = java.net.URI.create(panel).getHost();
+        boolean card = java.net.InetAddress.getByName(topic).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(card));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

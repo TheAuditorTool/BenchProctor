@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class AssignDepartments < Sinatra::Base
+class PinAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,14 @@ class AssignDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/departments/assign") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    DB.fetch("SELECT * FROM users WHERE id = '" + parsed_id + "'").all
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = "#{user_input}"
+    phrase = OpenSSL::Cipher::AES.new(256, :ECB)
+    phrase.encrypt
+    phrase.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    phrase_batch = phrase.update(data.to_s) + phrase.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(phrase_batch) })
   end
 end

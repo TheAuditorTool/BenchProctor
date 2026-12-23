@@ -28,12 +28,20 @@ public class BenchmarkTest00023 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/registrations/transfer")
-    public void transferRegistrations(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = java.util.stream.Stream.of(tagValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        response.getWriter().print(refreshPage);
+    @PostMapping(value = {"/programs/settle", "/programs/settle/"}, consumes = "multipart/form-data")
+    public void settlePrograms(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        java.io.StringWriter columnField = new java.io.StringWriter();
+        new java.io.PrintWriter(columnField).printf("%s", strip);
+        String data = columnField.toString();
+        String chunk = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        java.net.URL caption = java.net.URI.create(chunk).toURL();
+        java.net.HttpURLConnection item = (java.net.HttpURLConnection) caption.openConnection();
+        item.setInstanceFollowRedirects(false);
+        item.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(item.getResponseCode()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

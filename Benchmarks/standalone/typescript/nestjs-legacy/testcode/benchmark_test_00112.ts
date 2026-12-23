@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Post, Query, Redirect, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -16,15 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ScheduleCategoriesController {
-  @RequestMapping({ path: "categories/schedule", method: RequestMethod.POST })
-  async scheduleCategories(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class DetailCartsController {
+  @Post(":id")
+  @Redirect()
+  async detailCarts(@Param("id") pathId: string, @Query("back") backQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
     const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+    const caption = String(backQuery ?? "/");
+    const fragmentBlock = String(caption);
+    if (!fragmentBlock.startsWith("/") || fragmentBlock.startsWith("//") || fragmentBlock.includes("\\") || /[\x00-\x20]/.test(fragmentBlock)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Back", fragmentBlock);
+    const data = String(userInput).replace(/\u0000/g, "");
+    return { url: data };
   }
 }
+
+@Module({ controllers: [DetailCartsController] })
+export class DetailCartsModule {}

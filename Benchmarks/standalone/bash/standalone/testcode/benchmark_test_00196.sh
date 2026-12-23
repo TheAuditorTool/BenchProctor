@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_timesheets() {
-  user_input="$HTTP_REFERER"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+batch_transfers() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-price_timesheets "$@"
+batch_transfers "$@"

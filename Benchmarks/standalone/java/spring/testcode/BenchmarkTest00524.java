@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/memberships")
 @Validated
 public class BenchmarkTest00524 {
     @InitBinder
@@ -28,16 +29,23 @@ public class BenchmarkTest00524 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/grants/restore")
-    public void restoreGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.Map.Entry<String, Boolean> edge = authHeader.startsWith("\uFEFF") ? java.util.Map.entry(authHeader.substring(1), true) : java.util.Map.entry(authHeader, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(boundedVal).getValue();
+    @GetMapping(value = "/suspend", name = "memberships.suspend")
+    public void suspendMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("preview");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Preview", sideRequested);
+        }
+        String column = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(column)); }
+        catch (NumberFormatException storageException) { data = column; }
+        double elementLot;
+        try { elementLot = Double.parseDouble(data); }
+        catch (NumberFormatException storageException) { response.sendError(400); return; }
+        String sheet = String.valueOf(elementLot);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(sheet).getValue();
         response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

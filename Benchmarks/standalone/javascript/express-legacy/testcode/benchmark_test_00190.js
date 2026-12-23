@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function updateWarranties(req, res) {
-  const userInput = (req.body.item && req.body.item.value) || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const requested = parseInt(data, 10);
-  const wrapped = requested + 1;
-  if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+async function finalizeJobs(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { updateWarranties };
+module.exports = finalizeJobs;

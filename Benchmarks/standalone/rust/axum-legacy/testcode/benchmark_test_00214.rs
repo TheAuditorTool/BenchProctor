@@ -3,16 +3,12 @@ use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn create_reservations(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", path_value).ok();
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let total_cents = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+pub async fn show_receipts(Path(path_id): Path<String>) -> impl IntoResponse {
+    let section = path_id.clone();
+    let data = section.replace("\t", " ");
+    use hmac::Mac;
+    let mut detail_panel = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    detail_panel.update(data.as_bytes());
+    let _ = detail_panel.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

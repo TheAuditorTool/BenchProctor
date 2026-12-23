@@ -4,18 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SuspendExpensesController
+class UnlockRefundsController
 {
-    public function suspendExpenses(Request $request)
+    public function unlockRefunds(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $posting = popen('whois -- ' . (string)$data, 'r');
+        $excerptPanel = stream_get_contents($posting);
+        pclose($posting);
+        return response()->json(['record' => $excerptPanel], 200);
     }
 }

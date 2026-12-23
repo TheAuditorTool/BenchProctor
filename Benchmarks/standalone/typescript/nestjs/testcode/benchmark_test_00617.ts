@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class ApproveToursController {
-  @Post("approve")
-  async approveTours(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
-    const userInput = xff || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    req.session.data = String(parsedNum);
+export class NotifyLeasesController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  async notifyLeases(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    new Script(String(data)).runInNewContext({ Math });
     return { created: true };
   }
 }
+
+@Module({ controllers: [NotifyLeasesController] })
+export class NotifyLeasesModule {}

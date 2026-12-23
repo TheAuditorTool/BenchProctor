@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/locations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00572 {
 
@@ -33,21 +35,25 @@ public class BenchmarkTest00572 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/rank")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmOrders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(forwardedIp);
-        String data = dataBuilder.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rankLocations(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        java.util.List<String> sentenceColumn = new java.util.ArrayList<>();
+        for (String text : title.split(",")) { sentenceColumn.add(text.trim()); }
+        String data = String.join(",", sentenceColumn);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Parent"), "home");
+        java.util.Map<String, String> remark = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String portion = remark.get(sideRequested);
+        if (portion == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + portion + ">; rel=\"license\"");
+        java.util.Map<String, String> cellEntry = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String topic = cellEntry.get(data);
+        if (topic == null) { return Response.status(400).entity("unknown destination").build(); }
+        String memo = topic.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + memo).build();
     }
 }

@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_fulfillments() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+merge_teams() {
+  sheet=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1`
+  sheet="${sheet:-summary}"
+  sample_sheet='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$sheet" =~ $sample_sheet ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$sheet" >> /var/app/data/view_usage.log
+  while getopts "i:" passage; do case "$passage" in i) user_input="$OPTARG";; esac; done
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-duplicate_fulfillments "$@"
+merge_teams "$@"

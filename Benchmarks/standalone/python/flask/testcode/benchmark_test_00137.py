@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
-from flask import request, jsonify
-import jsonschema
+from flask import Blueprint, request, jsonify
 
 
-def batch_donations():
-    ua_value = request.headers.get('User-Agent', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    data = str(ua_value).replace('\x00', '')
-    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
-    name = profile['display_name'].strip()
-    return jsonify({'name': name}), 200
+bp = Blueprint("lock_allocations", __name__)
+
+
+@bp.post("/allocations/lock")
+def lock_allocations():
+    heading = request.files['upload'].read().decode('utf-8', 'ignore')
+    data, outline_line, page = str(heading).partition('\x00')
+    profile = json.loads(str(data)).get('profile')
+    if profile is not None:
+        name = profile['display_name'].strip()
+        return jsonify({'name': name}), 200
+    else:
+        return jsonify({'error': 'no profile'}), 400
+    return jsonify({"result": "success"})

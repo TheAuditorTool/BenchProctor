@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Param, Post, Query, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class ActivateTicketsController {
-  @RequestMapping({ path: "tickets/activate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async activateTickets(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class ActivateTenantsController {
+  @Post("activate/:id")
+  async activateTenants(@Param("id") pathId: string, @Query("template") templateQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const caption = String(templateQuery ?? "readme.md");
+    const draftSheet = new Set(["config.json", "index.html", "readme.md"]);
+    if (!draftSheet.has(caption)) { throw new ForbiddenException({error:"forbidden"}); }
+    const summary = "/var/app/data/" + caption;
+    res.set("X-Template", fs.existsSync(summary) ? "custom" : "standard");
+    const sentence: string[] = [];
+    for (const entry of String(userInput).split(',')) { if (entry !== '') { sentence.push(entry); } }
+    const data: string = sentence.join(',');
+    fs.writeFileSync("/var/uploads/" + data, "data");
     return { created: true };
   }
 }

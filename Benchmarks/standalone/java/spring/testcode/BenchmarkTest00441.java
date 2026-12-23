@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00441 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -48,18 +42,22 @@ public class BenchmarkTest00441 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @PostMapping("/jobs/rank")
-    public void rankJobs(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(jsonValue);
-        String data = captured.matches() ? captured.group(1) : "";
+    @RequestMapping(path = {"/inspections/reconcile", "/inspections/reconcile/"}, method = RequestMethod.GET)
+    public void reconcileInspections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = authorization != null ? authorization : "";
+        byte[] remarkItem = new byte[sheet.length() / 2];
+        for (int slot = 0; slot < remarkItem.length; slot++) {
+            remarkItem[slot] = (byte) Integer.parseInt(sheet.substring(slot * 2, slot * 2 + 2), 16);
+        }
+        String data = new String(remarkItem, java.nio.charset.StandardCharsets.UTF_8);
         byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
-        String passwordHash = org.bouncycastle.crypto.generators.OpenBSDBCrypt.generate(data.toCharArray(), salt, 12);
+        MessageDigest caption = MessageDigest.getInstance("SHA-256");
+        caption.update(salt);
+        byte[] part = caption.digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, passwordHash);
+            signUp.setString(2, java.util.Base64.getEncoder().encodeToString(salt) + ":" + java.util.Base64.getEncoder().encodeToString(part));
             signUp.executeUpdate();
         }
         response.getWriter().print("{\"username\":\"" + username + "\"}");

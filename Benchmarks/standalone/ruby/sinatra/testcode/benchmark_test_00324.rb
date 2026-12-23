@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class RescheduleCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +21,21 @@ class RescheduleCategories < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    Marshal.load(data)
+    user_input = request.body.read
+    clause = -> { user_input.to_s.strip }
+    data = clause.call
+    peer_field_value = request.env["HTTP_X_ALBUM"].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
+    end
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

@@ -28,17 +28,19 @@ public class BenchmarkTest00415 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00415.class);
+    private static String normalize(String v) { return v.strip(); }
 
-    @PostMapping(value = {"/customers/restore", "/customers/restore/"}, consumes = "text/plain")
-    public void restoreCustomers(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(rawData)); }
-        catch (NumberFormatException e) { data = rawData; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @GetMapping({"/batches/reconcile", "/batches/reconcile/"})
+    public void reconcileBatches(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = sessionToken != null ? sessionToken : "";
+        String data = normalize(summary);
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            java.util.Set<String> cellBlock = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!cellBlock.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-Sort", sideRequested);
+        }
+        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

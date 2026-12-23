@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class RestoreDeposits < Sinatra::Base
+class PinBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,18 @@ class RestoreDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/branches/pin") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    JSON.parse(data, create_additions: true)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (request.env["HTTP_X_UTILITY"] || "ls").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ utility: peer_field_value, hosts: hosts })
   end
 end

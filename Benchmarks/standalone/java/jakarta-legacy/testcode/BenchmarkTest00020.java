@@ -33,29 +33,19 @@ public class BenchmarkTest00020 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeBatches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(authHeader);
-        String data = normalize(authHeader);
-        StringBuilder escapedValue = new StringBuilder();
-        for (char ch : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(ch) >= 0) escapedValue.append(String.format("\\%02x", (int) ch));
-            else escapedValue.append(ch);
+    public Response duplicateGuests(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        java.util.List<String> pagePanel = new java.util.ArrayList<>();
+        for (String cell : sentence.split(",")) { pagePanel.add(cell.trim()); }
+        String data = String.join(",", pagePanel);
+        String column = java.nio.file.Paths.get(data).normalize().toString();
+        try (java.io.InputStream remark = new java.io.FileInputStream("/var/app/data/" + column)) {
+            response.setHeader("X-File-Bytes", String.valueOf(remark.readAllBytes().length));
         }
-        String escaped = escapedValue.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + escaped + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

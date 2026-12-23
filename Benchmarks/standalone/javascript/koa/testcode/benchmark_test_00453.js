@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const duplicateContacts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+const approveReservations = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const memo = String(ctx.query.expanded ?? "true");
+  const topicPage = ["true", "1", "yes", "on"].includes(String(memo).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", topicPage);
+  const data = `${userInput}`;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { duplicateContacts };
+const router = new Router();
+router.post("/approve", approveReservations);
+module.exports = router;

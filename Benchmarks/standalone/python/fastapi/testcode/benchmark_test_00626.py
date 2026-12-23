@@ -1,15 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import urllib.request
+from pydantic import BaseModel
+import urllib.parse
+import jsonschema
 
 
-async def activate_warranties(request: Request):
-    referer_value = request.headers.get('referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': referer_value}
-    data = options['value']
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    return Response(content='name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+class LogbookLeaf(BaseModel):
+    payload: str = ''
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+
+router = APIRouter()
+
+
+async def lock_bids(request: Request, req: LogbookLeaf):
+    section = req.payload
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    posting_part = {'value': '', 'mode': 'plain'} | {'value': section}
+    data = posting_part['value']
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}
+
+
+router.add_api_route("/bids/lock", lock_bids, methods=["POST"])

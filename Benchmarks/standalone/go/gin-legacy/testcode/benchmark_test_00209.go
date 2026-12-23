@@ -2,28 +2,46 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
-	"encoding/hex"
+	"encoding/csv"
+	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateCarriers(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, headerValue)
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func PublishCollections(c *gin.Context) {
+	var element struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&element); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	listingExtent := element.Payload
+	_ = jwt.MapClaims{"value": listingExtent}
+	data := fmt.Sprintf("%.65536s", listingExtent)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPublishCollections(r gin.IRouter) {
+	r.Group("/collections").POST("/publish", PublishCollections)
 }

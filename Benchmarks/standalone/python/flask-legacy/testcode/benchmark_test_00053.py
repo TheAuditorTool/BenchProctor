@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
-from app_runtime import db
+from lxml import etree
+import io
+from flask import Blueprint, request, jsonify
+from flask import session
+import json
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def duplicate_units():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = str(field_value).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+bp = Blueprint("plan_terms", __name__)
+
+
+@bp.post("/plan", endpoint="terms_plan")
+def plan_terms():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['filters'] = requested
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return jsonify({'root': doc.getroot().tag}), 200

@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from pathlib import Path
-import contextvars
+import subprocess
+import json
+from pydantic import create_model
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def tally_projects(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_value.set(accept_value)
-    data = _request_value.get()
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("projects/tally", tally_projects, name="projects-tally"),
-]
+def prioritize_promotions(request):
+    requested = request.GET.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    sheet = json.loads(request.body or b'{}').get('payload', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = json.loads(sheet).get('value', '')
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True, "task": requested})

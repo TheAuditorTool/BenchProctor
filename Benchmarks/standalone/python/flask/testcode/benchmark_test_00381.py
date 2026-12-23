@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
+from flask.views import MethodView
+import hashlib
+import os
 from flask import request, jsonify
-from pydantic import create_model
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def activate_tasks():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(host_value), 'https://status.pycdn.io/health')
-    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
-        client.get('/health')
-    return jsonify({"result": "success"})
+class ExtendPickups(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        data = str(auth_header).replace('\x00', '')
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        return jsonify({'username': username}), 201

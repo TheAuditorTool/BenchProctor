@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pickups", scope: Scope.DEFAULT })
+@Controller("prices")
 @UseFilters(FailureFilter)
-export class ResumePickupsController {
-  @Post("resume")
-  async resumePickups(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex.raw("SELECT * FROM users ORDER BY ??", [data]);
+export class TrackPricesController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackPrices(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const slot = zod.z.string().safeParse(requestValue);
+    const userInput = slot.success ? slot.data : requestValue;
+    const titleField = String(archivedQuery ?? "false");
+    const caption = ["true", "1", "yes", "on"].includes(String(titleField).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", caption);
+    const posting = String(userInput);
+    const panel = Object.freeze({ payload: posting, size: Buffer.byteLength(posting) });
+    if (panel.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = panel.payload;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    vm.compileFunction(String(data))();
     return { created: true };
   }
 }
+
+@Module({ controllers: [TrackPricesController] })
+export class TrackPricesModule {}

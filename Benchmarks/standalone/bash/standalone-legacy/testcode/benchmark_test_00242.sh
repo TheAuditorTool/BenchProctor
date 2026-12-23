@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_vendors() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data="${user_input//$'\t'/ }"
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=yescrypt`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+assign_accounts() {
+  user_input="${PATH_INFO#/}"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  posting='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $posting ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-hold_vendors "$@"
+assign_accounts "$@"

@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import ssl
-import jsonschema
+import ctypes
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_milestones(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return {"updated": True}
+@router.api_route("/leads/rank", methods=["POST"])
+async def rank_leads(request: Request):
+    section = (await request.body()).decode('utf-8')
+    data = '%s' % (section,)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

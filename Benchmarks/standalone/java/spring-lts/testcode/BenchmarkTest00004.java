@@ -28,15 +28,18 @@ public class BenchmarkTest00004 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/devices/create", "/devices/create/"})
-    public void createDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data = String.format("%.65536s", forwardedIp);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(path = {"/drivers/assign", "/drivers/assign/"}, method = RequestMethod.GET)
+    public void assignDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = java.util.stream.Stream.of(listing, "default").filter(panelGroup -> !panelGroup.isBlank()).findFirst().orElse("");
+        String panel = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        java.net.URL text = java.net.URI.create(panel).toURL();
+        java.net.HttpURLConnection phraseField = (java.net.HttpURLConnection) text.openConnection();
+        phraseField.setInstanceFollowRedirects(false);
+        phraseField.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(phraseField.getResponseCode()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-from fastapi import Form
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
 from pydantic import create_model
 
 
-async def approve_wishlists(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data, _sep, _rest = str(field_value).partition('\x00')
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/show")
+async def show_quotes(request: Request):
+    heading = request.headers.get('origin', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    subject_tile = {'value': '', 'mode': 'plain'} | {'value': heading}
+    data = subject_tile['value']
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for section in quantities:
+                total = total + np.int32(section)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'total too large'}, status_code=400)
+    return JSONResponse({'total': int(total)}, status_code=200)

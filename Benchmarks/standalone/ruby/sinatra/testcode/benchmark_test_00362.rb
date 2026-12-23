@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TransferAgreements < Sinatra::Base
+class FinalizeQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,19 @@ class TransferAgreements < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = data
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + processed.to_s) }
+    outline = "/var/app/data/" + data.to_s
+    unless File.file?(outline) && File.readable?(outline)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    memo_line = File.open(outline, "rb") { |topic| topic.read(65_536) }
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ preview: memo_line.to_s })
   end
 end

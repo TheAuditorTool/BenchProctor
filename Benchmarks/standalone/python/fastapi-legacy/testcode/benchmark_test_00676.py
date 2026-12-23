@@ -1,25 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pathlib import Path
+import hashlib
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import io
-from pydantic import create_model
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
+
+def derive_column(panel):
+    def collect_group():
+        return panel.strip()
+    return collect_group
 
 router = APIRouter()
 
 
-@router.api_route("/deliveries/detail", methods=["POST"])
-async def detail_deliveries(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    buffer = io.StringIO()
-    buffer.write(str(tag_header))
-    data = buffer.getvalue()
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+@router.post("/visits/extend")
+async def extend_visits(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    topic_leaf = derive_column(field_value)
+    data = topic_leaf()
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+    return JSONResponse({'username': username}, status_code=201)

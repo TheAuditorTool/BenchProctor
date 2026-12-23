@@ -2,36 +2,60 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"io"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockCourses(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	segments := strings.Split(forwardedHost, ",")
-	data := strings.Join(segments, " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+type DetailBookingsHandler struct{}
+
+func (DetailBookingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("X-Theme")
+	if extent == "" {
+		extent = "classic"
+	}
+	noticeColumn := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !noticeColumn.MatchString(extent) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	log.Printf("request theme=%s", extent)
+	sample, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
+	phrase := string(sample)
+	_, _ = bson.Marshal(bson.M{"value": phrase})
+	data, err := strconv.Unquote(phrase)
+	if err != nil {
+		data = phrase
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDetailBookings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /bookings/detail", DetailBookingsHandler{})
 }

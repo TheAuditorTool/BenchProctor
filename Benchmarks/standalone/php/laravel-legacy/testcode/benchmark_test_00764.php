@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class TransferSeasonsController
+class ShowPortfoliosController
 {
-    public function __invoke(Request $request)
+    public function showPortfolios(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $whois = popen('whois -- ' . (string)$userInput, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['record' => $record], 200);
+        $userInput = $request->input('field', '');
+        $peerField = (string) $request->header('X-Region', 'main');
+        $peerFound = DB::select('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
+        $paragraph = (int)$userInput;
+        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $paragraph . '\'');
+        return response()->json(['region' => $peerFound, 'user' => $user], 200);
     }
 }

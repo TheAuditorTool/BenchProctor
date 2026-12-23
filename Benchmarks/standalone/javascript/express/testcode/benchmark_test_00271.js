@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function submitTasks(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  nodeSerialize.unserialize(data);
+async function tallyBenefits(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const caption = zod.z.string().safeParse(requestValue);
+  const userInput = caption.success ? caption.data : requestValue;
+  const tileGroup = String(userInput);
+  const detail = Object.freeze({ payload: tileGroup, size: Buffer.byteLength(tileGroup) });
+  if (detail.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = detail.payload;
+  const sentence = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.compileFunction(String(sentence))();
   res.json({ done: true });
 }
 
-module.exports = { submitTasks };
+module.exports = { tallyBenefits };

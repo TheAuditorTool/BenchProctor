@@ -1,13 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_expenses() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $processed"
+plan_payouts() {
+  text=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^profile=//p' | head -n 1`
+  text="${text:-config.json}"
+  subject_lot=`realpath -m "/var/app/data/$text"`
+  case "$subject_lot" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$subject_lot" >> /var/app/data/profile_usage.log
+  user_input="`cat /dev/stdin`"
+  if extent=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$extent"
+  else
+    data="${user_input}"
+  fi
+  strip='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $strip ]]; then echo "invalid"; exit 1; fi
+  cat "/var/app/data/$data"
 }
 
-reopen_expenses "$@"
+plan_payouts "$@"

@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn submit_vendors(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
-    let data = format!("{:.65535}", ua_value);
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let display_name = found.unwrap_or_default();
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+#[actix_web::post("/badges/reserve")]
+pub async fn reserve_badges(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let posting = {
+        let mut content_page = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(phrase) = _field.content_disposition().and_then(|tile| tile.get_filename()) { content_page = phrase.to_string(); break; }
+        }
+        content_page
+    };
+    tokio::task_local! { static OUTLINE_ROW: String; }
+    let data = OUTLINE_ROW.scope(posting.clone(), async { OUTLINE_ROW.with(|value| value.clone()) }).await;
+    let mut passage: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
+    fastrand::shuffle(&mut passage);
+    let invite_code: String = passage[..10].iter().collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

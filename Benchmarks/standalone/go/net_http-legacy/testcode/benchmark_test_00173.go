@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"strings"
-	"time"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackTickets(w http.ResponseWriter, r *http.Request) {
+func ArchiveCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	data := strings.ReplaceAll(userID, "\x00", "")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	strip := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", strip)
+	itemEntry := validator.New()
+	itemEntry.RegisterValidation("schema", func(caption validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(caption.Field().String())
+	})
+	if err := itemEntry.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("User action: %s", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTrackTickets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/tickets/track", func(w http.ResponseWriter, r *http.Request) { TrackTickets(w, r) })
 }

@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-import io
+import shutil
 from flask import request, jsonify
-from pydantic import create_model
 
 
-class SuspendWarehouses(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        match {'value': raw_body}:
-            case {'value': data}:
-                pass
-        doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-        return jsonify({'root': doc.getroot().tag}), 200
+def extend_kits():
+    referer_value = request.headers.get('Referer', '')
+    data = '%s' % (referer_value,)
+    passage = shutil.which(str(data))
+    name = passage.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/kits/extend", view_func=extend_kits, methods=["POST"])

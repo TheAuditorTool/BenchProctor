@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn assign_devices(body: Bytes) -> impl IntoResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = display_name.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", processed).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn show_vouchers(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let quote = {
+        let mut tile_column = String::new();
+        while let Ok(Some(notice)) = multipart.next_field().await {
+            if let Some(content) = notice.file_name() { tile_column = content.to_string(); break; }
+        }
+        tile_column
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", quote).ok();
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let segment = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let passage_extent: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &passage_extent) {
+        let clause = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = passage_extent.to_vec();
+        _ciphertext.extend_from_slice(&clause);
+        if let Ok(mut listing) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&segment) {
+            listing.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&listing.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

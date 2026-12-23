@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const zod = require("zod");
+const joi = require("joi");
 
-const approveAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+const archivePeriods = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(ctx.query.language ?? "en");
+  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (queryIssue) { data = userInput; }
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   ctx.body = { ack: true };
 }
 
-module.exports = approveAgreements;
+module.exports = { archivePeriods };

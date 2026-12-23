@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function acceptWebhook(req, res) {
-  const synopsis = req.body.multipart_field || "";
-  const handshake = String(synopsis).split(/[ \t]+/).join(" ");
-  await fetch("http://partner-registry:8000/register_partner", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({integrations_payload: handshake})});
+  const synopsis = req.params.id || "";
+  const parts = [];
+  for (const token of String(synopsis).split(',')) { if (token !== '') { parts.push(token); } }
+  const handshake = parts.join(',');
+  await fetch("http://connector-api:8000/invoke_connector", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({integrations_payload: handshake})});
   res.json({ done: true });
 }
 

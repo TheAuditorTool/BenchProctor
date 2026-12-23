@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, StreamableFile } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("menus")
+@Controller({ path: "devices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateMenusController {
-  @Post("rate")
-  async rateMenus(@Headers("referer") referer: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const userInput = referer || "";
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const data = userInput != null ? userInput : '';
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class TallyDevicesController {
+  @Post("tally")
+  async tallyDevices(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const snapshot = userInput;
+    const data = (snapshot && snapshot.length > 0) ? snapshot : 'default';
+    const recordCount = parseInt(String(data), 10);
+    const noticeExtent = Math.imul(recordCount, 16) >>> 0;
+    if (noticeExtent !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
+    const offsets = new Uint32Array(noticeExtent);
+    return { slots: offsets.length };
   }
 }

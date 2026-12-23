@@ -3,20 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ActivateRewardsController
+class PinVouchersController
 {
-    #[Route(path: '/rewards/activate', name: 'rewards_activate', methods: ['POST'])]
-    public function activateRewards(Request $request)
+    #[Route(path: '/vouchers/pin', name: 'vouchers_pin', methods: ['POST'])]
+    public function pinVouchers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        ob_start();
-        printf('<section class="bio">%s</section>', htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8'));
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $notice = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $notice->value();
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -6,25 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'appointments_', path: '/appointments')]
-class ResumeAppointmentsController
+class SplitTicketsController
 {
-    #[Route('/resume', methods: ['POST'])]
-    public function resumeAppointments(Request $request)
+    #[Route(path: '/tickets/split', name: 'tickets_split', methods: ['POST'])]
+    public function splitTickets(Request $request)
     {
         $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        libxml_clear_errors();
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        $declared = false;
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $declared = true; break; }
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        if ($declared || libxml_get_last_error() !== false) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        return new JsonResponse(['name' => $name], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        libxml_set_external_entity_loader(static fn (?string $segment, string $recordBatch, array $slot) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

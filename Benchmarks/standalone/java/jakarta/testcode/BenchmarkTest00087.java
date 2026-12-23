@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/proposals")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00087 {
 
@@ -34,15 +34,21 @@ public class BenchmarkTest00087 {
         }
     }
 
-    @GET
-    @Path("/vehicles/reconcile")
+    @POST
+    @Path("/detail")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileVehicles(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : cookieValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response detailProposals(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.io.StringWriter cardItem = new java.io.StringWriter();
+        new java.io.PrintWriter(cardItem).printf("%s", entry);
+        String data = cardItem.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Section", sideRequested);
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

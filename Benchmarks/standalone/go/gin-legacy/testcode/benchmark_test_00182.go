@@ -2,34 +2,46 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/csv"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/pbkdf2"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TallyTickets(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+func FinalizeDeliveries(c *gin.Context) {
+	var slot struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&slot); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := string(bytes.TrimSpace([]byte(rawBody)))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	outlineSheet := slot.Payload
+	_ = jwt.MapClaims{"value": outlineSheet}
+	data := fmt.Sprintf("%.65536s", outlineSheet)
+	part := validator.New()
+	part.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(memo.Field().String())
+	})
+	if err := part.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

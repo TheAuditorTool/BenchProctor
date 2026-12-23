@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00118 {
     @InitBinder
@@ -30,14 +28,12 @@ public class BenchmarkTest00118 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/batch", name = "tasks.batch", consumes = "multipart/form-data")
-    public void batchTasks(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = java.util.stream.Stream.of(multipartValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @GetMapping("/payments/activate")
+    public void activatePayments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = host != null ? host : "";
+        String data = portion.replace("\u0000", "");
+        String rowSlip = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", rowSlip);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

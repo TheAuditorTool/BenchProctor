@@ -2,27 +2,22 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseReviews(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
-	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ExtendBidsHandler struct{}
 
-func registerPauseReviews(r gin.IRouter) {
-	r.Group("/reviews").POST("/pause", PauseReviews)
+func (ExtendBidsHandler) handle(c *gin.Context) {
+	piece := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(piece)
+	data := strings.Join(strings.FieldsFunc(piece, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	contentSum := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

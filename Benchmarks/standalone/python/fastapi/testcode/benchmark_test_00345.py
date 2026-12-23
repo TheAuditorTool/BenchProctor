@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import base64
-from pydantic import create_model
-from app_runtime import db
+import re
 
 
 router = APIRouter()
 
 
-@router.api_route("/leases/cancel", methods=["POST"])
-async def cancel_leases(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, _sep, _rest = str(basic_user).partition('\x00')
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+@router.post("/jobs/update")
+async def update_jobs(request: Request):
+    field = request.headers.get('origin', '')
+    data = str(field).replace('\x00', '')
+    requested = request.query_params.get('feedback_url', 'https://api.prod.internal/feedback')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    request.session['feedback_url'] = requested
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}

@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignRatingsController
+class DetailSurveysController
 {
-    public function reassignRatings(Request $request)
+    public function detailSurveys(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        setcookie('__Secure-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $strip = explode(',', $userInput);
+        $data = implode(' ', $strip);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = array_sum($quantities) * 1999;
+        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

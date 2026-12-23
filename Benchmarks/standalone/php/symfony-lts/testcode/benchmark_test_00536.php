@@ -3,22 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/events/schedule', methods: ['POST'])]
-class ScheduleEventsController
+class SubmitAddressesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/addresses/submit', name: 'addresses_submit', methods: ['POST'])]
+    public function submitAddresses(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = (string) $request->getUser();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $bio = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $data = "{$userInput}";
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = ?')->setParameter(0, $data)->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

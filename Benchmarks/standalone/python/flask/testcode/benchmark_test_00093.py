@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
 import re
-from flask import request, jsonify
-import os
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class TallyBudgets(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        def values(item):
-            yield item
-        data = next(values(tag_value))
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-        return jsonify({"result": "success"})
+bp = Blueprint("plan_dispatches", __name__)
+
+
+@bp.post("/plan", endpoint="dispatches_plan")
+def plan_dispatches():
+    topic = request.get_data(as_text=True)
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    kind = 'json' if str(topic).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(topic).strip()
+        case _:
+            data = str(topic)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/data/' + str(data), 'r') as notice_item:
+        subject = notice_item.read()
+    return subject

@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <functional>
+#include <cctype>
 #include "httplib.h"
 
-void lock_prices(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
-    res.set_content("ok", "text/plain");
-}
+struct PriceSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_lock_prices(httplib::Server &svr)
+void PriceSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/prices/lock", [](const httplib::Request &req, httplib::Response &res) { lock_prices(req, res); });
+    std::string user_input = req.get_header_value("Authorization");
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    std::string segment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine strip_group(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(segment.begin(), segment.end(), strip_group);
+    std::string strip = segment.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << strip << std::endl;
+    res.set_content("ok", "text/plain");
 }

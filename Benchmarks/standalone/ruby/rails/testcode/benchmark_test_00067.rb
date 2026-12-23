@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class DetailTrainingsController < ApplicationController
+class ResumeAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,15 @@ class DetailTrainingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_trainings
-    user_input = request.query_parameters[:q].to_s
+  def resume_appointments
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    Rails.cache.write("tenant:verified_name", data.to_s)
-    render json: { status: "ok" }
+    data = "#{user_input}"
+    peer_field_value = (request.query_parameters[:scale] || "1").to_s
+    sheet = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = sheet
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

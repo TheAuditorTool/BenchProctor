@@ -6,20 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <pthread.h>
 
-void summarize_facilities(int argc, char **argv)
+void plan_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    const char *data = "";
+    pthread_key_t note;
+    if (pthread_key_create(&note, NULL) == 0) {
+        if (pthread_setspecific(note, user_input) == 0) data = (const char *)pthread_getspecific(note);
+        pthread_key_delete(note);
+    }
+    char extent_block[1024];
+    char fragment[1024];
+    snprintf(fragment, sizeof(fragment), "/var/app/data/%s", data);
+    if (realpath(fragment, extent_block) == NULL) return;
+    if (strncmp(extent_block, "/var/app/data/", 14) != 0) return;
+    const char *item = extent_block;
+    remove(item);
 }

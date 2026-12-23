@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import requests
-import urllib.parse
+import jwt
 from marshmallow import Schema, fields
 
 
-class PlanBenefits(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        data = str(user_id)[:1048576]
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-        return JsonResponse({"saved": True})
+def activate_shifts(request):
+    requested = request.GET.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    block = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    match {'value': block}:
+        case {'value': data}:
+            pass
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

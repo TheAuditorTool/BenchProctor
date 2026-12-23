@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "csv"
 
-class PauseVehiclesController < ApplicationController
+class SubmitAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +13,20 @@ class PauseVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_vehicles
-    user_input = request.headers["Accept"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      render json: { error: "invalid redirect" }, status: 400
+  def submit_accounts
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    chunk = user_input.to_s.split(',', -1)
+    panel_line = []
+    panel_line << chunk.shift.strip until chunk.empty?
+    data = panel_line.join(',')
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    processed = target
-    redirect_to processed, allow_other_host: true
+    session[:last_tag] = peer_field_value
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

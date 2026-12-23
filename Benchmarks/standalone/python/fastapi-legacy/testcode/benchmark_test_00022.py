@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import functools
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/resume")
-async def resume_kits(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    quantity = int(str(xml_value))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+async def publish_discounts(request: Request):
+    sample = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    segment_batch = functools.partial(''.join, [str(sample)])
+    data = segment_batch()
+    cell = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    remark = cell.get(str(data))
+    value = remark.upper()
+    return JSONResponse({'plan': value}, status_code=200)

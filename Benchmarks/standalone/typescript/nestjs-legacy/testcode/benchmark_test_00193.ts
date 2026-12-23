@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveLotsController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveLots(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approveLots"])).rows[0]?.value ?? "");
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    new Function("return (" + String(parsedNum) + ");")();
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "approve/draft", method: RequestMethod.POST })
-  async storeApproveLots(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approveLots", String(draft ?? "")]);
-    return { saved: true };
+export class EstimatePatientsController {
+  @Post()
+  async estimatePatients(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const strip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = strip.value;
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [ApproveLotsController] })
-export class ApproveLotsModule {}
+@Module({ controllers: [EstimatePatientsController] })
+export class EstimatePatientsModule {}

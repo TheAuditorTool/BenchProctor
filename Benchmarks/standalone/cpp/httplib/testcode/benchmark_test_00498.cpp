@@ -5,21 +5,18 @@
 #include <cstring>
 #include "httplib.h"
 
-void show_purchases(const httplib::Request &req, httplib::Response &res)
+void publish_orders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.matches[1].str();
     const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
     std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
     if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    size_t _n = data.size();
-    char *_dst = new char[_n + 1];
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "locale: " << _opt_text << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_show_purchases(httplib::Server &svr)
-{
-    svr.Post("/purchases/show", [](const httplib::Request &req, httplib::Response &res) { show_purchases(req, res); });
 }

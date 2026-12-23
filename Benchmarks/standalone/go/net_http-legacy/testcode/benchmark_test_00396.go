@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
-func EstimateEnrollments(w http.ResponseWriter, r *http.Request) {
+func SettleDonations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(refererValue)
-	data := draftBuf.String()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream != nil {
-		upstreamHost := upstream.Host
-		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-	} else {
-		http.Error(w, "unknown service", http.StatusNotFound)
-	}
+	summary := strings.TrimPrefix(r.URL.Path, "/donations/settle/")
+	passageUnit := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(passageUnit, r) {
+			return -1
+		}
+		return r
+	}, summary)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerSettleDonations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/donations/settle/", func(w http.ResponseWriter, r *http.Request) { SettleDonations(w, r) })
 }

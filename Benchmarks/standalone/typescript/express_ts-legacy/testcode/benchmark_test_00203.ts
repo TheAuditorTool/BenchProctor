@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import axios from "axios";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 
-export const suspendTasks = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export const reassignShifts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const phrase = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(phrase)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", phrase);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  fs.writeFileSync("/var/uploads/" + data, "data");
   res.json({ accepted: true });
 }

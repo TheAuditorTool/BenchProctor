@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ShowBookingsController
+class CreateCoursesController
 {
-    public function showBookings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $hasher = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($hasher->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $data = "{$userInput}";
+        unlink('/var/app/data/' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

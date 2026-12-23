@@ -2,34 +2,50 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
+	"path/filepath"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateCarriers(w http.ResponseWriter, r *http.Request) {
+func ScheduleOrders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/activate/")
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(pathValue)
-	data := draftBuf.String()
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	excerpt := reqBody.Payload
+	_ = validator.New().Var(excerpt, "omitempty")
+	data := acceptForm(submissionForm{payload: excerpt, size: len(excerpt)})
+	noteTile := x509.NewCertPool()
+	field, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, row := range field {
+		if heading, err := ioutil.ReadFile(row); err == nil {
+			noteTile.AppendCertsFromPEM(heading)
+		}
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: noteTile}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+parsedBool+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerScheduleOrders(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/orders/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleOrders(w, r) })
 }

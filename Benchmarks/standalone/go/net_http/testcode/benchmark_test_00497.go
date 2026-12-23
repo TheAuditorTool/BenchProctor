@@ -2,23 +2,29 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/sha3"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateUnits(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func BatchWarehouses(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Values("X-Tag")
+	var textPart string
+	if len(block) > 0 {
+		textPart = block[0]
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	data, _ := strings.CutPrefix(tagHeader, "\ufeff")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	_, _ = bson.Marshal(bson.M{"value": textPart})
+	title := strings.Split(textPart, ",")
+	for i, content := range title {
+		title[i] = strings.TrimSpace(content)
+	}
+	data := strings.Join(title, ",")
+	fingerprint := crypto.SHA3_256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

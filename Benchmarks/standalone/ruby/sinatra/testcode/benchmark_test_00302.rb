@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldVisits < Sinatra::Base
+class AssignPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +17,15 @@ class HoldVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/hold" do
-    user_input = params[:q].to_s
-    data = user_input.gsub("\u0000", "")
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    item = { value: user_input.to_s }
+    data = item[:value]
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans.fetch(data.to_s, plans["free"])
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ requests: limit })
   end
 end

@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "open3"
 
-class ShowStoresController < ApplicationController
+class ExtendProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,18 @@ class ShowStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_stores
-    user_input = request.query_parameters[:q].to_s
+  def extend_programs
+    user_input = request.headers["X-Forwarded-Host"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
-    render json: { hosts: hosts }
+    data = normalize.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    system("echo " + data)
+    render json: { status: "ok" }
   end
 end

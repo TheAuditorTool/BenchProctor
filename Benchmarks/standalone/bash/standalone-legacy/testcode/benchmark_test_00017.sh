@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_deliveries() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for _i in `shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))`; do reset_code+="${_alphabet:$_i:1}"; done
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reopen_menus() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  block="$user_input"; notice_extent=""
+  for ((record = 0; record < ${#block}; record++)); do
+    segment=${block:record:1}
+    case "$segment" in [a-zA-Z0-9.~_-]) notice_extent+="$segment";; *) printf -v element '%%%02X' "'$segment"; notice_extent+="$element";; esac
+  done
+  record_extent="https://cdn.example.com/catalog/$notice_extent"
+  wget -q -O - -T 10 --max-redirect=0 -- "$record_extent"
 }
 
-show_deliveries "$@"
+reopen_menus "$@"

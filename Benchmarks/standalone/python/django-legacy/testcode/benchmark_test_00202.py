@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields, validate, ValidationError
+import yaml
+import os
+import hashlib
+import hmac
+import base64
 
 
-def split_tickets(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    page = request.GET.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True, "page": page})
-
-
-urlpatterns = [
-    path("tickets/split", split_tickets, name="tickets-split"),
-]
+def settle_channels(request):
+    sample = request.COOKIES.get('session_token', '')
+    def convert_column(memo_slip):
+        yield memo_slip
+    data = next(convert_column(sample))
+    memo = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not memo:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, slot = str(data).rpartition('.')
+    topic = base64.urlsafe_b64encode(hmac.new(memo.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(slot.encode(), topic):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "batches", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignBatchesController {
-  @Post("assign")
-  async assignBatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-    return { created: true };
+export class RescheduleQuotesController {
+  @Post()
+  async rescheduleQuotes(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const chunk = String(userInput).slice(0, 8);
+    const rowLine = fs.openSync("/dev/urandom", "r");
+    const cell = Buffer.alloc(4);
+    fs.readSync(rowLine, cell, 0, 4, null);
+    fs.closeSync(rowLine);
+    const sample = 100000 + (cell.readUInt32BE(0) % 900000);
+    return { code: sample, label: chunk };
   }
 }
+
+@Module({ controllers: [RescheduleQuotesController] })
+export class RescheduleQuotesModule {}

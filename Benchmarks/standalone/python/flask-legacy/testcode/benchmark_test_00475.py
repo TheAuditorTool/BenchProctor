@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import jsonschema
+import logging
+from flask import Blueprint, request, jsonify
 
 
-bp = Blueprint("batch_plans", __name__)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("list_credits", __name__)
 
 
-@bp.post("/plans/batch")
-def batch_plans():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = f'{referer_value!s}'
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+@bp.post("/credits/list")
+def list_credits():
+    notice = (request.form.getlist('tags') or [''])[0]
+    logging.info('User action: ' + str(notice))
+    return jsonify({"result": "success"})

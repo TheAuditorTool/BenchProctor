@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
 import urllib.parse
-from http.cookies import Morsel
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import contextvars
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def summarize_contacts(request: Request, field: str = Form('')):
-    field_value = field
-    _request_value.set(field_value)
-    data = _request_value.get()
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
+
+@router.post("/cancel")
+async def cancel_surveys(request: Request):
+    item = request.cookies.get('session_token', '')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    data = str(item).replace('\x00', '')
+    requested = request.query_params.get('locale', 'en_US')
+    encoded_session = urllib.parse.quote(str(data), safe='')
     resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
     return resp

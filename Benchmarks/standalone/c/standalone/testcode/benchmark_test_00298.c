@@ -6,26 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-void track_budgets(int argc, char **argv)
+struct compendium_slip { const char *column; };
+
+void finalize_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data);
-    closelog();
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char extent_leaf[32];
+    snprintf(extent_leaf, sizeof(extent_leaf), "[REDACTED:%zu]", strlen(_opt));
+    printf("operator: %s\n", extent_leaf);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    struct compendium_slip memo;
+    memo.column = user_input;
+    const char *data = memo.column;
+    char phrase[32];
+    snprintf(phrase, sizeof(phrase), "[REDACTED:%zu]", strlen(data));
+    const char *snapshot = phrase;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", snapshot);
 }

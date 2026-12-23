@@ -5,23 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'jobs_', path: '/jobs')]
-class LockJobsController
+#[Route(name: 'visits_', path: '/visits')]
+class SubmitVisitsController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockJobs(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitVisits(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $parsedBool . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $note = random_bytes(16);
+        $cellStack = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($note), hash_pbkdf2('sha256', (string)$data, $note, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $cellStack]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

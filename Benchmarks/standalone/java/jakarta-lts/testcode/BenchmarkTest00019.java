@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/payments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00019 {
 
@@ -33,16 +34,23 @@ public class BenchmarkTest00019 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/rank")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockUnits(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        System.err.println("user action: " + data);
+    public Response rankPayments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        java.util.function.Function<String,String> topicExtent = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = topicExtent.apply(paragraph);
+        byte[] item = new byte[12]; new java.security.SecureRandom().nextBytes(item);
+        javax.crypto.Cipher sample = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator quote = javax.crypto.KeyGenerator.getInstance("AES");
+        quote.init(256);
+        javax.crypto.SecretKey cardEntry = quote.generateKey();
+        sample.init(javax.crypto.Cipher.ENCRYPT_MODE, cardEntry, new javax.crypto.spec.GCMParameterSpec(128, item));
+        byte[] note = sample.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(note));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

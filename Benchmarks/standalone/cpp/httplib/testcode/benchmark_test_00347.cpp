@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdlib>
 #include "httplib.h"
 
-struct MergeDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void MergeDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = cpp_own(user_input);
+    std::string block = std::string("ls -- ") + data;
+    std::system(block.c_str());
     res.set_content("ok", "text/plain");
 }

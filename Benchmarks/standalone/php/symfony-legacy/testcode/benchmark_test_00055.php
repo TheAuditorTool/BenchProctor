@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/appointments/cancel', methods: ['POST'])]
-class CancelAppointmentsController
+class AssignPromotionsController
 {
-    public function __invoke(Request $request)
+    public function assignPromotions(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = base64_decode($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $card = [];
+        foreach (explode(',', (string) $userInput) as $titleUnit) { $card[] = trim($titleUnit); }
+        $data = implode(',', $card);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
     }
 }

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const rateAssets = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const unlockPatients = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const record = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
+  const userInput = record.value;
+  const data = nodeUtil.format("%s", userInput);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = { rateAssets };
+const router = new Router();
+router.post("/unlock", unlockPatients);
+module.exports = router;

@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from lxml import etree
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("reschedule_dispatches", __name__)
-
-
-@bp.post("/dispatches/reschedule")
-def reschedule_dispatches():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(field_value).encode(), _parser)
-    return jsonify({"result": "success"})
+def lock_memberships():
+    outline = request.headers.get('User-Agent', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    memo_item = 'json' if str(outline).lstrip().startswith('{') else 'text'
+    match memo_item:
+        case 'json':
+            data = str(outline).strip()
+        case _:
+            data = str(outline)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    page = os.urandom(8)
+    ciphertext = page + Blowfish.new(key, Blowfish.MODE_OFB, iv=page).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

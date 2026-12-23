@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "base64"
 
-class UpdateTasksController < ApplicationController
+class FinalizeArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +13,19 @@ class UpdateTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_tasks
-    user_input = (params[:variables] || {})[:input].to_s
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
-    render json: { digest: digest }
+  def finalize_articles
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    part = OpenSSL::Random.random_bytes(32)
+    caption_slip = OpenSSL::Cipher::AES256.new(:GCM)
+    caption_slip.encrypt
+    caption_slip.key = part[0, caption_slip.key_len]
+    panel = caption_slip.random_iv
+    caption_slip.auth_data = ""
+    page = panel + caption_slip.update(data.to_s) + caption_slip.final + caption_slip.auth_tag
+    remark = partner.public_key.encrypt(part, rsa_padding_mode: "oaep")
+    render json: { envelope: Base64.strict_encode64(remark + page) }
   end
 end

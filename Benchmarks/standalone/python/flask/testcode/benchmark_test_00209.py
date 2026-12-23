@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import request, jsonify
-import os
-import re
-import jsonschema
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def reserve_customers():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = f'{auth_header!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+bp = Blueprint("list_credits", __name__)
+
+
+@bp.post("/list", endpoint="credits_list")
+def list_credits():
+    quote = request.headers.get('X-Custom-Header', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    def values(item):
+        yield item
+    data = next(values(quote))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    eval(str(data))
     return jsonify({"result": "success"})

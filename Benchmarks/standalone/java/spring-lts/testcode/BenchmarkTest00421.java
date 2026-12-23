@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/periods")
 @Validated
 public class BenchmarkTest00421 {
     @InitBinder
@@ -28,21 +29,15 @@ public class BenchmarkTest00421 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/registrations/reschedule", "/registrations/reschedule/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void rescheduleRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        javax.xml.parsers.SAXParserFactory sourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-        sourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        sourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        sourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        org.xml.sax.XMLReader sourceReader = sourceFactory.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(sourceReader, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00421.class);
+
+    @GetMapping(value = "/pause/{*pathId}", name = "periods.pause")
+    public void pausePeriods(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String draftItem = part.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        String searchTerm = draftItem.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

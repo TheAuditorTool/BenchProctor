@@ -1,17 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import request, jsonify
-import io
+import socket
+import urllib.parse
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+import json
+import re
+from marshmallow import Schema, fields
 
 
-def schedule_stores():
-    xml_value = request.get_data(as_text=True)
-    buffer = io.StringIO()
-    buffer.write(str(xml_value))
-    data = buffer.getvalue()
-    count = int(str(data))
-    exact = count * 4096
-    if not 0 <= exact <= 2147483647:
-        return jsonify({'error': 'buffer too large'}), 400
-    buffer = np.zeros(np.int32(exact), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+bp = Blueprint("reconcile_drivers", __name__)
+
+
+@bp.post("/drivers/reconcile")
+def reconcile_drivers():
+    draft = request.cookies.get('session_token', '')
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    try:
+        data = json.loads(draft).get('value', draft)
+    except (json.JSONDecodeError, AttributeError):
+        data = draft
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return jsonify({"result": "success"})

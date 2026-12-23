@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "csv"
 
-class UpdateWishlists < Sinatra::Base
+class ShowPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,17 @@ class UpdateWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    if !match.nil?
-      domain = match[:domain].downcase
-      content_type :json
-      JSON.generate({ domain: domain })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+  post Mustermann.new("/pledges/show") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    caption = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless caption.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

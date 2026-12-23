@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "digest"
 
-class SummarizeRegistrationsController < ApplicationController
+class EstimateRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class SummarizeRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_registrations
-    user_input = request.headers["Accept"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
-    render json: { status: "ok" }
+  def estimate_refunds
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    digest = Digest::SHA256.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

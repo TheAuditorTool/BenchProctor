@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00492 {
+    private static class PamphletLot {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public PamphletLot() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,17 +38,19 @@ public class BenchmarkTest00492 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
+    public Response extendCollections(PamphletLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
         String data;
-        if (authHeader.length() > 65536) { data = authHeader.substring(0, 65536); }
-        else { data = authHeader; }
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+        try { data = String.valueOf(Integer.parseInt(passage)); }
+        catch (NumberFormatException updateFault) { data = passage; }
+        int memoField = Integer.parseInt(data);
+        int text = memoField * 1250;
+        if (text > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(text));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

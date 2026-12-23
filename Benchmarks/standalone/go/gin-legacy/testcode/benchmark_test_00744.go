@@ -2,51 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReconcileSuppliersHandler struct{}
-
-func (ReconcileSuppliersHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var data string
-	switch trimmed := strings.TrimSpace(userID); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func PlanBranches(c *gin.Context) {
+	var posting struct {
+		Variables map[string]string `json:"variables"`
 	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
+	json.NewDecoder(c.Request.Body).Decode(&posting)
+	chunkSheet := posting.Variables["input"]
+	_ = validator.New().Var(chunkSheet, "omitempty")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(chunkSheet), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		c.String(http.StatusBadRequest, "shipping address missing")
 	}
-	defer ldapConn.Close()
-	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
-		c.String(http.StatusBadGateway, bindErr.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
-		c.String(http.StatusInternalServerError, modErr.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
 }

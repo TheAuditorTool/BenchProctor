@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
-const express = require("express");
+const zod = require("zod");
 
-async function rankDispatches(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("chacha20-poly1305", blockKey, blockIv, { authTagLength: 16 });
-  stream.Readable.from([String(userInput)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
+async function rescheduleItineraries(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(listing))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", listing);
+  const subjectBlock = String(userInput);
+  const strip = Object.freeze({ payload: subjectBlock, size: Buffer.byteLength(subjectBlock) });
+  if (strip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = strip.payload;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/rank", (req, res, next) => rankDispatches(req, res).catch(next));
-module.exports = router;
+module.exports = rescheduleItineraries;

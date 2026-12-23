@@ -2,33 +2,33 @@
 package testcode
 
 import (
-	"log"
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func DetailOrders(w http.ResponseWriter, r *http.Request) {
+func RateMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	data, _ := url.QueryUnescape(cookieValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var memo strings.Builder
+	fmt.Fprintf(&memo, "%s", uploadName)
+	data := memo.String()
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

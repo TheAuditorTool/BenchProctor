@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
 
-const lockWarehouses = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  stream.Readable.from([String(userInput)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const unlockAddresses = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const sentence = String(ctx.query.note ?? "");
+  if (sentence) {
+    const snapshotSlip = sentence.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + snapshotSlip + "</p>"; return;
+  }
+  const cell = [];
+  const collectSheet = (field) => { cell.push(field); };
+  String(userInput).split("\n").forEach(collectSheet);
+  const data = cell.join("\n");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/lock", lockWarehouses);
-module.exports = router;
+module.exports = { unlockAddresses };

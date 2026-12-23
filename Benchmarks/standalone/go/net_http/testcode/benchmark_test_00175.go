@@ -3,31 +3,23 @@ package testcode
 
 import (
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SplitTrips(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+type ActivateVenuesHandler struct{}
+
+func (ActivateVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	slot := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": slot})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /venues/activate", ActivateVenuesHandler{})
 }

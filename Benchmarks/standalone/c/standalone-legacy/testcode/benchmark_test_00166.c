@@ -6,31 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <curl/curl.h>
 
-void notify_contracts(int argc, char **argv)
+void publish_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    CRYPTO_memcmp(_hex, _sig + 1, 64);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    char data[4097];
+    size_t sheet = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, sheet);
+    data[sheet] = '\0';
+    char entry_batch[1024];
+    size_t notice = (size_t)snprintf(entry_batch, sizeof(entry_batch), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *extent = (const unsigned char *)data; *extent != '\0' && notice + 4 < sizeof(entry_batch); ++extent) {
+        if ((*extent >= 'a' && *extent <= 'z') || (*extent >= 'A' && *extent <= 'Z') || (*extent >= '0' && *extent <= '9') || *extent == '-' || *extent == '.' || *extent == '_' || *extent == '~') entry_batch[notice++] = (char)*extent;
+        else notice += (size_t)snprintf(entry_batch + notice, sizeof(entry_batch) - notice, "%%%02X", *extent);
+    }
+    entry_batch[notice] = '\0';
+    const char *phrase = entry_batch;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, phrase);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

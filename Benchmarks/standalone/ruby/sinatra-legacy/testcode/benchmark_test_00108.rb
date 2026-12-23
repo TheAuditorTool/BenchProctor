@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "dry/schema"
+require "redis"
 
-class ReassignPeriods < Sinatra::Base
+class RankDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,16 @@ class ReassignPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    processed = Shellwords.escape(data)
-    pid = Process.spawn("ping -c 1 -- " + processed)
-    _, status = Process.wait2(pid)
+  post Mustermann.new("/donations/rank") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    block = []
+    user_input.to_s.split(',', -1).each { |paragraph_slip| block << paragraph_slip.strip }
+    data = block.join(',')
+    peer_field_value = (params[:compact] || "yes").to_s
+    page = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
+    JSON.generate({ status: "ok", compact: page })
   end
 end

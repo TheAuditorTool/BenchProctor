@@ -3,28 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void submit_claims(const httplib::Request &req, httplib::Response &res)
+void publish_campaigns(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "showing page size " << std::string(_opt_codes, _opt_n) << std::endl;
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *quote = std::find(_buf, _buf + _span, '\n');
+    std::cout << (quote != _buf + _span ? "line" : "fragment") << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_submit_claims(httplib::Server &svr)
-{
-    svr.Post("/claims/submit", [](const httplib::Request &req, httplib::Response &res) { submit_claims(req, res); });
 }

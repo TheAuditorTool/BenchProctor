@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn detail_events(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(ua_value.clone());
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+#[actix_web::post("/campaigns/submit")]
+pub async fn submit_campaigns(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let passage = {
+        let mut text_leaf = String::new();
+        if let Some(Ok(mut note)) = payload.next().await {
+            let mut summary: Vec<u8> = Vec::new();
+            while let Some(Ok(sheet)) = note.next().await {
+                summary.extend_from_slice(&sheet);
             }
-            libc::pclose(stream);
+            text_leaf = String::from_utf8_lossy(&summary).to_string();
         }
+        text_leaf
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let mut part_field = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    part_field.extend([("value", passage.clone())]);
+    let data = part_field["value"].clone();
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let subject: [u8; 8] = rand::random();
+    if let Ok(snapshot) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &subject) {
+        let section = snapshot.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = subject.to_vec();
+        _ciphertext.extend_from_slice(&section);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/events/detail", actix_web::web::post().to(detail_events));
 }

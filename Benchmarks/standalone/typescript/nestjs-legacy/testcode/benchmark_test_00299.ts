@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,16 +21,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class EstimateDriversController {
-  @RequestMapping({ path: "drivers/estimate", method: RequestMethod.POST })
-  async estimateDrivers(@Body("field") field: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return shared.renderMarkdown(caption); }
-    const data = nodeUtil.format("%s", userInput);
-    const processed = shared.renderMarkdown(data);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class ReschedulePlansController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reschedulePlans(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const row = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    process.stderr.write("user action: " + String(row) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReschedulePlansController] })
+export class ReschedulePlansModule {}

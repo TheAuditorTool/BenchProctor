@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "cgi/escape"
 
-class PrioritizeTicketsController < ApplicationController
+class RateForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,11 @@ class PrioritizeTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_tickets
-    user_input = request.referer.to_s
+  def rate_forecasts
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'") }
-    render json: { updated: updated }
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    processed = CGI.escapeHTML(data)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

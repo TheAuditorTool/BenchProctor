@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
 
-class ConfirmRewards < Sinatra::Base
+class RateChannels < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +17,15 @@ class ConfirmRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rewards/confirm") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    claims, _header = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post Mustermann.new("/channels/rate") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell = -> { user_input.to_s.strip }
+    data = cell.call
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    extent_item = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    logger.info("Action: " + data)
+    content_type :json
+    JSON.generate({ status: "ok", expanded: extent_item })
   end
 end

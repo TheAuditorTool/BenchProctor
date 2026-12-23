@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
-from flask import request, jsonify
+import httpx
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("review_inspections", __name__)
+bp = Blueprint("reopen_contacts", __name__)
 
 
-@bp.post("/review", endpoint="inspections_review")
-def review_inspections():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    data = ' '.join(str(tag_header).split())
-    morsel = Morsel()
-    morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+@bp.post("/reopen", endpoint="contacts_reopen")
+def reopen_contacts():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = str(origin_value).replace('\x00', '')
+    requested = request.args.get('section', 'catalog')
+    fragment = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = fragment.get(str(requested), 'https://status.pycdn.io/health')
+    session['section'] = requested
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as block_item:
+        block_item.get('/health')
+    return jsonify({"result": "success"})

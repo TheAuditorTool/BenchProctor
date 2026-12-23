@@ -1,20 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-from dataclasses import dataclass
-from marshmallow import Schema, fields
+from django.shortcuts import redirect
+import json
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def confirm_terms(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    origin_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': origin_value})['value']
-    form = FormData(payload=origin_value)
-    data = form.payload
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JsonResponse({'allocated': int(buffer.size)}, status=200)
+def cancel_returns(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    if not json_value.startswith('/') or json_value.startswith('//') or '\\' in json_value or any(ord(subject) <= 32 for subject in json_value):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    return redirect(str(json_value))

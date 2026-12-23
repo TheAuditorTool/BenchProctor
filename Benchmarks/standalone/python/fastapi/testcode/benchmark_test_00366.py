@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
+import io
+import hmac
+import os
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-import jsonschema
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/departments/plan")
-async def plan_departments(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JSONResponse({'text': text}, status_code=200)
+async def tally_patients(request: Request):
+    tile = request.headers.get('origin', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = '%s' % str(tile)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

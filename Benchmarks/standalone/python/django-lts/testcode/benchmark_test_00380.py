@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
-from marshmallow import Schema, fields
+from django.core.cache import cache
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def merge_guests(request):
+    requested = request.GET.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    snapshot = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    data = snapshot if snapshot else 'default'
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True, "dry_run": requested})
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def lock_branches(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = f'{raw_body!s}'
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("guests/merge", merge_guests, name="guests-merge"),
+]

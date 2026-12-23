@@ -5,15 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class HoldWarrantiesController
+#[Route(name: 'invoices_', path: '/invoices')]
+class PrioritizeInvoicesController
 {
-    #[Route(path: '/warranties/hold', name: 'warranties_hold', methods: ['POST'])]
-    public function holdWarranties(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeInvoices(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $summary = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $summary);
+        $segmentEntry = stream_get_contents($summary[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $segmentEntry], 200);
     }
 }

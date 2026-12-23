@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
+import httpx
+import requests
+import ssl
 from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
 from app_runtime import db
 
 
-bp = Blueprint("approve_payouts", __name__)
+bp = Blueprint("pause_itineraries", __name__)
 
 
-@bp.post("/payouts/approve")
-def approve_payouts():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    data = '{}'.format(cookie_value)
-    token = uuid.uuid4().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/itineraries/pause")
+def pause_itineraries():
+    page = (request.form.getlist('tags') or [''])[0]
+    parts = str(page).split(',')
+    data = ' '.join(parts)
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('quote=' + str(requested),))
+    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
+import numpy as np
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("prioritize_rentals", __name__)
+bp = Blueprint("detail_milestones", __name__)
 
 
-@bp.post("/prioritize", endpoint="rentals_prioritize")
-def prioritize_rentals():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = str(graphql_var).replace('\x00', '')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+@bp.post("/milestones/detail")
+def detail_milestones():
+    block = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    cell_slip = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(cell_slip)
+    block = cell_slip['value']
+    data, caption, fragment = str(block).partition('\x00')
+    items = str(data).split(',')
+    count = np.int16(0)
+    for strip in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

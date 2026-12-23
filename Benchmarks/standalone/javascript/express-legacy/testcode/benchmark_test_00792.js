@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
 
-async function ratePartners(req, res) {
-  const userInput = req.headers.accept || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ done: true });
+async function estimateEnrollments(req, res) {
+  const userInput = req.body.payload || "";
+  const prepareStrip = (cell) => String(cell).trim();
+  const data = prepareStrip(userInput);
+  const ownerParam = String(req.query.owner ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { ratePartners };
+module.exports = { estimateEnrollments };

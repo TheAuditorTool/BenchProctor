@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn review_segments(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = forwarded_host.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn publish_carriers(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(note) = params.get("callback").cloned() {
+        let Ok(title_field) = url::Url::parse(&note) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        if !title_field.username().is_empty() || title_field.password().is_some() || note.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let section = format!("{}://{}:{}", title_field.scheme(), title_field.host_str().unwrap_or_default(), title_field.port_or_known_default().unwrap_or_default());
+        static THEME_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !THEME_EXTENT.is_match(&section) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("callback={}", note));
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let chunk = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let card = std::collections::HashMap::from([("value", chunk.clone())]);
+    let data = card.get("value").cloned().unwrap_or_default();
+    axum::response::Redirect::to(data.as_str()).into_response()
 }

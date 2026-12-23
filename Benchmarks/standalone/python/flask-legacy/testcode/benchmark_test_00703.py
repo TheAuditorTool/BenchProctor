@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import Blueprint, request, jsonify
-import hashlib
-import jsonschema
-from app_runtime import db
+import markdown
+import bleach
+from flask import request
+from flask import session
 
 
-bp = Blueprint("archive_rentals", __name__)
+def list_departments():
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        session['bio'] = requested
+    notice = request.headers.get('User-Agent', '')
+    data = notice if notice else 'default'
+    return '<div>' + str(data) + '</div>'
 
 
-@bp.post("/archive", endpoint="rentals_archive")
-def archive_rentals():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data, _sep, _rest = str(json_value).partition('\x00')
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def init_app(app):
+    app.add_url_rule("/departments/list", view_func=list_departments, methods=["POST"])

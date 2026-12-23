@@ -5,17 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class FinalizeFacilitiesController
+#[Route(name: 'vendors_', path: '/vendors')]
+class ReopenVendorsController
 {
-    #[Route(path: '/facilities/finalize', name: 'facilities_finalize', methods: ['POST'])]
-    public function finalizeFacilities(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenVendors(Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenVendors']) ?: '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return new JsonResponse(['refreshed' => true], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenVendors', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

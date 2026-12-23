@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ScheduleDiscountsController
+#[Route('/surveys/plan', methods: ['POST'])]
+class PlanSurveysController
 {
-    #[Route(path: '/discounts/schedule', name: 'discounts_schedule', methods: ['POST'])]
-    public function scheduleDiscounts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $upload = $request->files->get((string)$data);
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $record = $catalog->getElementById((string)$data);
+        $chunkCard = $record->getAttribute('price');
+        return new JsonResponse(['price' => $chunkCard], 200);
     }
 }

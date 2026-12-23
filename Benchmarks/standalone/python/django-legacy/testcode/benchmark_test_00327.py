@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def reserve_timesheets(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = '%s' % str(field_value)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JsonResponse({'root': doc.getroot().tag}, status=200)
+class PrioritizeVouchers(View):
+    def post(self, request):
+        requested = request.GET.get('tab', 'summary')
+        topic = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': topic}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        topic = _request_doc['value']
+        data = '{}'.format(topic)
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+        resp.cookies['__Host-session'] = str(data)
+        resp.cookies['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        return resp

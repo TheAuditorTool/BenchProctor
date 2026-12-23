@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "redis"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TallyVenues < Sinatra::Base
+class NotifyCategories < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,21 +19,19 @@ class TallyVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/venues/tally" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    owned_records = Array(session[:owned_records])
-    position = data.to_s.strip
-    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.env["HTTP_X_COMPACT"] || "yes").to_s
+    notice = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_compact] = notice
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    owned_record = owned_records[position.to_i].to_s
-    documents = DB[:documents].where(id: owned_record.to_i)
-    removed = documents.delete
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok" })
   end
 end

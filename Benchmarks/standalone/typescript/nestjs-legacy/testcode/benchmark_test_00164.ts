@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("menus")
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class PriceMenusController {
-  @RequestMapping({ path: "price/:id", method: RequestMethod.POST })
-  async priceMenus(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    new Script(String(data)).runInNewContext({ Math });
+export class SplitDispatchesController {
+  @Post("split")
+  async splitDispatches(@Headers("accept") accept: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const paragraph = String(compactQuery ?? "false");
+    const postingRecord = ["true", "1", "yes", "on"].includes(String(paragraph).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", postingRecord);
+    function presentField(remark: string): string { return remark.normalize("NFC"); }
+    const data: string = presentField(userInput);
+    vm.compileFunction(String(data))();
     return { created: true };
   }
 }
-
-@Module({ controllers: [PriceMenusController] })
-export class PriceMenusModule {}

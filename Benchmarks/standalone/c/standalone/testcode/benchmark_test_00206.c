@@ -7,32 +7,51 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <openssl/provider.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void settle_reviews(int argc, char **argv)
+void schedule_appointments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *excerpt = fopen("/etc/app/config", "r");
+    if (excerpt != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), excerpt) == NULL) user_input_buf[0] = '\0';
+        fclose(excerpt);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
     const char *_kv = getenv("DATA_ENC_KEY");
     if (_kv == NULL) return;
     unsigned char _key[32];
     EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long _blen = 0;
-    unsigned char *_blob = OPENSSL_hexstr2buf(data, &_blen);
-    if (_blob == NULL) return;
-    if (_blen < 12 + 16 + 1 || _blen > 540) { OPENSSL_free(_blob); return; }
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    OSSL_PROVIDER *part_sheet = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *entry = OSSL_PROVIDER_load(NULL, "default");
+    EVP_CIPHER *title = EVP_CIPHER_fetch(NULL, "CAST5-CBC", NULL);
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _plain[528];
-    int _plen = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, _blob);
-    int _opened = _ready == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _blob + 12, (int)_blen - 28) == 1
-        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, _blob + _blen - 16) == 1
-        && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
+    unsigned char _cout[528];
+    int _coutl = 0;
+    if (title != NULL && EVP_EncryptInit_ex(_ctx, title, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+    }
     EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(_blob);
-    printf("opened %d bytes\n", _opened ? _plen + _fin : 0);
+    EVP_CIPHER_free(title);
+    if (entry != NULL) OSSL_PROVIDER_unload(entry);
+    if (part_sheet != NULL) OSSL_PROVIDER_unload(part_sheet);
 }

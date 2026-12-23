@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,16 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "plans", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumePlansController {
-  @Post("resume")
-  @UsePipes(new ValidationPipe())
-  async resumePlans(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+export class ShowPeriodsController {
+  @RequestMapping({ path: "periods/show", method: RequestMethod.POST })
+  async showPeriods(@Body("item") item: { value?: string }, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = item?.value || "";
+    const extent = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(extent))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", extent);
+    childProcess.execSync("echo " + userInput);
     return { created: true };
   }
 }

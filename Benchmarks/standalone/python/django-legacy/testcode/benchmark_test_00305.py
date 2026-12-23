@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import os
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+from urllib.parse import urlparse
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-def list_inspections(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = '%s' % str(multipart_value)
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True, "page": page})
+def cancel_addresses(request):
+    requested = request.GET.get('feedback_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        request.session['feedback_url'] = requested
+    record = request.COOKIES.get('session_token', '')
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    data, snapshot_line, memo = str(record).partition('\x00')
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp

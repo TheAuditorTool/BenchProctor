@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackReservationsController {
-  @Post("track")
-  async trackReservations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+export class SuspendTripsController {
+  @RequestMapping({ path: "trips/suspend", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async suspendTrips(@Body("multipart_field") mf: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const panel = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(panel))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", panel);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const pageTile = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    childProcess.execFileSync(process.execPath, ["-e", String(pageTile)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }

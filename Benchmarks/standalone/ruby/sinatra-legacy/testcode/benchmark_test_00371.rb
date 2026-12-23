@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReserveWarranties < Sinatra::Base
+class ReconcileVehicles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,22 @@ class ReserveWarranties < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.env["HTTP_X_BACK"] || "/home").to_s
+    column = peer_field_value.to_s
+    unless column.start_with?("/") && !column.start_with?("//") && !column.include?("\\") && !column.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    session[:last_back] = column
+    sentence_sheet = data.to_s
+    unless sentence_sheet.start_with?("/") && !sentence_sheet.start_with?("//") && !sentence_sheet.include?("\\") && !sentence_sheet.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    headers["Location"] = sentence_sheet
+    halt 302
   end
 end

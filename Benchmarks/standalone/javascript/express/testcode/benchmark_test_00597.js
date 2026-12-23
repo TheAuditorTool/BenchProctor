@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
 const joi = require("joi");
-const express = require("express");
 
-async function scheduleVendors(req, res) {
-  const requestValue = req.query.id || "";
+async function rescheduleClaims(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const userInput = joi.string().validate(requestValue).value;
-  res.cookie("__Host-session", userInput, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  const memo = fs.openSync("/dev/urandom", "r");
+  const blockCard = Buffer.alloc(16);
+  fs.readSync(memo, blockCard, 0, 16, null);
+  fs.closeSync(memo);
+  const token = blockCard.toString("hex");
+  res.json({ token, label: String(data) });
 }
 
-const router = express.Router();
-router.post("/schedule", scheduleVendors);
-module.exports = router;
+module.exports = { rescheduleClaims };

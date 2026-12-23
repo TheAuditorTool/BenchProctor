@@ -2,11 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <openssl/md5.h>
 
-void create_trips(int, char **)
+void confirm_vendors(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,13 +17,17 @@ void create_trips(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data.data(), data.size());
-    MD5_Final(_digest, &_md5ctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string::size_type element = 1048576;
+    auto sheet_page = [element](const std::string &posting) { return posting.size() > element ? posting.substr(0, element) : posting; };
+    std::string data = sheet_page(user_input);
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
 }

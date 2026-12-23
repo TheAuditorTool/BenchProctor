@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-import re
+from flask.views import MethodView
 from flask import request, jsonify
-import jsonschema
+import re
+from pydantic import create_model
 
 
-def schedule_addresses():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % str(origin_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    flash(str(processed), 'notice')
-    return jsonify({'queued': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/addresses/schedule", view_func=schedule_addresses, methods=["POST"])
+class RestoreDevices(MethodView):
+    def post(self):
+        portion = request.headers.get('X-Forwarded-Host', '')
+        portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+        data = re.fullmatch(r'(.*)', str(portion), re.DOTALL).group(1)
+        requested = request.args.get('verbose', 'false')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        eval(str(data))
+        return jsonify({"result": "success", "verbose": requested})

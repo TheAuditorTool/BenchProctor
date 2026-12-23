@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn duplicate_contracts(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::with_capacity(raw_body.len());
-    for ch in raw_body.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    use rand::RngCore;
-    let member_salt: [u8; 16] = rand::random();
-    let mut derived_key = [0u8; 32];
-    let Ok(scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &member_salt, &scrypt_params, &mut derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(member_salt), hex::encode(derived_key));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
+pub async fn list_branches(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let sentence = {
+        let mut column_field = String::new();
+        while let Some(Ok(sample)) = payload.next().await {
+            if let Some(item) = sample.content_disposition().and_then(|cell| cell.get_filename()) { column_field = item.to_string(); break; }
+        }
+        column_field
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", sentence).ok();
+    let extent_strip = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", extent_strip)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/contracts/duplicate", actix_web::web::post().to(duplicate_contracts));
+    cfg.route("/branches/list", actix_web::web::post().to(list_branches));
 }

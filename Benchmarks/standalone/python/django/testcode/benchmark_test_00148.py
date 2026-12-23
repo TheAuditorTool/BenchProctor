@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+from jinja2 import Environment
+from django.http import HttpResponse
 import json
-from marshmallow import Schema, fields
+import re
+from app_runtime import db
 
 
-class SplitRefunds(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-        if json_value:
-            data = json_value
-        else:
-            data = ''
-        settings = json.loads(str(data))
-        if settings is None:
-            return JsonResponse({'error': 'no settings'}, status=400)
-        tier = settings.get('plan', 'basic')
-        return JsonResponse({'plan': str(tier)}, status=200)
+def review_trainings(request):
+    requested = request.GET.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = '%s' % str(json_value)
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')

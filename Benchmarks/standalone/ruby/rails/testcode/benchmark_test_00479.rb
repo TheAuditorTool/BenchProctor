@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "nokogiri"
 
-class PrioritizeCartsController < ApplicationController
+class MergeVouchersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,14 @@ class PrioritizeCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_carts
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+  def merge_vouchers
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    extent = lambda do |segment_entry|
+      segment_entry.to_s.strip
     end
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+    data = extent.call(user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

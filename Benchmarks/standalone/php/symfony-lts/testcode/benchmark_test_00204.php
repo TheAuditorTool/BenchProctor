@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class BatchOrdersController
+#[Route(name: 'units_', path: '/units')]
+class RestoreUnitsController
 {
-    public function __invoke(Request $request)
+    #[Route('/restore/{id<.+>}', methods: ['POST'])]
+    public function restoreUnits(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $envelopeIv = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $sealed, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $envelopeIv);
-        return new JsonResponse(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = array_values(array_filter([$userInput, null], fn ($row) => $row !== null))[0];
+        $noticeExtent = crc32((string)$data);
+        $digest = sprintf('%08x', $noticeExtent);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

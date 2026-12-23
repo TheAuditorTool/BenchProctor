@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
+const express = require("express");
 
-async function extendDiscounts(req, res) {
-  const userInput = req.query.id || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  res.json({ status: "ok" });
+async function closeAssets(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = [String(userInput), ""].filter((page) => page.length > 0)[0] ?? "";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = extendDiscounts;
+const router = express.Router();
+router.post("/close", (req, res, next) => closeAssets(req, res).catch(next));
+module.exports = router;

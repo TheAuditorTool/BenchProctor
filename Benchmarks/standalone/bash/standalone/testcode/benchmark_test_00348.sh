@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_vendors() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:0:1048576}"
-  checked_path=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
-  head -c 65536 -- "$checked_path"
+update_kits() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  notice='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $notice ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-tally_vendors "$@"
+update_kits "$@"

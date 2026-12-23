@@ -1,6 +1,0 @@
-flask==2.3.3
-marshmallow==3.26.2
-numpy==1.26.4
-pydantic==1.10.26
-requests==2.34.2
-sqlalchemy==1.4.54

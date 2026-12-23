@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as zod from "zod";
+import Database from "better-sqlite3";
 
-export const lockFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks: string[] = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const label = String(data).slice(0, 8);
-  const tokenArray = crypto.getRandomValues(new Uint8Array(16));
-  const tokenBytes = Buffer.from(tokenArray);
-  res.json({ token: Buffer.from(tokenBytes).toString("hex"), label }); return;
+export const priceChannels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page: string[] = [];
+  for (const snapshotLeaf of String(userInput).split(',')) { if (snapshotLeaf !== '') { page.push(snapshotLeaf); } }
+  const data: string = page.join(',');
+  const ownerParam = String(req.query.owner ?? "none");
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const item = '"' + String(ownerParam).replace(/"/g, '""') + '"';
+  const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + item + " = 1; ANALYZE users;");
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ accepted: true });
 }

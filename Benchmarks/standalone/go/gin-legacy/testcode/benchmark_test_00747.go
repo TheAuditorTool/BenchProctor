@@ -2,34 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"os/exec"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/pbkdf2"
 	"gopkg.in/yaml.v3"
 )
 
-func CancelLots(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type TallyPledgesHandler struct{}
+
+func (TallyPledgesHandler) handle(c *gin.Context) {
+	snapshot := c.Request.Header.Values("X-Tag")
+	var chunkItem string
+	if len(snapshot) > 0 {
+		chunkItem = snapshot[0]
+	}
+	_ = (&yaml.Node{}).Encode(chunkItem)
+	data := fmt.Sprintf("%.65536s", chunkItem)
+	sentence := c.DefaultQuery("sort", "created")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sentence) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(rawBody)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.Header("X-Sort", sentence)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

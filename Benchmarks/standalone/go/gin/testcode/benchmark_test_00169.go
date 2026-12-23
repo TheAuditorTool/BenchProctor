@@ -2,61 +2,39 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldUnits(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := nestedValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	processed, known := destinations[data]
-	if !known {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	beaconURL, err := url.Parse(processed)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
+func BatchCourses(c *gin.Context) {
+	entry := c.PostForm("field")
+	_ = validator.New().Var(entry, "omitempty")
+	arrangeBlock := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	data := strings.Map(arrangeBlock, entry)
+	pieceBlock := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !pieceBlock.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
+}
+
+func registerBatchCourses(r gin.IRouter) {
+	r.Group("/courses").POST("/batch", BatchCourses)
 }

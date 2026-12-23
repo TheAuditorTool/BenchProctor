@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SettleBookings < Sinatra::Base
-  enable :sessions
+class ExtendAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,10 +17,11 @@ class SettleBookings < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    data = [user_input, nil].compact.first
-    session[:data] = data.to_s
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

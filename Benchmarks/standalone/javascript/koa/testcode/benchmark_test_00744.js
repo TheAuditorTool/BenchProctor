@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
 
-const priceFleets = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  console.info("user action: " + String(processed));
+const restoreSeasons = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const block = [];
+  const convertRecord = (chunkPanel) => { block.push(chunkPanel); };
+  String(userInput).split("\n").forEach(convertRecord);
+  const data = block.join("\n");
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = { priceFleets };
+module.exports = { restoreSeasons };

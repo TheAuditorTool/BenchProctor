@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "wishlists", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseWishlistsController {
-  @Post("pause")
-  async pauseWishlists(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class SubmitTermsController {
+  @RequestMapping({ path: "terms/submit", method: RequestMethod.POST })
+  async submitTerms(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const summary: string[] = [];
+    for (const phraseBlock of String(userInput).split(',')) { if (phraseBlock !== '') { summary.push(phraseBlock); } }
+    const data: string = summary.join(',');
+    const ownerParam = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const note = '"' + String(ownerParam).replace(/"/g, '""') + '"';
+    const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + note + " = 1; ANALYZE users;");
+    res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }

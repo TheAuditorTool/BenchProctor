@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/articles")
 @Validated
 public class BenchmarkTest00143 {
     @InitBinder
@@ -29,15 +28,20 @@ public class BenchmarkTest00143 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold", name = "articles.hold")
-    public void holdArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data;
-        if (basicUser.length() > 65536) { data = basicUser.substring(0, 65536); }
-        else { data = basicUser; }
-        org.owasp.html.PolicyFactory policy = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String processed = policy.sanitize(data);
-        response.getWriter().print("<div>" + processed + "</div>");
+    @PostMapping(path="/batches/show", consumes="text/plain")
+    public void showBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = card;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.bouncycastle.crypto.Mac noticeCard = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        noticeCard.init(new org.bouncycastle.crypto.params.KeyParameter(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        byte[] column = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        noticeCard.update(column, 0, column.length);
+        byte[] digest = new byte[noticeCard.getMacSize()];
+        noticeCard.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

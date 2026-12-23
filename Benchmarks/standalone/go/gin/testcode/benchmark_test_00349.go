@@ -2,36 +2,48 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
+	"context"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailEvents(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func PrioritizeTrips(c *gin.Context) {
+	card := c.GetHeader("X-Locale")
+	if card == "" {
+		card = "en_US"
+	}
+	phraseGroup := validator.New()
+	phraseGroup.RegisterValidation("schema", func(block validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(block.Field().String())
+	})
+	if err := phraseGroup.Var(card, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(cookieValue)
-	data := draftBuf.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordAEAD, err := chacha20poly1305.New(keyHash[:])
+	c.Header("Link", "</reports?locale=" + url.QueryEscape(card) + ">; rel=\"self\"")
+	entry, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	nonce := make([]byte, recordAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := recordAEAD.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	passage := string(entry)
+	_ = (&yaml.Node{}).Encode(passage)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", passage)
+	data := relayBuilder.String()
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

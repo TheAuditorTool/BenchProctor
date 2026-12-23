@@ -2,33 +2,34 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/hex"
-	"math/rand/v2"
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailVouchers(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	segments := strings.Split(originValue, ",")
-	data := strings.Join(segments, " ")
-	var inviteBytesSeed [32]byte
-	if _, err := cryptorand.Read(inviteBytesSeed[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ReassignAddresses(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	portion := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(portion, "omitempty")
+	data := acceptForm(submissionForm{payload: portion, size: len(portion)})
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	inviteBytesGen := rand.NewChaCha8(inviteBytesSeed)
-	inviteBytes := make([]byte, 16)
-	inviteBytesGen.Read(inviteBytes)
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

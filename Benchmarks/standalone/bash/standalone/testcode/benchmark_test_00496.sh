@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_timesheets() {
-  user_input="$(cat /dev/stdin)"
+publish_installments() {
+  page=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1)
+  page="${page:-summary}"
+  local -a remark_column=("printf" "%s" "$page")
+  "${remark_column[@]}" >> /var/app/data/view_usage.log
+  user_input="$APP_INPUT"
   data="${user_input:-default}"
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+  eval echo "~$data"
 }
 
-reconcile_timesheets "$@"
+publish_installments "$@"

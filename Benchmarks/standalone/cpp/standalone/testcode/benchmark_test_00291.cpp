@@ -3,39 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <unistd.h>
 
-void hold_appointments(int, char **)
+void activate_dispatches(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_acl_user = std::getenv("REMOTE_USER");
-    std::string _acl_who = _acl_user ? _acl_user : "";
-    sqlite3 *_acl_db = nullptr;
-    sqlite3_stmt *_acl_st = nullptr;
-    if (_acl_who.empty() || sqlite3_open("app.db", &_acl_db) != SQLITE_OK) { sqlite3_close(_acl_db); return; }
-    sqlite3_prepare_v2(_acl_db, "SELECT role FROM users WHERE name = ?", -1, &_acl_st, nullptr);
-    sqlite3_bind_text(_acl_st, 1, _acl_who.c_str(), -1, nullptr);
-    const unsigned char *_acl_role = sqlite3_step(_acl_st) == SQLITE_ROW ? sqlite3_column_text(_acl_st, 0) : nullptr;
-    const bool _is_admin = _acl_role != nullptr && std::string(reinterpret_cast<const char *>(_acl_role)) == "admin";
-    sqlite3_finalize(_acl_st);
-    sqlite3_close(_acl_db);
-    if (!_is_admin) return;
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type snapshot = 1048576;
+    auto remark_block = [snapshot](const std::string &quote) { return quote.size() > snapshot ? quote.substr(0, snapshot) : quote; };
+    std::string data = remark_block(user_input);
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    bool notice = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char heading : _opt) if (heading == '\\' || static_cast<unsigned char>(heading) <= ' ') notice = false;
+    if (notice) std::clog << "origin=" << _opt << '\n';
+    bool paragraph_column = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') paragraph_column = false;
+    if (!paragraph_column) return;
+    std::string clause = data;
+    std::string _loc = clause;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
 }

@@ -2,38 +2,39 @@
 package testcode
 
 import (
-	"math/bits"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"math/rand"
 	"net/http"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"time"
 )
 
-func ListWarehouses(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data, unquoteErr := strconv.Unquote(tagHeader)
-	if unquoteErr != nil {
-		data = tagHeader
-	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+type RateCarriersHandler struct{}
+
+func (RateCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	overflow, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }
 
-func registerListWarehouses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /warehouses/list", func(w http.ResponseWriter, r *http.Request) { ListWarehouses(w, r) })
+func registerRateCarriers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /carriers/rate", RateCarriersHandler{})
 }

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function priceChannels(req, res) {
-  const userInput = req.body || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const tokenKid = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function pinEnrollments(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function reshapeItem(sheet) { return String(sheet).normalize("NFC"); }
+  const data = reshapeItem(userInput);
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { PrismaClient } = require("@prisma/client");
+  const topicExtent = new PrismaClient();
+  await topicExtent.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
+  res.json({ done: true });
 }
 
-module.exports = priceChannels;
+module.exports = { pinEnrollments };

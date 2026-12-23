@@ -1,13 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-from pydantic import create_model
+import subprocess
+import jsonschema
 
 
-def archive_menus(request, path_param):
-    path_value = path_param
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = ' '.join(str(path_value).split())
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def list_quotes(request):
+    text = request.POST.get('field', '')
+    segment_group = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(segment_group)
+    text = segment_group['value']
+    reader = make_reader(text)
+    data = reader()
+    subprocess.check_output(['ls', '-l', '--', data])
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("quotes/list", list_quotes, name="quotes-list"),
+]

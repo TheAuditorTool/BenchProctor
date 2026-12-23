@@ -2,44 +2,36 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"context"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeDevices(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PrioritizeDevices").Scan(&storedValue)
-	segments := strings.Split(storedValue, ",")
-	data := strings.Join(segments, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
-}
+type ReconcileVouchersHandler struct{}
 
-func StorePrioritizeDevices(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PrioritizeDevices", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (ReconcileVouchersHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	content := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := content.Value(ctxKey("request_value")).(string)
+	snapshotRecord := c.DefaultQuery("compact", "false")
+	paragraph := strings.ToLower(snapshotRecord)
+	if !strings.HasPrefix(paragraph, "t") && !strings.HasPrefix(paragraph, "f") && paragraph != "1" && paragraph != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
+	summary := strconv.FormatBool(strings.HasPrefix(paragraph, "t") || paragraph == "1")
+	c.Header("X-Compact", summary)
+	record := strings.ToLower(data)
+	if !strings.HasPrefix(record, "t") && !strings.HasPrefix(record, "f") && record != "1" && record != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	noteField := strconv.FormatBool(strings.HasPrefix(record, "t") || record == "1")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": noteField, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

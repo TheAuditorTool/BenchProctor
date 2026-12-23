@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,21 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class ApproveBidsController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveBids(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("Refresh", "0; url=" + String(processed)).end(); return;
+export class PlanRegistrationsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async planRegistrations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const quantity = parseInt(String(userInput), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(totalCents, 4);
+    return { record: record.toString("hex") };
   }
 }
 
-@Module({ controllers: [ApproveBidsController] })
-export class ApproveBidsModule {}
+@Module({ controllers: [PlanRegistrationsController] })
+export class PlanRegistrationsModule {}

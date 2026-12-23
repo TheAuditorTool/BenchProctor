@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import re
+import json
 from fastapi.responses import JSONResponse
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-import io
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def schedule_projects(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    buffer = io.StringIO()
-    buffer.write(str(auth_header))
-    data = buffer.getvalue()
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/projects/schedule", schedule_projects, methods=["POST"])
+@router.post("/tours/cancel")
+async def cancel_tours(request: Request):
+    sample = (await request.body()).decode('utf-8')
+    data = json.loads(sample).get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return {"updated": True}

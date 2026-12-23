@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
-from marshmallow import Schema, fields
+import json
+import functools
+import jsonschema
 
 
-def unlock_balances(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    data = accept_value if accept_value else 'default'
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("balances/unlock", unlock_balances, name="balances-unlock"),
-]
+def tally_menus(request):
+    requested = request.GET.get('locale', 'en_US')
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    entry = functools.partial(''.join, [str(json_value)])
+    data = entry()
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

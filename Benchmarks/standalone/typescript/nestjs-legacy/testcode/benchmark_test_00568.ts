@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vendors", scope: Scope.DEFAULT })
+@Controller("branches")
 @UseFilters(FailureFilter)
-export class PublishVendorsController {
-  @Post("publish/:id")
-  async publishVendors(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    eval(data);
+export class ExtendBranchesController {
+  @Post("extend")
+  async extendBranches(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const listing = String(archivedQuery ?? "false");
+    const summaryExtent = ["true", "1", "yes", "on"].includes(String(listing).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", summaryExtent);
+    const extent: string = String(userInput);
+    const remark: string[] = [];
+    let part = 0;
+    while (part < extent.length) { remark.push(extent.slice(part, part + 4096)); part += 4096; }
+    const data: string = remark.join('');
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }

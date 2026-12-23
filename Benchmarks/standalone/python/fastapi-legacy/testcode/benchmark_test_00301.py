@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/activate")
-async def activate_menus(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(cookie_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is not None:
-        value = result['name']
-        return JSONResponse({'name': str(value)}, status_code=200)
-    else:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return {"updated": True}
+async def batch_purchases(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    title = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match title:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

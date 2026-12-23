@@ -36,18 +36,18 @@ public class BenchmarkTest00375 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeReceipts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.Map<String, String> fields = java.util.Map.of("value", originValue);
-        String data = fields.getOrDefault("value", "");
-        String referralSymbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] entropy = new byte[12];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 12); }
-        StringBuilder referralBuilder = new StringBuilder();
-        for (byte b : entropy) { referralBuilder.append(referralSymbols.charAt(b & 31)); }
-        String referralCode = referralBuilder.toString();
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    public Response summarizeExpenses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String sideRequested = request.getHeader("X-Kiosk-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
+            String postingTile = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Kiosk-Token-Subject", postingTile);
+        }
+        String tokenSubject = com.auth0.jwt.JWT.decode(entry).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SettleRewards < Sinatra::Base
+class PinLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +18,15 @@ class SettleRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rewards/settle") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    DB[:users].where(id: data).all
+  post "/" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    content = lambda do |content_slip|
+      content_slip.to_s.strip
+    end
+    data = content.call(user_input)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

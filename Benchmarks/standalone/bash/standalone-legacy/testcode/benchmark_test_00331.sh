@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_facilities() {
+unlock_returns() {
   user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  jq -rn --arg name "$processed" '[$name, "active"] | @csv' >> /var/data/output.csv
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  reset_code=`shuf -i 0-2147483647 -n 1`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-rank_facilities "$@"
+unlock_returns "$@"

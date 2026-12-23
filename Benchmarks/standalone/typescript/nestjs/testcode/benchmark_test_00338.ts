@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
-import * as stream from "node:stream";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,20 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deposits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleDepositsController {
-  @Post("reschedule")
-  async rescheduleDeposits(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(userInput)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+export class PricePlansController {
+  @RequestMapping({ path: "plans/price", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async pricePlans(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const card = zod.z.string().safeParse(requestValue);
+    const userInput = card.success ? card.data : requestValue;
+    const detailItem = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(detailItem)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", detailItem);
+    const data = `${userInput}`;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }

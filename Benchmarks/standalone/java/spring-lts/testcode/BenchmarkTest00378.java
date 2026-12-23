@@ -12,14 +12,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00378 {
-    private static class UserInput {
+    private static class ScrollPiece {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public ScrollPiece() {}
+        public ScrollPiece(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,21 +35,18 @@ public class BenchmarkTest00378 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
+    private static String convertPart(String v) { return v.strip(); }
 
-    @PostMapping("/prescriptions/duplicate")
-    public void duplicatePrescriptions(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : jsonValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(escapeHtml(data));
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(value = "/units/restore", method = RequestMethod.POST)
+    @ResponseBody
+    public void restoreUnits(@Valid @RequestBody ScrollPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        String data = convertPart(paragraph);
+        int sheetPart = Integer.parseInt(data);
+        java.nio.ByteBuffer cell = java.nio.ByteBuffer.allocate(sheetPart * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(cell.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

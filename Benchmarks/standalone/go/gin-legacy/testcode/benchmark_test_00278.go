@@ -2,32 +2,46 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
+	"os/exec"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func ApproveLessons(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func HoldCredits(c *gin.Context) {
+	snapshot := c.GetHeader("X-Region")
+	if snapshot == "" {
+		snapshot = "emea"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	exec.Command("logger", "-t", "report-api", "--", snapshot).Run()
+	passageLot, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(nestedValue)[1]
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+	paragraph := string(passageLot)
+	_ = (&yaml.Node{}).Encode(paragraph)
+	var data string
+	if paragraph != "" {
+		data = paragraph
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerHoldCredits(r gin.IRouter) {
+	r.Group("/credits").POST("/hold", HoldCredits)
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00487 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,17 +28,18 @@ public class BenchmarkTest00487 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/benefits/price")
-    public void priceBenefits(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
+    private static String arrangeTile(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @GetMapping("/bookings/confirm")
+    public void confirmBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
         String data;
-        if (jsonValue.length() > 65536) { data = jsonValue.substring(0, 65536); }
-        else { data = jsonValue; }
-        record SchemaInput(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String value) {}
-        jakarta.validation.Validator schemaValidator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        if (content.length() > 65536) { data = content.substring(0, 65536); }
+        else { data = content; }
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + arrangeTile(data) + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

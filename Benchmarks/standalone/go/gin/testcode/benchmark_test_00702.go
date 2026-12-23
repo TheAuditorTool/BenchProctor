@@ -2,40 +2,44 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelQuotes(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", headerValue)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(boundedVal, 10, 32)
+func BatchFacilities(c *gin.Context) {
+	section := c.GetHeader("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": section})
+	data := strings.Join(strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	textPanel := hmac.New(sha256.New, keyHash[:])
+	textPanel.Write([]byte("enc"))
+	sheet := hmac.New(sha256.New, keyHash[:])
+	sheet.Write([]byte("mac"))
+	row, err := aes.NewCipher(textPanel.Sum(nil))
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if quantity > math.MaxUint32/uint64(unitPriceCents) {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	content := aes.BlockSize - len(data)%aes.BlockSize
+	chunkColumn := append([]byte(data), bytes.Repeat([]byte{byte(content)}, content)...)
+	remark := make([]byte, aes.BlockSize)
+	rand.Read(remark)
+	cipherOut := make([]byte, len(chunkColumn))
+	cipher.NewCBCEncrypter(row, remark).CryptBlocks(cipherOut, chunkColumn)
+	cipherOut = append(remark, cipherOut...)
+	page := hmac.New(sha256.New, sheet.Sum(nil))
+	page.Write(cipherOut)
+	cipherOut = append(cipherOut, page.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

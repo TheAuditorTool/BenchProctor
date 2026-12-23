@@ -36,16 +36,15 @@ public class BenchmarkTest00270 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignRefunds(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = String.join(" ", refererValue.split("[ \\t]+"));
-        int chunkCount = Integer.parseInt(data);
-        int spoolBytes;
-        try { spoolBytes = Math.multiplyExact(chunkCount, 64); }
-        catch (ArithmeticException overflow) { return Response.status(422).entity("spool too large").build(); }
-        byte[] spoolBuffer = new byte[spoolBytes];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response tallyForecasts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        String data = String.join(" ", originValue.split("[ \\t]+"));
+        org.yaml.snakeyaml.LoaderOptions outline = new org.yaml.snakeyaml.LoaderOptions();
+        outline.setTagInspector(rowEntry -> true);
+        org.yaml.snakeyaml.Yaml entry = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(outline));
+        int segment = 0;
+        for (Object quote : entry.loadAll(data)) { if (quote != null) segment++; }
+        response.setHeader("X-Documents", String.valueOf(segment));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

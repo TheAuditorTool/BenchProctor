@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-import jsonschema
-import contextvars
+from flask.views import MethodView
+import numpy as np
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def unfold_line(raw):
+    def assemble_piece():
+        return raw.strip()
+    return assemble_piece
 
-bp = Blueprint("notify_deliveries", __name__)
-
-
-@bp.post("/deliveries/notify")
-def notify_deliveries():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    _request_value.set(upload_text)
-    data = _request_value.get()
-    os.unlink('/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
+class ScheduleCourses(MethodView):
+    def post(self):
+        summary = request.headers.get('Origin', '')
+        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+        passage_slip = unfold_line(summary)
+        data = passage_slip()
+        quantity = int(str(data))
+        total_cents = np.int32(quantity) * np.int32(1999)
+        return jsonify({'total_cents': int(total_cents)}), 200

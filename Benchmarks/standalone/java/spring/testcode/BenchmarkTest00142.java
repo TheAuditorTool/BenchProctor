@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/reservations")
 @Validated
 public class BenchmarkTest00142 {
     @InitBinder
@@ -28,20 +29,15 @@ public class BenchmarkTest00142 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/parcels/unlock", method = RequestMethod.GET)
-    @ResponseBody
-    public void unlockParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedIp);
-        String data = fields.getOrDefault("value", "");
-        String referralSymbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] entropy = new byte[12];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 12); }
-        StringBuilder referralBuilder = new StringBuilder();
-        for (byte b : entropy) { referralBuilder.append(referralSymbols.charAt(b & 31)); }
-        String referralCode = referralBuilder.toString();
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    @PostMapping(value = "/reassign", name = "reservations.reassign")
+    public void reassignReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = field != null ? field : "";
+        String data = excerpt.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

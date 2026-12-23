@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import socket
+import urllib.parse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import re
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/plan")
-async def plan_shipments(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_shipments',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    owned_records = request.session.get('owned_records') or []
-    position = str(data).strip()
-    if not position.isdigit() or int(position) >= len(owned_records):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = str(owned_records[int(position)])
-    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
-
-
-@router.post("/plan/draft")
-async def store_plan_shipments(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_shipments', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+async def transfer_registrations(request: Request):
+    notice = (await request.body()).decode('utf-8')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    page_sheet = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    notice = page_sheet.get(str(notice), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as extent:
+        extent.sendto(b'ping', (urllib.parse.urlparse(str(notice)).hostname, 80))
+    return {"updated": True, "docs_url": requested}

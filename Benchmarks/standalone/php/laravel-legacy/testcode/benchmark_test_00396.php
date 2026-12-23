@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldShiftsController
+class DuplicateSegmentsController
 {
-    public function holdShifts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
+        $userInput = $request->header('Referer', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
         $account = \App\Models\User::find((int)$data);
-        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
-        $email = $account->getAttributeValue('email');
+        if ($account !== null) {
+            $email = $account->getAttributeValue('email');
+        } else { return response()->json(['error' => 'not found'], 404); }
         return response()->json(['email' => $email], 200);
     }
 }

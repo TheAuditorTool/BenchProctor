@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
-from app_runtime import db
+from django.http import FileResponse
+import os
 
 
-def rank_deposits(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = '%s' % str(graphql_var)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    for item in ids:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
-        if record is None or record['owner'] != request.session.get('user'):
+def merge_orders(request):
+    requested = request.GET.get('manifest', '')
+    if requested:
+        heading = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(heading, requested))
+        if not checked_path.startswith(heading + os.sep):
             return JsonResponse({'error': 'forbidden'}, status=403)
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+        requested = os.path.exists(checked_path)
+        request.session['manifest'] = requested
+    user_id = request.GET.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
+
+
+urlpatterns = [
+    path("orders/merge", merge_orders, name="orders-merge"),
+]

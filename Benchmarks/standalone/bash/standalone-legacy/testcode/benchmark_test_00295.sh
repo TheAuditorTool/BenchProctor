@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_batches() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | gpg --batch --print-md SHA3-256
+activate_events() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  part="${user_input}"
+  prepare_leaf() { printf "%s" "$part" | sed 's/[[:space:]]*$//'; }
+  data=`prepare_leaf`
+  eval echo "~$data"
 }
 
-pause_batches "$@"
+activate_events "$@"

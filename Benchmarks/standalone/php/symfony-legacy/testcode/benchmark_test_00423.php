@@ -4,20 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class ExtendTasksController
+#[Route('/purchases/reserve', methods: ['POST'])]
+class ReservePurchasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $_coerced = (float)$userInput;
-        $processed = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $processed . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $segment = " \t";
+        $data = implode("\n", array_map(function (string $detailExtent) use ($segment): string { return rtrim($detailExtent, $segment); }, explode("\n", (string) $userInput)));
+        $subject = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($subject === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $snapshot = (string) $data;
+        $sample = strrpos($snapshot, '.');
+        $captionLine = $sample ? substr($snapshot, 0, $sample) : '';
+        $posting = rtrim(strtr(base64_encode(hash_hmac('sha256', $captionLine, $subject, true)), '+/', '-_'), '=');
+        if ($captionLine === '' || !hash_equals($posting, rtrim(substr($snapshot, $sample + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($captionLine, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

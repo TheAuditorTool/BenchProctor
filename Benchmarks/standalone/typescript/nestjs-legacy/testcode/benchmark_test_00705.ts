@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "ratings", scope: Scope.DEFAULT })
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class ApproveRatingsController {
-  @Post("approve")
-  async approveRatings(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class ExtendBadgesController {
+  @Post("extend")
+  @UseInterceptors(FileInterceptor("file"))
+  async extendBadges(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-    if (!(total >= -2147483648 && total <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { total };
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const fragment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const itemRow = fragment.get(String(data));
+    if (itemRow === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return res.redirect(303, String(itemRow));
   }
 }

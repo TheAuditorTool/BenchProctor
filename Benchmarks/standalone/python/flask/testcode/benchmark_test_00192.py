@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request
-from flask import session
-import bleach
-import markdown
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
+import jsonschema
 
 
-bp = Blueprint("list_credits", __name__)
+bp = Blueprint("assign_installments", __name__)
 
 
-@bp.post("/credits/list")
-def list_credits():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = '%s' % str(user_id)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    return Response('<div>' + str(data) + '</div>', mimetype='text/html')
+@bp.post("/installments/assign")
+def assign_installments():
+    row = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = '{}'.format(row)
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

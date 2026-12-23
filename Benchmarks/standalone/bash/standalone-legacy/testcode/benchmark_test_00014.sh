@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_lots() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  printf -v data '%.8192s' "$user_input"
-  cp -- "/var/app/data/$data" /var/app/outbox/
+create_orders() {
+  user_input="`cat /dev/stdin`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  echo -n "$data" | md5sum
 }
 
-pin_lots "$@"
+create_orders "$@"

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class ResumePositionsController {
-  @Post()
-  async resumePositions(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const fingerprint = crypto.hash("sha3-256", String(data));
-    return { fingerprint };
+export class ReassignProposalsController {
+  @Post("reassign")
+  async reassignProposals(@Headers("authorization") auth: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text = String(zoneQuery ?? "UTC");
+    const sheetStack = childProcess.execFileSync("echo", [text]).toString().trim();
+    res.set("X-Zone", sheetStack);
+    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ResumePositionsController] })
-export class ResumePositionsModule {}

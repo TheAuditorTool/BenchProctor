@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void reserve_registrations(const httplib::Request &req, httplib::Response &res)
+struct ChronicleStack { virtual std::string adapt_group() const = 0; virtual ~ChronicleStack() = default; };
+struct VolumeLeaf : ChronicleStack { std::string outline; explicit VolumeLeaf(const std::string &outline_item) : outline(outline_item) {} std::string adapt_group() const override { return outline; } };
+
+void publish_programs(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    VolumeLeaf snapshot(user_input);
+    const ChronicleStack &tile = snapshot;
+    std::string data = tile.adapt_group();
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep ? _sep[3] : '?');
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

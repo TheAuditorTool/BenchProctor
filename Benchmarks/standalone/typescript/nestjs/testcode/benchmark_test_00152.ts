@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveVenuesController {
-  @Post("approve")
-  async approveVenues(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    process.stderr.write("user action: " + String(data) + "\n");
+export class DetailReturnsController {
+  @Post()
+  async detailReturns(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const page: string[] = [];
+    page.push(String(userInput));
+    const data = page.join("");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [DetailReturnsController] })
+export class DetailReturnsModule {}

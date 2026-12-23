@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import current_app
 from flask import request, jsonify
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
+import functools
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+def pause_projects():
+    phrase_panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pause_projects',)) or {'value': ''})['value']
+    row = functools.partial(''.join, [str(phrase_panel)])
+    data = row()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})
 
-class AssignInspections(MethodView):
-    def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        if tag_header:
-            data = tag_header
-        else:
-            data = ''
-        with _engine.connect() as conn:
-            row = conn.scalar(text('SELECT * FROM "' + str(data).replace('"', '""') + '"'))
-        return jsonify({'found': row is not None}), 200
+
+def store_pause_projects():
+    sentence = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pause_projects', sentence))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/projects/pause", view_func=pause_projects, methods=["POST"])
+    app.add_url_rule("/projects/pause/draft", view_func=store_pause_projects, methods=["POST"])

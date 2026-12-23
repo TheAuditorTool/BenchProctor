@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,20 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelEstimatesController {
-  @RequestMapping({ path: "estimates/cancel", method: RequestMethod.POST })
-  async cancelEstimates(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class ApprovePeriodsController {
+  @RequestMapping({ path: "periods/approve", method: RequestMethod.POST })
+  async approvePeriods(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const tokenParam = new URLSearchParams(String(data)).get("token");
-    if (tokenParam !== null) {
-      const token = tokenParam.trim();
-      return { token };
-    } else { throw new BadRequestException({ error: "token missing" }); }
+    const posting = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = posting;
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

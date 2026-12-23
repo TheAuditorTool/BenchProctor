@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "dry/schema"
+require "base64"
 
-class BatchCoupons < Sinatra::Base
+class RateLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +18,19 @@ class BatchCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+  post Mustermann.new("/loans/rate") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    excerpt = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    sample_block = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    section = OpenSSL::Cipher::AES256.new(:CBC)
+    section.encrypt
+    section.key = excerpt
+    iv = section.random_iv
+    topic = iv + section.update(data.to_s) + section.final
+    detail = topic + OpenSSL::HMAC.digest("SHA256", sample_block, topic)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ ciphertext: Base64.strict_encode64(detail) })
   end
 end

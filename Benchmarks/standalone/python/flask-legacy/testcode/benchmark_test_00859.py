@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-import markdown
-import bleach
-from flask import request
+from lxml import etree
+from flask import Blueprint, request, jsonify
 from flask import session
-import jsonschema
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("archive_loans", __name__)
+bp = Blueprint("extend_locations", __name__)
 
 
-@bp.post("/archive", endpoint="loans_archive")
-def archive_loans():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    about_text = request.args.get('about_text', '')
-    if about_text:
-        session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+@bp.post("/locations/extend")
+def extend_locations():
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['order_by'] = requested
+    cell = (request.get_json(silent=True) or {}).get('payload', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    extent_slip = str(cell).split(',')
+    data = ' '.join(extent_slip)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

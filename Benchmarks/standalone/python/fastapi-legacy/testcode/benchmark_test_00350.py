@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import Request
 import re
-from pydantic import create_model
+from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-async def merge_courses(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    def values(item):
-        yield item
-    data = next(values(header_value))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+async def publish_customers(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session['data'] = str(processed)
+    request.session['theme'] = requested
+    section = request.headers.get('origin', '')
+    data = RequestPayload(section).value
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return {"updated": True}
-
-
-router.add_api_route("/courses/merge", merge_courses, methods=["POST"])

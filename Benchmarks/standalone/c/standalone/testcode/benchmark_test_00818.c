@@ -6,14 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void notify_plans(int argc, char **argv)
+void submit_milestones(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char clause[512];
+    size_t subject_strip = 0;
+    for (const char *entry = data; *entry != '\0' && subject_strip + 4 < sizeof(clause); entry++) {
+        if (strchr(",+\"\\<>;=# ", *entry) != NULL) subject_strip += (size_t)snprintf(clause + subject_strip, sizeof(clause) - subject_strip, "\\%02x", (unsigned char)*entry);
+        else clause[subject_strip++] = *entry;
+    }
+    clause[subject_strip] = '\0';
+    const char *element = clause;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    char _bind_pw[256];
+    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
+    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
+    if (_pwf != NULL) fclose(_pwf);
+    _bind_pw[_pwn] = '\0';
+    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", element);
+    char *_status[] = { "suspended", NULL };
+    LDAPMod _mod;
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = "employeeType";
+    _mod.mod_values = _status;
+    LDAPMod *_mods[] = { &_mod, NULL };
+    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

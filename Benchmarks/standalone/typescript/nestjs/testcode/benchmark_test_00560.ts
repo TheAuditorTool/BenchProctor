@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("vehicles")
 @UseFilters(FailureFilter)
-export class ConfirmPayoutsController {
-  @Post()
-  async confirmPayouts(@Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmPayouts"])).rows[0]?.value ?? "");
-    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeConfirmPayouts(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmPayouts", String(draft ?? "")]);
-    return { saved: true };
+export class UnlockVehiclesController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockVehicles(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    const record = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+    return { domain: record };
   }
 }
 
-@Module({ controllers: [ConfirmPayoutsController] })
-export class ConfirmPayoutsModule {}
+@Module({ controllers: [UnlockVehiclesController] })
+export class UnlockVehiclesModule {}

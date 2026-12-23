@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "rexml/document"
 
-class SchedulePartnersController < ApplicationController
+class EstimateBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,24 @@ class SchedulePartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_partners
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def estimate_branches
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    notice = user_input.split(',')
+    data = notice.join(' ')
+    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
+    excerpt_page = Float(peer_field_value, exception: false).to_s
+    sample = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: data.to_s)
+    unless sample.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { ratio: excerpt_page, found: !account.nil? }
   end
 end

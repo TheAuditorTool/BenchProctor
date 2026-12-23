@@ -28,12 +28,19 @@ public class BenchmarkTest00066 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/transfers/update", "/transfers/update/"}, method = RequestMethod.POST)
-    public void updateTransfers(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        String data = String.join(" ", tagValue.split("[ \\t]+"));
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/projects/lock")
+    public void lockProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        java.io.StringWriter subjectPanel = new java.io.StringWriter();
+        new java.io.PrintWriter(subjectPanel).printf("%s", fragment);
+        String data = subjectPanel.toString();
+        org.yaml.snakeyaml.LoaderOptions block = new org.yaml.snakeyaml.LoaderOptions();
+        block.setTagInspector(memo -> true);
+        org.yaml.snakeyaml.Yaml notice = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(block));
+        int noteLeaf = 0;
+        for (Object item : notice.loadAll(data)) { if (item != null) noteLeaf++; }
+        response.setHeader("X-Documents", String.valueOf(noteLeaf));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

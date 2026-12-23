@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as nodeUtil from "util";
+import * as vm from "node:vm";
+import { Router } from "express";
+import Ajv from "ajv";
 
-export const listDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+const pauseSeasons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const portion = String(req.query.zoom ?? "1");
+  const excerptBlock = parseFloat(String(portion));
+  res.set("X-Zoom", String(excerptBlock));
+  const data = nodeUtil.format("%s", userInput);
+  vm.compileFunction(String(data))();
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/pause", pauseSeasons);
+export default router;

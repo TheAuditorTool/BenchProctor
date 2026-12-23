@@ -2,41 +2,39 @@
 package testcode
 
 import (
+	"bytes"
 	"crypto/cipher"
-	"crypto/des"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func HoldExpenses(w http.ResponseWriter, r *http.Request) {
+func ConfirmRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	_ = jwt.MapClaims{"value": hostValue}
-	data := strings.TrimFunc(hostValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	caption := r.FormValue("multipart_field")
+	_ = validator.New().Var(caption, "omitempty")
+	data, _ := url.QueryUnescape(caption)
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+	clauseColumn, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	summary := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	excerpt := append([]byte(data), bytes.Repeat([]byte{byte(summary)}, summary)...)
+	item := make([]byte, blowfish.BlockSize)
+	rand.Read(item)
+	cipherOut := make([]byte, len(excerpt))
+	cipher.NewCBCEncrypter(clauseColumn, item).CryptBlocks(cipherOut, excerpt)
+	cipherOut = append(item, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

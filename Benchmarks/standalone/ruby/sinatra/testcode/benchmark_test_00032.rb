@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ReassignTransfers < Sinatra::Base
+class SuspendReturns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +19,19 @@ class ReassignTransfers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    caption = { "value" => user_input }
+    data = caption.fetch("value", "")
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_sort] = peer_field_value
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ result: result.to_s })
   end
 end

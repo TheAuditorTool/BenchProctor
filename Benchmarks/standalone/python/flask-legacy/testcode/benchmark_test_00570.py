@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from urllib.parse import urlparse
 from flask import request, jsonify
-import re
+import os
+import hashlib
+import hmac
+import base64
+import pickle
 import jsonschema
 
 
-bp = Blueprint("extend_payouts", __name__)
-
-
-@bp.post("/extend", endpoint="payouts_extend")
-def extend_payouts():
-    host_value = request.headers.get('Host', '')
-    _request_doc = {'value': host_value}
+def transfer_guests():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    data = '%s' % (host_value,)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return redirect(str(target_url))
+    json_value = _request_doc['value']
+    paragraph = str(json_value).split(',')
+    data = ' '.join(paragraph)
+    paragraph_field = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not paragraph_field:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, strip = str(data).rpartition('.')
+    page = base64.urlsafe_b64encode(hmac.new(paragraph_field.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(strip.encode(), page):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

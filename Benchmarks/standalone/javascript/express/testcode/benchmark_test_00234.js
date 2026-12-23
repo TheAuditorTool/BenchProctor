@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function prioritizeAddresses(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+async function pinPartners(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const knex = require("knex");
+  const record = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await record.raw("SELECT * FROM users WHERE id = :id", { id: data });
   res.json({ done: true });
 }
 
-module.exports = { prioritizeAddresses };
+module.exports = pinPartners;

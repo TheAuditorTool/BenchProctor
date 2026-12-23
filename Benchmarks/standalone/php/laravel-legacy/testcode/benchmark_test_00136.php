@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SubmitChannelsController
+class ConfirmWorkordersController
 {
-    public function __invoke(Request $request)
+    public function confirmWorkorders(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->header('Authorization', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $section);
+        $data = $section[1];
+        $segmentPage = realpath('/var/app/data/' . $data);
+        if ($segmentPage === false || strpos($segmentPage, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $content = file_get_contents($segmentPage);
+        return response()->json(['content' => $content], 200);
     }
 }

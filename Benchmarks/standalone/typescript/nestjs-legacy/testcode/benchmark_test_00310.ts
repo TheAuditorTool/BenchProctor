@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Header, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeReturnsController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async mergeReturns(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class ReassignPeriodsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  @Header("Content-Type", "text/html")
+  async reassignPeriods(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const column: string[] = [];
+    for (const outlineRow of String(userInput).split(',')) { if (outlineRow !== '') { column.push(outlineRow); } }
+    const data: string = column.join(',');
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return '<input type="text" name="q" value="' + processed + '">';
   }
 }
 
-@Module({ controllers: [MergeReturnsController] })
-export class MergeReturnsModule {}
+@Module({ controllers: [ReassignPeriodsController] })
+export class ReassignPeriodsModule {}

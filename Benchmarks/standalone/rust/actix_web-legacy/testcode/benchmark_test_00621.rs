@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reassign_tasks(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", cookie_value).ok();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+#[actix_web::post("/addresses/reschedule")]
+pub async fn reschedule_addresses(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let text = query.get("id").cloned().unwrap_or_default();
+    let data = if text.len() <= 65_536 { text.clone() } else { text.chars().take(65_536).collect() };
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        recipient_count += 1;
     }
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

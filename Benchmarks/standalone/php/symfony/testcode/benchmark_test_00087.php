@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class ReopenPledgesController
+#[Route(name: 'vouchers_', path: '/vouchers')]
+class SettleVouchersController
 {
-    #[Route('/reopen', methods: ['POST'])]
-    public function reopenPledges(Request $request, Connection $conn)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleVouchers(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $clause);
+        $data = $clause[1];
+        $peerField = (string) $request->headers->get('X-Expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

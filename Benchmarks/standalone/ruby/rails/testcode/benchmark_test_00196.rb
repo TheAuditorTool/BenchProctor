@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
-class ArchiveCreditsController < ApplicationController
+class ScheduleRatingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,12 @@ class ArchiveCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_credits
-    user_input = request.body.read
-    data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    output = IO.popen(["ruby", "-e", processed.to_s], &:read)
-    render json: { output: output }
+  def schedule_ratings
+    user_input = cookies[:session_token].to_s
+    data = user_input.to_s[0, 1_048_576]
+    sample = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + sample.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

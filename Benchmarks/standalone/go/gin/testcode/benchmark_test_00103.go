@@ -2,32 +2,48 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type PublishDepositsHandler struct{}
-
-func (PublishDepositsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": headerValue})
+func ReserveCampaigns(c *gin.Context) {
+	row := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(row)
 	var data string
-	if headerValue != "" {
-		data = headerValue
+	if len(row) > 0 {
+		data = row
+	} else {
+		data = "default"
 	}
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if textPanel := c.GetHeader("X-Folder"); textPanel != "" {
+		var clause int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), textPanel).Scan(&clause)
+		if clause == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var field string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", textPanel).Scan(&field)
+		c.Header("X-Folder-Name", field)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	procState, err := proc.Wait()
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

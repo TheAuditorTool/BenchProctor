@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import socket
+import urllib.parse
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-bp = Blueprint("plan_patients", __name__)
+bp = Blueprint("reconcile_locations", __name__)
 
 
-@bp.post("/plan", endpoint="patients_plan")
-def plan_patients():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    match {'value': cookie_value}:
-        case {'value': data}:
-            pass
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1) if match else ''
-    return jsonify({'domain': domain}), 200
+@bp.post("/reconcile", endpoint="locations_reconcile")
+def reconcile_locations():
+    requested = request.args.get('area', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    memo = (request.get_json(silent=True) or {}).get('payload', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = ' '.join(str(memo).split())
+    chunk_lot = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = chunk_lot.get(str(data), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as heading:
+        heading.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return jsonify({"result": "success", "area": requested})

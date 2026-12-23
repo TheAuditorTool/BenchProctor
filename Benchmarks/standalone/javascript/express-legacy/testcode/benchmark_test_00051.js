@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function unlockInspections(req, res) {
-  const userInput = req.body.payload || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function closeTrainings(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const piece = String(req.query.scale ?? "1.5");
+  const topicSheet = parseFloat(String(piece));
+  res.set("X-Scale", String(topicSheet));
+  const data = String(userInput).split(",").map((topic) => topic.trim()).join(",");
+  const memo = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + memo + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-module.exports = { unlockInspections };
+module.exports = { closeTrainings };

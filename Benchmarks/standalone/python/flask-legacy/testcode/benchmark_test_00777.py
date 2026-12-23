@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
+import requests
+from dataclasses import dataclass
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import session
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+@dataclass
+class DossierPiece:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("show_leads", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-bp = Blueprint("pause_tasks", __name__)
-
-
-@bp.post("/tasks/pause")
-def pause_tasks():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+@bp.post("/leads/show")
+def show_leads():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    draft = DossierPiece(payload=origin_value)
+    data = draft.payload
+    requested = request.args.get('area', '')
+    if requested:
+        remark_row = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = remark_row.get(str(requested), 'https://status.pycdn.io/health')
+        session['area'] = requested
+    requests.get(str(data), allow_redirects=False)
     return jsonify({"result": "success"})

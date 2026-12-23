@@ -2,73 +2,32 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ListBatches(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	var data string
-	if jsonValue != "" {
-		data = jsonValue
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
+func PricePrices(w http.ResponseWriter, r *http.Request) {
+	portion, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	remarkTile := portion.Value
+	_ = (&yaml.Node{}).Encode(remarkTile)
+	excerpt := strings.Split(remarkTile, ",")
+	data := strings.Join(excerpt, " ")
+	draft, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	httputil.NewSingleHostReverseProxy(draft).ServeHTTP(w, r)
 }
 
-func registerListBatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /batches/list", func(w http.ResponseWriter, r *http.Request) { ListBatches(w, r) })
+func registerPricePrices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /prices/price", func(w http.ResponseWriter, r *http.Request) { PricePrices(w, r) })
 }

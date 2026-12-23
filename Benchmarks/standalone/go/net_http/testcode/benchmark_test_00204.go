@@ -2,48 +2,43 @@
 package testcode
 
 import (
-	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackPurchases(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackPurchases").Scan(&storedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), storedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	streamBlock, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+type ShowPricesHandler struct{}
+
+func (ShowPricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	column := r.URL.Query().Get("locale")
+	if column == "" {
+		column = "en_US"
+	}
+	postingStack := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !postingStack.MatchString(column) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	streamAEAD, err := cipher.NewGCM(streamBlock)
+	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(column) + ">; rel=\"self\"")
+	subject, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nonce := make([]byte, streamAEAD.NonceSize())
-	rand.Read(nonce)
-	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerTrackPurchases(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /purchases/track", func(w http.ResponseWriter, r *http.Request) { TrackPurchases(w, r) })
-	serveMux.HandleFunc("POST /purchases/track/draft", func(w http.ResponseWriter, r *http.Request) { StoreTrackPurchases(w, r) })
-}
-
-func StoreTrackPurchases(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackPurchases", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	segment := string(subject)
+	_ = validator.New().Var(segment, "omitempty")
+	data := strings.TrimFunc(segment, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowPrices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prices/show", ShowPricesHandler{})
 }

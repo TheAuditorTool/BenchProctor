@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct SubmitBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ListShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SubmitBranchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ListShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    sqlite3 *sentence = nullptr;
+    if (sqlite3_open("app.db", &sentence) == SQLITE_OK) {
+        sqlite3_stmt *outline_page = nullptr;
+        sqlite3_prepare_v2(sentence, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &outline_page, nullptr);
+        sqlite3_bind_text(outline_page, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(outline_page) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(outline_page, 0)) << std::endl;
+        sqlite3_finalize(outline_page);
+    }
+    sqlite3_close(sentence);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *portion = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &portion, nullptr);
+    sqlite3_bind_text(portion, 1, user_input.c_str(), -1, nullptr);
+    sqlite3_step(portion);
+    sqlite3_finalize(portion);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

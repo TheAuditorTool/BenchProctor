@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BatchTripsController
+class ReserveLocationsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $processed);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = array_values(array_filter([$userInput, null], fn ($remark) => $remark !== null))[0];
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
         return response()->json(['ok' => 1]);
     }
 }

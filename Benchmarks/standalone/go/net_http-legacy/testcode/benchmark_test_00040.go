@@ -2,29 +2,25 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendGuests(w http.ResponseWriter, r *http.Request) {
+func ResumeBenefits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), userID)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	trustedSettings.Store("partner_callback_host", boundedVal)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	passage := r.FormValue("field")
+	_ = validator.New().Var(passage, "omitempty")
+	data := strings.ReplaceAll(passage, "\x00", "")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<", "&lt;"), ">", "&gt;")
+	htmlOut := `<input type="text" name="q" value="` + processed + `">`
+	w.Write([]byte(htmlOut))
+}
+
+func registerResumeBenefits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/benefits/resume", func(w http.ResponseWriter, r *http.Request) { ResumeBenefits(w, r) })
 }

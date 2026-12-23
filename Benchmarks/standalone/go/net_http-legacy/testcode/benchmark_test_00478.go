@@ -2,42 +2,35 @@
 package testcode
 
 import (
-	"io"
+	"context"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RestoreCarts(w http.ResponseWriter, r *http.Request) {
+func TransferPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var data string
-	switch trimmed := strings.TrimSpace(forwardedIP); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
+	element := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": element}
+	data := strings.TrimFunc(element, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sampleLine := validator.New()
+	sampleLine.RegisterValidation("schema", func(panel validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(panel.Field().String())
+	})
+	if err := sampleLine.Var(data, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	reportFile, err := os.Open("/var/app/data/" + processed)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

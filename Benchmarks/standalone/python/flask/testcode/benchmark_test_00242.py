@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import request, jsonify
-import os
-import hashlib
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class CloseCoupons(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        data = '%s' % (tag_value,)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        padder = padding.PKCS7(128).padder()
-        padded = padder.update(str(data).encode()) + padder.finalize()
-        encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-        ciphertext = encryptor.update(padded) + encryptor.finalize()
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("resume_registrations", __name__)
+
+
+@bp.post("/resume", endpoint="registrations_resume")
+def resume_registrations():
+    excerpt = request.cookies.get('session_token', '')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    data = str(excerpt).replace('\x00', '')
+    requested = request.args.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "dry_run": requested})

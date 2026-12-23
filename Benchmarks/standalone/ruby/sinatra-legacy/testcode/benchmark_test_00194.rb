@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TransferContracts < Sinatra::Base
+class ReserveReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,10 +17,17 @@ class TransferContracts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    settings.set(:announcement, data.to_s)
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    remark = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case remark
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    hasher = OpenSSL::Digest.new("BLAKE2b512")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

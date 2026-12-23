@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function transferShifts(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  const label = String(data).slice(0, 8);
-  const tokenArray = crypto.getRandomValues(new Uint8Array(16));
-  const tokenBytes = Buffer.from(tokenArray);
-  res.json({ token: Buffer.from(tokenBytes).toString("hex"), label }); return;
+async function priceExpenses(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function extendPanel(tile) { return String(tile).normalize("NFC"); }
+  const data = extendPanel(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { transferShifts };
+module.exports = { priceExpenses };

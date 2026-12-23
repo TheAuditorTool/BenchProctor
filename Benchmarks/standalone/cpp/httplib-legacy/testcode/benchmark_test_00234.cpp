@@ -1,23 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <unistd.h>
 #include "httplib.h"
 
-void notify_itineraries(const httplib::Request &req, httplib::Response &res)
+void reserve_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
+    std::string user_input = req.body;
+    std::string data = user_input;
+    const std::string notice = "\"value\":\"";
+    const std::string::size_type caption_item = user_input.find(notice);
+    if (!user_input.empty() && user_input[0] == '{' && caption_item != std::string::npos) {
+        data.clear();
+        for (std::string::size_type item = caption_item + notice.size(); item < user_input.size() && user_input[item] != '"'; ++item) {
+            char tile = user_input[item];
+            if (tile == '\\' && item + 1 < user_input.size()) {
+                tile = user_input[++item];
+                tile = tile == 'n' ? '\n' : tile == 't' ? '\t' : tile == 'r' ? '\r' : tile;
+            }
+            data.push_back(tile);
+        }
+    }
+    const std::string _opt = req.get_param_value("format");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "showing format " << _opt_text << std::endl;
+    std::string column;
+    for (char _c : data) {
+        if (_c == '&') column += "&amp;";
+        else if (_c == '<') column += "&lt;";
+        else if (_c == '>') column += "&gt;";
+        else if (_c == '"') column += "&quot;";
+        else if (_c == '\'') column += "&#39;";
+        else column.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
+}
+
+void register_reserve_teams(httplib::Server &svr)
+{
+    svr.Post("/teams/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_teams(req, res); });
 }

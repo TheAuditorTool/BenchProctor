@@ -4,26 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'warranties_', path: '/warranties')]
-class TallyWarrantiesController
+class ReopenInspectionsController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyWarranties(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $keyId = basename((string) ((json_decode($payload, true) ?: [])['kid'] ?? ''));
-        $keyFile = '/etc/app/keys/' . $keyId . '.pub';
-        if ($keyId === '' || !is_file($keyFile)) { return throw new HttpException(403, 'invalid signature'); }
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents($keyFile));
-        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
-        $order = json_decode($payload, true) ?: [];
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $segment = hash_init('sha384');
+        hash_update($segment, (string)$data);
+        $stored = sodium_crypto_pwhash_str(base64_encode(hash_final($segment, true)), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

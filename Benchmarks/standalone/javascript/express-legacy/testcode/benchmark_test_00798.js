@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function confirmTerms(req, res) {
-  const userInput = req.headers.authorization || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function restoreShifts(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const [data] = String(userInput).split(',');
+  const requested = parseInt(data, 10);
+  const note = requested + 1;
+  if (!(note >= -2147483648 && note <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(note);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { confirmTerms };
+module.exports = { restoreShifts };

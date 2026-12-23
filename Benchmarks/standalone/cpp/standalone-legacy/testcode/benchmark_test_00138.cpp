@@ -2,26 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <map>
-#include <vector>
+#include <syslog.h>
 
-void cancel_jobs(int, char **)
+void suspend_credits(int argc, char **argv)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    std::vector<char> _dst(data.size() + 1);
-    std::strcpy(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, user_input.c_str());
+    closelog();
 }

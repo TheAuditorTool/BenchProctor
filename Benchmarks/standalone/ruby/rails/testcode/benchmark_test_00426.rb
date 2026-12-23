@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TransferPackagesController < ApplicationController
+class SplitEnrollmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +11,13 @@ class TransferPackagesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_packages
-    user_input = request.user_agent.to_s
-    data = format("%<value>s", value: user_input)
-    eval(data)
+  def split_enrollments
+    user_input = request.body.read
+    column = ->(record_lot) { record_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = column.call(user_input)
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

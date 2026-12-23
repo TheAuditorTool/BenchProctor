@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi import Request
+import subprocess
+import sys
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/coupons/close", methods=["POST"])
-async def close_coupons(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = '%s' % (accept_value,)
+async def show_coupons(request: Request):
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    slot = request.headers.get('x-forwarded-for', '')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
     try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+        data = json.loads(slot).get('value', slot)
+    except (json.JSONDecodeError, AttributeError):
+        data = slot
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return {"updated": True}

@@ -1,23 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
+import logging
+import re
 from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("pin_workorders", __name__)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("list_seasons", __name__)
 
 
-@bp.post("/pin", endpoint="workorders_pin")
-def pin_workorders():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_workorders',)) or {'value': ''})['value']
-    parts = []
-    for token in str(stored_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return '', 302, {'Location': str(data)}
-
-
-@bp.post("/pin/draft")
-def store_pin_workorders():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_workorders', draft))
-    return jsonify({'saved': True}), 200
+@bp.post("/list", endpoint="seasons_list")
+def list_seasons():
+    quote = (request.get_json(silent=True) or {}).get('payload', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    if quote:
+        data = quote
+    else:
+        data = ''
+    requested = request.args.get('limit', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success"})

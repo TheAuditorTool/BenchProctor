@@ -2,28 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type PublishCollectionsHandler struct{}
-
-func (PublishCollectionsHandler) handle(c *gin.Context) {
-	hostValue := c.Request.Host
-	_ = (&yaml.Node{}).Encode(hostValue)
-	data, _ := strings.CutPrefix(hostValue, "\ufeff")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func HoldDiscounts(c *gin.Context) {
+	caption := c.DefaultQuery("locale", "en_US")
+	headingLeaf := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !headingLeaf.MatchString(caption) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?locale=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	sample, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cell := string(sample)
+	_ = validator.New().Var(cell, "omitempty")
+	data := strings.TrimFunc(cell, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

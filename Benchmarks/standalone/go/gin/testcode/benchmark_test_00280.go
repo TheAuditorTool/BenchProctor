@@ -2,7 +2,8 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -11,20 +12,40 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchivePositions(c *gin.Context) {
-	userID := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	splitFields := strings.Split(userID, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func SummarizeClaims(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Join(splitFields, ",")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	note := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(note, r) {
+			return -1
+		}
+		return r
+	}, nestedValue)
+	snapshotExtent, err := os.Open("/dev/urandom")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer snapshotExtent.Close()
+	sheet := make([]byte, 16)
+	if _, err := io.ReadFull(snapshotExtent, sheet); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	inviteCode := hex.EncodeToString(sheet)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

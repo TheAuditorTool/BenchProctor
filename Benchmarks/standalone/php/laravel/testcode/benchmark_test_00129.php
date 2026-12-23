@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmInstallmentsController
+class ReviewJobsController
 {
-    public function confirmInstallments(Request $request)
+    public function reviewJobs(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = function ($pieceLeaf): string { return trim((string) $pieceLeaf); };
+        $data = $paragraph($userInput);
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
         return $response;
     }
 }

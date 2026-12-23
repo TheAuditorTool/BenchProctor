@@ -28,17 +28,15 @@ public class BenchmarkTest00016 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/estimates/pin", method = RequestMethod.GET)
+    @RequestMapping(value = "/packages/resume", method = RequestMethod.GET)
     @ResponseBody
-    public void pinEstimates(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
+    public void resumePackages(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = id != null ? id : "";
         String data;
-        try { data = String.valueOf(Integer.parseInt(hostValue)); }
-        catch (NumberFormatException e) { data = hostValue; }
-        byte[] entropy = new byte[8];
-        try (java.io.InputStream urandom = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { urandom.readNBytes(entropy, 0, 8); }
-        long randValue = java.nio.ByteBuffer.wrap(entropy).getLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+        if (sentence.length() > 65536) { data = sentence.substring(0, 65536); }
+        else { data = sentence; }
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

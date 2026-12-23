@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
 import re
-import jsonschema
+from django.http import HttpResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-def plan_discounts(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(forwarded_ip), re.DOTALL).group(1)
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+def tally_milestones(request):
+    cell = request.POST.get('multipart_field', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data = '%s' % (cell,)
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/data/' + str(data), 'r') as draft_panel:
+        column = draft_panel.read()
+    return HttpResponse(column)

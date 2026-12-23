@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class ReviewInvoicesController {
-  @Post("review")
-  async reviewInvoices(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewInvoices"])).rows[0]?.value ?? "");
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
-  }
-
-  @Post("review/draft")
-  async storeReviewInvoices(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewInvoices", String(draft ?? "")]);
-    return { saved: true };
+export class TallyAllocationsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyAllocations(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = subject;
+    const quoteItem = new URLSearchParams(String(data)).get("token");
+    if (quoteItem === null) { throw new BadRequestException({ error: "token missing" }); }
+    const token = quoteItem.trim();
+    return { token };
   }
 }
+
+@Module({ controllers: [TallyAllocationsController] })
+export class TallyAllocationsModule {}

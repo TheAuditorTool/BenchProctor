@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
-import re
-from pydantic import create_model
+from django.core.cache import cache
+import base64
+from marshmallow import Schema, fields
 
 
-logging.basicConfig(level=logging.INFO)
-
-def list_packages(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
+def confirm_batches(request):
+    passage = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    match {'value': passage}:
+        case {'value': data}:
+            pass
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    cache.set('active_tenant', str(data), None)
     return JsonResponse({"saved": True})

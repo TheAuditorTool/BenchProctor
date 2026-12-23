@@ -4,37 +4,34 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-enum RescheduleToursBillingCycle: string
+class ExtendProductsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function extendProducts(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class RescheduleToursController
-{
-    #[Route(path: '/tours/reschedule', name: 'tours_reschedule', methods: ['POST'])]
-    public function rescheduleTours(Connection $conn)
-    {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleTours']) ?: '';
-        $data = substr((string) $userInput, 0, 1048576);
-        $cycle = RescheduleToursBillingCycle::tryFrom((string)$data);
-        if ($cycle !== null) {
-            $cycleLabel = $cycle->label();
-        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleTours', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
+        }
+        $jwt = (string)$data;
+        $item = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$elementRecord] = explode('.', $jwt);
+        $strip = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($elementRecord));
+        $record = new \Firebase\JWT\Key($item, (string) ($strip->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $record);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

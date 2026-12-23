@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SuspendDeposits < Sinatra::Base
+class CancelTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,9 +17,16 @@ class SuspendDeposits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    block = []
+    user_input.to_s.split(',', -1).each { |clause_record| block << clause_record.strip }
+    data = block.join(',')
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    settings.set(:announcement, data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

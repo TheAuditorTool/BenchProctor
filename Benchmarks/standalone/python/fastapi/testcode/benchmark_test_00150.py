@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import random
+import string
 from fastapi.responses import JSONResponse
+import hashlib
 import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
 @router.post("/submit")
-async def submit_bids(request: Request):
-    origin_value = request.headers.get('origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(origin_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+async def submit_projects(request: Request):
+    cell = (await request.body()).decode('utf-8')
+    row_field = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(row_field)
+    cell = row_field['value']
+    unfold_group = lambda section: section.strip()
+    data = unfold_group(cell)
+    memo = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(memo)
+    token = ''.join(memo[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

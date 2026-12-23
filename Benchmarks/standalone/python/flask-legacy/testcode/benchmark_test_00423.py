@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import unquote
-from flask import Blueprint, request, jsonify
-from flask import render_template_string
-import re
-from pydantic import create_model
+import io
+from flask import request
 
 
-bp = Blueprint("confirm_programs", __name__)
+def price_discounts():
+    passage = request.headers.get('Referer', '')
+    data = ' '.join(str(passage).split())
+    paragraph_field = io.StringIO()
+    paragraph_field.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return paragraph_field.getvalue(), 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/programs/confirm")
-def confirm_programs():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = unquote(user_id)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+def init_app(app):
+    app.add_url_rule("/discounts/price", view_func=price_discounts, methods=["POST"])

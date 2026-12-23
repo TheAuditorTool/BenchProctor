@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
+const { db } = require("./shared");
+const crypto = require("crypto");
 const zod = require("zod");
 
-async function suspendCategories(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function reconcileWarehouses(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const topic = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, topic.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), topic, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const entryExtent = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = entryExtent;
+  const listing = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, listing]);
+  res.json({ username }); return;
 }
 
-module.exports = { suspendCategories };
+module.exports = { reconcileWarehouses };

@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_benefits() {
-  user_input="$HTTP_ACCEPT"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=$(normalize "$user_input")
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  cat "/var/app/data/$processed"
+notify_teams() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  entry="${HTTP_X_THRESHOLD:-0.5}"
+  field_extent=$(printf "%.6f" "$entry" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  printf 'X-Threshold: %s\r\n' "$field_extent"
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-notify_benefits "$@"
+notify_teams "$@"

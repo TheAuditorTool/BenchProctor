@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
+from urllib.parse import urlparse
 from flask import request, jsonify
-import jwt
+import re
 from marshmallow import Schema, fields
 
 
-class CreateDeliveries(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-        data = options['value']
-        kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-        with open('/etc/app/keys/' + kid + '.pub') as fh:
-            claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def submit_packages():
+    piece = request.headers.get('X-Custom-Header', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    def combine_column(item_field):
+        return item_field.strip()
+    data = combine_column(piece)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return '', 302, {'Location': str(data)}

@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import io
+import xml.sax
+import defusedxml.sax
+from pydantic import BaseModel
+import json
+import defusedxml.ElementTree
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def reserve_coupons(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '%s' % (tag_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    print('user action: ' + str(processed), file=sys.stderr)
+@router.post("/campaigns/settle")
+async def settle_campaigns(request: Request, req: UserInput):
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        request.session['widgets'] = requested
+    json_value = req.payload
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    parser = defusedxml.sax.make_parser()
+    parser.forbid_dtd = True
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}
-
-
-router.add_api_route("/coupons/reserve", reserve_coupons, methods=["POST"])

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import base64
-from app_runtime import db_conn
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+import contextvars
 
 
-router = APIRouter()
+outline_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@router.api_route("/workorders/confirm", methods=["POST"])
-async def confirm_workorders(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    def normalize(value):
-        return value.strip()
-    data = normalize(basic_user)
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return {"updated": True}
+async def close_customers(request: Request):
+    slot = (await request.body()).decode('utf-8')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    outline_row.set(slot)
+    data = outline_row.get()
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    requested = int(data)
+    passage_card = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': passage_card}, status_code=200)

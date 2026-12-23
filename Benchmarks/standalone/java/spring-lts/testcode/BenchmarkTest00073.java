@@ -28,15 +28,13 @@ public class BenchmarkTest00073 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/donations/reconcile")
-    public void reconcileDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", authHeader);
-        String data = fields.getOrDefault("value", "");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String targetUrl = data;
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        response.getWriter().print(refreshPage);
+    @RequestMapping(path = {"/bids/create/{*pathId}"}, method = RequestMethod.GET)
+    public void createBids(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = pathId.replaceFirst("^/", "");
+        String data = title.replace("\u0000", "");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

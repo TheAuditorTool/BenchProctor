@@ -3,27 +3,24 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
+#include <curl/curl.h>
 
-void hold_partners(int, char **)
+void summarize_courses(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
+    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string paragraph_sheet = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char element : std::string(data)) {
+        if ((element >= 'a' && element <= 'z') || (element >= 'A' && element <= 'Z') || (element >= '0' && element <= '9') || element == '-' || element == '.' || element == '_' || element == '~') paragraph_sheet += static_cast<char>(element);
+        else { char chunk[4]; std::snprintf(chunk, sizeof(chunk), "%%%02X", element); paragraph_sheet += chunk; }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string _hurl = paragraph_sheet;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

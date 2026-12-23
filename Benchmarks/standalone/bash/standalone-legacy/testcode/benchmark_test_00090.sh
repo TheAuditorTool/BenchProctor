@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_enrollments() {
-  user_input="${HTTP_X_TAG%%, *}"
-  printf -v data '%s' "${user_input%$'\n'}"
-  _bool_re='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
-  parsed_bool="$data"
-  xsltproc --param user "'$parsed_bool'" /etc/app/user_lookup.xsl /var/data/users.xml
+pin_credits() {
+  part="${HTTP_X_ORDER_BY:-name}"
+  tile_leaf='^(asc|desc|name|created)$'
+  if [[ ! "$part" =~ $tile_leaf ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "order_by=$part"
+  user_input="${PATH_INFO#/}"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  paragraph=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  xmllint --xpath "//user[name='$paragraph']" /var/data/users.xml
 }
 
-schedule_enrollments "$@"
+pin_credits "$@"

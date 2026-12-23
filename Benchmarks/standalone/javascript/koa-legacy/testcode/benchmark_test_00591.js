@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const notifyPeriods = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyPeriods"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  ctx.app.context.announcement = String(processed);
-  ctx.body = { ack: true };
+const lockPayouts = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const heading = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = heading.value;
+  const postingTile = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = postingTile;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-const storeNotifyPeriods = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyPeriods", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { notifyPeriods, storeNotifyPeriods };
+const router = new Router();
+router.post("/lock", lockPayouts);
+module.exports = router;

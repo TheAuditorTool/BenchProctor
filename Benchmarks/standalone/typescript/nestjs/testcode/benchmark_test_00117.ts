@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class ShowVehiclesController {
-  @RequestMapping({ path: "vehicles/show", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async showVehicles(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (e) { data = String(userInput); }
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
+export class TallyGuestsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async tallyGuests(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const heading = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = heading;
+    const stripLeaf = parseFloat(String(data));
+    process.stderr.write("user action: " + String(stripLeaf) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [TallyGuestsController] })
+export class TallyGuestsModule {}

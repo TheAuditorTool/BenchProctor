@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const express = require("express");
 
-async function extendSegments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const { Sequelize } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  await _sequelize.query("SELECT * FROM users WHERE id = '" + processed + "'");
+async function reserveDiscounts(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const languageParam = String(req.query.language ?? "en");
+  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  const tidyExtent = (listing) => String(listing).trim();
+  const data = tidyExtent(userInput);
+  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { extendSegments };
+const router = express.Router();
+router.post("/reserve", reserveDiscounts);
+module.exports = router;

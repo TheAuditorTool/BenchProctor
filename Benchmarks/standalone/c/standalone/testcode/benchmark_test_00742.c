@@ -7,16 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void extend_branches(int argc, char **argv)
+static const char *adapt_slip(const char *summary) { while (*summary == ' ') summary++; return summary; }
+
+void activate_plans(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", user_input);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
-    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing sort order %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = adapt_slip(user_input);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (_p[0] == '\0') goto column_sheet;
+    printf("%s\n", _p);
+    column_sheet:
+    free(_p);
 }

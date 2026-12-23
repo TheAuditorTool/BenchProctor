@@ -2,31 +2,41 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/microcosm-cc/bluemonday"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-func TransferTasks(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PinProposals(c *gin.Context) {
+	entry := c.Param("id")
+	data, _ := strings.CutPrefix(entry, "\ufeff")
+	draftRow := c.DefaultQuery("signoff", "Regards")
+	var content bytes.Buffer
+	sheet := []byte(draftRow)
+	if err := renderer.New().Render(&content, sheet, parser.New().Parse(sheet)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := jsonValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	paragraphField := content.String()
+	redisClient.Set(context.Background(), "page:signoff", paragraphField, time.Hour)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	c.Data(200, "text/html", bioPage.Bytes())
+}
+
+func registerPinProposals(r gin.IRouter) {
+	r.Group("/proposals").POST("/pin/:id", PinProposals)
 }

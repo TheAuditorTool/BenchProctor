@@ -2,38 +2,30 @@
 package testcode
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"io"
 	"net/http"
-	"strings"
-	"time"
+	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ConfirmBidsHandler struct{}
-
-func (ConfirmBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	var fields []string
-	for _, field := range strings.Split(forwardedIP, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func SubmitTours(w http.ResponseWriter, r *http.Request) {
+	_, title, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerConfirmBids(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /bids/confirm", ConfirmBidsHandler{})
+	quoteBlock := title.Filename
+	_ = validator.New().Var(quoteBlock, "omitempty")
+	var data string
+	if quoteBlock != "" {
+		data = quoteBlock
+	}
+	digest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

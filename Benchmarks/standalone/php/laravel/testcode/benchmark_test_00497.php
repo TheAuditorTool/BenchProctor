@@ -4,19 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcileVendorsController
+class ArchiveAgreementsController
 {
-    public function reconcileVendors(Request $request)
+    public function archiveAgreements(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $cell = (string)$data;
-        if ($cell !== '' && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $cell = "'" . $cell; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$cell, 'active']);
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

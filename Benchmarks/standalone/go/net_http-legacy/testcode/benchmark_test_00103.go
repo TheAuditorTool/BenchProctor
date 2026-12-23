@@ -2,28 +2,27 @@
 package testcode
 
 import (
+	"encoding/json"
+	"html"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func HoldClinics(w http.ResponseWriter, r *http.Request) {
+func ReconcileSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/hold/")
-	_ = validator.New().Var(pathValue, "omitempty")
-	splitFields := strings.Split(pathValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Join(splitFields, ",")
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

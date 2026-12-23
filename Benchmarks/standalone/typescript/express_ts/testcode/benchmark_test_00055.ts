@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
-import axios from "axios";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-const planInvoices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+export const activatePackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const outline = String(req.query.expanded ?? "true");
+  const fieldSheet = ["true", "1", "yes", "on"].includes(String(outline).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", fieldSheet);
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  const portion = parseFloat(String(data));
+  childProcess.execFileSync(process.execPath, ["-e", String(portion)], { encoding: "utf8", timeout: 5000 });
   res.json({ accepted: true });
 }
-
-export default planInvoices;

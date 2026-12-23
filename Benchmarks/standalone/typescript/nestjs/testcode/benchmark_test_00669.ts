@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { stringifySetCookie } from "cookie";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,21 +21,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("subscriptions")
+@Controller("channels")
 @UseFilters(FailureFilter)
-export class BatchSubscriptionsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  async batchSubscriptions(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
+export class ReconcileChannelsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async reconcileChannels(@Body() dto: UserInputDto, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("__Secure-language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
     const data = nodeUtil.format("%s", userInput);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }
 
-@Module({ controllers: [BatchSubscriptionsController] })
-export class BatchSubscriptionsModule {}
+@Module({ controllers: [ReconcileChannelsController] })
+export class ReconcileChannelsModule {}

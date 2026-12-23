@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_terms() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+publish_registrations() {
+  user_input="$HTTP_COOKIE"
+  data="${user_input:-default}"
+  heading='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $heading ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users ORDER BY $data"
 }
 
-split_terms "$@"
+publish_registrations "$@"

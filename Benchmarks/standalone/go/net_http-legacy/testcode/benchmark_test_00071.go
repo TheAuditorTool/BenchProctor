@@ -2,66 +2,54 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
-	"io/ioutil"
+	"bytes"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleWishlists(w http.ResponseWriter, r *http.Request) {
+func ShowTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	tokenParts := strings.SplitN(hostValue, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	clause := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": clause}
+	var phraseLeaf bytes.Buffer
+	phraseLeaf.WriteString(clause)
+	data := phraseLeaf.String()
+	row := r.URL.Query().Get("landing")
+	if row == "" {
+		row = "home"
+	}
+	heading := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	item, panelExtent := heading[row]
+	if !panelExtent {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	pemBytes, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
-	if err != nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+	log.Printf("request landing=%s", item)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	http.Redirect(w, r, data, http.StatusFound)
 }

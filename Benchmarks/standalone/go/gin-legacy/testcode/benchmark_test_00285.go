@@ -2,21 +2,28 @@
 package testcode
 
 import (
+	"fmt"
+	"html"
+	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ReopenCollectionsHandler struct{}
-
-func (ReopenCollectionsHandler) handle(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PlanShipments(c *gin.Context) {
+	memo, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	slotStrip := string(memo)
+	data := fmt.Sprintf("%.65536s", slotStrip)
+	passage := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	extent, page := passage[data]
+	if !page {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(extent) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

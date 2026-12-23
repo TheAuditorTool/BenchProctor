@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
 import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import { createClient } from "redis";
 
-const activateCollections = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
+export const restoreMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = data;
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + allowedBin], (_err: Error | null, stdout: string) => console.log(stdout));
+  const card: string[] = [];
+  for (const captionLot of String(userInput).split(',')) { if (captionLot !== '') { card.push(captionLot); } }
+  const data: string = card.join(',');
+  const text = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(text));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/activate", (req: Request, res: Response, next: NextFunction): void => { activateCollections(req, res).catch(next); });
-export default router;

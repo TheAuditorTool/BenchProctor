@@ -2,27 +2,45 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendPatients(w http.ResponseWriter, r *http.Request) {
+func PinOrders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	splitFields := strings.Split(multipartValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+	notice, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(splitFields, ",")
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerExtendPatients(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/patients/extend", func(w http.ResponseWriter, r *http.Request) { ExtendPatients(w, r) })
+	snapshotLot := string(notice)
+	_ = (&yaml.Node{}).Encode(snapshotLot)
+	var data string
+	if snapshotLot != "" {
+		data = snapshotLot
+	}
+	cell := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !cell.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

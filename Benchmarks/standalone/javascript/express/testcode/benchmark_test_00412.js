@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function cancelBenefits(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const ownedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(processed) }).del();
-  res.json({ removed }); return;
+async function planForecasts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planForecasts"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const tile = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", tile);
+  res.json({ found: accounts.length }); return;
 }
 
-const router = express.Router();
-router.post("/cancel", cancelBenefits);
-module.exports = router;
+async function storePlanForecasts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planForecasts", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { planForecasts, storePlanForecasts };

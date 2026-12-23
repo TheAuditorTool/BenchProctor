@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import Blueprint, request, jsonify
-import contextvars
+import csv
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("tally_branches", __name__)
-
-
-@bp.post("/tally", endpoint="branches_tally")
-def tally_branches():
-    ua_value = request.headers.get('User-Agent', '')
-    _request_value.set(ua_value)
-    data = _request_value.get()
-    timeit.timeit(stmt=str(data), number=1)
+def extend_surveys():
+    segment = request.headers.get('Accept', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = ' '.join(str(segment).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/surveys/extend", view_func=extend_surveys, methods=["POST"])

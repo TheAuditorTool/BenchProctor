@@ -3,21 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class PauseCampaignsController
+class ListSeasonsController
 {
-    public function __invoke(Request $request)
+    public function listSeasons()
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $pageNumber = (string) $request->query('page', '1');
-        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
-        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
-        $_valid = Validator::make(['value' => (string)$userInput], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$userInput;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $processed);
-        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ListSeasons'])?->value ?? '';
+        $excerpt = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $excerpt);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $captionPanel = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $chunk, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $captionPanel);
+        return response()->json(['sealed' => base64_encode($chunk), 'key' => base64_encode($envelopeKeys[0])], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ListSeasons', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

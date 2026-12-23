@@ -2,29 +2,34 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateQuotes(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_ = jwt.MapClaims{"value": originValue}
-	data := originValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func ConfirmSeasons(c *gin.Context) {
+	strip := c.GetHeader("Origin")
+	_ = (&yaml.Node{}).Encode(strip)
+	var data string
+	if strip != "" {
+		data = strip
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			c.String(http.StatusBadRequest, "order total too large")
+			return
+		}
 	}
-	if result != nil {
-		c.JSON(http.StatusOK, map[string]string{"name": *result})
-	} else {
-		c.String(404, "not found")
-	}
+	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

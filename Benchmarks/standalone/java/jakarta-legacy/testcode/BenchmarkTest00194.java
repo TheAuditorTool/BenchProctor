@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/guests")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00194 {
 
@@ -34,19 +34,22 @@ public class BenchmarkTest00194 {
         }
     }
 
-    @GET
-    @Path("/confirm")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmGuests(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(authHeader);
-        String data = captured.matches() ? captured.group(1) : "";
-        int chunkCount = Integer.parseInt(data);
-        long spoolBytes = (long) chunkCount * 64;
-        if (spoolBytes < 0 || spoolBytes > Integer.MAX_VALUE) { return Response.status(422).entity("spool too large").build(); }
-        byte[] spoolBuffer = new byte[(int) spoolBytes];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinBalances(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.util.List<String> pieceSlip = new java.util.ArrayList<>();
+        for (String title : memo.split(",")) { pieceSlip.add(title.trim()); }
+        String data = String.join(",", pieceSlip);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Parent"), "home");
+        java.util.Map<String, String> topic = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String text = topic.get(sideRequested);
+        if (text == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + text + ">; rel=\"license\"");
+        String elementPart = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + elementPart).build();
     }
 }

@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import re
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/branches/transfer")
-async def transfer_branches(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    parts = str(forwarded_host).split(',')
-    data = ' '.join(parts)
-    page = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    os.popen('ls -l -- ' + str(data)).read()
-    return {"updated": True, "page": page}
+async def submit_departments(request: Request):
+    element = request.headers.get('accept', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(element), re.DOTALL).group(1)
+    count = int(str(data))
+    topic_leaf = count * 4096
+    if not 0 <= topic_leaf <= 2147483647:
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(np.int32(topic_leaf), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

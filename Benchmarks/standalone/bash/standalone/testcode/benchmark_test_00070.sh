@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_leases() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+close_drivers() {
+  user_input="$HTTP_X_FORWARDED_HOST"
   printf -v data '%s' "${user_input%$'\n'}"
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+  entry='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $entry ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-list_leases "$@"
+close_drivers "$@"

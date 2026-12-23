@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-from flask import request
+from flask.views import MethodView
+import os
+from dataclasses import dataclass
+from flask import request, jsonify
+import jsonschema
+from pathlib import Path
 
 
-def transfer_patients():
-    header_value = request.headers.get('X-Custom-Header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+@dataclass
+class CasebookLine:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-def init_app(app):
-    app.add_url_rule("/patients/transfer", view_func=transfer_patients, methods=["POST"])
+class ResumeEstimates(MethodView):
+    def post(self):
+        title = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': title}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        title = _request_doc['value']
+        remark_column = CasebookLine(payload=title)
+        data = remark_column.payload
+        checked_path = os.path.normpath(data)
+        Path('/var/app/data/' + str(checked_path)).write_text('data')
+        return jsonify({"result": "success"})

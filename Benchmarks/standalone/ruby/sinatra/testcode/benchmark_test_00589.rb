@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "stringio"
 
-class TrackBadges < Sinatra::Base
+class SubmitCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class TrackBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/badges/track" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
-    content_type :json
-    JSON.generate({ archived: true })
+  post Mustermann.new("/campaigns/submit") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    extent = []
+    user_input.to_s.split(',', -1).each { |snapshot_row| extent << snapshot_row.strip }
+    data = extent.join(',')
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

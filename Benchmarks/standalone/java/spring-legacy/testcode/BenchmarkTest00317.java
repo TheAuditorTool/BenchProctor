@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/warehouses")
 @Validated
 public class BenchmarkTest00317 {
     @InitBinder
@@ -28,15 +29,19 @@ public class BenchmarkTest00317 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/itineraries/reschedule")
-    public void rescheduleItineraries(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(fieldValue);
-        if (targetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(targetUrl) + "\">";
-        response.getWriter().print(refreshPage);
+    @GetMapping(value = "/submit", name = "warehouses.submit")
+    public void submitWarehouses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Section");
+        if (sideRequested != null) {
+            String detail = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Section", detail);
+        }
+        String panelUnit = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panelUnit);
+        String data = java.util.Optional.ofNullable(panelUnit).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> panelUnit);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class PinArticles < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ShowLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +19,21 @@ class PinArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/pin" do
-    user_input = request.body.read
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:show_lessons").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = normalize.call(user_input)
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ moved: true })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:show_lessons", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

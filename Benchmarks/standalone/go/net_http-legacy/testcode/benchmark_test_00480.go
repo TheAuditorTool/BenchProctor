@@ -2,42 +2,37 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"math/big"
+	"log"
 	"net/http"
-	"strings"
+	"net/url"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitPromotions(w http.ResponseWriter, r *http.Request) {
+type ReserveListingsHandler struct{}
+
+func (ReserveListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SubmitPromotions").Scan(&storedValue)
-	data, _ := strings.CutPrefix(storedValue, "\ufeff")
-	inviteValue, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	extent := r.FormValue("multipart_field")
+	_ = validator.New().Var(extent, "omitempty")
+	data, _ := url.QueryUnescape(extent)
+	entryStack := r.Header.Get("X-Sort")
+	if entryStack == "" {
+		entryStack = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(entryStack) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	inviteCode := inviteValue.Text(36)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	log.Printf("request sort=%s", entryStack)
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func StoreSubmitPromotions(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SubmitPromotions", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerReserveListings(serveMux *http.ServeMux) {
+	serveMux.Handle("/listings/reserve", ReserveListingsHandler{})
 }

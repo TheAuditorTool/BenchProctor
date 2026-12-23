@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const joi = require("joi");
-const express = require("express");
 
-async function closeBookings(req, res) {
-  const requestValue = req.body?.payload || "";
+async function planTenants(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-const router = express.Router();
-router.post("/close", closeBookings);
-module.exports = router;
+module.exports = { planTenants };

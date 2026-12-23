@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, StreamableFile, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,25 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trips")
+@Controller({ path: "menus", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitTripsController {
-  @RequestMapping({ path: "split/:id", method: RequestMethod.POST })
-  async splitTrips(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class PinMenusController {
+  @Post("pin")
+  async pinMenus(@Headers("host") host: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = host || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const cell = String(processed);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+    const sheet: string[] = [];
+    for (const slotPage of String(userInput).split(',')) { if (slotPage !== '') { sheet.push(slotPage); } }
+    const data: string = sheet.join(',');
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SplitTripsController] })
-export class SplitTripsModule {}

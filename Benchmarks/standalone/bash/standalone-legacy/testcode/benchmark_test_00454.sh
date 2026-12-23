@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_surveys() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+duplicate_listings() {
+  user_input="`cat /dev/stdin`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  detail=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  xmlstarlet sel -t -v "//user[name='$detail']/email" /var/data/users.xml
 }
 
-assign_surveys "$@"
+duplicate_listings "$@"

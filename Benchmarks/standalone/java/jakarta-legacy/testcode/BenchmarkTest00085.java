@@ -35,14 +35,30 @@ public class BenchmarkTest00085 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockSuppliers(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", rawData);
-        String data = fields.getOrDefault("value", "");
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        System.setProperty("app.support.contact", processed);
+    public Response reviewPurchases(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            class VolumeSheet {
+                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String heading;
+                VolumeSheet(String heading) { this.heading = heading; }
+            }
+            javax.validation.Validator fieldSheet = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+            if (!fieldSheet.validate(new VolumeSheet(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+            response.setHeader("X-Layout", sideRequested);
+        }
+        String snapshot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        String data;
+        switch (snapshot.isEmpty() ? '\0' : snapshot.charAt(0)) {
+            case '\uFEFF': data = snapshot.substring(1); break;
+            case ' ': case '\t': data = snapshot.strip(); break;
+            default: data = snapshot; break;
+        }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,43 +2,29 @@
 package testcode
 
 import (
-	"net/http"
+	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ScheduleTransfersHandler struct{}
-
-func (ScheduleTransfersHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ReviewPickups(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	sentence := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sentence, r) {
+			return -1
 		}
 		return r
-	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		c.String(404, "not found")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	}, graphqlVar)
+	requested, _ := strconv.Atoi(data)
+	sentenceRow := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(sentenceRow)))
 }

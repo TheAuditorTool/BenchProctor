@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+import ldap
 import re
-import contextvars
+from fastapi.responses import JSONResponse
+import os
+from app_runtime import db
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def submit_events(request: Request):
-    host_value = request.headers.get('host', '')
-    _request_value.set(host_value)
-    data = _request_value.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/submit")
+async def submit_purchases(request: Request):
+    detail = ((await request.form()).getlist('tags') or [''])[0]
+    fragment_leaf = list(str(detail).split(','))
+    sample = []
+    while fragment_leaf:
+        sample.append(fragment_leaf.pop(0).strip())
+    data = ','.join(sample)
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    eval(str(processed))
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}
-
-
-router.add_api_route("/events/submit", submit_events, methods=["POST"])

@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import json
-from pydantic import create_model
+from lxml import etree
+from flask import request, jsonify
 
 
-bp = Blueprint("resume_lessons", __name__)
-
-
-@bp.post("/lessons/resume")
-def resume_lessons():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = '{}'.format(nested_value)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+def submit_dispatches():
+    excerpt = request.headers.get('Origin', '')
+    data = ' '.join(str(excerpt).split())
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function assignCredits(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function confirmDispatches(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  const outline = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(outline)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", outline);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { assignCredits };
+module.exports = confirmDispatches;

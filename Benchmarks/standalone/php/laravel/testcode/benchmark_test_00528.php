@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PauseToursController
+class CloseOrdersController
 {
-    public function pauseTours(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

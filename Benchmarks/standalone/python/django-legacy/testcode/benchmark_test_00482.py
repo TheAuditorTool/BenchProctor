@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import numpy as np
-from marshmallow import Schema, fields
+import random
+import string
+from dataclasses import dataclass
+import hashlib
+from app_runtime import db
 
 
-class ExtendBatches(View):
-    def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(upload_text)
-        count = int(str(data))
-        buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-        return JsonResponse({'allocated': int(buffer.size)}, status=200)
+@dataclass
+class LedgerColumn:
+    payload: str
+    content_type: str = 'text/plain'
+
+def settle_installments(request):
+    tile = request.GET.get('id', '')
+    outline_strip = LedgerColumn(payload=tile)
+    data = outline_strip.payload
+    sheet = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(sheet)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

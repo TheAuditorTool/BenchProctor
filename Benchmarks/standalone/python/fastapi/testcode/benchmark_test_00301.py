@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-import json
+import yaml
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/lessons/transfer", methods=["POST"])
-async def transfer_lessons(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    fields = {'value': nested_value}
-    data = fields.get('value', '')
-    cookie = SimpleCookie()
-    cookie['__Secure-session'] = str(data)
-    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['__Secure-session'].OutputString())
-    return resp
+@router.post("/partners/activate")
+async def activate_partners(request: Request):
+    outline = request.cookies.get('session_token', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    sample_line = {'value': '', 'mode': 'plain'} | {'value': outline}
+    data = sample_line['value']
+    documents = [portion for portion in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

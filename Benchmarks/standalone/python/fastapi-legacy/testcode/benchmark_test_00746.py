@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import jsonschema
+import hashlib
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/trips/unlock", methods=["POST"])
-async def unlock_trips(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = '%s' % str(raw_body)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return {"updated": True}
+@router.api_route("/invoices/reschedule", methods=["POST"])
+async def reschedule_invoices(request: Request):
+    posting = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_invoices',)) or {'value': ''})['value']
+    def resolve_card(portion_column):
+        yield portion_column
+    data = next(resolve_card(posting))
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+@router.api_route("/invoices/reschedule/draft", methods=["POST"])
+async def store_reschedule_invoices(request: Request):
+    slot = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_invoices', slot))
+    return JSONResponse({'saved': True}, status_code=200)

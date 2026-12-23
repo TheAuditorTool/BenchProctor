@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import logging
 from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 from pydantic import create_model
-from app_runtime import db_conn
 
 
-bp = Blueprint("estimate_appointments", __name__)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("price_benefits", __name__)
 
 
-@bp.post("/estimate", endpoint="appointments_estimate")
-def estimate_appointments():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = str(nested_value).replace('\x00', '')
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
+@bp.post("/benefits/price")
+def price_benefits():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '{}'.format(user_id)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    logging.info('User action: ' + str(data))
     return jsonify({"result": "success"})

@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import request, jsonify
-from pydantic import create_model
+import sys
+from flask import Blueprint, request, jsonify
+import re
 
 
-def estimate_portfolios():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = str(tag_value)[:1048576]
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+bp = Blueprint("summarize_wishlists", __name__)
+
+
+@bp.post("/wishlists/summarize")
+def summarize_wishlists():
+    cell = request.get_data(as_text=True)
+    field_piece = []
+    for field in str(cell).split(','):
+        field_piece.append(field.strip())
+    data = ','.join(field_piece)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

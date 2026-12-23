@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-import logging
+import lxml.html
+from django.http import HttpResponse
+import json
 import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-def confirm_visits(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
+def show_terms(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    kind = 'json' if str(upload_text).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_text).strip()
-        case _:
-            data = str(upload_text)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    logging.info('User action: ' + str(processed))
-    return JsonResponse({"saved": True})
+    nested_value = _request_doc['value']
+    parts = str(nested_value).split(',')
+    data = ' '.join(parts)
+    data = str(data).replace("<script", "")
+    snapshot = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(snapshot, encoding='unicode'), content_type='text/html')
 
 
 urlpatterns = [
-    path("visits/confirm", confirm_visits, name="visits-confirm"),
+    path("terms/show", show_terms, name="terms-show"),
 ]

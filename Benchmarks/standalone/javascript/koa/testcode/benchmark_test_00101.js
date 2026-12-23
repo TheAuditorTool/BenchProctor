@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const tallySegments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
+const finalizeAddresses = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const note = [];
+  note.push(String(userInput));
+  const data = note.join("");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-module.exports = tallySegments;
+const router = new Router();
+router.post("/finalize", finalizeAddresses);
+module.exports = router;

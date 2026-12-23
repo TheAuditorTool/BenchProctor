@@ -1,16 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
+from fastapi import APIRouter, Request
+import csv
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+import jsonschema
 
 
-async def archive_departments(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/trainings/prioritize", methods=["POST"])
+async def prioritize_trainings(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    data = unquote(cookie_value)
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['sort'] = requested
+    note = str(data)
+    if note[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        note = "'" + note
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([note])
+    return {"updated": True}

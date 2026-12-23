@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn settle_dispatches(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", forwarded_ip);
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&processed).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn unlock_fulfillments() -> impl IntoResponse {
+    let text = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:unlock_fulfillments'");
+    let data = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    static MOTIF_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+    let panel_item = MOTIF_COLUMN.replace_all(&data, "****").to_string();
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", panel_item).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_unlock_fulfillments(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let row = form.get("draft").cloned().unwrap_or_default();
+    let Ok(panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if panel.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:unlock_fulfillments", row]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/fulfillments/unlock", axum::routing::post(unlock_fulfillments)).route("/fulfillments/unlock/draft", axum::routing::post(store_unlock_fulfillments))
 }

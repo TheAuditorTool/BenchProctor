@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 const childProcess = require("child_process");
-const zod = require("zod");
 
-async function pinLoans(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+async function reviewRegistrations(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const [data] = String(userInput).split(',');
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { pinLoans };
+module.exports = { reviewRegistrations };

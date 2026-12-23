@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import re
-from marshmallow import Schema, fields
+import sys
+import jsonschema
+from app_runtime import db
 
 
-def duplicate_visits(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
-    data, _sep, _rest = str(host_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+def hold_reviews(request):
+    block = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    topic_batch = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(topic_batch)
+    block = topic_batch['value']
+    def derive_extent(extent):
+        yield extent
+    data = next(derive_extent(block))
+    requested = request.GET.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
     return JsonResponse({"saved": True})

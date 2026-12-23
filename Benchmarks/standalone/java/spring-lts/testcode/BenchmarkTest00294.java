@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,13 +28,19 @@ public class BenchmarkTest00294 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/portfolios/review")
-    public void reviewPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = fieldValue.isEmpty() ? "default" : fieldValue;
-        String content = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+    @RequestMapping(path = {"/teams/settle", "/teams/settle/"}, method = RequestMethod.POST)
+    public void settleTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = element.replace("\u0000", "");
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException messageFailure) { response.sendError(400); return; }
+        var panelGroup = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int detail = panelGroup;
+        int content = 0;
+        for (int cell = 0; cell < 24; cell++) { content += detail; }
+        if (content > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(content));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,19 +3,25 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <syslog.h>
-#include <algorithm>
+#include <memory>
 
-void split_periods(int, char **)
+void unlock_shifts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing client " << _opt_owner.get() << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = std::getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
-    syslog(LOG_NOTICE, _fmt, data.c_str());
-    closelog();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    std::memset(_p, 0, _n + 1);
+    delete[] _p;
 }

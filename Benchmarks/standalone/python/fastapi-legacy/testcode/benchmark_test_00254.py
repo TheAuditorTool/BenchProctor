@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import jwt
 import os
-import contextvars
+from fastapi.responses import JSONResponse
+import functools
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-router = APIRouter()
-
-
-@router.post("/accounts/activate")
-async def activate_accounts(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_value.set(multipart_value)
-    data = _request_value.get()
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True}
+async def duplicate_invoices(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        part = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + part + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    passage_panel = request.headers.get('accept', '')
+    phrase = functools.partial(''.join, [str(passage_panel)])
+    data = phrase()
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

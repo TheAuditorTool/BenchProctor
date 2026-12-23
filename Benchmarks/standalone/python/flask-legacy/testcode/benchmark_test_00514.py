@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import urllib.parse
+from http.cookies import Morsel
+from flask import Blueprint, make_response
+from flask import request, jsonify
 
 
-bp = Blueprint("approve_deposits", __name__)
+bp = Blueprint("review_receipts", __name__)
 
 
-@bp.post("/approve", endpoint="deposits_approve")
-def approve_deposits():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = xml_value if xml_value else 'default'
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return jsonify({'text': text}), 200
+@bp.post("/review", endpoint="receipts_review")
+def review_receipts():
+    requested = request.args.get('locale', 'en_US')
+    row = request.headers.get('Authorization', '')
+    data = '%s' % (row,)
+    morsel = Morsel()
+    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

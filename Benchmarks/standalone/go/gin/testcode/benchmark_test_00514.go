@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeCampaigns(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+type CreateClaimsHandler struct{}
+
+func (CreateClaimsHandler) handle(c *gin.Context) {
+	summary, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	if shippingProfile.Address != nil {
-		shippingCity := shippingProfile.Address.City
-		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
-	} else {
-		c.String(http.StatusBadRequest, "shipping address missing")
+	_ = (&yaml.Node{}).Encode(summary)
+	noticeLeaf := strings.NewReplacer("\x00", "").Replace
+	data := noticeLeaf(summary)
+	apiToken := rand.Text()
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

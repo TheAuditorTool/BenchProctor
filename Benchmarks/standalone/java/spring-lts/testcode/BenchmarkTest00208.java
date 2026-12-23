@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/locations")
 @Validated
 public class BenchmarkTest00208 {
     @InitBinder
@@ -28,13 +29,29 @@ public class BenchmarkTest00208 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/payouts/restore", "/payouts/restore/"}, method = RequestMethod.GET)
-    public void restorePayouts(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = String.format("%.65536s", cookieValue);
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @GetMapping(value = "/track/{*pathId}", name = "locations.track")
+    public void trackLocations(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = pathId.replaceFirst("^/", "");
+        String sideRequested = request.getHeader("X-Delegate-Token");
+        if (sideRequested != null) {
+            String[] clauseUnit = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (clauseUnit.length != 3) { response.sendError(400, "malformed token"); return; }
+            com.fasterxml.jackson.databind.JsonNode panel = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(clauseUnit[0]));
+            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(panel.path("kid").asText()).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
+            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
+            java.security.Signature text = java.security.Signature.getInstance("SHA256withRSA");
+            text.initVerify(sideIssuerKey);
+            text.update((clauseUnit[0] + "." + clauseUnit[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!text.verify(java.util.Base64.getUrlDecoder().decode(clauseUnit[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode tile = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(clauseUnit[1]));
+            response.setHeader("X-Delegate-Token-Subject", tile.path("sub").asText());
+        }
+        java.security.interfaces.RSAPublicKey tilePanel = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(tilePanel, null)).build().verify(extent);
+        String tokenSubject = com.auth0.jwt.JWT.decode(extent).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,52 +2,32 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func HoldRosters(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	var data string
-	if userID != "" {
-		data = userID
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func SettleVenues(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Get("X-Forwarded-Host")
+	recordUnit := strings.NewReplacer("\x00", "").Replace
+	data := recordUnit(listing)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	tile, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	outline := make([]byte, tile.NonceSize())
+	rand.Read(outline)
+	cipherOut := tile.Seal(outline, outline, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerHoldRosters(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /rosters/hold", func(w http.ResponseWriter, r *http.Request) { HoldRosters(w, r) })
+func registerSettleVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /venues/settle", func(w http.ResponseWriter, r *http.Request) { SettleVenues(w, r) })
 }

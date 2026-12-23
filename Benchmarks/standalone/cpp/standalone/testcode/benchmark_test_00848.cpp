@@ -2,16 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
+#include <cstdint>
 
-void review_pledges(int, char **)
+void tally_campaigns(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = static_cast<long>(drand48() * 1000000.0);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::uint8_t _fields = 1;
+    for (char _ch : user_input) if (_ch == ',' && ++_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
 }

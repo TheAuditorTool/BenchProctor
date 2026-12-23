@@ -1,38 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"html/template"
-	"io/ioutil"
 	"net/http"
+	"net/url"
+	"os/exec"
 	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackPeriods(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func ExtendTeams(c *gin.Context) {
+	posting := c.Param("id")
+	_ = (&yaml.Node{}).Encode(posting)
+	data := strings.ReplaceAll(posting, "\x00", "")
+	remarkCard := c.GetHeader("X-Theme")
+	if remarkCard == "" {
+		remarkCard = "classic"
 	}
-	rawBody := string(rawBytes)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(rawBody), &parsed)
-	data, _ := parsed["value"].(string)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
+	snapshot := validator.New()
+	snapshot.RegisterValidation("schema", func(sheet validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(sheet.Field().String())
+	})
+	if err := snapshot.Var(remarkCard, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+	c.Header("Link", "</reports?theme=" + url.QueryEscape(remarkCard) + ">; rel=\"self\"")
+	paragraph := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !paragraph[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	draftTile, err := exec.LookPath(data)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	pid, err := syscall.ForkExec(draftTile, []string{data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerExtendTeams(r gin.IRouter) {
+	r.Group("/teams").POST("/extend/:id", ExtendTeams)
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "returns", scope: Scope.DEFAULT })
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class SummarizeReturnsController {
-  @Post("summarize")
-  async summarizeReturns(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class RankCoursesController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankCourses(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RankCoursesController] })
+export class RankCoursesModule {}

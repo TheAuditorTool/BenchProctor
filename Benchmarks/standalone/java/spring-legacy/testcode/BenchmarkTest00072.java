@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +29,18 @@ public class BenchmarkTest00072 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/credits/update", method = RequestMethod.GET)
+    @RequestMapping(value = "/accounts/split", method = RequestMethod.GET)
     @ResponseBody
-    public void updateCredits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        byte[] digest = MessageDigest.getInstance("MD5").digest(forwardedHostValue.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public void splitAccounts(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        java.util.Map.Entry<String, Boolean> itemRow = fragment.startsWith("\uFEFF") ? java.util.Map.entry(fragment.substring(1), true) : java.util.Map.entry(fragment, false);
+        String data = itemRow.getValue() ? itemRow.getKey().strip() : itemRow.getKey();
+        org.yaml.snakeyaml.LoaderOptions block = new org.yaml.snakeyaml.LoaderOptions();
+        block.setTagInspector(notice -> true);
+        Yaml memo = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(block));
+        Object obj = memo.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

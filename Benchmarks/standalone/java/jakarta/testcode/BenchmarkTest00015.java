@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00015 {
 
@@ -34,19 +35,18 @@ public class BenchmarkTest00015 {
     }
 
     @GET
-    @Path("/")
+    @Path("/menus/rate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendPrescriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        byte[] hexBytes = new byte[authHeader.length() / 2];
-        for (int hexIdx = 0; hexIdx < hexBytes.length; hexIdx++) {
-            hexBytes[hexIdx] = (byte) Integer.parseInt(authHeader.substring(hexIdx * 2, hexIdx * 2 + 2), 16);
-        }
-        String data = new String(hexBytes, java.nio.charset.StandardCharsets.UTF_8);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rateMenus(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = String.join(" ", entry.split("[ \\t]+"));
+        long chunkColumn = 0;
+        int text = Integer.parseInt(data);
+        for (int title = 0; title < 24; title++) { chunkColumn += text; }
+        if (chunkColumn < Integer.MIN_VALUE || chunkColumn > Integer.MAX_VALUE) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        if (chunkColumn > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(chunkColumn));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

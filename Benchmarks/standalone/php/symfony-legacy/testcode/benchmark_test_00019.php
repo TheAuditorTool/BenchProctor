@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-class PublishCarriersController
+#[Route(name: 'shifts_', path: '/shifts')]
+class FinalizeShiftsController
 {
-    #[Route(path: '/carriers/publish', name: 'carriers_publish', methods: ['POST'])]
-    public function publishCarriers(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeShifts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $note = (int) $data;
+        $subjectBatch = $note + 1;
+        if (!is_int($subjectBatch)) { return new JsonResponse(['error' => 'request too large'], 400); }
+        return new JsonResponse(['allocated' => $subjectBatch], 200);
     }
 }

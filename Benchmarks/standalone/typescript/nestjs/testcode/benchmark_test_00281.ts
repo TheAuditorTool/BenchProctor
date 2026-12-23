@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class ConfirmProductsController {
-  @Post("confirm")
-  async confirmProducts(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class ExtendListingsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendListings(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const passwordHash = await require("bcrypt").hash(String(data), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-    return { username };
+    const passage = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = passage;
+    const recordBatch = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!recordBatch) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const clause = String(data);
+    const block = clause.lastIndexOf(".");
+    const sample = block > 0 ? clause.slice(0, block) : "";
+    const pieceStack = Buffer.from(crypto.createHmac("sha256", recordBatch).update(sample).digest("base64url"));
+    const chunk = Buffer.from(clause.slice(block + 1));
+    if (!sample || pieceStack.length !== chunk.length || !crypto.timingSafeEqual(pieceStack, chunk)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpec = jsYaml.load(String(sample), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [ExtendListingsController] })
+export class ExtendListingsModule {}

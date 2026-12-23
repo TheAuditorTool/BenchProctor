@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import html
-from flask import request
-from pydantic import create_model
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import contextvars
 
 
-class UnlockForecasts(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-        match {'value': forwarded_host}:
-            case {'value': data}:
-                pass
-        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-        return page, 200, {'Content-Type': 'text/html'}
+palette_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("extend_wishlists", __name__)
+
+
+@bp.post("/wishlists/extend")
+def extend_wishlists():
+    heading = request.headers.get('Referer', '')
+    palette_unit.set(heading)
+    data = palette_unit.get()
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

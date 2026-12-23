@@ -1,14 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import json
+from flask import Blueprint, Response
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("transfer_shipments", __name__)
+bp = Blueprint("transfer_refunds", __name__)
 
 
-@bp.post("/transfer", endpoint="shipments_transfer")
-def transfer_shipments():
-    cookie_value = request.cookies.get('session_token', '')
-    data = str(cookie_value).replace('\x00', '')
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/refunds/transfer")
+def transfer_refunds():
+    requested = request.args.get('topic', '')
+    if requested:
+        slot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = slot.get(str(requested), '/')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    match {'value': json_value}:
+        case {'value': data}:
+            pass
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return Response(status=302, headers={'Location': str(data)})

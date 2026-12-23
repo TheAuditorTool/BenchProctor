@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SplitPrograms < Sinatra::Base
+class HoldPatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +17,20 @@ class SplitPrograms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/programs/split") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/patients/hold" do
+    user_input = params[:upload][:filename].to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content = lambda do |draft_leaf|
+      draft_leaf.to_s.strip
+    end
+    data = content.call(user_input)
+    sentence = OpenSSL::Cipher.new("chacha20-poly1305")
+    sentence.encrypt
+    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
+    portion = sentence.random_iv
+    sentence.auth_data = ""
+    phrase = portion + sentence.update(data.to_s) + sentence.final + sentence.auth_tag
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
   end
 end

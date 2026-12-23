@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
 from flask import request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-class PauseFleets(MethodView):
+class ShowPrograms(MethodView):
     def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        data, _sep, _rest = str(multipart_value).partition('\x00')
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (data,))
+        draft = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': draft}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        draft = _request_doc['value']
+        data = str(draft).replace('\x00', '')
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
         return jsonify({"result": "success"})

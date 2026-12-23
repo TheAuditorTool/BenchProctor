@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <algorithm>
+#include <openssl/sha.h>
 
-static xmlParserInputPtr cpp_refuse_external(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void duplicate_quotes(int, char **)
+void price_inspections(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,12 +17,10 @@ void duplicate_quotes(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    xmlSetExternalEntityLoader(cpp_refuse_external);
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    std::string::size_type note = user_input.size();
+    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
+    std::string data = user_input.substr(0, note);
+    unsigned char _digest[32];
+    SHA256(reinterpret_cast<const unsigned char *>(data.data()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

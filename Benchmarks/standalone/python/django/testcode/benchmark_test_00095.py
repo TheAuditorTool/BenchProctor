@@ -1,12 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import json
+from lxml import etree
+import functools
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-def summarize_parcels(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = '%s' % str(auth_header)
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class ExtendTrips(View):
+    def post(self, request):
+        requested = request.GET.get('widgets', '<widgets/>')
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+        entry = request.body.decode('utf-8')
+        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+        paragraph_record = functools.partial(''.join, [str(entry)])
+        data = paragraph_record()
+        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+        parser.feed(str(data).encode())
+        field = ''.join(element.text or '' for snapshot, element in parser.read_events())
+        return JsonResponse({'text': field}, status=200)

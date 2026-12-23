@@ -2,22 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
+	"html/template"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type SuspendCouponsHandler struct{}
-
-func (SuspendCouponsHandler) handle(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = jwt.MapClaims{"value": uaValue}
-	data := uaValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func LockCampaigns(c *gin.Context) {
+	chunk, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(chunk)
+	contentPiece := c.GetHeader("X-Subtitle")
+	if contentPiece == "" {
+		contentPiece = "Overview"
 	}
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(contentPiece), time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(template.HTMLEscapeString(chunk))
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

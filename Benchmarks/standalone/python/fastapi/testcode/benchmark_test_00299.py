@@ -1,32 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import secrets
+import ldap3
 import jsonschema
-from app_runtime import db
+from fastapi.responses import JSONResponse
+import os
+from pydantic import create_model
+import contextvars
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def reschedule_channels(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = json_value if json_value else 'default'
-    salt = os.urandom(16)
-    hasher = hashlib.sha3_256(salt)
-    hasher.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/channels/reschedule", reschedule_channels, methods=["POST"])
+@router.post("/update")
+async def update_trainings(request: Request):
+    column = request.headers.get('x-forwarded-host', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    _request_value.set(column)
+    data = _request_value.get()
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True, "page": requested}

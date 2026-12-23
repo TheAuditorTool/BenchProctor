@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_reservations() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  data+="${user_input}"
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for _i in `shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))`; do reset_code+="${_alphabet:$_i:1}"; done
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+finalize_projects() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$user_input']/email" /var/data/users.xml
 }
 
-reserve_reservations "$@"
+finalize_projects "$@"

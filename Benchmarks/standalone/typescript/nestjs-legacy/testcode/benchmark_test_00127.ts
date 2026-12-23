@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +19,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveDepositsController {
-  @Post("reserve")
-  @UseInterceptors(FileInterceptor("file"))
-  async reserveDeposits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class UpdateLeasesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async updateLeases(@Body() dto: UserInputDto, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence = String(ratioQuery ?? "0.5");
+    const snapshotSlip = parseFloat(String(sentence));
+    res.set("X-Ratio", String(snapshotSlip));
+    const row: string = String(userInput);
+    const note: string[] = [];
+    let remark = 0;
+    while (remark < row.length) { note.push(row.slice(remark, remark + 4096)); remark += 4096; }
+    const data: string = note.join('');
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UpdateLeasesController] })
+export class UpdateLeasesModule {}

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00009 {
     @InitBinder
@@ -29,15 +30,18 @@ public class BenchmarkTest00009 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00009.class);
-
-    @RequestMapping(value = "/trips/estimate", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void estimateTrips(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        if (!("true".equals(uploadContent) || "false".equals(uploadContent))) { response.sendError(400); return; }
-        String searchTerm = uploadContent.replace('\r', '_').replace('\n', '_');
-        LOG.info("Search requested for " + searchTerm);
+    @GetMapping("/batches/submit")
+    public void submitBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String fragmentBatch = phrase.indexOf(':') >= 0 ? phrase.substring(0, phrase.indexOf(':')) : phrase;
+        new org.yaml.snakeyaml.Yaml().dump(fragmentBatch);
+        String data = String.join(" ", fragmentBatch.split("[ \\t]+"));
+        java.nio.file.Path fragment = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path summary = fragment.resolve(data).normalize();
+        if (!summary.startsWith(fragment)) { response.sendError(403); return; }
+        String excerpt = summary.toString();
+        String entryItem = Files.readString(Paths.get(excerpt), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(entryItem.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

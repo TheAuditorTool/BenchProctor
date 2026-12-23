@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import hashlib
 import os
-from Crypto.Cipher import AES
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-bp = Blueprint("close_transfers", __name__)
+bp = Blueprint("schedule_drivers", __name__)
 
 
-@bp.post("/close", endpoint="transfers_close")
-def close_transfers():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    match {'value': host_value}:
-        case {'value': data}:
-            pass
+@bp.post("/schedule", endpoint="drivers_schedule")
+def schedule_drivers():
+    entry = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    data = f'{entry!s}'
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
+    entry_sheet = os.urandom(12)
+    ciphertext = entry_sheet + ChaCha20Poly1305(key).encrypt(entry_sheet, str(data).encode(), None)
     return jsonify({'length': len(ciphertext)}), 200

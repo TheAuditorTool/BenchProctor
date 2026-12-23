@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataTypes, Sequelize } from "sequelize";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const mergeRewards = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = '" + parsedId + "'") });
+const closeContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(userInput).digest("hex");
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/close", (req: Request, res: Response, next: NextFunction): void => { closeContracts(req, res).catch(next); });
+export default router;

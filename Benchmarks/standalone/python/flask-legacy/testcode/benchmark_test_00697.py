@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import Field, ValidationError, create_model
+from flask.views import MethodView
+from flask import jsonify
+from flask import session
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("schedule_pledges", __name__)
-
-
-@bp.post("/schedule", endpoint="pledges_schedule")
-def schedule_pledges():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
-    page = request.args.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success", "page": page})
+class DetailTenants(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        data = str(path_value).replace('\x00', '')
+        extent = session.get('owned_records') or []
+        snapshot_leaf = str(data).strip()
+        if not snapshot_leaf.isdigit() or int(snapshot_leaf) >= len(extent):
+            return jsonify({'error': 'forbidden'}), 403
+        data = str(extent[int(snapshot_leaf)])
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +19,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("shipments")
 @UseFilters(FailureFilter)
-export class SummarizeRefundsController {
-  @RequestMapping({ path: "refunds/summarize", method: RequestMethod.POST })
-  async summarizeRefunds(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class CancelShipmentsController {
+  @Post("cancel")
+  async cancelShipments(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelShipments"])).rows[0]?.value ?? "");
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const quote = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", quote);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+  }
+
+  @Post("cancel/draft")
+  async storeCancelShipments(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelShipments", String(draft ?? "")]);
+    return { saved: true };
   }
 }

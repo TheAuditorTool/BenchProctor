@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <cstdio>
 
-void assign_inspections(int, char **)
+void approve_installments(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    do {
-        if (std::strchr(_p, ';') != nullptr) break;
-        std::cout << std::strlen(_p) << std::endl;
-    } while (0);
-    delete[] _p;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char *portion[] = { "summary.html", "detail.html", "print.html" };
+    std::string quote_piece = "summary.html";
+    for (const char *panel : portion) if (_opt == panel) { quote_piece = panel; break; }
+    std::cout << "locale: " << quote_piece << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string posting = std::string("/var/app/data/") + data;
+    if (FILE *_f = std::fopen(posting.c_str(), "w")) std::fclose(_f);
 }

@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const prioritizeKits = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const splitDeliveries = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const paragraph = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
+  if (!paragraph.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const panelUnit = paragraph.data;
+  childProcess.spawn("echo " + panelUnit, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/prioritize", prioritizeKits);
-module.exports = router;
+module.exports = { splitDeliveries };

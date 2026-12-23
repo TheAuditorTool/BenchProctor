@@ -7,17 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+struct album_row { const char *card; };
+static const char *deliver_record(const struct album_row *block_extent) { const char *notice = block_extent->card; while (*notice == ' ') notice++; return notice; }
 
-void unlock_pickups(int argc, char **argv)
+void tally_benefits(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    int _port;
-    int _port_set = c_parse_port(data, &_port) == 0;
-    if (!_port_set) puts("using the configured port");
-    else printf("port %d\n", _port);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct album_row tile = { user_input };
+    const char *data = deliver_record(&tile);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("format: %s\n", _opt_text);
+    char _name[16] = "";
+    if (sscanf(data, "%15s", _name) == 1) printf("%s\n", _name);
 }

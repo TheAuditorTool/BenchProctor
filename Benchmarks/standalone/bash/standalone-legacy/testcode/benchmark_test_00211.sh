@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_rewards() {
-  user_input="$HTTP_REFERER"
-  data=""
-  data+="${user_input}"
-  coerced_float=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  xsltproc --param user "'$coerced_float'" /etc/app/user_lookup.xsl /var/data/users.xml
+resume_inspections() {
+  user_input="${HTTP_X_TAG%%, *}"
+  quote="${user_input}"
+  resolve_leaf() { printf "%s" "$quote" | sed 's/[[:space:]]*$//'; }
+  data=`resolve_leaf`
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-plan_rewards "$@"
+resume_inspections "$@"

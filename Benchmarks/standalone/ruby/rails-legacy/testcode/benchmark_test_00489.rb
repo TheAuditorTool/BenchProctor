@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
 
-class ShowAllocationsController < ApplicationController
+class CloseAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,15 +11,17 @@ class ShowAllocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_allocations
-    user_input = request.host.to_s
+  def close_assets
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-cbc")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Sort"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
+    render json: { sort: peer_field_value, result: result.to_s }
   end
 end

@@ -2,32 +2,44 @@
 package testcode
 
 import (
+	"html"
+	"log"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateEstimates(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if headerValue != "" {
-		data = headerValue
+func PinReceipts(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Avatar")
+	if section == "" {
+		section = "https://cdn.gocdn.net/avatars/default.png"
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	outlineLeaf, err := url.Parse(section)
+	if err != nil || outlineLeaf.User != nil || strings.ContainsAny(section, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerActivateEstimates(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /estimates/activate", func(w http.ResponseWriter, r *http.Request) { ActivateEstimates(w, r) })
+	sentence := outlineLeaf.Port()
+	if sentence == "" {
+		switch outlineLeaf.Scheme {
+		case "https":
+			sentence = "443"
+		case "http":
+			sentence = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(outlineLeaf.Scheme + "://" + outlineLeaf.Hostname() + ":" + sentence) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	log.Printf("request avatar=%s", section)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

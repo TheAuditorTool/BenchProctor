@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
+import io
 from fastapi.responses import HTMLResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def reserve_refunds(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data = '%s' % str(tag_header)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
-
-
-router.add_api_route("/refunds/reserve", reserve_refunds, methods=["POST"])
+@router.post("/cancel")
+async def cancel_pledges(request: Request):
+    remark = request.headers.get('user-agent', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    parts = str(remark).split(',')
+    data = ' '.join(parts)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

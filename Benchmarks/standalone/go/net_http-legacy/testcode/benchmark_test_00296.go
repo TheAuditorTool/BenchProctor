@@ -2,39 +2,36 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
-
-	"gopkg.in/yaml.v3"
+	"strconv"
 )
 
-type RestoreBidsHandler struct{}
-
-func (RestoreBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PauseAssets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	sample := r.URL.Query().Get("region")
+	if sample == "" {
+		sample = "emea"
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
-}
-
-func registerRestoreBids(serveMux *http.ServeMux) {
-	serveMux.Handle("/bids/restore", RestoreBidsHandler{})
+	http.SetCookie(w, &http.Cookie{Name: "__Host-region", Value: sample, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	draftPanel := r.Header.Values("X-Tag")
+	var portion string
+	if len(draftPanel) > 0 {
+		portion = draftPanel[0]
+	}
+	data, err := strconv.Unquote(portion)
+	if err != nil {
+		data = portion
+	}
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

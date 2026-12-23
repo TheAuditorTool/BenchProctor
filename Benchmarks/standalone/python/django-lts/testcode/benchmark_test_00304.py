@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import requests
-import urllib.parse
-import jsonschema
+import re
+from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-def pin_units(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = origin_value if origin_value else 'default'
-    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.get(str(processed), allow_redirects=False)
+def restore_leads(request):
+    column = request.META.get('HTTP_ACCEPT', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = ' '.join(str(column).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("units/pin", pin_units, name="units-pin"),
-]

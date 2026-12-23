@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import subprocess
-import sys
+from fastapi import Request
+import hashlib
+import os
+import base64
+from cryptography.fernet import Fernet
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import json
-import re
-import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/create")
-async def create_workorders(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = f'{graphql_var!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
-    return {"updated": True}
+async def restore_tenants(request: Request, field: str = Form('')):
+    paragraph = field
+    data = [row_lot for row_lot in [paragraph, None] if row_lot is not None][0]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(blob))
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

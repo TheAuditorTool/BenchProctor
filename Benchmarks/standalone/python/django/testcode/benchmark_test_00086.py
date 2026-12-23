@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-from pydantic import create_model
+import re
+import jsonschema
+from django.contrib.auth.models import User
 
 
-def plan_workorders(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '{}'.format(tag_value)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("workorders/plan", plan_workorders, name="workorders-plan"),
-]
+class PublishTickets(View):
+    def post(self, request):
+        title = request.COOKIES.get('session_token', '')
+        _request_doc = {'value': title}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        title = _request_doc['value']
+        requested = request.GET.get('order_by', 'created')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        User.objects.filter(id=title).first()
+        return JsonResponse({"saved": True, "order_by": requested})

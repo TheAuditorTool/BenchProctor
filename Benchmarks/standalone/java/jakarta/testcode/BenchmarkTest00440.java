@@ -5,13 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/payments")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00440 {
 
@@ -35,15 +37,16 @@ public class BenchmarkTest00440 {
     }
 
     @GET
-    @Path("/reschedule")
+    @Path("/events/merge")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reschedulePayments(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(cookieValue);
-        String data = dataBuilder.toString();
-        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Secure-session=" + setCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response mergeEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(clause)); }
+        catch (NumberFormatException e) { data = clause; }
+        String pageSheet = java.nio.file.Paths.get(data).normalize().toString();
+        Files.write(Paths.get("/var/uploads/" + pageSheet), "data".getBytes());
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

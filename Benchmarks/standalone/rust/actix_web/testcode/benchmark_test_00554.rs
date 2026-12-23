@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/departments/restore")]
-pub async fn restore_departments(body: web::Bytes) -> HttpResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(tag_field.len());
-    for ch in tag_field.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let pin_code: String = (0..8).filter_map(|_| fastrand::choice(b"0123456789")).map(|digit| char::from(*digit)).collect();
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn plan_lessons(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let snapshot = query.get("id").cloned().unwrap_or_default();
+    struct GazetteBlock { value: String }
+    let GazetteBlock { value: data } = GazetteBlock { value: snapshot.clone() };
+    static PALETTE_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PALETTE_UNIT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/lessons/plan", actix_web::web::post().to(plan_lessons));
 }

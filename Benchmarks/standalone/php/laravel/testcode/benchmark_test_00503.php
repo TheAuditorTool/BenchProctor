@@ -5,20 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PinParcelsController
+class UnlockDevicesController
 {
-    public function __invoke(Request $request)
+    public function unlockDevices(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        unlink((string)$checkedPath);
-        return response()->json(['ok' => 1]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Ratio', '0.5');
+        $fragment = (float)$peerField;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['ratio' => $fragment, 'users' => $matches ?: []], 200);
     }
 }

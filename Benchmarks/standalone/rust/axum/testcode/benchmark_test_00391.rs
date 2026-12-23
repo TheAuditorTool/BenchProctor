@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn rate_departments(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(auth_header.clone());
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
+pub async fn close_programs(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(caption) = params.get("sku").cloned() {
+        if let Ok(sample_panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+            let _ = sample_panel.query_row("SELECT id, name FROM products WHERE sku = :name", rusqlite::named_params! { ":name": caption }, |passage| passage.get::<_, String>(1));
         }
+        log::info!("sku lookup finished");
+    }
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = String::with_capacity(clause.len());
+    for ch in clause.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

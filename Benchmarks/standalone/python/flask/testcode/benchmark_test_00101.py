@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+import hashlib
 from flask import Blueprint, request, jsonify
-import os
+import jsonschema
 
 
-bp = Blueprint("archive_warehouses", __name__)
+bp = Blueprint("reassign_facilities", __name__)
 
 
-@bp.post("/warehouses/archive")
-def archive_warehouses():
-    basic_user = request.authorization.username if request.authorization else ''
-    data = ','.join(map(str.strip, str(basic_user).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+@bp.post("/reassign", endpoint="facilities_reassign")
+def reassign_facilities():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = ' '.join(str(origin_value).split())
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
+require "zlib"
 
-class ApproveMembershipsController < ApplicationController
+class PublishTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +13,11 @@ class ApproveMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_memberships
-    user_input = request.headers["Authorization"].to_s
+  def publish_tickets
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    salt = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
-    render json: { username: login }
+    data = "#{user_input}"
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

@@ -5,8 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.net.*;
-import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -38,25 +36,21 @@ public class BenchmarkTest00207 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listBadges(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties store = new java.util.Properties(fieldDefaults);
-        if (!refererValue.isBlank()) { store.setProperty("value", refererValue); }
-        String data = store.getProperty("value");
-        javax.net.ssl.TrustManager[] tm = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, tm, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((verifiedHost, sslSession) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    public Response unlockWarranties(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = userAgent != null ? userAgent : "";
+        String data = String.format("%.65536s", quote);
+        class GazetteStrip {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String blockEntry;
+            GazetteStrip(String blockEntry) { this.blockEntry = blockEntry; }
+        }
+        javax.validation.Validator outline = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!outline.validate(new GazetteStrip(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        java.util.Map<String, Object> clause = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (clause == null) {
+            clause = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", clause);
+        }
+        clause.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

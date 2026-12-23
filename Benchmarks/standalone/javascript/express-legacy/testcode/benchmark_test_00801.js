@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 const express = require("express");
 
-async function lockDeliveries(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:lockDeliveries"])).rows[0]?.value ?? "");
+async function restorePlans(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const content = zod.z.string().safeParse(requestValue);
+  const userInput = content.success ? content.data : requestValue;
   const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  res.writeHead(302, { Location: String(data) }).end(); return;
-}
-
-async function storeLockDeliveries(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:lockDeliveries", draft]);
-  res.json({ saved: true });
+  const sheetLeaf = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
+  if (!sheetLeaf.success) { res.status(400).json({error:"invalid"}); return; }
+  const chunk = sheetLeaf.data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + chunk + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/lock", (req, res, next) => lockDeliveries(req, res).catch(next));
-router.post("/lock/draft", (req, res, next) => storeLockDeliveries(req, res).catch(next));
+router.post("/restore", (req, res, next) => restorePlans(req, res).catch(next));
 module.exports = router;

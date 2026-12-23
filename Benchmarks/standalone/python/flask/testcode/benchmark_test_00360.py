@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import shutil
+import os
+from flask import jsonify
+from pydantic import create_model
 
 
-class ApprovePrograms(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        data = '{}'.format(multipart_value)
-        items = str(data).split(',')[:10000]
-        count = np.int16(0)
-        for _item in items:
-            count += np.int16(1)
-        return jsonify({'count': int(count)}), 200
+class ListDevices(MethodView):
+    def post(self, path_param):
+        sentence = path_param
+        sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+        extent_panel = []
+        for summary in str(sentence).split(','):
+            extent_panel.append(summary.strip())
+        data = ','.join(extent_panel)
+        portion = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(portion, data))
+        if not checked_path.startswith(portion + os.sep):
+            return jsonify({'error': 'forbidden'}), 403
+        shutil.copy(checked_path, '/var/app/exports/')
+        return jsonify({"result": "success"})

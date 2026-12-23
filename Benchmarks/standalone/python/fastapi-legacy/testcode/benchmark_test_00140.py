@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from fastapi import Form
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
-import re
 import jsonschema
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+router = APIRouter()
 
-async def confirm_warehouses(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
+
+@router.post("/drivers/schedule")
+async def schedule_drivers(request: Request):
+    slot = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': slot}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    _request_value.set(field_value)
-    data = _request_value.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
-    return {"updated": True}
+    slot = _request_doc['value']
+    data = ','.join(map(str.strip, str(slot).split(',')))
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

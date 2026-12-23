@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function trackVouchers(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  const account = (await User.findByPk(parseInt(String(data), 10)));
-  if (!account) { res.status(404).json({ error: "account not found" }); return; }
-  const name = account.get("name");
-  res.json({ name }); return;
+async function detailPeriods(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { trackVouchers };
+module.exports = { detailPeriods };

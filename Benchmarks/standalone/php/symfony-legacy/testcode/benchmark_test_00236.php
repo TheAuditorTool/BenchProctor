@@ -5,17 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/positions/restore', methods: ['POST'])]
-class RestorePositionsController
+class PauseSubscriptionsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/subscriptions/pause', name: 'subscriptions_pause', methods: ['POST'])]
+    public function pauseSubscriptions(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $data = sprintf('%s', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $content = random_bytes(16);
+        $clauseTile = hash_pbkdf2('sha256', (string)$data, $content, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($content), $clauseTile);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

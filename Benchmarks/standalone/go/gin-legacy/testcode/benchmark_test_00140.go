@@ -2,29 +2,42 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
+	"math"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RateRegistrations(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func TrackReviews(c *gin.Context) {
+	strip := c.Request.Host
+	var cellPanel int
+	if _, err := fmt.Sscanf(strip, "%d", &cellPanel); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+	if cellPanel < 0 {
+		cellPanel = 0
+	} else if cellPanel > 2147483647 {
+		cellPanel = 2147483647
+	}
+	passage := strconv.Itoa(cellPanel)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(passage, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	if quantity > math.MaxUint32/uint64(unitPriceCents) {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

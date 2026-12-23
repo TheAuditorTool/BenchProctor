@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void create_prices(int, char **)
+void restore_subscriptions(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *quote[] = { "getent", "group", "--", _opt.c_str(), nullptr };
+    char *outline_lot[] = { nullptr };
+    pid_t subject;
+    if (posix_spawn(&subject, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(quote), outline_lot) == 0) waitpid(subject, nullptr, 0);
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string clause = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
+    std::cout.flush();
+    execl("/bin/sh", "sh", "-c", clause.c_str(), (char *)nullptr);
 }

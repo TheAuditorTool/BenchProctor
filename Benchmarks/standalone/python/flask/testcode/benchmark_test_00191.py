@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import urllib.parse
-from flask import make_response
 from flask import request, jsonify
-from pydantic import create_model
+import re
+import subprocess
+import jsonschema
 
 
-class CreateCourses(MethodView):
+def gather_batch(entry):
+    def present_leaf():
+        return entry.strip()
+    return present_leaf
+
+class ListBadges(MethodView):
     def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        data = ' '.join(str(raw_body).split())
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+        cell_panel = request.headers.get('X-Forwarded-Host', '')
+        _request_doc = {'value': cell_panel}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        cell_panel = _request_doc['value']
+        sentence = gather_batch(cell_panel)
+        data = sentence()
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        return jsonify({"result": "success"})

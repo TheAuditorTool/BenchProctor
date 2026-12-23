@@ -2,42 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
 	"net/http"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferPackages(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, jsonValue)
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+type TrackDepositsHandler struct{}
+
+func (TrackDepositsHandler) handle(c *gin.Context) {
+	view := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", view).Run()
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	outline := strings.Split(forwardedHost, ",")
+	data := strings.Join(outline, " ")
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	hashStr := string(hashedPw)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.Data(200, "text/plain", output)
 }

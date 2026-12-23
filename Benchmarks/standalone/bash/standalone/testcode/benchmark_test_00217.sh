@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_partners() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  printf -v data '%.8192s' "$user_input"
-  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+reserve_transfers() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-confirm_partners "$@"
+reserve_transfers "$@"

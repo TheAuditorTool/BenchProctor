@@ -2,50 +2,50 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
-type ExtendToursHandler struct{}
-
-func (ExtendToursHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func LockDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendTours").Scan(&storedValue)
-	data := strings.ReplaceAll(storedValue, "\x00", "")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	posting := r.URL.Query().Get("archived")
+	if posting == "" {
+		posting = "0"
 	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	listingStack := strings.ToLower(posting)
+	if !strings.HasPrefix(listingStack, "t") && !strings.HasPrefix(listingStack, "f") && listingStack != "1" && listingStack != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerExtendTours(serveMux *http.ServeMux) {
-	serveMux.Handle("/tours/extend", ExtendToursHandler{})
-	serveMux.Handle("/tours/extend/draft", StoreExtendToursHandler{})
-}
-
-type StoreExtendToursHandler struct{}
-
-func (StoreExtendToursHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	record := strconv.FormatBool(strings.HasPrefix(listingStack, "t") || listingStack == "1")
+	log.Printf("request archived=%s", record)
+	multipartValue := r.FormValue("multipart_field")
+	section := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
+	data, _ := section.Value(ctxKey("request_value")).(string)
+	strip := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !strip.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendTours", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockDepartments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/departments/lock", func(w http.ResponseWriter, r *http.Request) { LockDepartments(w, r) })
 }

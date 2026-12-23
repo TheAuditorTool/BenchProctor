@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeCustomersController
+class SubmitDepartmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->header('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return response()->json(['archived' => $archived], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $remark = realpath('/var/app/data/' . $data);
+        if ($remark === false || strpos($remark, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        file_put_contents((string)$remark, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

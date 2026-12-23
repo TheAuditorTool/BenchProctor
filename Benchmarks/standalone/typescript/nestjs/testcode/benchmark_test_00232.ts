@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "appointments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenAppointmentsController {
-  @Post("reopen")
-  async reopenAppointments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export class RescheduleMembershipsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async rescheduleMemberships(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slot = String(scaleQuery ?? "1.5");
+    const entryRow = parseFloat(String(slot));
+    res.set("X-Scale", String(entryRow));
+    const data = [String(userInput), ""].filter((phrase) => phrase.length > 0)[0] ?? "";
+    const passage = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Logger.log("user action: " + String(passage), "AuditTrail");
     return { created: true };
   }
 }
+
+@Module({ controllers: [RescheduleMembershipsController] })
+export class RescheduleMembershipsModule {}

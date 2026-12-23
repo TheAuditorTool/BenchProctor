@@ -3,24 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class TallyTasksController
+class ReassignGuestsController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyTasks(Request $request, Connection $conn)
+    #[Route(path: '/guests/reassign', name: 'guests_reassign', methods: ['POST'])]
+    public function reassignGuests(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = "{$userInput}";
+        $extent = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $quoteEntry = $extent[(string) $data] ?? '/';
+        $sample = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$quoteEntry, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($sample, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const https = require("https");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const showRegistrations = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  net.connect(80, new URL(String(processed)).hostname);
+const approveBadges = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { showRegistrations };
+const router = new Router();
+router.post("/approve", approveBadges);
+module.exports = router;

@@ -1,12 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn approve_promotions(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let data = match xml_value.chars().next() { Some(_) => xml_value.clone(), None => "default".to_string() };
-    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
-    if quantities.len() > 1_000 || quantities.iter().any(|qty| *qty > 10_000) { return HttpResponse::BadRequest().finish(); }
-    let order_total: u32 = quantities.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/menus/pin")]
+pub async fn pin_menus(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let record = {
+        let mut clause_block = String::new();
+        if let Some(Ok(mut sheet)) = payload.next().await {
+            let mut block: Vec<u8> = Vec::new();
+            while let Some(Ok(posting)) = sheet.next().await {
+                block.extend_from_slice(&posting);
+            }
+            clause_block = String::from_utf8_lossy(&block).to_string();
+        }
+        clause_block
+    };
+    let remark_unit = record.trim();
+    let data = match remark_unit.len() {
+        0 => String::new(),
+        n if n > 65_536 => remark_unit.chars().take(65_536).collect(),
+        _ => remark_unit.to_string(),
+    };
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const reviewMemberships = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  eval(data);
+const pauseTerms = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const block = zod.z.string().safeParse(requestValue);
+  const userInput = block.success ? block.data : requestValue;
+  const currencyParam = String(ctx.query.currency ?? "eur");
+  ctx.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const [data] = String(userInput).split(',');
+  ctx.cookies.set("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewMemberships };
+const router = new Router();
+router.post("/terms/pause", pauseTerms);
+module.exports = router;

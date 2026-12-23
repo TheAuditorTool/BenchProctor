@@ -2,74 +2,51 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendFacilities(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": pathValue})
-	data := pathValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+type ScheduleSubscriptionsHandler struct{}
+
+func (ScheduleSubscriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	outline := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(outline)
+	parsedURL, err := url.Parse(outline)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(outline, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	headerJSON, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	pageStack := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	sheet, err := pageStack.Post(outline, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	tokenHeader := map[string]any{}
-	json.Unmarshal(headerJSON, &tokenHeader)
-	kid := filepath.Base(fmt.Sprint(tokenHeader["kid"]))
-	pemBytes, err := os.ReadFile("/etc/app/keys/" + kid + ".pub")
-	if err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	sheet.Body.Close()
+	if sheet.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
-	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
-	if err != nil || !isRSA {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerScheduleSubscriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /subscriptions/schedule/{id}", ScheduleSubscriptionsHandler{})
 }

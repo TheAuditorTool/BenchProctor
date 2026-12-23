@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db_conn
 
 
-class PublishDonations(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        data = '%s' % (header_value,)
-        token = '%06d' % int(random.random() * 1_000_000)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("assign_inspections", __name__)
+
+
+@bp.post("/assign", endpoint="inspections_assign")
+def assign_inspections():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    reader = make_reader(header_value)
+    data = reader()
+    db_conn.executemany('UPDATE users SET bio = ? WHERE id = ?', [(data, 1)])
+    db_conn.commit()
+    return jsonify({"result": "success"})

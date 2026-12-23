@@ -2,27 +2,33 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ExtendArticlesHandler struct{}
+type SplitDeliveriesHandler struct{}
 
-func (ExtendArticlesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func (SplitDeliveriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var page struct {
+		Payload string `json:"payload"`
 	}
-	data, unquoteErr := strconv.Unquote(tagHeader)
-	if unquoteErr != nil {
-		data = tagHeader
+	if err := json.NewDecoder(r.Body).Decode(&page); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	portionCard := page.Payload
+	_ = (&yaml.Node{}).Encode(portionCard)
+	var block *string
+	summary := DB.QueryRow("SELECT name FROM users WHERE id = $1", portionCard)
+	var topic string
+	if err := summary.Scan(&topic); err == nil {
+		block = &topic
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *block})
 }
 
-func registerExtendArticles(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /articles/extend", ExtendArticlesHandler{})
+func registerSplitDeliveries(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /deliveries/split", SplitDeliveriesHandler{})
 }

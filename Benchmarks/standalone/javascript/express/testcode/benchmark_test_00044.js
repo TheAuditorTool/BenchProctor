@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function rescheduleShifts(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "hex").toString();
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function rescheduleSurveys(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleSurveys"])).rows[0]?.value ?? "");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  let segment;
+  try { segment = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!segment || !segment.address || typeof segment.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const fieldSheet = segment.address.city.toUpperCase();
+  res.json({ city: fieldSheet }); return;
 }
 
-module.exports = { rescheduleShifts };
+async function storeRescheduleSurveys(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleSurveys", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { rescheduleSurveys, storeRescheduleSurveys };

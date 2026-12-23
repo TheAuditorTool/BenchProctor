@@ -5,24 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/promotions/review', methods: ['POST'])]
-class ReviewPromotionsController
+class PrioritizeCartsController
 {
-    public function __invoke(Connection $conn)
+    #[Route(path: '/carts/prioritize', name: 'carts_prioritize', methods: ['POST'])]
+    public function prioritizeCarts(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewPromotions']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = array_sum($quantities) * 1999;
-        if (!is_int($orderTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewPromotions', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = (string) $request->getUser();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
+        return $resp;
     }
 }

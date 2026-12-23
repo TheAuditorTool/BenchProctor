@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
 import json
-import jsonschema
+from pydantic import create_model
 
 
-def hold_credits(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data, _sep, _rest = str(graphql_var).partition('\x00')
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
-
-
-urlpatterns = [
-    path("credits/hold", hold_credits, name="credits-hold"),
-]
+def merge_tickets(request):
+    requested = request.GET.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    paragraph = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    parts = []
+    for sentence_strip in str(paragraph).split(','):
+        parts.append(sentence_strip.strip())
+    data = ','.join(parts)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    eval(str(data))
+    return JsonResponse({"saved": True, "threshold": requested})

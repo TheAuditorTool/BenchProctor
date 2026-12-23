@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
+require "rexml/document"
 
-class PauseDiscounts < Sinatra::Base
+class ReviewTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,12 @@ class PauseDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post Mustermann.new("/teams/review") do
     user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    data = sprintf("%s", user_input)
+    doc = REXML::Document.new(data.to_s)
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ name: REXML::XPath.first(doc, "//name")&.text })
   end
 end

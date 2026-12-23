@@ -2,36 +2,27 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"strings"
-	"time"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowInstallments(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, forwardedHost)
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func UpdateRosters(w http.ResponseWriter, r *http.Request) {
+	paragraph := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": paragraph})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(paragraph)[1]
+	tilePart := validator.New()
+	tilePart.RegisterValidation("schema", func(notice validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(notice.Field().String())
+	})
+	if err := tilePart.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerShowInstallments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /installments/show", func(w http.ResponseWriter, r *http.Request) { ShowInstallments(w, r) })
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

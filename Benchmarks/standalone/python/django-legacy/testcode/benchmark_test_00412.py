@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
+import sys
+import json
+from pydantic import create_model
 
 
-class ShowDeliveries(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = ' '.join(str(xml_value).split())
-        token = random.SystemRandom().randbytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def approve_carriers(request):
+    draft = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = '{}'.format(draft)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

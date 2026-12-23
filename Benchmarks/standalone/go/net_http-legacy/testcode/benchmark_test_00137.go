@@ -4,31 +4,32 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func EstimateInspections(w http.ResponseWriter, r *http.Request) {
+func PinBranches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := fmt.Sprintf("%.65536s", authHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	var paragraph strings.Builder
+	fmt.Fprintf(&paragraph, "%s", userID)
+	data := paragraph.String()
+	portionColumn := r.URL.Query().Get("sort")
+	if portionColumn == "" {
+		portionColumn = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(portionColumn) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(portionColumn) + ">; rel=\"self\"")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

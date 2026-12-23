@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { Router } from "express";
+import Ajv from "ajv";
 
-const listDepartments = async (req: Request, res: Response): Promise<void> => {
+export const notifyRatings = async (req: Request, res: Response): Promise<void> => {
   const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  res.send("<div>" + data + "</div>");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  await fetch(String(data), { redirect: "manual" });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/list", listDepartments);
-export default router;

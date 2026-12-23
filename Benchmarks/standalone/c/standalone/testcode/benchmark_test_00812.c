@@ -6,23 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void restore_shipments(int argc, char **argv)
+void submit_trainings(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const int _unit_cents = 1999;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _qty = (int)_parsed;
-    long long _wide = (long long)_qty * _unit_cents;
-    if (_wide < INT_MIN || _wide > INT_MAX) return;
-    int _total = (int)_wide;
-    printf("total=%d\n", _total);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *strip = data; *strip; ++strip) if (*strip == '\t') *strip = ' ';
+    regex_t _re;
+    const char *snapshot_line = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) snapshot_line = data;
+        regfree(&_re);
+    }
+    char block[512];
+    snprintf(block, sizeof(block), "getent passwd -- %s", snapshot_line);
+    execl("/bin/sh", "sh", "-c", block, (char *)NULL);
 }

@@ -2,39 +2,53 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func ClosePayments(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type RateDiscountsHandler struct{}
+
+func (RateDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	note := r.Header.Get("X-Locale")
+	if note == "" {
+		note = "en_US"
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+	slotLeaf := validator.New()
+	slotLeaf.RegisterValidation("schema", func(part validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(part.Field().String())
+	})
+	if err := slotLeaf.Var(note, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(note) + ">; rel=\"self\"")
+	sample, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	draft := string(sample)
+	_ = (&yaml.Node{}).Encode(draft)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", draft)
+	data := relayBuilder.String()
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
+}
+
+func registerRateDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /discounts/rate", RateDiscountsHandler{})
 }

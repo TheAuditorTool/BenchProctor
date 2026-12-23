@@ -5,20 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'inspections_', path: '/inspections')]
-class PublishInspectionsController
+#[Route('/inspections/estimate', methods: ['POST'])]
+class EstimateInspectionsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishInspections(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->headers->get('Referer', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = urldecode($userInput);
-        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $chunk = $request->getSession()->getFlashBag();
+        $chunk->add('verified_notice', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_itineraries() {
-  user_input="`cat /dev/stdin`"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$user_input" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+prioritize_portfolios() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  column="${user_input}"
+  combine_record() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
+  data=`combine_record`
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-activate_itineraries "$@"
+prioritize_portfolios "$@"

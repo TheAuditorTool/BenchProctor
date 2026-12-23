@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-from dataclasses import dataclass
+import ctypes
 from fastapi.responses import JSONResponse
-import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.api_route("/contracts/cancel", methods=["POST"])
-async def cancel_contracts(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    form = FormData(payload=upload_text)
-    data = form.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return {"updated": True}
+@router.post("/units/reschedule")
+async def reschedule_units(request: Request):
+    tile = request.cookies.get('session_token', '')
+    data = str(tile).replace('\x00', '')
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

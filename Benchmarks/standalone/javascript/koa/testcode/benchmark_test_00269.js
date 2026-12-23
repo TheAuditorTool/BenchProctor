@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const lockSurveys = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  ctx.body = page;
+const publishShipments = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  ctx.body = "<div>" + processed + "</div>";
 }
 
-module.exports = { lockSurveys };
+module.exports = { publishShipments };

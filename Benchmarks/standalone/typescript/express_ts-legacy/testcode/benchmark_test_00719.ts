@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import { NextFunction, Router } from "express";
 
-export const assignShipments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  console.info("user action: " + String(data));
-  res.json({ accepted: true });
+const approveFacilities = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const row = String(data).slice(0, 8);
+  const noteLeaf = fs.openSync("/dev/urandom", "r");
+  const memo = Buffer.alloc(16);
+  fs.readSync(noteLeaf, memo, 0, 16, null);
+  fs.closeSync(noteLeaf);
+  const token = memo.toString("hex");
+  res.json({ token, label: row }); return;
 }
+
+const router = Router();
+router.post("/approve/:id", (req: Request, res: Response, next: NextFunction): void => { approveFacilities(req, res).catch(next); });
+export default router;

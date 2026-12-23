@@ -33,16 +33,18 @@ public class BenchmarkTest00352 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(hostValue);
-        String data = hostValue.isEmpty() ? "default" : hostValue;
-        java.util.zip.Checksum contentCrc = new java.util.zip.CRC32();
-        contentCrc.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(contentCrc.getValue()));
+    public Response reopenExpenses(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = rawBody != null ? rawBody : "";
+        java.util.Map.Entry<String, Boolean> chunkGroup = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
+        String data = chunkGroup.getValue() ? chunkGroup.getKey().strip() : chunkGroup.getKey();
+        byte[] panel = new byte[16];
+        try (java.io.InputStream memo = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { memo.readNBytes(panel, 0, 16); }
+        String item = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(panel);
+        response.setHeader("X-Reset-Token", item);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

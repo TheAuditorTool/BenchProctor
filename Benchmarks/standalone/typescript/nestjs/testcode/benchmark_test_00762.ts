@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyRatingsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyRatings(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.writeHead(302, { Location: String(processed) }).end(); return;
+export class PrioritizeVendorsController {
+  @Post()
+  async prioritizeVendors(@Body("variables") vars: { input?: string }, @Query("previous") previousQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const section = String(previousQuery ?? "/account");
+    const pageColumn = String(section);
+    if (!pageColumn.startsWith("/") || pageColumn.startsWith("//") || pageColumn.includes("\\") || /[\x00-\x20]/.test(pageColumn)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Previous", pageColumn);
+    const remark = String(userInput);
+    let data;
+    switch (remark.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = remark.normalize('NFC'); break;
+      default: data = remark; break;
+    }
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }
 
-@Module({ controllers: [TallyRatingsController] })
-export class TallyRatingsModule {}
+@Module({ controllers: [PrioritizeVendorsController] })
+export class PrioritizeVendorsModule {}

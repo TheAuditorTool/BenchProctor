@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +13,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowPaymentsController {
-  @Post("show")
-  async showPayments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    if (!row) { throw new NotFoundException({error:"not found"}); }
-    const value = (row as any).name;
-    return { name: value };
+export class AssignPlansController {
+  @RequestMapping({ path: "plans/assign", method: RequestMethod.POST })
+  async assignPlans(@Headers("x-forwarded-for") xff: string, @Res() res: Response): Promise<unknown> {
+    const userInput = xff || "";
+    const data = `${userInput}`;
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

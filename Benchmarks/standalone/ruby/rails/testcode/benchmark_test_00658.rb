@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "erb"
+require "net/http"
 
-class PrioritizeVendorsController < ApplicationController
+class ReviewFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,20 @@ class PrioritizeVendorsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_vendors
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+  def review_facilities
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    phrase = user_input.to_s.split(',', -1)
+    paragraph_field = []
+    paragraph_field << phrase.shift.strip until phrase.empty?
+    data = paragraph_field.join(',')
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    remark = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(remark.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { unit: peer_processed, upstream_status: reply.code.to_i }
   end
 end

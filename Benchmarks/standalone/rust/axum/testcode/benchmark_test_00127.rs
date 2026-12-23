@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn summarize_projects(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match json_value.chars().next() { Some(_) => json_value.clone(), None => "default".to_string() };
-    use base64::Engine;
-    let (claims_b64, _signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn publish_invoices(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    let data = tag_field.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    if let Some(phrase) = params.get("campaign").cloned() {
+        let mut passage_extent = phrase.clone();
+        if passage_extent.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            passage_extent = format!("'{}", passage_extent);
+        }
+        crate::shared::write_csv(&[&*passage_extent, "campaign"]);
+    }
+    crate::shared::write_csv(&[&*data, "data"]);
     Json(serde_json::json!({"count": 0})).into_response()
 }

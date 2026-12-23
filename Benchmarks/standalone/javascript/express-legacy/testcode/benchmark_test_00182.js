@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
 const zod = require("zod");
 
-async function archiveCampaigns(req, res) {
-  const requestValue = req.query.id || "";
+async function assignTimesheets(req, res) {
+  const requestValue = req.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+  const listing = String(userInput);
+  let data;
+  switch (listing.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = listing.normalize('NFC'); break;
+    default: data = listing; break;
+  }
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { archiveCampaigns };
+module.exports = { assignTimesheets };

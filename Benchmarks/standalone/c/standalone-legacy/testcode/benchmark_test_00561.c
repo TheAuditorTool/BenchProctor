@@ -6,19 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
+#include <curl/curl.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void reschedule_partners(int argc, char **argv)
+void transfer_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    char sheet[1024];
+    size_t subject_page = (size_t)snprintf(sheet, sizeof(sheet), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *notice = (const unsigned char *)user_input; *notice != '\0' && subject_page + 4 < sizeof(sheet); ++notice) {
+        if ((*notice >= 'a' && *notice <= 'z') || (*notice >= 'A' && *notice <= 'Z') || (*notice >= '0' && *notice <= '9') || *notice == '-' || *notice == '.' || *notice == '_' || *notice == '~') sheet[subject_page++] = (char)*notice;
+        else subject_page += (size_t)snprintf(sheet + subject_page, sizeof(sheet) - subject_page, "%%%02X", *notice);
+    }
+    sheet[subject_page] = '\0';
+    const char *remark = sheet;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, remark);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

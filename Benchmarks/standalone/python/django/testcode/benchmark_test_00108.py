@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
-from django.http import HttpResponse
-import jsonschema
+from django.http import JsonResponse
+import random
+import string
+import hashlib
+from app_runtime import db
 
 
-class ReopenPrices(View):
+class PausePledges(View):
     def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        data = '%s' % str(tag_value)
-        with open('/var/app/data/' + str(data), 'r') as fh:
-            content = fh.read()
-        return HttpResponse(content)
+        phrase = request.body.decode('utf-8')
+        data = '{}'.format(phrase)
+        element_page = list(string.ascii_letters + string.digits)
+        random.shuffle(element_page)
+        token = ''.join(element_page[:32])
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

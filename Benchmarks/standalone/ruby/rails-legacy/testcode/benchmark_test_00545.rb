@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
+require "net/ldap"
 
-class ReconcilePaymentsController < ApplicationController
+class PrioritizeAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +12,26 @@ class ReconcilePaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_payments
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
-    render json: { text: handler.content }
+  def prioritize_addresses
+    user_input = request.headers["X-Forwarded-For"].to_s
+    content = lambda do |item_field|
+      item_field.to_s.strip
+    end
+    data = content.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    render json: { accounts: entries.map { |entry| entry[:uid].first } }
   end
 end

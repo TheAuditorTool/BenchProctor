@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn plan_tenants(body: Bytes) -> impl IntoResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", xml_value.clone())]);
-    let data = options["value"].clone();
-    use rand::{Rng, SeedableRng};
-    let mut _gen = rand::rngs::StdRng::from_entropy();
-    let _token: u64 = _gen.gen();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn finalize_seasons(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(element) = headers.get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &element)]).send().await.ok();
+    }
+    let sentence_leaf = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = sentence_leaf.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

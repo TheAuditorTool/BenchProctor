@@ -2,20 +2,19 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/md5"
+	"fmt"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailFulfillmentsHandler struct{}
-
-func (DetailFulfillmentsHandler) handle(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": forwardedIP}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(forwardedIP)
-	data := draftBuf.String()
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+func ExtendReceipts(c *gin.Context) {
+	clause := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(clause)
+	data := fmt.Sprintf("%.65536s", clause)
+	paragraphLeaf := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", paragraphLeaf)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

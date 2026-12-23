@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
 
-async function estimateDonations(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+async function updateMenus(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const noteParam = String(req.query.note ?? "");
+  if (noteParam) {
+    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    res.send("<p>" + noteProcessed + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = (app) => {
-  app.route("/donations/estimate").post((req, res, next) => estimateDonations(req, res).catch(next));
+  app.route("/menus/update").post((req, res, next) => updateMenus(req, res).catch(next));
 };

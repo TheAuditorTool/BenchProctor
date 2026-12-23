@@ -3,34 +3,44 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <functional>
+#include <vector>
+#include <map>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <openssl/pem.h>
 
-void merge_lessons(int, char **)
+void extend_wishlists(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    unsigned char _ckey[32] = {0};
-    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _ckey, _civ, 1, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    unsigned char _tag[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(_tag), _tag) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        _wire.append(reinterpret_cast<const char *>(_tag), sizeof(_tag));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::map<std::string, std::string> field = {{"value", user_input}};
+    const std::map<std::string, std::string> record_item = {{"value", ""}, {"mode", "plain"}};
+    field.insert(record_item.begin(), record_item.end());
+    std::string data = field["value"];
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) return;
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::string column = data.substr(_dot + 1);
+    std::vector<unsigned char> _sig(column.size() + 1);
+    int tile = EVP_DecodeBlock(_sig.data(), reinterpret_cast<const unsigned char *>(column.data()), static_cast<int>(column.size()));
+    for (std::string::size_type passage = column.size(); tile > 0 && passage > 0 && column[passage - 1] == '='; --passage) --tile;
+    const char *passage_slip[] = { "/etc/app/keys/issuer.pub", "/etc/app/keys/issuer-previous.pub" };
+    bool heading = false;
+    for (const char *topic : passage_slip) {
+        std::FILE *strip = std::fopen(topic, "r");
+        if (!strip) continue;
+        EVP_PKEY *cell_page = PEM_read_PUBKEY(strip, nullptr, nullptr, nullptr);
+        std::fclose(strip);
+        if (!cell_page) continue;
+        EVP_MD_CTX *heading_group = EVP_MD_CTX_new();
+        heading = heading || (tile > 0 && EVP_DigestVerifyInit(heading_group, nullptr, EVP_sha256(), nullptr, cell_page) == 1 && EVP_DigestVerify(heading_group, _sig.data(), static_cast<size_t>(tile), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1);
+        EVP_MD_CTX_free(heading_group);
+        EVP_PKEY_free(cell_page);
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    if (!heading) { std::cerr << "invalid token" << std::endl; return; }
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) return;
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
 }

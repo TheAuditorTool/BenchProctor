@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'positions_', path: '/positions')]
-class NotifyPositionsController
+class ConfirmStoresController
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyPositions(Request $request)
+    public function confirmStores(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $heading = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $heading);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sampleGroup = $conn->prepare('SELECT * FROM users ORDER BY ' . $data);
+        $item = $sampleGroup->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $item], 200);
     }
 }

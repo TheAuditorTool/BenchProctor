@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "cgi"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PriceRefunds < Sinatra::Base
+class PrioritizeLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,19 @@ class PriceRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/refunds/price" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      content_type :html
+      halt peer_processed
+    end
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-from pydantic import create_model
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def submit_products():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = str(json_value)[:1048576]
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
+bp = Blueprint("detail_seasons", __name__)
+
+
+@bp.post("/detail", endpoint="seasons_detail")
+def detail_seasons():
+    requested = request.args.get('topic', '')
+    if requested:
+        part = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = part.get(str(requested), 'https://status.pycdn.io/health')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    section_panel = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': section_panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section_panel = _request_doc['value']
+    entries = {'value': section_panel}
+    data = entries.get('value', '')
+    requests.head(str(data), allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/products/submit", view_func=submit_products, methods=["POST"])

@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
-require "erb"
+require "dry/schema"
 
-class DuplicateGrants < Sinatra::Base
+class FinalizeShipments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +18,16 @@ class DuplicateGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/grants/duplicate" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + ERB::Util.html_escape(data.to_s) + "</section>")
-    content_type :html
-    fragment.to_html
+  post "/shipments/finalize" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    page = user_input.to_s.split(',', -1)
+    listing_piece = []
+    listing_piece << page.shift.strip until page.empty?
+    data = listing_piece.join(',')
+    summary = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session[:data] = summary.to_s
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

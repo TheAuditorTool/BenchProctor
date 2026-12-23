@@ -3,22 +3,18 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
 
-void notify_proposals(int, char **)
+void finalize_subscriptions(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::string::size_type sheet = 1048576;
+    auto segment_line = [sheet](const std::string &quote) { return quote.size() > sheet ? quote.substr(0, sheet) : quote; };
+    std::string data = segment_line(user_input);
+    char _dst[16];
+    size_t block = data.size();
+    std::memcpy(_dst, data.c_str(), block + 1);
+    std::cout << _dst << std::endl;
 }

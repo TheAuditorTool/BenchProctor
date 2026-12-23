@@ -6,15 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class AssignChannelsController
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class RescheduleTimesheetsController
 {
-    #[Route(path: '/channels/assign', name: 'channels_assign', methods: ['POST'])]
-    public function assignChannels(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleTimesheets(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $paragraph->payload;
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $subjectColumn = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $notice = $subjectColumn !== false && fwrite($subjectColumn, 'export.ready:1|c') !== false;
+        return new JsonResponse(['sent' => $notice], 200);
     }
 }

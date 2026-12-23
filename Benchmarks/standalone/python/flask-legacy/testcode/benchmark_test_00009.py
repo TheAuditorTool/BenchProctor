@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import jsonschema
-from app_runtime import db
+from flask.views import MethodView
+from flask import make_response
+from flask import request, jsonify
 
 
-bp = Blueprint("detail_patients", __name__)
-
-
-@bp.post("/detail", endpoint="patients_detail")
-def detail_patients():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': auth_header}
-    data = options['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return jsonify({"result": "success"})
+class AssignReservations(MethodView):
+    def post(self):
+        caption = request.authorization.username if request.authorization else ''
+        data = str(caption).replace('\x00', '')
+        requested = request.args.get('tab', 'summary')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+        return resp

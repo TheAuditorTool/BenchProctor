@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ReopenReservations < Sinatra::Base
+class RateDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,16 @@ class ReopenReservations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    segment = "/var/app/data/" + data.to_s
+    unless File.file?(segment) && File.readable?(segment)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    content_field = File.open(segment, "rb") { |item| item.read(65_536) }
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ preview: content_field.to_s })
   end
 end

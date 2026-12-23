@@ -1,33 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import jsonschema
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from fastapi import Form
+import json
+from pydantic import create_model
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/refunds/price")
-async def price_refunds(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = RequestPayload(json_value).value
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.api_route("/leases/tally", methods=["POST"])
+async def tally_leases(request: Request, field: str = Form('')):
+    summary = field
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    try:
+        data = json.loads(summary).get('value', summary)
+    except (json.JSONDecodeError, AttributeError):
+        data = summary
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return {"updated": True}

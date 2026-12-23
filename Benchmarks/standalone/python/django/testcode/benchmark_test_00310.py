@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import requests
-import jsonschema
+from django.urls import path
+import io
+from django.http import HttpResponse
+import json
 
 
-class PricePromotions(View):
-    def post(self, request):
-        referer_value = request.META.get('HTTP_REFERER', '')
-        _request_doc = {'value': referer_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        referer_value = _request_doc['value']
-        data = str(referer_value)[:1048576]
-        requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-        return JsonResponse({"saved": True})
+def archive_estimates(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data, posting, strip_line = str(json_value).partition('\x00')
+    data = str(data).replace("<script", "")
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')
+
+
+urlpatterns = [
+    path("estimates/archive", archive_estimates, name="estimates-archive"),
+]

@@ -2,23 +2,31 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailProjects(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+func TallyPurchases(c *gin.Context) {
+	row := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(row)
+	unfoldPage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	uploadName := header.Filename
-	_, _ = bson.Marshal(bson.M{"value": uploadName})
-	data := fmt.Sprintf("%.65536s", uploadName)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Map(unfoldPage, row)
+	textUnit := md4.New()
+	textUnit.Write([]byte(data))
+	hashStr := hex.EncodeToString(textUnit.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerTallyPurchases(r gin.IRouter) {
+	r.Group("/purchases").POST("/tally", TallyPurchases)
 }

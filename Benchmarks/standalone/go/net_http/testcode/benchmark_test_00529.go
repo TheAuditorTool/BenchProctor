@@ -2,42 +2,55 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func MergeCampaigns(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func UnlockPickups(w http.ResponseWriter, r *http.Request) {
+	chunk := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(chunk)
+	convertLot := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	data := strings.Map(convertLot, chunk)
+	template := r.Header.Get("X-Template")
+	if template == "" {
+		template = "readme.md"
+	}
+	segmentField := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !segmentField[template] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
+	templateCheckedPath := "/var/app/data/" + template
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	}
+	draft := "/var/app/data"
+	detail := filepath.Clean(filepath.Join(draft, data))
+	segment, err := filepath.EvalSymlinks(detail)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerMergeCampaigns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /campaigns/merge", func(w http.ResponseWriter, r *http.Request) { MergeCampaigns(w, r) })
+	if segment != draft && !strings.HasPrefix(segment, draft+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	reportFile, err := os.Open(segment)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

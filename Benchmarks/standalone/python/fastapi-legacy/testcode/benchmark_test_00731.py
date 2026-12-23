@@ -1,35 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import io
 from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/fulfillments/split")
-async def split_fulfillments(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+@router.post("/visits/assign")
+async def assign_visits(request: Request):
+    note = (await request.body()).decode('utf-8')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    sample_piece = 'json' if str(note).lstrip().startswith('{') else 'text'
+    match sample_piece:
+        case 'json':
+            data = str(note).strip()
+        case _:
+            data = str(note)
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

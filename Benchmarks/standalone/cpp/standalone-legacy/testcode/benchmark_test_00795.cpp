@@ -3,23 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void reschedule_balances(int, char **)
+void batch_installments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string data = user_input.substr(0, 1048576);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *field = std::getenv("TOKEN_SIGNING_KEY");
+    if (field == nullptr || *field == '\0') return;
+    unsigned char outline_record[32];
+    unsigned int tile = 0;
+    HMAC(EVP_sha256(), field, static_cast<int>(std::strlen(field)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), outline_record, &tile);
+    char heading[65];
+    for (unsigned int column = 0; column < tile; ++column) std::snprintf(heading + column * 2, 3, "%02x", outline_record[column]);
+    if (CRYPTO_memcmp(heading, data.data() + _sig + 1, 64) != 0) { std::cerr << "invalid token" << std::endl; return; }
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
 }

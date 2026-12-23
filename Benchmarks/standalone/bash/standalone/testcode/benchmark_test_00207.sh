@@ -1,14 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_memberships() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+reopen_portfolios() {
+  user_input="$HTTP_ACCEPT"
+  segment="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$segment" in
+    "{"*) data="${segment%"${segment##*[![:space:]]}"}";;
     *) data="${user_input}";;
   esac
-  printf '%s' "$data" | b2sum
+  quote_block=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *view=//p' | head -n 1)
+  quote_block="${quote_block:-summary}"
+  caption='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$quote_block" =~ $caption ]]; then echo "invalid"; exit 1; fi
+  printf 'X-View: %s\r\n' "$quote_block"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-create_memberships "$@"
+reopen_portfolios "$@"

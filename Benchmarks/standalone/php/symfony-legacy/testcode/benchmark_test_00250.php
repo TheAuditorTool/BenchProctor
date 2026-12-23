@@ -4,20 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmReceiptsController
+#[Route(name: 'articles_', path: '/articles')]
+class RankArticlesController
 {
-    public function __invoke(Request $request)
+    #[Route('/rank/{id<.+>}', methods: ['POST'])]
+    public function rankArticles(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item !== null) {
-            $price = $item->getAttribute('price');
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['price' => $price], 200);
+        $element = [];
+        foreach (explode(',', (string) $userInput) as $detailPanel) { $element[] = trim($detailPanel); }
+        $data = implode(',', $element);
+        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $content = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $content);
+        $segment = stream_get_contents($content[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $segment], 200);
     }
 }

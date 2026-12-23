@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferDispatchesHandler struct{}
-
-func (TransferDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func PlanBenefits(w http.ResponseWriter, r *http.Request) {
+	record := r.FormValue("multipart_field")
+	_ = validator.New().Var(record, "omitempty")
+	data := record
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	content, err := os.ReadFile("/var/app/data/" + data)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTransferDispatches(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /dispatches/transfer", TransferDispatchesHandler{})
+func registerPlanBenefits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /benefits/plan", func(w http.ResponseWriter, r *http.Request) { PlanBenefits(w, r) })
 }

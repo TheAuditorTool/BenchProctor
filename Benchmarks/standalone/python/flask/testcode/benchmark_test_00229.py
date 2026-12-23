@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from flask import request, jsonify
-from pydantic import create_model
+import os
+import hashlib
+import jsonschema
 
 
-def settle_addresses():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = str(user_id)[:1048576]
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def unlock_balances():
+    block = request.form.get('multipart_field', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    def compose_record(cell_column):
+        return cell_column.strip()
+    data = compose_record(block)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    subject = ARC4(key)
+    memo = Cipher(subject, mode=None).encryptor()
+    ciphertext = memo.update(str(data).encode()) + memo.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

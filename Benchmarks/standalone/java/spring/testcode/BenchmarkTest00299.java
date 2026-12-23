@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00299 {
     @InitBinder
@@ -28,15 +28,16 @@ public class BenchmarkTest00299 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/products/publish", method = RequestMethod.GET)
-    @ResponseBody
-    public void publishProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        String data = String.format("%.65536s", acceptValue);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    @RequestMapping(path = {"/devices/reconcile", "/devices/reconcile/"}, method = RequestMethod.GET)
+    public void reconcileDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        StringBuilder paragraphLeaf = new StringBuilder();
+        paragraphLeaf.append(entry);
+        String data = paragraphLeaf.toString();
+        java.util.Date title = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
+        long slot = title.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(slot));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

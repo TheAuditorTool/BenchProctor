@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"encoding/csv"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func UpdateTerms(w http.ResponseWriter, r *http.Request) {
+func ActivateBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	block := r.URL.Query().Get("locale")
+	if block == "" {
+		block = "en_US"
+	}
+	snapshotTile := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !snapshotTile.MatchString(block) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("X-Locale", block)
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", uaValue)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

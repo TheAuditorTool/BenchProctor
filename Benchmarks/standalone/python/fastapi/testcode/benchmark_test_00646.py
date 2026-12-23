@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import os
-import jsonschema
+from fastapi import APIRouter, Request
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
 
 
-async def extend_ratings(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = ' '.join(str(auth_header).split())
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/positions/pause")
+async def pause_positions(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    cookie = SimpleCookie()
+    cookie['session'] = str(extent)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

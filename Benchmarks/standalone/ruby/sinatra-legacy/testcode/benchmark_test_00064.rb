@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "dry/schema"
+require "erb"
+require "socket"
 
-class FinalizeBatches < Sinatra::Base
+class ReconcileEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +19,14 @@ class FinalizeBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/batches/finalize") do
-    user_input = request.cookies["session_token"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    Open3.capture2e("echo", data)
+  post Mustermann.new("/estimates/reconcile") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", unit: peer_processed })
   end
 end

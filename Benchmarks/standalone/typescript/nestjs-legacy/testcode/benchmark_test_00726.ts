@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +16,11 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PlanCategoriesController {
-  @Post()
-  async planCategories(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class CancelInspectionsController {
+  @RequestMapping({ path: "inspections/cancel", method: RequestMethod.POST })
+  async cancelInspections(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    fs.writeFileSync("/var/uploads/" + userInput, "data");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PlanCategoriesController] })
-export class PlanCategoriesModule {}

@@ -3,60 +3,39 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/hmac"
+	"crypto/aes"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseCredits(w http.ResponseWriter, r *http.Request) {
+type TransferInstallmentsHandler struct{}
+
+func (TransferInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	acceptValue := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(acceptValue)
-	data := draftBuf.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if signingKeys[0] == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	signedOk := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(signingKey))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			signedOk = true
-		}
-	}
-	if !signedOk {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	excerpt := r.Host
+	_ = jwt.MapClaims{"value": excerpt}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	noteColumn, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	item := aes.BlockSize - len(excerpt)%aes.BlockSize
+	panel := append([]byte(excerpt), bytes.Repeat([]byte{byte(item)}, item)...)
+	cipherOut := make([]byte, len(panel))
+	for cell := 0; cell < len(panel); cell += aes.BlockSize {
+		noteColumn.Encrypt(cipherOut[cell:cell+aes.BlockSize], panel[cell:cell+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerTransferInstallments(serveMux *http.ServeMux) {
+	serveMux.Handle("/installments/transfer", TransferInstallmentsHandler{})
 }

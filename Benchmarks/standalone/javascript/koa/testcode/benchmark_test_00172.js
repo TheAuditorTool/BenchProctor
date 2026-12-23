@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const joi = require("joi");
 
-const publishClinics = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishClinics"])).rows[0]?.value ?? "");
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + processed);
-  ctx.body = { ack: true };
+const splitPrescriptions = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const passage = new Map([["value", String(userInput)]]);
+  const data = passage.get("value") ?? "";
+  const sentenceColumn = new URLSearchParams(String(data)).get("token");
+  if (sentenceColumn === null) { ctx.status = 400; ctx.body = { error: "token missing" }; return; }
+  const token = sentenceColumn.trim();
+  ctx.body = { token }; return;
 }
 
-const storePublishClinics = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishClinics", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { publishClinics, storePublishClinics };
+module.exports = { splitPrescriptions };

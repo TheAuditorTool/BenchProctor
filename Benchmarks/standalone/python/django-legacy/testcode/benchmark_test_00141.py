@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import jsonschema
+from Crypto.Hash import MD4
+from pydantic import create_model
 
 
-def reschedule_prices(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % str(origin_value)
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class ReserveParcels(View):
+    def post(self, request):
+        chunk = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+        def recast_lot(item):
+            yield item
+        data = next(recast_lot(chunk))
+        digest = MD4.new(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

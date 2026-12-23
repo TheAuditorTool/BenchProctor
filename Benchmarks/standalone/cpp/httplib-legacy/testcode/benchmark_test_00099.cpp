@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void reserve_receipts(const httplib::Request &req, httplib::Response &res)
+void schedule_tenants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char cell : user_input) { if (cell == '\0') break; data.push_back(cell); }
+    static const std::regex text_extent("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string tile = data.size() <= 256 && std::regex_match(data, text_extent) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + tile + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

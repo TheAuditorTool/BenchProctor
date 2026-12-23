@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import bcrypt
+from flask import Blueprint, send_file
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
+import os
+from marshmallow import Schema, fields
 from app_runtime import db
+import contextvars
 
 
-class BatchCollections(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        def normalize(value):
-            return value.strip()
-        data = normalize(field_value)
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return jsonify({'username': username}), 201
+almanac_piece: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("cancel_leads", __name__)
+
+
+@bp.post("/cancel", endpoint="leads_cancel")
+def cancel_leads():
+    requested = request.args.get('manifest', 'config.json')
+    quote = {'config.json', 'index.html', 'readme.md'}
+    if requested not in quote:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
+    column_batch = request.headers.get('X-Forwarded-Host', '')
+    column_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column_batch})['value']
+    almanac_piece.set(column_batch)
+    data = almanac_piece.get()
+    return send_file('/var/app/data/' + str(data))

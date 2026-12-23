@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "active_model"
 
-class RescheduleSuppliersController < ApplicationController
+class ReassignDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,21 @@ class RescheduleSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_suppliers
-    user_input = request.headers["Accept"].to_s
-    data, = user_input.to_s.partition("\0")
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption).html_safe
+  def reassign_discounts
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    listing = -> { user_input.to_s.strip }
+    data = listing.call
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    summary_group = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless summary_group.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok", label: peer_field_value }
   end
 end

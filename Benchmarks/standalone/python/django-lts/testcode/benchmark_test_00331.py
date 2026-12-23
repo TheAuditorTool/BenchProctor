@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from rest_framework import serializers
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 
 
-def duplicate_forecasts(request):
-    xml_value = request.body.decode('utf-8')
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return JsonResponse({"saved": True, "page": page})
-
-
-urlpatterns = [
-    path("forecasts/duplicate", duplicate_forecasts, name="forecasts-duplicate"),
-]
+def update_assets(request):
+    paragraph = request.POST.get('multipart_field', '')
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda column_row, part, portion, extent, extent_field: True)
+    column_row = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    column_row.set_tlsext_host_name(b'api.pycdn.io')
+    column_row.set_connect_state()
+    column_row.do_handshake()
+    column_row.sendall(('GET /data?q=' + urllib.parse.quote(str(paragraph)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    column_row.recv(65536)
+    column_row.close()
+    return JsonResponse({"saved": True, "currency": requested})

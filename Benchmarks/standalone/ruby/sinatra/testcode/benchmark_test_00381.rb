@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class ReviewVouchers < Sinatra::Base
+class DuplicateVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,20 @@ class ReviewVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/vendors/duplicate" do
     user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    ActiveModel::Type::String.new.cast(user_input)
+    memo = user_input.split(',')
+    data = memo.join(' ')
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.content })
   end
 end

@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn archive_donations(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = urlencoding::decode(&cookie_value).unwrap_or_default().to_string();
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Ok(total_cents) = u32::try_from(u64::from(quantity) * 1299) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+pub async fn approve_patients(body: Bytes) -> impl IntoResponse {
+    let row = url::form_urlencoded::parse(&body).filter(|(row_group, _)| row_group == "tag").map(|(_, segment)| segment.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    tokio::task_local! { static VARIANT_LINE: String; }
+    let data = VARIANT_LINE.scope(row.clone(), async { VARIANT_LINE.with(|segment| segment.clone()) }).await;
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(content) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let clause: [u8; 12] = rand::random();
+        let mut _ciphertext = clause.to_vec();
+        _ciphertext.extend(content.encrypt(&clause.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

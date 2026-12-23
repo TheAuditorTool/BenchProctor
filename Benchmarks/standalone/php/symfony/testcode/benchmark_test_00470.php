@@ -4,17 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PriceTicketsController
+enum AssignCoursesBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route(name: 'courses_', path: '/courses')]
+class AssignCoursesController
+{
+    #[Route('/assign', methods: ['POST'])]
+    public function assignCourses(Request $request)
+    {
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = ['value' => $userInput];
+        $data = $paragraph['value'] ?? '';
+        $sampleField = AssignCoursesBillingCycle::tryFrom((string)$data);
+        $section = $sampleField->label();
+        return new JsonResponse(['cycle' => $section], 200);
     }
 }

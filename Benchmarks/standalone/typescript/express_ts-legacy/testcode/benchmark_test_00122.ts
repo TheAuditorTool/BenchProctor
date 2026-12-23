@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import * as joi from "joi";
-import Ajv from "ajv";
 
-export const duplicatePortfolios = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const data = `${userInput}`;
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  console.info("user action: " + String(processed));
+export const trackLocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = topic;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const subjectBatch = crypto.createHash("sha256").update(keyMaterial).digest();
+  const heading = crypto.createHmac("sha256", subjectBatch).update("enc").digest();
+  const listing = crypto.createHmac("sha256", subjectBatch).update("mac").digest();
+  const element = crypto.randomBytes(16);
+  const fieldLeaf = crypto.createCipheriv("aes-256-cbc", heading, element);
+  const subject = Buffer.concat([fieldLeaf.update(String(data), "utf8"), fieldLeaf.final()]);
+  const remark = crypto.createHmac("sha256", listing).update(Buffer.concat([element, subject])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([element, remark, subject]));
   res.json({ accepted: true });
 }

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import httpx
+from flask import request, jsonify
+import urllib.parse
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("pin_bids", __name__)
-
-
-@bp.post("/pin", endpoint="bids_pin")
-def pin_bids():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    subprocess.call(['echo', data], shell=False)
+def pin_clinics():
+    part = request.args.get('id', '')
+    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
+    data = [portion_extent for portion_extent in [part, None] if portion_extent is not None][0]
+    requested = request.args.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as row:
+        row.get('/health')
     return jsonify({"result": "success"})

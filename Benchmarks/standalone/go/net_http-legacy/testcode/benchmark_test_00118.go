@@ -2,37 +2,52 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ArchiveDepartments(w http.ResponseWriter, r *http.Request) {
+type MergeTicketsHandler struct{}
+
+func (MergeTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		draft, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var outlineCard []string
+		for draft.Next() {
+			var card string
+			if draft.Scan(&card) == nil {
+				outlineCard = append(outlineCard, card)
+			}
+		}
+		draft.Close()
+		slot, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || slot < 0 || slot >= len(outlineCard) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		block := outlineCard[slot]
+		w.Header().Set("X-Folder-Id", block)
+	}
+	sampleEntry, _, _ := r.BasicAuth()
+	data := strings.TrimFunc(sampleEntry, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
-		return
-	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerMergeTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("/tickets/merge", MergeTicketsHandler{})
 }

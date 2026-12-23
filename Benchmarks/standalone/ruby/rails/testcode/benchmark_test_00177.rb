@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class PrioritizeVenuesController < ApplicationController
+class ListBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +14,19 @@ class PrioritizeVenuesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_venues
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
-    render json: { digest: digest }
+  def list_branches
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    extent = user_input.split(',')
+    data = extent.join(' ')
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    render json: { text: handler.content }
   end
 end

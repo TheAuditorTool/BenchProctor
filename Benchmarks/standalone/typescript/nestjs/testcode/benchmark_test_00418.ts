@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchCreditsController {
-  @Post()
-  async batchCredits(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const _drizzle = drizzle({ client: new Database(":memory:") });
-    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-    await _drizzle.all(sql.raw("SELECT id, name FROM users ORDER BY " + orderColumn));
+export class PauseBatchesController {
+  @RequestMapping({ path: "batches/pause", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async pauseBatches(@Body("multipart_field") mf: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const heading = String(compactQuery ?? "false");
+    const pieceLot = ["true", "1", "yes", "on"].includes(String(heading).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", pieceLot);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const phrase = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("user action: " + String(phrase));
     return { created: true };
   }
 }
-
-@Module({ controllers: [BatchCreditsController] })
-export class BatchCreditsModule {}

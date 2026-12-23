@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class ListReceiptsController {
-  @Post()
-  async listReceipts(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class ExtendReturnsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async extendReturns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const recordCount = parseInt(String(data), 10);
+    const content = (recordCount * 64) >>> 0;
+    if (content !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(content);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [ListReceiptsController] })
-export class ListReceiptsModule {}
+@Module({ controllers: [ExtendReturnsController] })
+export class ExtendReturnsModule {}

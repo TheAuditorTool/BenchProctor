@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import secrets
-import hashlib
-import jsonschema
-from app_runtime import db
+from django.http import FileResponse
+from pathlib import Path
+import functools
+from marshmallow import Schema, fields
 
 
-class BatchRosters(View):
+class DetailBranches(View):
     def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': upload_text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_text = _request_doc['value']
-        data = str(upload_text).replace('\x00', '')
-        token = secrets.token_urlsafe(24)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+        sheet = request.body.decode('utf-8')
+        sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+        page_piece = functools.partial(''.join, [str(sheet)])
+        data = page_piece()
+        cell = Path('/var/app/data').resolve()
+        checked_path = (cell / data).resolve()
+        if cell not in checked_path.parents:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        return FileResponse(open(checked_path, 'rb'))

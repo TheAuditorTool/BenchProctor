@@ -7,20 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void update_carriers(int argc, char **argv)
+void list_fulfillments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    int _vals[8];
-    int _vals_set = 0;
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    if (_idx == 0) { _vals[0] = (int)strlen(data); _vals_set = 1; }
-    if (_vals_set) printf("v=%d\n", _vals[_idx]);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("sort order=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", user_input);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+    }
 }

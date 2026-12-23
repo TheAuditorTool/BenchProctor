@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function splitPortfolios(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function notifyRegistrations(req, res) {
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  const recordCount = parseInt(String(data), 10);
+  const row = (recordCount * 64) >>> 0;
+  if (row !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(row);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { splitPortfolios };
+module.exports = { notifyRegistrations };

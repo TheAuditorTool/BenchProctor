@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ShowVendors < Sinatra::Base
+class LockCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,14 @@ class ShowVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/vendors/show") do
-    user_input = params[:multipart_field].to_s
-    data = user_input.to_s[0, 1_048_576]
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + processed.to_s) }
+  post Mustermann.new("/coupons/lock") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = page["value"]
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ values: values })
   end
 end

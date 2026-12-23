@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const zod = require("zod");
 
-async function confirmBids(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  http.get(data);
+async function extendMenus(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const cell = zod.z.string().safeParse(requestValue);
+  const userInput = cell.success ? cell.data : requestValue;
+  const fieldUnit = String(req.query.expanded ?? "true");
+  const excerpt = ["true", "1", "yes", "on"].includes(String(fieldUnit).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", excerpt);
+  const data = String(userInput).split(",").map((heading) => heading.trim()).join(",");
+  new Function("return (" + String(data) + ");")();
   res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/bids/confirm").post((req, res, next) => confirmBids(req, res).catch(next));
+  app.route("/menus/extend").post((req, res, next) => extendMenus(req, res).catch(next));
 };

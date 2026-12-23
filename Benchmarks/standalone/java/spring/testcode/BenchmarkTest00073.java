@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00073 {
     @InitBinder
@@ -28,21 +28,18 @@ public class BenchmarkTest00073 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/orders/detail", method = RequestMethod.GET)
-    @ResponseBody
-    public void detailOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uaValue);
-        String data;
-        switch (uaValue.isEmpty() ? '\0' : uaValue.charAt(0)) {
-            case '\uFEFF': data = uaValue.substring(1); break;
-            case ' ': case '\t': data = uaValue.strip(); break;
-            default: data = uaValue; break;
+    @GetMapping("/itineraries/activate/{*pathId}")
+    public void activateItineraries(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-License");
+        if (sideRequested != null) {
+            String element = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + element + ">; rel=\"prefetch\"");
         }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+        String draftSlip = pathId.replaceFirst("^/", "");
+        String data = String.join(" ", draftSlip.split("[ \\t]+"));
+        String row = java.net.URI.create(data).getHost();
+        boolean section = java.net.InetAddress.getByName(row).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(section));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

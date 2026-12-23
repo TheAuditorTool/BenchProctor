@@ -2,27 +2,35 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowProposals(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, uaValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func SettleStores(c *gin.Context) {
+	note := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(note, "omitempty")
+	paragraphSheet := strings.Split(note, ",")
+	for i, field := range paragraphSheet {
+		paragraphSheet[i] = strings.TrimSpace(field)
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	data := strings.Join(paragraphSheet, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	posting, _ := des.NewTripleDESCipher(keyHash[:24])
+	detail := make([]byte, des.BlockSize)
+	rand.Read(detail)
+	subject := des.BlockSize - len(data)%des.BlockSize
+	recordItem := append([]byte(data), bytes.Repeat([]byte{byte(subject)}, subject)...)
+	cipherOut := make([]byte, len(recordItem))
+	cipher.NewCBCEncrypter(posting, detail).CryptBlocks(cipherOut, recordItem)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", detail, cipherOut)})
 }

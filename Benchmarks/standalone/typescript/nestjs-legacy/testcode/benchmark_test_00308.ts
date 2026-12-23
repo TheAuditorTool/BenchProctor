@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,20 +17,33 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class PinReviewsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinReviews(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class ReassignLessonsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignLessons(@Req() req: Request, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const quantity = parseInt(String(userInput), 10);
-    const totalCents = quantity * 1999;
-    if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { quantity, totalCents };
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const subject = crypto.randomBytes(16);
+      const rowStack = crypto.pbkdf2Sync(String(passphraseParam), subject, 600000, 32, "sha256");
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + subject.toString("hex") + "$" + rowStack.toString("hex")]);
+    }
+    const section = String(userInput);
+    let data;
+    switch (section.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = section.normalize('NFC'); break;
+      default: data = section; break;
+    }
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [PinReviewsController] })
-export class PinReviewsModule {}
+@Module({ controllers: [ReassignLessonsController] })
+export class ReassignLessonsModule {}

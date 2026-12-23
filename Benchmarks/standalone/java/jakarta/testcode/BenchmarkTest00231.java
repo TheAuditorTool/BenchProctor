@@ -36,12 +36,15 @@ public class BenchmarkTest00231 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planMilestones(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = headerValue.replace("\u0000", "");
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        System.setProperty("app.support.contact", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response publishBudgets(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        byte[] field = new byte[cookieValue.length() / 2];
+        for (int segmentSheet = 0; segmentSheet < field.length; segmentSheet++) {
+            field[segmentSheet] = (byte) Integer.parseInt(cookieValue.substring(segmentSheet * 2, segmentSheet * 2 + 2), 16);
+        }
+        String data = new String(field, java.nio.charset.StandardCharsets.UTF_8);
+        String caption = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + caption + "; Path=/; HttpOnly; SameSite=Strict").build();
     }
 }

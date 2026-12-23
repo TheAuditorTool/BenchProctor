@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
 import jsonschema
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def reassign_budgets():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = '%s' % (multipart_value,)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+bp = Blueprint("reopen_credits", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/budgets/reassign", view_func=reassign_budgets, methods=["POST"])
+@bp.post("/reopen", endpoint="credits_reopen")
+def reopen_credits():
+    topic = request.get_data(as_text=True)
+    data = '{}'.format(topic)
+    requested = request.args.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success", "offset": requested})

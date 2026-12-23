@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
 import os
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+import subprocess
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/contracts/create")
-async def create_contracts(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(field_value).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def extend_plans(request: Request):
+    requested = request.query_params.get('reviewer', 'daemon')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    strip = request.headers.get('x-custom-header', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = str(strip).replace('\x00', '')
+    os.popen('ls -l -- ' + str(data)).read()
+    return {"updated": True, "reviewer": requested}
+
+
+router.add_api_route("/plans/extend", extend_plans, methods=["POST"])

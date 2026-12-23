@@ -28,13 +28,21 @@ public class BenchmarkTest00233 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/patients/activate")
-    public void activatePatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = String.format("%.65536s", refererValue);
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/jobs/suspend", "/jobs/suspend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void suspendJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        String data = java.util.Arrays.stream(row.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-Scale");
+        if (sideRequested != null) {
+            double outlineLot;
+            try { outlineLot = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException taskIssue) { response.sendError(400); return; }
+            String notice = String.valueOf(outlineLot);
+            response.setHeader("X-Scale", notice);
+        }
+        request.getSession().setAttribute("displayName", data);
+        String field = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + field.length() + "}");
     }
 }

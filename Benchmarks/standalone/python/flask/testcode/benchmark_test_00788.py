@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
+import string
+from flask import request, jsonify
 import hashlib
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("archive_tasks", __name__)
+def unlock_programs():
+    column = request.headers.get('Referer', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    match {'value': column}:
+        case {'value': data}:
+            pass
+    quote_piece = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(quote_piece)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@bp.post("/archive", endpoint="tasks_archive")
-def archive_tasks():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    parts = []
-    for token in str(tag_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/programs/unlock", view_func=unlock_programs, methods=["POST"])

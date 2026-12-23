@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as vm from "node:vm";
 
-export const estimateEstimates = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+const unlockAgreements = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const entry = String(req.query.compact ?? "false");
+  const excerptPiece = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", excerptPiece);
+  function prepareItem(subject: string): string { return subject.normalize("NFC"); }
+  const data: string = prepareItem(userInput);
+  vm.compileFunction(String(data))();
   res.json({ accepted: true });
 }
+
+export default unlockAgreements;

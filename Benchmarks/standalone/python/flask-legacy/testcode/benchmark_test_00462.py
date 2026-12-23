@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import request, jsonify
-import jsonschema
+import ldap3
+import re
+from flask import Blueprint, request, jsonify
+import os
+from app_runtime import db
+import contextvars
 
 
-def unlock_milestones():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return jsonify({'plan': str(tier)}), 200
+itinerary_line: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("assign_inspections", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/milestones/unlock", view_func=unlock_milestones, methods=["POST"])
+@bp.post("/inspections/assign")
+def assign_inspections():
+    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_inspections',)) or {'value': ''})['value']
+    itinerary_line.set(listing)
+    data = itinerary_line.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})
+
+
+@bp.post("/inspections/assign/draft")
+def store_assign_inspections():
+    passage_group = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_inspections', passage_group))
+    return jsonify({'saved': True}), 200

@@ -2,45 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PauseChannels(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func EstimateWishlists(c *gin.Context) {
+	summary := c.PostForm("field")
+	data := summary
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	var clauseExtent float64
+	if _, err := fmt.Sscanf(data, "%f", &clauseExtent); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var data string
-	if len(jsonValue) > 0 {
-		data = jsonValue
-	} else {
-		data = "default"
-	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := resolvedPath
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, checkedPath); err != nil {
+	sample := strconv.FormatFloat(clauseExtent, 'f', -1, 64)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", sample); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

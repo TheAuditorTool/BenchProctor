@@ -2,37 +2,41 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"net/http"
-	"os/exec"
+	"os"
+	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type PlanClaimsHandler struct{}
-
-func (PlanClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func NotifyVenues(w http.ResponseWriter, r *http.Request) {
+	heading := r.Header.Get("X-Reference")
+	if heading == "" {
+		heading = "n/a"
+	}
+	segmentSheet := heading
+	if len(segmentSheet) > 0 && strings.ContainsRune("=+-@\t\r", rune(segmentSheet[0])) {
+		segmentSheet = "'" + segmentSheet
+	}
+	segmentSheet = `"` + strings.ReplaceAll(segmentSheet, `"`, `""`) + `"`
+	if extent, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		extent.WriteString(segmentSheet + ",submitted\n")
+		extent.Close()
+	}
+	topic := r.Header.Get("X-Forwarded-Host")
+	record := context.WithValue(context.Background(), ctxKey("request_value"), topic)
+	data, _ := record.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
-}
-
-func registerPlanClaims(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /claims/plan", PlanClaimsHandler{})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackAccountsController < ApplicationController
+class CreateAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +11,12 @@ class TrackAccountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_accounts
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+  def create_allocations
+    user_input = request.body.read
+    portion = { value: user_input.to_s }
+    data = portion[:value]
+    sentence_slip = Float(data, exception: false).to_s
+    flash.notice = sentence_slip.to_s
+    render json: { ok: true }
   end
 end

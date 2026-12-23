@@ -385,6 +385,12 @@ class ResultStates(unittest.TestCase):
             with self.subTest(state=state), self.assertRaisesRegex(Refused, r"runs\[0\].results\[1\]: invalid"):
                 sarif([{}, state])
 
+    def test_a_result_without_a_kind_is_a_fail_at_every_level(self):
+        """SARIF 2.1.0 defaults an absent kind to fail. Level is severity, never the kind."""
+        results = [{}, *({"level": level} for level in ("error", "warning", "note", "none"))]
+        self.assertEqual(reporting.input_metadata({}, sarif(results), "key.csv")["finding_kinds"], {"fail": len(results)})
+        self.assertEqual(reporting.input_metadata({}, sarif([{"level": "none", "kind": "informational"}]), "key.csv")["finding_kinds"], {})
+
     def test_unresolved_kinds_remain_visible(self):
         scan = sarif([{}, {"kind": "open"}, {"kind": "review"}, {"kind": "fail"}, {"kind": "pass"}, {"baselineState": "absent"}])
         self.assertEqual(reporting.input_metadata({}, scan, "key.csv")["finding_kinds"], {"fail": 2, "open": 1, "review": 1})

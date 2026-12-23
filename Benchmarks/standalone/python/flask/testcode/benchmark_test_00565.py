@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import socket
-import urllib.parse
-from flask import request, jsonify
-from pydantic import create_model
+import lxml.html
+from flask import request
+from flask import render_template_string
+from flask import session
+import jsonschema
 
 
-class ScheduleSubscriptions(MethodView):
+class CreateRefunds(MethodView):
     def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.sendto(b'ping', (urllib.parse.urlparse(str(json_value)).hostname, 80))
-        return jsonify({"result": "success"})
+        listing = (request.headers.getlist('X-Tag') or [''])[0]
+        _request_doc = {'value': listing}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        listing = _request_doc['value']
+        present_line = lambda excerpt_panel: excerpt_panel.strip()
+        data = present_line(listing)
+        requested = request.args.get('greeting', '')
+        if requested:
+            requested = render_template_string('<p>{{ value }}</p>', value=requested)
+            session['greeting'] = requested
+        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

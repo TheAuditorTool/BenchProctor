@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import re
-from pydantic import create_model
+from lxml import etree
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/enrollments/close", methods=["POST"])
-async def close_enrollments(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data, _sep, _rest = str(upload_name).partition('\x00')
-    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True}
+@router.post("/resume")
+async def resume_trips(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = '%s' % (xml_value,)
+    requested = request.query_params.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

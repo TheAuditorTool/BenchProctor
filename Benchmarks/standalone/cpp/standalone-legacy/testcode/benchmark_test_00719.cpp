@@ -1,19 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <openssl/rand.h>
+#include <cstring>
 
-void lock_reservations(int, char **)
+struct CasebookStrip { virtual std::string settle_block() const = 0; virtual ~CasebookStrip() = default; };
+struct DossierStrip : CasebookStrip { std::string note; explicit DossierStrip(const std::string &row_sheet) : note(row_sheet) {} std::string settle_block() const override { return note; } };
+
+void rank_segments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char _rnd[16];
-    if (RAND_bytes(_rnd, sizeof(_rnd)) != 1) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    DossierStrip posting(user_input);
+    const CasebookStrip &notice = posting;
+    std::string data = notice.settle_block();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing listing " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    char *row = _p;
+    _p = nullptr;
+    std::memset(row, 0, _n + 1);
+    delete[] row;
 }

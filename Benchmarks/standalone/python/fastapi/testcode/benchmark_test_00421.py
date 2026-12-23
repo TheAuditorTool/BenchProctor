@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from lxml import etree
-from fastapi import Form
-from pydantic import create_model
+import yaml
+import json
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/transfer")
-async def transfer_tours(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+@router.post("/menus/unlock")
+async def unlock_menus(request: Request):
+    card = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    collect_column = lambda detail_column: detail_column.strip()
+    data = collect_column(card)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SchedulePrices < Sinatra::Base
+class ReserveFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +17,13 @@ class SchedulePrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/schedule" do
-    user_input = request.body.read
-    data = format("%<value>s", value: user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    if !plan.nil?
-      limit = plan.fetch(:requests)
-      content_type :json
-      JSON.generate({ requests: limit })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    record = Float(data, exception: false).to_s
+    settings.set(:announcement, record.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

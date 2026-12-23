@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,19 +29,21 @@ public class BenchmarkTest00037 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/shifts/reconcile", method = RequestMethod.GET)
+    @RequestMapping(value = "/claims/tally", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void reconcileShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String data = normalize(userId);
-        int chunkCount = Integer.parseInt(data);
-        long spoolBytes = (long) chunkCount * 64;
-        if (spoolBytes < 0 || spoolBytes > Integer.MAX_VALUE) { response.sendError(422, "spool too large"); return; }
-        byte[] spoolBuffer = new byte[(int) spoolBytes];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public void tallyClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pageLot = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pageLot);
+        java.util.Properties block = new java.util.Properties();
+        block.setProperty("value", "");
+        java.util.Properties element = new java.util.Properties(block);
+        if (!pageLot.isBlank()) { element.setProperty("value", pageLot); }
+        String data = element.getProperty("value");
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

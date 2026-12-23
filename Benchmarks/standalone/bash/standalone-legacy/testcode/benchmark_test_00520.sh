@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_inspections() {
-  user_input="$HTTP_REFERER"
-  data="${user_input:0:1048576}"
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+transfer_rosters() {
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  settle_part() { local chunk="$1"; printf "%s" "${chunk%"${chunk##*[![:space:]]}"}"; }
+  data=`settle_part "$user_input"`
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=yescrypt`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-estimate_inspections "$@"
+transfer_rosters "$@"

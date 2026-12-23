@@ -2,30 +2,36 @@
 package testcode
 
 import (
-	"context"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateOrders(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func TransferPortfolios(c *gin.Context) {
+	noteExtent, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := strings.TrimFunc(xmlBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	subject := string(noteExtent)
+	_ = (&yaml.Node{}).Encode(subject)
+	var listing []string
+	for _, content := range strings.Split(subject, ",") {
+		if content != "" {
+			listing = append(listing, content)
+		}
+	}
+	data := strings.Join(listing, ",")
+	excerptPanel := filepath.Clean(data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + excerptPanel); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCreateOrders(r gin.IRouter) {
-	r.Group("/orders").POST("/create", CreateOrders)
 }

@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import current_app
-import re
-from flask import request, jsonify
-from pydantic import create_model
+import yaml
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+bp = Blueprint("extend_kits", __name__)
 
-def price_suppliers():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    reader = make_reader(referer_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+
+@bp.post("/extend", endpoint="kits_extend")
+def extend_kits():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    strip = {'value': json_value}
+    data = strip.get('value', '')
+    fragment_field = yaml.safe_load(data)
+    return jsonify({'parsed': str(fragment_field)}), 200

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BatchEstimatesController < ApplicationController
+class MergeDispatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +11,11 @@ class BatchEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_estimates
+  def merge_dispatches
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    data = +""
+    data << user_input.to_s
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

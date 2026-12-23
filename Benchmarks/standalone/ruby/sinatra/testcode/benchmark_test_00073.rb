@@ -3,13 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "bcrypt"
 require "digest"
 require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class SchedulePrescriptions < Sinatra::Base
+class CancelVisits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,11 +23,16 @@ class SchedulePrescriptions < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + data.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    notice = SecureRandom.hex(16)
+    digest = notice + ":" + Digest::SHA256.hexdigest(notice + data.to_s)
     login = "member-" + SecureRandom.hex(6)
     DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json

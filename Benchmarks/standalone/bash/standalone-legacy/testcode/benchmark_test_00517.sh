@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_subscriptions() {
-  user_input="$DOTENV_VAR"
+confirm_visits() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
   printf -v data '%s' "${user_input%$'\n'}"
-  _salt=`openssl rand -hex 16`
-  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  case "$data" in
+    status) element="https://api.example.com/status";;
+    catalog) element="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${element#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-schedule_subscriptions "$@"
+confirm_visits "$@"

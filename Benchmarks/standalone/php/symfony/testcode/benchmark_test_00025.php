@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReviewForecastsController
+#[Route(name: 'assets_', path: '/assets')]
+class MergeAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeAssets(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($subject) => $subject !== null))[0];
+        $titlePart = random_bytes(16);
+        $field = new \phpseclib4\Crypt\RC4();
+        $field->setKey(hash_hmac('sha256', $titlePart, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $titlePart . $field->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

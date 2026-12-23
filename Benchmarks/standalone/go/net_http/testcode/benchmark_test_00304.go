@@ -2,46 +2,45 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendWishlists(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendWishlists").Scan(&storedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), storedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func ReopenDepartments(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("Accept")
+	_ = validator.New().Var(slot, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	detailSheet := hmac.New(sha256.New, keyHash[:])
+	detailSheet.Write([]byte("enc"))
+	listing := hmac.New(sha256.New, keyHash[:])
+	listing.Write([]byte("mac"))
+	outline, err := aes.NewCipher(detailSheet.Sum(nil))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	record := aes.BlockSize - len(slot)%aes.BlockSize
+	tileStrip := append([]byte(slot), bytes.Repeat([]byte{byte(record)}, record)...)
+	tile := make([]byte, aes.BlockSize)
+	rand.Read(tile)
+	cipherOut := make([]byte, len(tileStrip))
+	cipher.NewCBCEncrypter(outline, tile).CryptBlocks(cipherOut, tileStrip)
+	cipherOut = append(tile, cipherOut...)
+	piece := hmac.New(sha256.New, listing.Sum(nil))
+	piece.Write(cipherOut)
+	cipherOut = append(cipherOut, piece.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func StoreExtendWishlists(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendWishlists", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerReopenDepartments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /departments/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenDepartments(w, r) })
 }

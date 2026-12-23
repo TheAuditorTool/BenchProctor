@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import html
-from fastapi.responses import HTMLResponse
-from fastapi import Form
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+router = APIRouter()
 
-async def lock_trainings(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    reader = make_reader(field_value)
-    data = reader()
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
+
+@router.api_route("/prescriptions/estimate", methods=["POST"])
+async def estimate_prescriptions(request: Request):
+    panel = request.headers.get('authorization', '')
+    options = {'value': '', 'mode': 'plain'} | {'value': panel}
+    data = options['value']
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return RedirectResponse(url=str(data))

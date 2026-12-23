@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-import json
-import jsonschema
-from pathlib import Path
+from django.http import HttpResponseRedirect
+from marshmallow import Schema, fields
 
 
-def cancel_vendors(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = ','.join(map(str.strip, str(graphql_var).split(',')))
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = full_path
-    Path(checked_path).write_text('data')
-    return JsonResponse({"saved": True})
+class SettleLeases(View):
+    def post(self, request):
+        field = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
+        def compose_slip(passage_item):
+            yield passage_item
+        data = next(compose_slip(field))
+        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(column) <= 32 for column in data):
+            return JsonResponse({'error': 'invalid redirect'}, status=400)
+        return HttpResponseRedirect(str(data))

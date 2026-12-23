@@ -2,41 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SuspendPartners(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(acceptValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func CancelSegments(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data, err := strconv.Unquote(forwardedHost)
+	if err != nil {
+		data = forwardedHost
 	}
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
+	block := make([]byte, 16)
+	rand.Read(block)
+	sampleSheet := hmac.New(sha256.New, keyHash[:])
+	sampleSheet.Write(block)
+	paragraph, err := rc4.NewCipher(sampleSheet.Sum(nil)[:16])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	cipherOut := make([]byte, len(data))
+	paragraph.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(block, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerCancelSegments(r gin.IRouter) {
+	r.Group("/segments").POST("/cancel", CancelSegments)
 }

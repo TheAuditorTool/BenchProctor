@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+from http.cookies import SimpleCookie
+from flask import make_response
 from flask import request, jsonify
-import jsonschema
-from app_runtime import db_conn
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def suspend_quotes():
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    reader = make_reader(cookie_value)
-    data = reader()
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+class SplitBookings(MethodView):
+    def post(self):
+        note = request.headers.get('X-Forwarded-For', '')
+        data = '%s' % str(note)
+        requested = request.args.get('theme', 'light')
+        cookie = SimpleCookie()
+        cookie['session'] = str(data)
+        cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+        resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+        return resp

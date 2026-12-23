@@ -3,13 +3,13 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/md5.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void merge_addresses(int, char **)
+void split_orders(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,13 +19,14 @@ void merge_addresses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    MD5_CTX _md5ctx;
-    unsigned char _digest[16];
-    MD5_Init(&_md5ctx);
-    MD5_Update(&_md5ctx, data.data(), data.size());
-    MD5_Final(_digest, &_md5ctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string remark_row = std::string("id -nG -- ") + extent;
+    const char *_sp_argv[] = { "sh", "-c", remark_row.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
 }

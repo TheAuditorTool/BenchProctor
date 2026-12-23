@@ -2,18 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
+#include <algorithm>
 #include "httplib.h"
 
-void pin_budgets(const httplib::Request &req, httplib::Response &res)
+void extend_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
+}
+
+void register_extend_transfers(httplib::Server &svr)
+{
+    svr.Post("/transfers/extend", [](const httplib::Request &req, httplib::Response &res) { extend_transfers(req, res); });
 }

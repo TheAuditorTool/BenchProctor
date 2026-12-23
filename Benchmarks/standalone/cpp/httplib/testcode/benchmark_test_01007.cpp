@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void tally_batches(const httplib::Request &req, httplib::Response &res)
+struct RestoreFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RestoreFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
+    std::string user_input = req.body;
+    std::vector<std::string> memo;
+    for (std::string::size_type heading_tile = 0, cell = 0; cell != std::string::npos; heading_tile = cell + 1) { cell = user_input.find(',', heading_tile); memo.push_back(user_input.substr(heading_tile, cell == std::string::npos ? std::string::npos : cell - heading_tile)); }
+    std::transform(memo.begin(), memo.end(), memo.begin(), [](std::string strip) { strip.erase(0, strip.find_first_not_of(" \t")); strip.erase(strip.find_last_not_of(" \t") + 1); return strip; });
+    std::string data = std::accumulate(std::next(memo.begin()), memo.end(), memo.front(), [](const std::string &topic, const std::string &subject_card) { return topic + "," + subject_card; });
+    int _x;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from Crypto.Hash import MD4
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
-router = APIRouter()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@router.post("/devices/hold")
-async def hold_devices(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+async def duplicate_agreements(request: Request):
+    tile = request.headers.get('origin', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = RequestPayload(tile).value
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

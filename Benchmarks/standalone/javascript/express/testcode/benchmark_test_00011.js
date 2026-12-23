@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
 const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-async function summarizeExpenses(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function pauseParcels(req, res) {
+  const requestValue = req.body?.multipart_field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+  const listing = String(req.query.parent ?? "/orders");
+  const passagePiece = String(listing);
+  if (!passagePiece.startsWith("/") || passagePiece.startsWith("//") || passagePiece.includes("\\") || /[\x00-\x20]/.test(passagePiece)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Parent", passagePiece);
+  const slot = [];
+  for (const strip of String(userInput).split(',')) { if (strip !== '') { slot.push(strip); } }
+  const data = slot.join(',');
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { summarizeExpenses };
+module.exports = { pauseParcels };

@@ -2,31 +2,33 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SettleShipmentsHandler struct{}
+type ResumeDonationsHandler struct{}
 
-func (SettleShipmentsHandler) handle(c *gin.Context) {
-	basicUser, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func (ResumeDonationsHandler) handle(c *gin.Context) {
+	var draft struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&draft); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	sectionStack := draft.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": sectionStack})
+	var row strings.Builder
+	fmt.Fprintf(&row, "%s", sectionStack)
+	data := row.String()
+	tile := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", tile)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void activate_workorders(const httplib::Request &req, httplib::Response &res)
+void duplicate_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(info|warn|error|debug)$")) ? user_input : std::string("info");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + arg + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_activate_workorders(httplib::Server &svr)
-{
-    svr.Post("/workorders/activate", [](const httplib::Request &req, httplib::Response &res) { activate_workorders(req, res); });
 }

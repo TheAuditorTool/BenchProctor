@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/lots/activate/{id<.+>}', methods: ['POST'])]
-class ActivateLotsController
+class ActivateTicketsController
 {
-    public function __invoke(Request $request)
+    public function activateTickets(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = urldecode($userInput);
-        $rows = (int) $data;
-        $slotCount = (float) $rows * 8;
-        if (abs($slotCount) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $slotCount);
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $tile = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $clauseRecord = str_split($tile);
+        $token = '';
+        for ($chunk = 0; $chunk < 32; $chunk++) { $token .= $tile[array_rand($clauseRecord)]; }
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

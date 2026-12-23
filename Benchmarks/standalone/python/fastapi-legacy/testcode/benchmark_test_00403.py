@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import functools
+import re
+import io
 
 
 router = APIRouter()
 
 
-@router.api_route("/rosters/submit", methods=["POST"])
-async def submit_rosters(request: Request):
-    user_id = request.query_params.get('id', '')
-    assemble = functools.partial(''.join, [str(user_id)])
-    data = assemble()
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/units/rate", methods=["POST"])
+async def rate_units(request: Request):
+    quote = ((await request.form()).getlist('tags') or [''])[0]
+    heading_sheet = io.StringIO()
+    heading_sheet.write(str(quote))
+    data = heading_sheet.getvalue()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

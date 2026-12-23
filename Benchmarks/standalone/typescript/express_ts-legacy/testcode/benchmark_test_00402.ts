@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Database from "better-sqlite3";
+import * as zod from "zod";
+import { PrismaClient } from "@prisma/client";
 
-export const cancelVenues = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+const pausePartners = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function settleSheet(page: string): string { return page.normalize("NFC"); }
+  const data: string = settleSheet(userInput);
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const summaryLine = new PrismaClient();
+  await summaryLine.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
   res.json({ accepted: true });
 }
+
+export default pausePartners;

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-const approveListings = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const archiveVisits = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const page = crypto.getRandomValues(new Uint8Array(16));
+  const noticeStack = Buffer.from(page);
+  const token = noticeStack.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = approveListings;
+module.exports = archiveVisits;

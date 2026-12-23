@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import secrets
-import string
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import csv
+import re
+import json
+from pydantic import create_model
 
 
-def reopen_locations(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
-    data = '{}'.format(forwarded_ip)
-    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def reserve_accounts(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = str(graphql_var)[:1048576]
+    requested = request.GET.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['theme'] = requested
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("accounts/reserve", reserve_accounts, name="accounts-reserve"),
+]

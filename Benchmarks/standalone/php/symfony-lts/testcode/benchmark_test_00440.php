@@ -7,16 +7,18 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/receipts/suspend', methods: ['POST'])]
-class SuspendReceiptsController
+#[Route(name: 'portfolios_', path: '/portfolios')]
+class UnlockPortfoliosController
 {
-    public function __invoke(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockPortfolios(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $partner->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $data = "{$userInput}";
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

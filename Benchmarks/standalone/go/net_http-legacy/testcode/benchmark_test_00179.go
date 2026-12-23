@@ -2,29 +2,45 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"math"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SettleChannels(w http.ResponseWriter, r *http.Request) {
+func DetailTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, multipartValue)
-	http.Redirect(w, r, data, http.StatusFound)
-}
-
-func registerSettleChannels(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/channels/settle", func(w http.ResponseWriter, r *http.Request) { SettleChannels(w, r) })
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	caption := uint64(quantity) * unitPriceCents
+	if caption > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(caption))
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

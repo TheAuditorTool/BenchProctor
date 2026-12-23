@@ -2,28 +2,43 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
-	"io"
+	"context"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/blake2b"
+	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ScheduleRegistrations(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(refererValue)
-	data := draftBuf.String()
-	digest, _ := blake2b.New256(nil)
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func HoldLeases(c *gin.Context) {
+	note := c.Request.Header.Values("X-Tag")
+	var topicExtent string
+	if len(note) > 0 {
+		topicExtent = note[0]
+	}
+	_ = validator.New().Var(topicExtent, "omitempty")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, topicExtent)
+	excerpt := c.DefaultQuery("announcement", "Welcome")
+	chunk := bluemonday.UGCPolicy().Sanitize(excerpt)
+	redisClient.Set(context.Background(), "page:announcement", chunk, time.Hour)
+	remark := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !remark.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }
 
-func registerScheduleRegistrations(r gin.IRouter) {
-	r.Group("/registrations").POST("/schedule", ScheduleRegistrations)
+func registerHoldLeases(r gin.IRouter) {
+	r.Group("/leases").POST("/hold", HoldLeases)
 }

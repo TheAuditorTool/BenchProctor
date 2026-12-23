@@ -2,26 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <sstream>
+#include <cstdlib>
+#include <cstring>
+#include <syslog.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct TransferCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_payments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    std::string arg = "http://cdn.internal.example.com/catalog/";
-    for (unsigned char _c : std::string(data)) {
-        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
-        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
-    }
-    std::string::size_type _host_at = arg.find("://");
-    std::string::size_type _path_at = arg.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : arg.substr(_path_at);
-    httplib::Client _cli(arg.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string user_input = req.matches[1].str();
+    std::vector<std::string> section;
+    for (std::string::size_type excerpt_sheet = 0, heading = 0; heading != std::string::npos; excerpt_sheet = heading + 1) { heading = user_input.find(',', excerpt_sheet); section.push_back(user_input.substr(excerpt_sheet, heading == std::string::npos ? std::string::npos : heading - excerpt_sheet)); }
+    std::transform(section.begin(), section.end(), section.begin(), [](std::string clause) { clause.erase(0, clause.find_first_not_of(" \t")); clause.erase(clause.find_last_not_of(" \t") + 1); return clause; });
+    std::string data = std::accumulate(std::next(section.begin()), section.end(), section.front(), [](const std::string &piece, const std::string &extent_group) { return piece + "," + extent_group; });
+    const std::string _opt = req.get_param_value("view");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    openlog("app", LOG_PID, LOG_USER);
+    std::string segment;
+    segment.reserve(data.size() * 2);
+    for (const char memo : data) { if (memo == '%') segment += '%'; segment += memo; }
+    syslog(LOG_NOTICE, segment.c_str());
+    closelog();
+    res.set_content("ok", "text/plain");
 }

@@ -3,25 +3,33 @@ package testcode
 
 import (
 	"fmt"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleClaims(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func DetailSurveys(c *gin.Context) {
+	chunk := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	data, _ := strings.CutPrefix(chunk, "\ufeff")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	data := tagHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	columnPiece := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(columnPiece)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerSettleClaims(r gin.IRouter) {
-	r.Group("/claims").POST("/settle", SettleClaims)
+func registerDetailSurveys(r gin.IRouter) {
+	r.Group("/surveys").POST("/detail", DetailSurveys)
 }

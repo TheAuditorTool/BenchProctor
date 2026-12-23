@@ -2,25 +2,44 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishVisits(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := strings.ReplaceAll(forwardedHost, "\x00", "")
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+func AssignItineraries(c *gin.Context) {
+	posting := c.Param("id")
+	_ = (&yaml.Node{}).Encode(posting)
+	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +18,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class EstimateVendorsController {
-  @RequestMapping({ path: "vendors/estimate", method: RequestMethod.POST })
-  async estimateVendors(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
+export class PriceProductsController {
+  @RequestMapping({ path: "products/price/:id", method: RequestMethod.POST })
+  async priceProducts(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const field = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = field.value;
     const keyMaterial = process.env.DATA_ENC_KEY;
     if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+    const extentPanel = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", extentPanel, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
     return { created: true };
   }
 }

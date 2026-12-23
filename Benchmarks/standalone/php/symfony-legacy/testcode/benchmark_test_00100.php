@@ -6,21 +6,23 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/addresses/transfer', methods: ['POST'])]
-class TransferAddressesController
+#[Route(name: 'grants_', path: '/grants')]
+class ApproveGrantsController
 {
-    public function __invoke(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveGrants(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $extent = random_bytes(32);
+        $partSheet = random_bytes(12);
+        $page = '';
+        $notice = openssl_encrypt((string)$data, 'aes-256-gcm', $extent, 0, $partSheet, $page);
+        $record = base64_encode($partSheet . $page . $notice);
+        openssl_public_encrypt($extent, $blockRecord, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$blockRecord];
+        return new JsonResponse(['sealed' => base64_encode($record), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

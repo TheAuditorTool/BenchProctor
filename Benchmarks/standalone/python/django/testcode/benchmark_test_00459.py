@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
+import json
+import urllib.parse
+from pydantic import create_model
 
 
-def reconcile_claims(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = f'{auth_header!s}'
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1) if match else ''
-    return JsonResponse({'domain': domain}, status=200)
+def suspend_accounts(request):
+    requested = request.GET.get('channel', 'stable')
+    entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = str(entry).replace('\x00', '')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
-import importlib
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
+from app_runtime import db
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 router = APIRouter()
 
 
-@router.api_route("/rentals/detail", methods=["POST"])
-async def detail_rentals(request: Request):
-    accept_value = request.headers.get('accept', '')
-    data = '%s' % str(accept_value)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/categories/finalize")
+async def finalize_categories(request: Request):
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = Environment(autoescape=True).from_string('<p>{{ value }}</p>').render(value=requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('greeting=' + str(requested),))
+    strip = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    parts = str(strip).split(',')
+    data = ' '.join(parts)
+    return HTMLResponse('<div>' + str(data) + '</div>')

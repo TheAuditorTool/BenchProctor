@@ -1,17 +1,19 @@
 import { Controller, Get, Module } from "@nestjs/common";
-import { NestFactory, RouterModule } from "@nestjs/core";
+import { NestFactory } from "@nestjs/core";
+import { NextFunction, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import session from "express-session";
 import express from "express";
 import multer from "multer";
 
 import { AcceptWebhook } from "./webhook_accept";
-import { LoadSchedule } from "./load_schedule";
-import { PruneRecord } from "./prune_record";
-import { ValidateThreshold } from "./validate_threshold";
-import { CompactManifest } from "./compact_manifest";
-import { ValidateDigest } from "./validate_digest";
-import { SummarizeRecord } from "./summarize_record";
-import { RenderWebhook } from "./render_webhook";
+import { FormatThreshold } from "./format_threshold";
+import { FormatSnapshot } from "./format_snapshot";
+import { RenderHeader } from "./render_header";
+import { PublishRecord } from "./publish_record";
+import { FetchWebhook } from "./fetch_webhook";
+import { RotateLedger } from "./rotate_ledger";
+import { FormatHeader } from "./format_header";
 
 @Controller("health")
 class HealthController {
@@ -21,57 +23,25 @@ class HealthController {
   }
 }
 
-@Module({ controllers: [AcceptWebhook] })
-class AcceptWebhookModule {}
-
-@Module({ controllers: [LoadSchedule] })
-class LoadScheduleModule {}
-
-@Module({ controllers: [PruneRecord] })
-class PruneRecordModule {}
-
-@Module({ controllers: [ValidateThreshold] })
-class ValidateThresholdModule {}
-
-@Module({ controllers: [CompactManifest] })
-class CompactManifestModule {}
-
-@Module({ controllers: [ValidateDigest] })
-class ValidateDigestModule {}
-
-@Module({ controllers: [SummarizeRecord] })
-class SummarizeRecordModule {}
-
-@Module({ controllers: [RenderWebhook] })
-class RenderWebhookModule {}
-
 @Module({
-  imports: [
-    AcceptWebhookModule,
-    LoadScheduleModule,
-    PruneRecordModule,
-    ValidateThresholdModule,
-    CompactManifestModule,
-    ValidateDigestModule,
-    SummarizeRecordModule,
-    RenderWebhookModule,
-    RouterModule.register([
-      { path: "webhook-receiver/acceptWebhook", module: AcceptWebhookModule },
-      { path: "webhook-receiver/loadSchedule", module: LoadScheduleModule },
-      { path: "webhook-receiver/pruneRecord", module: PruneRecordModule },
-      { path: "webhook-receiver/validateThreshold", module: ValidateThresholdModule },
-      { path: "webhook-receiver/compactManifest", module: CompactManifestModule },
-      { path: "webhook-receiver/validateDigest", module: ValidateDigestModule },
-      { path: "webhook-receiver/summarizeRecord", module: SummarizeRecordModule },
-      { path: "webhook-receiver/renderWebhook", module: RenderWebhookModule },
-    ]),
-  ],
-  controllers: [HealthController],
+  controllers: [HealthController, AcceptWebhook, FormatThreshold, FormatSnapshot, RenderHeader, PublishRecord, FetchWebhook, RotateLedger, FormatHeader],
 })
 class AppModule {}
 
+const limiter = rateLimit({ windowMs: 60000, limit: 3000, standardHeaders: "draft-8", legacyHeaders: false });
+const sameSite = (req: Request, res: Response, next: NextFunction): void => {
+  const foreign = req.get("Sec-Fetch-Site") === "cross-site";
+  if (foreign && req.method !== "GET" && req.method !== "HEAD") {
+    res.status(403).json({ error: "cross-site request refused" });
+    return;
+  }
+  next();
+};
+
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+  app.use(limiter);
+  app.use(sameSite);
   app.use(session({ secret: process.env.SESSION_SECRET as string, resave: false, saveUninitialized: false, cookie: { secure: true, sameSite: "lax" } }));
   app.use(express.text({ type: ["text/*", "*/xml", "application/xml"] }));
   app.use(multer().any());

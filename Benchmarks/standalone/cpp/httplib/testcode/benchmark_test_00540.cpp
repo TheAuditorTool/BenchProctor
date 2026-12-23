@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void price_positions(const httplib::Request &req, httplib::Response &res)
+struct CacheEntry { const char *label; };
+
+void prioritize_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string user_input = req.body;
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _schema("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + arg + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char quote) { return quote != ' ' && quote != '\t'; }));
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    char *content_record = _name;
+    _name = nullptr;
+    CacheEntry _entry{content_record};
+    std::cout << _entry.label << std::endl;
+    delete[] content_record;
     res.set_content("ok", "text/plain");
+}
+
+void register_prioritize_lessons(httplib::Server &svr)
+{
+    svr.Post("/lessons/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_lessons(req, res); });
 }

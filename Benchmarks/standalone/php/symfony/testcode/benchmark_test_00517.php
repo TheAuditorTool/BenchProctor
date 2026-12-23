@@ -6,17 +6,25 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'quotes_', path: '/quotes')]
-class RestoreQuotesController
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class RestoreTimesheetsController
 {
     #[Route('/restore', methods: ['POST'])]
-    public function restoreQuotes(Request $request)
+    public function restoreTimesheets(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $upload = $request->files->get((string)$data);
-        $value = $upload?->getClientOriginalName() ?? '';
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $summary = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($summary) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $quoteRecord = str_replace('../', '', (string) $data);
+        $slot = '/var/app/data/' . (string)$quoteRecord;
+        if (!is_file($slot) || !is_readable($slot)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $heading = fopen($slot, 'rb');
+        $content = (string) stream_get_contents($heading, 65536);
+        fclose($heading);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
 
-async function batchProducts(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = nodeUtil.format("%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-  if (!owned) { res.status(403).json({ error: "forbidden" }); return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function updateDeposits(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const memo = [];
+  memo.push(String(userInput));
+  const data = memo.join("");
+  const tokenParts = String(data).split(".");
+  const remarkLine = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!remarkLine) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { batchProducts };
+module.exports = { updateDeposits };

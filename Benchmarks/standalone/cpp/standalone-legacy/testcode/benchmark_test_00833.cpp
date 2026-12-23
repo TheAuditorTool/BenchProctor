@@ -1,36 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <sstream>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void tally_coupons(int, char **)
+void approve_deliveries(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email != nullptr) std::puts(_rec.email);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type note = 1048576;
+    auto fragment_piece = [note](const std::string &extent) { return extent.size() > note ? extent.substr(0, note) : extent; };
+    std::string data = fragment_piece(user_input);
+    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *sheet = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *block_tile = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int tile = 0;
+    EVP_DigestInit_ex(block_tile, EVP_md4(), nullptr);
+    EVP_DigestUpdate(block_tile, data.data(), data.size());
+    EVP_DigestFinal_ex(block_tile, _digest, &tile);
+    EVP_MD_CTX_free(block_tile);
+    if (sheet) OSSL_PROVIDER_unload(sheet);
+    if (strip) OSSL_PROVIDER_unload(strip);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

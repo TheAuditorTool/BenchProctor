@@ -11,8 +11,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00291 {
+    private static class GazetteLine {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazetteLine() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,16 +40,15 @@ public class BenchmarkTest00291 {
     }
 
     @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @Path("/budgets/plan/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreJobs(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        byte[] contentFingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
+    public Response planBudgets(GazetteLine req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = section.replace("\u0000", "");
+        int detailExtent = Integer.parseInt(data);
+        java.nio.ByteBuffer row = java.nio.ByteBuffer.allocate(detailExtent * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(row.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

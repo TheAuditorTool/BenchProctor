@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from fastapi import APIRouter, Request
+import csv
+from fastapi import Form
+from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-async def close_balances(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    parts = str(forwarded_host).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return {"updated": True}
+@router.api_route("/itineraries/rate", methods=["POST"])
+async def rate_itineraries(request: Request, field: str = Form('')):
+    requested = request.query_params.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+    piece = field
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    data, extent_batch, passage = str(piece).partition('\x00')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True, "signature": requested}

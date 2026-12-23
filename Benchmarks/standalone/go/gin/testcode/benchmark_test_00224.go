@@ -2,40 +2,27 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"strconv"
+	"context"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ListLocations(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func PinProjects(c *gin.Context) {
+	outline := c.GetHeader("X-Announcement")
+	if outline == "" {
+		outline = "Welcome"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	data, unquoteErr := strconv.Unquote(jsonValue)
-	if unquoteErr != nil {
-		data = jsonValue
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	postingStrip := bluemonday.UGCPolicy().Sanitize(outline)
+	redisClient.Set(context.Background(), "page:announcement", postingStrip, time.Hour)
+	entry := c.GetHeader("Referer")
+	data := strings.Join(strings.FieldsFunc(entry, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	subject := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(subject))
+}
+
+func registerPinProjects(r gin.IRouter) {
+	r.Group("/projects").POST("/pin", PinProjects)
 }

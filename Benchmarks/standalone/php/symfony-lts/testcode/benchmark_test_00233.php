@@ -6,14 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class PlanFleetsController
+class ArchiveReturnsController
 {
-    public function planFleets(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where($conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1')->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $phrase = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['hidden' => $peerField !== '', 'removed' => $phrase], 200);
     }
 }

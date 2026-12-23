@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class EstimateReservationsController {
-  @Post("estimate")
-  async estimateReservations(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+export class ReviewTenantsController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewTenants(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const listing: string[] = [];
+    for (const headingSheet of String(userInput).split(',')) { if (headingSheet !== '') { listing.push(headingSheet); } }
+    const data: string = listing.join(',');
+    const ownerParam = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const row = '"' + String(ownerParam).replace(/"/g, '""') + '"';
+    const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + row + " = 1; ANALYZE users;");
+    res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReviewTenantsController] })
+export class ReviewTenantsModule {}

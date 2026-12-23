@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import * as joi from "joi";
 
-export const unlockCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+const settleDrivers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(processed));
+  const piece = String(req.query.zoom ?? "1");
+  const excerptPiece = parseFloat(String(piece));
+  res.set("X-Zoom", String(excerptPiece));
+  const memo = String(userInput).split(',').filter((block) => block.length > 0);
+  const data = memo.join(' ');
+  const column = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(column)], { encoding: "utf8", timeout: 5000 });
   res.json({ accepted: true });
 }
+
+export default settleDrivers;

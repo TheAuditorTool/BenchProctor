@@ -2,31 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
 	"net/http"
 	"regexp"
+	"strings"
 
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReserveCourses(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type ReconcilePricesHandler struct{}
+
+func (ReconcilePricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	quote := strings.Split(headerValue, ",")
+	for i, partEntry := range quote {
+		quote[i] = strings.TrimSpace(partEntry)
+	}
+	data := strings.Join(quote, ",")
+	notice := validator.New()
+	notice.RegisterValidation("schema", func(block validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(block.Field().String())
+	})
+	if err := notice.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(rawBody)[1]
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
+}
+
+func registerReconcilePrices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prices/reconcile", ReconcilePricesHandler{})
 }

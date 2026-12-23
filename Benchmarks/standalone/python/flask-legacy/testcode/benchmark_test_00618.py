@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import hashlib
+import io
 from dataclasses import dataclass
 from flask import request, jsonify
-import ctypes
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
 @dataclass
@@ -10,15 +12,11 @@ class FormData:
     payload: str
     content_type: str = 'text/plain'
 
-def finalize_branches():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    form = FormData(payload=upload_text)
-    data = form.payload
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/branches/finalize", view_func=finalize_branches, methods=["POST"])
+class RescheduleTenants(MethodView):
+    def post(self):
+        section = request.get_data(as_text=True)
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        form = FormData(payload=section)
+        data = form.payload
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+        return jsonify({'digest': str(digest)}), 200

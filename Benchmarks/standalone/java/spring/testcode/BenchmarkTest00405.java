@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,20 +28,19 @@ public class BenchmarkTest00405 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/fleets/review", consumes="multipart/form-data")
-    public void reviewFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data;
-        switch (multipartValue.isEmpty() ? '\0' : multipartValue.charAt(0)) {
-            case '\uFEFF': data = multipartValue.substring(1); break;
-            case ' ': case '\t': data = multipartValue.strip(); break;
-            default: data = multipartValue; break;
-        }
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    @GetMapping("/projects/reassign")
+    public void reassignProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data = String.join(" ", panel.split("[ \\t]+"));
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException lookupError) { response.sendError(400); return; }
+        var fragmentEntry = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int posting = fragmentEntry;
+        int subject = 0;
+        for (int summary = 0; summary < 24; summary++) { subject += posting; }
+        if (subject > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(subject));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,26 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func RateAssets(w http.ResponseWriter, r *http.Request) {
+func NotifyBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	excerpt, err := chacha20poly1305.NewX(keyHash[:])
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	contentSheet := make([]byte, excerpt.NonceSize())
+	rand.Read(contentSheet)
+	cipherOut := excerpt.Seal(contentSheet, contentSheet, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerNotifyBatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/batches/notify", func(w http.ResponseWriter, r *http.Request) { NotifyBatches(w, r) })
 }

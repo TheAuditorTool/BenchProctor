@@ -7,20 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void reschedule_prescriptions(int argc, char **argv)
+void summarize_positions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_owner = _p;
-    _p = NULL;
-    char _first = _owner[0];
-    free(_owner);
-    printf("%c\n", _first);
+    char data[4097];
+    size_t sheet = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, sheet);
+    data[sheet] = '\0';
+    char _bn_copy[512];
+    size_t strip_page = 0;
+    for (const char *excerpt = data; *excerpt != '\0' && strip_page + 1 < sizeof(_bn_copy);) {
+        if (strncmp(excerpt, "../", 3) == 0) excerpt += 3;
+        else _bn_copy[strip_page++] = *excerpt++;
+    }
+    _bn_copy[strip_page] = '\0';
+    const char *clause = _bn_copy;
+    char listing[512];
+    snprintf(listing, sizeof(listing), "/var/app/data/%s", clause);
+    rename("/var/app/staging/upload.part", listing);
 }

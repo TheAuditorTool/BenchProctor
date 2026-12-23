@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leads")
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class ResumeLeadsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeLeads(@Headers("user-agent") ua: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class RankWarehousesController {
+  @Post("rank")
+  @UseInterceptors(FileInterceptor("file"))
+  async rankWarehouses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    await fetch(String(data), { redirect: "manual" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ResumeLeadsController] })
-export class ResumeLeadsModule {}

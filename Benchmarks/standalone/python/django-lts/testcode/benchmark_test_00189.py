@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
 import json
+import jsonschema
+import importlib
 
 
-def cancel_agreements(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = [item for item in [graphql_var, None] if item is not None][0]
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def gather_block(draft):
+    passage_unit = draft.pop('__type__', None)
+    if passage_unit is None:
+        return draft
+    segment, _, posting = passage_unit.rpartition('.')
+    return getattr(importlib.import_module(segment), posting)(**draft)
 
-
-urlpatterns = [
-    path("agreements/cancel", cancel_agreements, name="agreements-cancel"),
-]
+def unlock_donations(request):
+    sentence = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    data = ' '.join(str(sentence).split())
+    element_extent = json.JSONDecoder(object_hook=gather_block).decode(str(data))
+    return JsonResponse({'parsed': str(element_extent)}, status=200)

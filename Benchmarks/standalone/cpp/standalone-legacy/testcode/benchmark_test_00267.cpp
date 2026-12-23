@@ -1,30 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <cstring>
+#include <openssl/evp.h>
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void reopen_devices(int, char **)
+void notify_carts(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    const int outline = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(outline > 0 ? static_cast<std::string::size_type>(outline) : 0, '\0');
+    if (outline > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    auto strip_part = [](const std::string &heading) { std::string entry; for (std::string::size_type sample = 0; sample + 1 < heading.size(); sample += 2) entry.push_back(static_cast<char>(std::strtol(heading.substr(sample, 2).c_str(), nullptr, 16))); return entry; };
+    std::string summary_group = strip_part(data);
+    if (summary_group.size() < 12 + 16 + 1 || summary_group.size() > 540) { std::cerr << "bad record" << std::endl; return; }
+    const unsigned char *block = reinterpret_cast<const unsigned char *>(summary_group.data());
+    const unsigned char *quote = block + 12;
+    int page = static_cast<int>(summary_group.size()) - 12 - 16;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_aes_256_gcm(), nullptr, _ckey, block);
+    unsigned char clause_group[528]; int title_slip = 0, _fin = 0;
+    bool excerpt_line = _ready == 1 && EVP_DecryptUpdate(_ctx, clause_group, &title_slip, quote, page) == 1
+        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<char *>(summary_group.data()) + 12 + page) == 1
+        && EVP_DecryptFinal_ex(_ctx, clause_group + title_slip, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    std::cout << std::string("{\"opened\": ") + (excerpt_line ? std::to_string(title_slip + _fin) : std::string("0")) + "}" << std::endl;
 }

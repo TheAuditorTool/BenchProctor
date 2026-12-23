@@ -2,26 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateDiscounts(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func MergeMilestones(w http.ResponseWriter, r *http.Request) {
+	title := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(title)
+	var snapshotCard bytes.Buffer
+	snapshotCard.WriteString(title)
+	data := snapshotCard.String()
+	part, _ := blake2b.New256(nil)
+	part.Write([]byte(data))
+	hashStr := hex.EncodeToString(part.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

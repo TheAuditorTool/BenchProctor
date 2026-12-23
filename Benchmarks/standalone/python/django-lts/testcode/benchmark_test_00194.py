@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-import yaml
-from marshmallow import Schema, fields
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 
 
-def track_shifts(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+def regroup_leaf(title):
+    def unfold_card():
+        return title.strip()
+    return unfold_card
+
+def unlock_receipts(request):
+    draft_panel = request.META.get('HTTP_ACCEPT', '')
+    snapshot = regroup_leaf(draft_panel)
+    data = snapshot()
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
 
 
 urlpatterns = [
-    path("shifts/track", track_shifts, name="shifts-track"),
+    path("receipts/unlock", unlock_receipts, name="receipts-unlock"),
 ]

@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
+from flask.views import MethodView
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
+import contextvars
 
 
-def settle_memberships():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    data = f'{field_value!s}'
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+variant_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-def init_app(app):
-    app.add_url_rule("/memberships/settle", view_func=settle_memberships, methods=["POST"])
+class PinTenants(MethodView):
+    def post(self):
+        field = request.get_data(as_text=True)
+        _request_doc = {'value': field}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field = _request_doc['value']
+        variant_row.set(field)
+        data = variant_row.get()
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        item_line = os.urandom(8)
+        ciphertext = item_line + Blowfish.new(key, Blowfish.MODE_OFB, iv=item_line).encrypt(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

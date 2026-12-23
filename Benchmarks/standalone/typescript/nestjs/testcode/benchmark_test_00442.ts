@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
 import * as nunjucks from "nunjucks";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,23 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "allocations", scope: Scope.DEFAULT })
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class SettleAllocationsController {
-  @Post("settle")
-  async settleAllocations(@Headers("x-forwarded-host") forwardedHost: string, @Query("caption") captionQuery: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(captionQuery ?? "");
-    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
+export class SettleProjectsController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async settleProjects(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = dto.payload;
+    const text = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(text)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", text);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const processed = isoDompurify.sanitize(String(data));
     const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
     return page;
   }
 }
+
+@Module({ controllers: [SettleProjectsController] })
+export class SettleProjectsModule {}

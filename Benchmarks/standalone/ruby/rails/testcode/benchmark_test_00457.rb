@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "base64"
+require "erb"
+require "net/http"
 
-class BatchTeamsController < ApplicationController
+class ReconcileFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +14,11 @@ class BatchTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_teams
-    user_input = request.referer.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    payload_b64, signature_b64 = user_input.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    signature = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", signature, payload)
-    order = JSON.parse(payload)
-    render json: { order: order["id"] }
+  def reconcile_fulfillments
+    user_input = request.headers["Authorization"].to_s
+    data = Base64.decode64(user_input)
+    remark = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    delivery = Net::HTTP.post(URI(remark.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

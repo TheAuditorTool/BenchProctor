@@ -3,8 +3,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ReserveProjectsController < ApplicationController
+class ArchiveParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +15,12 @@ class ReserveProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_projects
-    user_input = request.body.read
+  def archive_parcels
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    page = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
+    sheet_unit = ActiveSupport::MessageEncryptor.new(page, cipher: "aes-256-cbc")
+    sealed = sheet_unit.encrypt_and_sign(user_input.to_s)
+    render json: { sealed: sealed }
   end
 end

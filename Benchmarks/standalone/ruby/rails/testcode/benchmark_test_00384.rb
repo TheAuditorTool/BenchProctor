@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open3"
 
-class TransferJobsController < ApplicationController
+class CreateCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,11 @@ class TransferJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_jobs
-    user_input = request.headers["Origin"].to_s
+  def create_coupons
+    user_input = request.query_parameters[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+    data, = user_input.to_s.partition("\0")
+    record, = Open3.capture2("whois", "--", data.to_s)
+    render json: { record: record }
   end
 end

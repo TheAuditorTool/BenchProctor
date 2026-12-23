@@ -2,55 +2,49 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewReviews(w http.ResponseWriter, r *http.Request) {
+func ListItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	strip := r.Header.Get("X-Template")
+	if strip == "" {
+		strip = "readme.md"
+	}
+	draftBlock := "/var/app/data"
+	title := filepath.Clean(filepath.Join(draftBlock, strip))
+	if title != draftBlock && !strings.HasPrefix(title, draftBlock+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if summary, err := os.Stat(title); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(summary.Size(), 10))
+	}
+	posting := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": posting}
+	var snapshotLot strings.Builder
+	fmt.Fprintf(&snapshotLot, "%s", posting)
+	data := snapshotLot.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	splitFields := strings.Split(rawBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerReviewReviews(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/reviews/review", func(w http.ResponseWriter, r *http.Request) { ReviewReviews(w, r) })
+	w.Write(content)
 }

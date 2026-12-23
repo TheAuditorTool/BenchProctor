@@ -1,34 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
-from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
-import base64
 import jsonschema
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/vouchers/reconcile")
-async def reconcile_vouchers(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    parts = []
-    for token in str(user_id).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    data = verified_payload
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+async def notify_appointments(request: Request):
+    remark = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:notify_appointments',)) or {'value': ''})['value']
+    def condense_block(item):
+        yield item
+    data = next(condense_block(remark))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session.update({'data': str(data)})
     return {"updated": True}
+
+
+async def store_notify_appointments(request: Request):
+    fragment_sheet = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:notify_appointments', fragment_sheet))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/appointments/notify", notify_appointments, methods=["POST"])
+router.add_api_route("/appointments/notify/draft", store_notify_appointments, methods=["POST"])

@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyPackages(w http.ResponseWriter, r *http.Request) {
+func RescheduleSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": refererValue}
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	passage := r.FormValue("field")
+	_ = validator.New().Var(passage, "omitempty")
+	data := strings.ReplaceAll(passage, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	htmlOut := "<div>" + data + "</div>"
+	w.Write([]byte(htmlOut))
+}
+
+func registerRescheduleSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/subscriptions/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleSubscriptions(w, r) })
 }

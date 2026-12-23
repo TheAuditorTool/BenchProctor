@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00543 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,16 +28,18 @@ public class BenchmarkTest00543 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/plans/duplicate", "/plans/duplicate/"}, consumes = "application/json")
-    public void duplicatePlans(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(graphqlVar);
-        String data = java.util.Arrays.stream(graphqlVar.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping({"/portfolios/extend", "/portfolios/extend/"})
+    public void extendPortfolios(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(draft);
+        java.util.Properties headingRow = new java.util.Properties();
+        headingRow.setProperty("value", "");
+        java.util.Properties slot = new java.util.Properties(headingRow);
+        if (!draft.isBlank()) { slot.setProperty("value", draft); }
+        String data = slot.getProperty("value");
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String section = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + section.length() + "}");
     }
 }

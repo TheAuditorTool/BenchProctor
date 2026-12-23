@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-async function confirmPlans(req, res) {
-  const requestValue = req.headers.origin || "";
+async function finalizeRefunds(req, res) {
+  const requestValue = req.body.payload || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  const account = (await _dataSource.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne());
-  if (account) {
-    const name = account.name;
-    res.json({ name }); return;
-  } else { res.status(404).json({ error: "account not found" }); return; }
+  const text = String(req.query.channel ?? "stable");
+  const chunkField = childProcess.execFileSync("echo", [text]).toString().trim();
+  res.set("X-Channel", chunkField);
+  const [data] = String(userInput).split(',');
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { confirmPlans };
+module.exports = { finalizeRefunds };

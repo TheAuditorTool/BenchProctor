@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +18,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendSurveysController {
+export class ExtendMenusController {
   @Post()
-  async suspendSurveys(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+  async extendMenus(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const headingPart = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(headingPart);
+    const userInput = headingPart.value;
+    const data = nodeUtil.format("%s", userInput);
+    const element = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const snapshot = crypto.getRandomValues(new Uint8Array(16));
+    const text = Buffer.from(snapshot);
+    const token = Array.from(text, (summaryExtent: number) => element[summaryExtent % element.length]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [SuspendSurveysController] })
-export class SuspendSurveysModule {}
+@Module({ controllers: [ExtendMenusController] })
+export class ExtendMenusModule {}

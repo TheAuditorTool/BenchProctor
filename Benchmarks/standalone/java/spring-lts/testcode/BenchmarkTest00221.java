@@ -28,15 +28,15 @@ public class BenchmarkTest00221 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pickups/assign", "/pickups/assign/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void assignPickups(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = java.util.stream.Stream.of(multipartValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @RequestMapping(path = {"/fleets/finalize", "/fleets/finalize/"}, method = RequestMethod.GET)
+    public void finalizeFleets(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(title), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException messageProblem) { data = title; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

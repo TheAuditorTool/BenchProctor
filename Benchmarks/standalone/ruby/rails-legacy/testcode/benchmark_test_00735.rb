@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "yaml"
+require "nokogiri"
 
-class RateWarrantiesController < ApplicationController
+class HoldInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,11 +12,16 @@ class RateWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_warranties
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    YAML.safe_load(data)
-    render json: { status: "ok" }
+  def hold_inspections
+    user_input = cookies[:session_token].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    piece = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + piece + "']")
+    render json: { found: accounts.length }
   end
 end

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00352 {
 
@@ -35,21 +34,17 @@ public class BenchmarkTest00352 {
     }
 
     @GET
-    @Path("/parcels/suspend")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendParcels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(originValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : originValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public Response reconcileAddresses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.io.StringWriter extentItem = new java.io.StringWriter();
+        new java.io.PrintWriter(extentItem).printf("%s", memo);
+        String data = extentItem.toString();
+        String part = data.matches("^(config|data|index|schema)$") ? data : "config";
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + part), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

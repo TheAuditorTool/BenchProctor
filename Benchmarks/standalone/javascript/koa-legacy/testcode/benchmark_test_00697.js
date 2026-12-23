@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-const mergeAgreements = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  ctx.body = page;
+const batchCampaigns = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((listingStack) => fs.readFileSync(path.join("/etc/app/tls/certs", listingStack))) }) });
+  const record = [];
+  const collectLot = (excerpt) => { record.push(excerpt); };
+  String(userInput).split("\n").forEach(collectLot);
+  const data = record.join("\n");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeAgreements);
-module.exports = router;
+module.exports = { batchCampaigns };

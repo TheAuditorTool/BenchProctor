@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
+from flask import Blueprint, abort
+from flask import redirect
 from urllib.parse import urlparse
-from flask import jsonify
+from flask import request, jsonify
 import re
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("schedule_pickups", __name__)
+bp = Blueprint("rate_expenses", __name__)
 
 
-@bp.post("/pickups/schedule/<path:path_param>")
-def schedule_pickups(path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(path_value))
+@bp.post("/expenses/rate")
+def rate_expenses():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    note = {'value': nested_value}
+    data = note.get('value', '')
     try:
         parsed = urlparse(data)
         port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
@@ -25,5 +23,4 @@ def schedule_pickups(path_param):
         return jsonify({'error': 'invalid url'}), 400
     if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
         return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return Response(status=302, headers={'Location': str(target_url)})
+    abort(redirect(str(data)))

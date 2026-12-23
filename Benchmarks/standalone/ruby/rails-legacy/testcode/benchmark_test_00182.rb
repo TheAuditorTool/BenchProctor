@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "digest"
 
-class ResumeInspectionsController < ApplicationController
+class PinProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class ResumeInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_inspections
-    user_input = (params[:variables] || {})[:input].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  def pin_products
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = [user_input, nil].compact.first
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+    token = OpenSSL::BN.rand(256).to_s(16)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
-const express = require("express");
+const dgram = require("dgram");
 
-async function notifyAgreements(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  res.json({ status: "ok" });
+async function detailLeases(req, res) {
+  const userInput = req.headers.authorization || "";
+  const clause = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const slotLot = clause.get(String(userInput));
+  if (slotLot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const posting = dgram.createSocket("udp4");
+  posting.send("ping", 514, new URL(String(slotLot)).hostname, () => posting.close());
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/notify", notifyAgreements);
-module.exports = router;
+module.exports = { detailLeases };

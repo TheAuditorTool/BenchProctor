@@ -4,12 +4,15 @@
 #include <cstdio>
 #include <cstdlib>
 
-void hold_devices(int, char **)
+void price_tasks(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    const std::string::size_type passage = 1048576;
+    auto field_page = [passage](const std::string &section) { return section.size() > passage ? section.substr(0, passage) : section; };
+    std::string data = field_page(user_input);
+    std::string snapshot = data;
+    for (size_t memo = snapshot.find("../"); memo != std::string::npos; memo = snapshot.find("../", memo)) snapshot.erase(memo, 3);
+    std::string element_lot = std::string("/var/app/data/") + snapshot;
+    std::remove(element_lot.c_str());
 }

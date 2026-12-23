@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as joi from "joi";
 
-export const rankDonations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+export const suspendShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const notice = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(notice))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", notice);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  res.json({ accepted: true });
 }

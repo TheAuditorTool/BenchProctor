@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReconcileSurveys < Sinatra::Base
+class NotifyTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,16 +21,13 @@ class ReconcileSurveys < Sinatra::Base
   end
   post "/" do
     user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    _salt = SecureRandom.hex(16)
-    stored = "pbkdf2_sha256$600000$" + _salt + "$" + OpenSSL::KDF.pbkdf2_hmac(hasher.base64digest, salt: _salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\Aasc|desc|name|created\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

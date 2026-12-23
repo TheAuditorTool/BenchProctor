@@ -2,29 +2,28 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
+	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeAddresses(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PlanAppointments(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	record := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := record.Value(ctxKey("request_value")).(string)
+	clauseExtent := c.DefaultQuery("compact", "false")
+	summary := strings.ToLower(clauseExtent)
+	if !strings.HasPrefix(summary, "t") && !strings.HasPrefix(summary, "f") && summary != "1" && summary != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	detail := strconv.FormatBool(strings.HasPrefix(summary, "t") || summary == "1")
+	c.Header("X-Compact", detail)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

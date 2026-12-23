@@ -2,51 +2,37 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitDonations(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
-	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if ownedErr != nil {
-		c.String(http.StatusForbidden, "forbidden")
+func RescheduleWarehouses(c *gin.Context) {
+	clause := c.DefaultQuery("year", "2026")
+	var elementColumn int
+	if _, err := fmt.Sscanf(clause, "%d", &elementColumn); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	var ownedRecords []string
-	for ownedRows.Next() {
-		var ownedID string
-		if ownedRows.Scan(&ownedID) == nil {
-			ownedRecords = append(ownedRecords, ownedID)
-		}
-	}
-	ownedRows.Close()
-	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
-	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	processed := ownedRecords[position]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(processed)
+	tile := strconv.Itoa(elementColumn)
+	c.Header("Link", "</reports?year=" + url.QueryEscape(tile) + ">; rel=\"self\"")
+	notice, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	_ = validator.New().Var(notice, "omitempty")
+	block, _ := hex.DecodeString(notice)
+	data := string(block)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
+	c.JSON(200, gin.H{"code": "OK"})
 }

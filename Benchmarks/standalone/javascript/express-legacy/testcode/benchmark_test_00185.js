@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-async function reassignSubscriptions(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = Buffer.from(userInput, "hex").toString();
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+async function resumeEnrollments(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = column.value;
+  const listingStrip = JSON.parse(data);
+  nodeSerialize.serialize(listingStrip);
   res.json({ done: true });
 }
 
-module.exports = { reassignSubscriptions };
+module.exports = { resumeEnrollments };

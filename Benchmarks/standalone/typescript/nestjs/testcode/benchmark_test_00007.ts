@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import { Controller, Headers, Module, Redirect, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class UnlockLocationsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockLocations(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class PinRegistrationsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  @Redirect()
+  async pinRegistrations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const noteLine: string = String(userInput);
+    const piece: string[] = [];
+    let remark = 0;
+    while (remark < noteLine.length) { piece.push(noteLine.slice(remark, remark + 4096)); remark += 4096; }
+    const data: string = piece.join('');
+    return { url: data };
   }
 }
 
-@Module({ controllers: [UnlockLocationsController] })
-export class UnlockLocationsModule {}
+@Module({ controllers: [PinRegistrationsController] })
+export class PinRegistrationsModule {}

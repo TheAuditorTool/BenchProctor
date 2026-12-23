@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const detailDrivers = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const trackPickups = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const record = planQuotas.get(String(data));
+  if (!record) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
+  const { quota } = record;
+  ctx.body = { quota }; return;
 }
 
-module.exports = { detailDrivers };
+const router = new Router();
+router.post("/track", trackPickups);
+module.exports = router;

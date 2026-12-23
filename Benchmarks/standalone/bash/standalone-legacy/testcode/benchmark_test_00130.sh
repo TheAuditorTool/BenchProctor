@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_vouchers() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`rstrip "$user_input"`
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+schedule_tasks() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-tally_vouchers "$@"
+schedule_tasks "$@"

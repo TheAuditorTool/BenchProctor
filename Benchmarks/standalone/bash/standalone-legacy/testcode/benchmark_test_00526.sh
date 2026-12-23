@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_forecasts() {
-  user_input="$APP_INPUT"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _hash=`printf '%s' "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+confirm_events() {
+  user_input="$HTTP_USER_AGENT"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  plan="${HTTP_X_PLAN:-basic}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-activate_forecasts "$@"
+confirm_events "$@"

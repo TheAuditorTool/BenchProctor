@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from starlette.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def settle_locations(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = ' '.join(str(header_value).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
-
-
-router.add_api_route("/locations/settle", settle_locations, methods=["POST"])
+@router.api_route("/jobs/plan", methods=["POST"])
+async def plan_jobs(request: Request):
+    extent = (await request.body()).decode('utf-8')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    requested = request.query_params.get('theme', 'light')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Secure-session', str(extent), secure=True, httponly=True, samesite='Strict')
+    return resp

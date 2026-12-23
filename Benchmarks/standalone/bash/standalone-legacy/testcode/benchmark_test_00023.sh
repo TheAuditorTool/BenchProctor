@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_dispatches() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+settle_estimates() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=""
+  for outline in "$user_input" ""; do if [ -n "$outline" ]; then data="$outline"; break; fi; done
+  printf '%s' "$data" | cksum
 }
 
-lock_dispatches "$@"
+settle_estimates "$@"

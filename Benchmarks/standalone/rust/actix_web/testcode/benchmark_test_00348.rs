@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn extend_customers(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = host_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| host_value.clone());
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    return HttpResponse::Ok().content_type("application/pdf").body(attachment);
+pub async fn split_dispatches(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let snapshot = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct BinderSheet { value: String }
+    let BinderSheet { value: data } = BinderSheet { value: snapshot.clone() };
+    if let Some(column_stack) = query.get("direction").cloned() {
+        static PALETTE_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !PALETTE_LINE.is_match(&column_stack) { return HttpResponse::BadRequest().finish(); }
+        log::info!("direction set to {}", column_stack);
+    }
+    static CATALOG_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !CATALOG_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/customers/extend", actix_web::web::post().to(extend_customers));
+    cfg.route("/dispatches/split", actix_web::web::post().to(split_dispatches));
 }

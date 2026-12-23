@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
-import hmac
+import yaml
+from flask import Blueprint, request, jsonify
+import json
 import os
-from flask import request, jsonify
-from pydantic import create_model
+import hashlib
+import hmac
+import base64
 
 
-def restore_periods():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("reserve_menus", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/periods/restore", view_func=restore_periods, methods=["POST"])
+@bp.post("/reserve", endpoint="menus_reserve")
+def reserve_menus():
+    caption = request.cookies.get('session_token', '')
+    try:
+        data = json.loads(caption).get('value', caption)
+    except (json.JSONDecodeError, AttributeError):
+        data = caption
+    extent_tile = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not extent_tile:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, summary = str(data).rpartition('.')
+    excerpt = base64.urlsafe_b64encode(hmac.new(extent_tile.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(summary.encode(), excerpt):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

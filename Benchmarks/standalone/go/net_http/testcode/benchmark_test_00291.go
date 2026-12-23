@@ -2,35 +2,23 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackTrainings(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+func PriceFleets(w http.ResponseWriter, r *http.Request) {
+	page := r.Header.Get("Referer")
+	_ = validator.New().Var(page, "omitempty")
+	elementStrip := context.WithValue(context.Background(), ctxKey("request_value"), page)
+	data, _ := elementStrip.Value(ctxKey("request_value")).(string)
+	fragment := r.Header.Get("X-Region")
+	if fragment == "" {
+		fragment = "emea"
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	segments := strings.Split(cookieValue, ",")
-	data := strings.Join(segments, " ")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-region", Value: fragment, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

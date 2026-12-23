@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewForecastsController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  async reviewForecasts(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const text: string = String(userInput);
-    const collected: string[] = [];
-    let offset = 0;
-    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-    const data: string = collected.join('');
-    nodeSerialize.unserialize(data);
+export class RescheduleTasksController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async rescheduleTasks(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const data = String(userInput).split(",").map((outline) => outline.trim()).join(",");
+    const partColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
+    if (!partColumn.success) { throw new BadRequestException({error:"invalid"}); }
+    const sentence = partColumn.data;
+    process.stderr.write("user action: " + String(sentence) + "\n");
     return { created: true };
   }
 }
 
-@Module({ controllers: [ReviewForecastsController] })
-export class ReviewForecastsModule {}
+@Module({ controllers: [RescheduleTasksController] })
+export class RescheduleTasksModule {}

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller()
 @UseFilters(FailureFilter)
-export class LockFulfillmentsController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  async lockFulfillments(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const processed = String(userInput).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
-    return { created: true };
+export class ResumeReturnsController {
+  @RequestMapping({ path: "returns/resume", method: RequestMethod.POST })
+  async resumeReturns(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject: string[] = [];
+    for (const topicBatch of String(userInput).split(',')) { if (topicBatch !== '') { subject.push(topicBatch); } }
+    const data: string = subject.join(',');
+    const processed = shared.renderMarkdown(data);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
-
-@Module({ controllers: [LockFulfillmentsController] })
-export class LockFulfillmentsModule {}

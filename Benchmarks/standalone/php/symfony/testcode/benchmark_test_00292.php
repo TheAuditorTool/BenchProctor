@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class TransferBidsController
+class ApprovePackagesController
 {
-    #[Route(path: '/bids/transfer', name: 'bids_transfer', methods: ['POST'])]
-    public function transferBids(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->headers->get('Authorization', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        ['value' => $data] = ['value' => $userInput];
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $field = random_bytes(32);
+        $textStrip = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $phrase = hash('sha256', (string) $field, true);
+        $topic = $textStrip . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $textStrip, $phrase);
+        openssl_public_encrypt($field, $element, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$element];
+        return new JsonResponse(['sealed' => base64_encode($topic), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

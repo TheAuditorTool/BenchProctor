@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +29,17 @@ public class BenchmarkTest00005 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vehicles/transfer", method = RequestMethod.GET)
+    @RequestMapping(value = "/balances/approve", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void transferVehicles(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedIp);
-        String data = fields.getOrDefault("value", "");
-        String referralCode = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + referralCode);
+    public void approveBalances(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> subjectBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        subjectBlock.putAll(java.util.Map.of("value", extent));
+        String data = subjectBlock.get("value");
+        java.security.MessageDigest sentence = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
+        java.security.DigestInputStream topic = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sentence);
+        topic.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sentence.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

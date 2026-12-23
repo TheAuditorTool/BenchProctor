@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const joi = require("joi");
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function batchCoupons(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+async function createCredits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:createCredits"])).rows[0]?.value ?? "");
+  const note = String(req.query.zoom ?? "1");
+  const snapshotBatch = parseFloat(String(note));
+  res.set("X-Zoom", String(snapshotBatch));
+  const data = [String(userInput), ""].filter((piece) => piece.length > 0)[0] ?? "";
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }
 
-const router = express.Router();
-router.post("/batch", (req, res, next) => batchCoupons(req, res).catch(next));
-module.exports = router;
+async function storeCreateCredits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:createCredits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { createCredits, storeCreateCredits };

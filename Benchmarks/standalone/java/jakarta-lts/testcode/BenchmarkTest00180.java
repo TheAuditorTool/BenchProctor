@@ -5,15 +5,20 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00180 {
+    private static class DocketStack {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public DocketStack() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,16 +39,24 @@ public class BenchmarkTest00180 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/reviews/create/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreListings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
-        String data = java.util.Optional.ofNullable(forwardedHostValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> forwardedHostValue);
-        String socketRaw = String.valueOf(data);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
+    public Response createReviews(DocketStack req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        java.util.List<String> captionUnit = new java.util.ArrayList<>();
+        for (String summary : posting.split(",")) { captionUnit.add(summary.trim()); }
+        String data = String.join(",", captionUnit);
+        String sideRequested = request.getParameter("docs");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"related\"");
+        }
+        String content = java.net.URI.create(data).getHost();
+        boolean fragment = java.net.InetAddress.getByName(content).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(fragment));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

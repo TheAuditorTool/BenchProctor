@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import os
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import urllib.parse
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-async def confirm_coupons(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    if path_value:
-        data = path_value
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+@dataclass
+class DocketStrip:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
+
+
+async def transfer_bids(request: Request):
+    item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:transfer_bids',)) or {'value': ''})['value']
+    title_entry = DocketStrip(payload=item)
+    data = title_entry.payload
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+
+
+async def store_transfer_bids(request: Request):
+    sentence = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:transfer_bids', sentence))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/bids/transfer", transfer_bids, methods=["POST"])
+router.add_api_route("/bids/transfer/draft", store_transfer_bids, methods=["POST"])

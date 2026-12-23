@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
+from flask.views import MethodView
+import sys
 from flask import request, jsonify
+import jsonschema
 
 
-def publish_donations():
-    basic_user = request.authorization.username if request.authorization else ''
-    fields = {'value': basic_user}
-    data = fields.get('value', '')
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+class RankDiscounts(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        _request_doc = {'value': raw_body}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        raw_body = _request_doc['value']
+        data = str(raw_body).replace('\x00', '')
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success"})

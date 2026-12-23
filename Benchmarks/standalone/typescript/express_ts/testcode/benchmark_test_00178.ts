@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as childProcess from "child_process";
+import * as zod from "zod";
+import Ajv from "ajv";
 
-export const rescheduleBadges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+export const approveCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const item = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(item);
+  const userInput = item.value;
+  const listingField = String(req.query.channel ?? "stable");
+  const content = childProcess.execFileSync("echo", [listingField]).toString().trim();
+  res.set("X-Channel", content);
+  const sentence = String(userInput).split(',').filter((topic) => topic.length > 0);
+  const data = sentence.join(' ');
+  const remarkUnit = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
+  if (!remarkUnit.success) { res.status(400).json({error:"invalid"}); return; }
+  const field = remarkUnit.data;
+  childProcess.execSync("echo " + field);
+  res.json({ accepted: true });
 }

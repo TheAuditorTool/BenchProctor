@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,19 @@ public class BenchmarkTest00106 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/campaigns/suspend", consumes="multipart/form-data")
-    public void suspendCampaigns(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.join(" ", uploadContent.split("[ \\t]+"));
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + processed);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String prepareField(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @RequestMapping(path = {"/fleets/approve", "/fleets/approve/"}, method = RequestMethod.GET)
+    public void approveFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Headline"), "Overview");
+        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
+        response.setHeader("X-Headline-Length", String.valueOf(sideProcessed.length()));
+        String column = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        String data = column.isEmpty() ? "default" : column;
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + prepareField(data) + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

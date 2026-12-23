@@ -4,22 +4,19 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockShipments(w http.ResponseWriter, r *http.Request) {
-	acceptValue := r.Header.Get("Accept")
-	data := strings.TrimFunc(acceptValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+func PrioritizeLots(w http.ResponseWriter, r *http.Request) {
+	chunk := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	var data string
+	if len(chunk) > 0 {
+		data = chunk
+	} else {
+		data = "default"
 	}
-	checkedPath := "/var/app/data/" + data
-	content, err := os.ReadFile(checkedPath)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -6,24 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <zlib.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void restore_itineraries(int argc, char **argv)
+void reserve_grants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *data = c_passthrough(user_input);
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != (ssize_t)sizeof(_rnd)) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; _i++) snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    printf("token for %s: %s\n", data, _hex);
+    char data[4097];
+    size_t section = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, section);
+    data[section] = '\0';
+    unsigned long content_batch = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
+    printf("%08lx\n", content_batch);
 }

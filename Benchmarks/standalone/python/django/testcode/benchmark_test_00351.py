@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
+from django.core.cache import cache
+import jsonschema
 
 
-def reassign_rentals(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = ','.join(map(str.strip, str(auth_header).split(',')))
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def close_inspections(request):
+    column = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    match {'value': column}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True, "dry_run": requested})
+
+
+urlpatterns = [
+    path("inspections/close", close_inspections, name="inspections-close"),
+]

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "devices", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockDevicesController {
-  @Post("unlock")
-  async unlockDevices(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    Logger.log("user action: " + String(processed), "AuditTrail");
+export class DetailTimesheetsController {
+  @RequestMapping({ path: "timesheets/detail", method: RequestMethod.POST })
+  async detailTimesheets(@Cookies("session_token") cookieToken: string, @Query("label") labelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const extent = String(labelQuery ?? "daily");
+    const remarkField = childProcess.execFileSync("echo", [extent]).toString().trim();
+    res.set("X-Label", remarkField);
+    const note = String(userInput).split(',').filter((block) => block.length > 0);
+    const data = note.join(' ');
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }

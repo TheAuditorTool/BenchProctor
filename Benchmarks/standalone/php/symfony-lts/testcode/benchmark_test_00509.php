@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PrioritizeRefundsController
+#[Route(name: 'promotions_', path: '/promotions')]
+class FinalizePromotionsController
 {
-    public function prioritizeRefunds(Request $request)
+    #[Route('/finalize/{id<.+>}', methods: ['POST'])]
+    public function finalizePromotions(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone !== null) {
-            $zoneName = $zone->getName();
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = array_values(array_filter([$userInput, null], fn ($cell) => $cell !== null))[0];
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-const reserveSubscriptions = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const entropyArray = crypto.getRandomValues(new Uint8Array(12));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const estimateRatings = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const collectLeaf = (cell) => String(cell).trim();
+  const data = collectLeaf(userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  ctx.body = page;
 }
 
-module.exports = { reserveSubscriptions };
+module.exports = { estimateRatings };

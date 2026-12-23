@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-const reopenLots = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const duplicateVehicles = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  ctx.body = { status: "ok" };
+  const data = nodeUtil.format("%s", userInput);
+  ctx.app.context.announcement = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { reopenLots };
+module.exports = { duplicateVehicles };

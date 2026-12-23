@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import os
+import uuid
+import json
 import hashlib
-import hmac
-import base64
+from app_runtime import db
 
 
-def prioritize_loans(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = '{}'.format(host_value)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    data = verified_payload
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JsonResponse({'documents': len(documents)}, status=200)
+def estimate_agreements(request):
+    field = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_agreements',)) or {'value': ''})['value']
+    try:
+        data = json.loads(field).get('value', field)
+    except (json.JSONDecodeError, AttributeError):
+        data = field
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+def store_estimate_agreements(request):
+    text_leaf = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_agreements', text_leaf))
+    return JsonResponse({'saved': True}, status=200)

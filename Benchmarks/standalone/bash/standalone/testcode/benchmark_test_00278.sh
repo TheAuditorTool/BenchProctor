@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_installments() {
+plan_locations() {
+  plan="${HTTP_X_PLAN:-basic}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
   user_input="$(cat /dev/stdin)"
-  data=$(printf "%b" "$user_input")
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+  arrange_block() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(arrange_block "$user_input")
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-reserve_installments "$@"
+plan_locations "$@"

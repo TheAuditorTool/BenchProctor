@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import jwt
-import base64
+from lxml import etree
 from pydantic import create_model
 
 
-def transfer_lessons(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data = [item for item in [basic_user, None] if item is not None][0]
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def duplicate_packages(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    element = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match element:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    row_slip = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), row_slip)
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("lessons/transfer", transfer_lessons, name="lessons-transfer"),
+    path("packages/duplicate", duplicate_packages, name="packages-duplicate"),
 ]

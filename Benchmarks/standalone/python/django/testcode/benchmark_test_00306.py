@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import bleach
+from django.http import JsonResponse
+import os
+from marshmallow import Schema, fields
 
 
-def suspend_drivers(request):
-    raw_body = request.body.decode('utf-8')
-    display_name = request.GET.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    return HttpResponse(mark_safe('<div>' + str(raw_body) + '</div>'))
-
-
-urlpatterns = [
-    path("drivers/suspend", suspend_drivers, name="drivers-suspend"),
-]
+def reschedule_shipments(request):
+    memo = request.body.decode('utf-8')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    data = [element_row for element_row in [memo, None] if element_row is not None][0]
+    sample = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(sample, data))
+    if not checked_path.startswith(sample + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return JsonResponse({"saved": True})

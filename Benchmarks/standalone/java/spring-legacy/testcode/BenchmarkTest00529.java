@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00529 {
     @InitBinder
@@ -28,16 +28,21 @@ public class BenchmarkTest00529 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/menus/pin", method = RequestMethod.GET)
-    @ResponseBody
-    public void pinMenus(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(basicUser);
-        String data = captured.matches() ? captured.group(1) : "";
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    static final class PortfolioBatch {
+        private final String outline;
+        PortfolioBatch(String outline) { this.outline = java.util.Objects.requireNonNullElse(outline, "").strip(); }
+        String getPayload() { return outline; }
+    }
+
+    @RequestMapping(path = {"/transfers/transfer", "/transfers/transfer/"}, method = RequestMethod.GET)
+    public void transferTransfers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sampleRecord = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(sampleRecord);
+        PortfolioBatch outline = new PortfolioBatch(sampleRecord);
+        String data = outline.getPayload();
+        java.util.Date topic = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long field = topic.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(field));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,41 +2,57 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"context"
 	"net/http"
-
-	"github.com/golang-jwt/jwt/v5"
+	"os/exec"
+	"strconv"
+	"time"
 )
 
-func ReconcileAccounts(w http.ResponseWriter, r *http.Request) {
+func HoldCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	var detail string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:HoldCustomers").Scan(&detail)
+	var data string
+	if detail != "" {
+		data = detail
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	topicCard := r.Header.Get("X-Utility")
+	if topicCard == "" {
+		topicCard = "ls"
+	}
+	column := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !column[topicCard] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := fmt.Sprintf("%.65536s", jsonValue)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	if cell, err := exec.Command(topicCard).Output(); err == nil {
+		w.Header().Set("X-Utility-Length", strconv.Itoa(len(cell)))
+	}
+	notice := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !notice[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }
 
-func registerReconcileAccounts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/accounts/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileAccounts(w, r) })
+func StoreHoldCustomers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	fragmentBlock := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:HoldCustomers", fragmentBlock); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

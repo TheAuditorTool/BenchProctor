@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const pinWarehouses = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+const closePrograms = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/warehouses/pin", pinWarehouses);
+router.post("/close", closePrograms);
 module.exports = router;

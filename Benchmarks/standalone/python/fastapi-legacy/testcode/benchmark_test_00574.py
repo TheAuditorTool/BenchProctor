@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ldap3
-from fastapi import Form
-import os
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import re
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-@router.post("/loans/update")
-async def update_loans(request: Request, field: str = Form('')):
-    field_value = field
-    reader = make_reader(field_value)
-    data = reader()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+async def restore_appointments(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

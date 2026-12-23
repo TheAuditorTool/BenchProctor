@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import lxml.html
-from flask import request
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReviewPrices(MethodView):
-    def post(self):
-        accept_value = request.headers.get('Accept', '')
-        def normalize(value):
-            return value.strip()
-        data = normalize(accept_value)
-        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("pause_campaigns", __name__)
+
+
+@bp.post("/pause", endpoint="campaigns_pause")
+def pause_campaigns():
+    row = (request.get_json(silent=True) or {}).get('payload', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    if row:
+        data = row
+    else:
+        data = ''
+    cell_sheet = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if cell_sheet is not None:
+        value = cell_sheet['name']
+        return jsonify({'name': str(value)}), 200
+    else:
+        return jsonify({'error': 'not found'}), 404
+    return jsonify({"result": "success"})

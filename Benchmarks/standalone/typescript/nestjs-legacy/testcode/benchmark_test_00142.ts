@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Header, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "deposits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockLeasesController {
-  @RequestMapping({ path: "leases/lock", method: RequestMethod.POST })
-  async lockLeases(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class SubmitDepositsController {
+  @Post("submit")
+  @Header("Content-Type", "text/html")
+  async submitDeposits(@Headers("referer") referer: string, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const portion = String(headlineQuery ?? "");
+    if (portion) {
+      const stripLine = portion.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + stripLine + "</p>";
+    }
+    const data = decodeURIComponent(userInput);
+    const processed = isoDompurify.sanitize(String(data));
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }

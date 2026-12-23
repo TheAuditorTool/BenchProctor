@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RankInspectionsController
+class ExtendRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function extendRegistrations(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $userInput . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $chunk = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $segmentPiece = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $excerpt = random_bytes(16);
+        $sheet = $excerpt . openssl_encrypt((string)$data, 'aes-256-cbc', $chunk, OPENSSL_RAW_DATA, $excerpt);
+        $ciphertext = $sheet . hash_hmac('sha256', $sheet, $segmentPiece, true);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

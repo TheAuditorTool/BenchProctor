@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
-import axios from "axios";
+import * as shared from "./shared";
+const { db } = shared;
 
-const createInspections = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  res.json({ accepted: true });
+export const reopenCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenCampaigns"])).rows[0]?.value ?? "");
+  const data = [String(userInput), ""].filter((panel) => panel.length > 0)[0] ?? "";
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = Router();
-router.post("/create/:id", (req: Request, res: Response, next: NextFunction): void => { createInspections(req, res).catch(next); });
-export default router;
+export const storeReopenCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenCampaigns", draft]);
+  res.json({ saved: true });
+};

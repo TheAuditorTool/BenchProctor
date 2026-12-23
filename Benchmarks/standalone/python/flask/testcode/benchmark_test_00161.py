@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import request, jsonify
+import json
+from pydantic import create_model
 
 
-bp = Blueprint("activate_jobs", __name__)
-
-
-@bp.post("/activate", endpoint="jobs_activate")
-def activate_jobs():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = '%032x' % secrets.randbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def create_jobs():
+    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    try:
+        data = json.loads(field).get('value', field)
+    except (json.JSONDecodeError, AttributeError):
+        data = field
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

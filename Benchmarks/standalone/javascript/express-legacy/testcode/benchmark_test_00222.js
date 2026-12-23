@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const express = require("express");
+const joi = require("joi");
 
-async function suspendPromotions(req, res) {
-  const userInput = req.query.id || "";
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  vm.runInThisContext(String(data));
+async function cancelWarranties(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const currencyParam = String(req.query.currency ?? "eur");
+  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/suspend", (req, res, next) => suspendPromotions(req, res).catch(next));
-module.exports = router;
+module.exports = { cancelWarranties };

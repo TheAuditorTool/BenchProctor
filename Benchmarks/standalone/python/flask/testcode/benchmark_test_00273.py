@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
 from flask import request, jsonify
-from pydantic import create_model
+from app_runtime import db_conn
 
 
-class MergeBids(MethodView):
-    def post(self):
-        user_id = request.args.get('id', '')
-        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-        digest = hashlib.new('sha3_256', str(user_id).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+def publish_reservations():
+    entry = request.form.get('field', '')
+    data = ' '.join(str(entry).split())
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/reservations/publish", view_func=publish_reservations, methods=["POST"])

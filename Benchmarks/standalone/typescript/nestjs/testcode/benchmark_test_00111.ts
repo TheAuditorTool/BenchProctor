@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,13 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergePlansController {
-  @RequestMapping({ path: "plans/merge", method: RequestMethod.POST })
-  async mergePlans(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = host || "";
-    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = payload.value;
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class HoldRewardsController {
+  @RequestMapping({ path: "rewards/hold", method: RequestMethod.POST })
+  async holdRewards(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const page = crypto.createHash("sha256").update(keyMaterial).digest();
+    const headingPiece = crypto.createHmac("sha256", page).update("enc").digest();
+    const column = crypto.createHmac("sha256", page).update("mac").digest();
+    const phrase = crypto.randomBytes(16);
+    const content = crypto.createCipheriv("aes-256-cbc", headingPiece, phrase);
+    const memoEntry = Buffer.concat([content.update(String(data), "utf8"), content.final()]);
+    const field = crypto.createHmac("sha256", column).update(Buffer.concat([phrase, memoEntry])).digest();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([phrase, field, memoEntry]));
     return { created: true };
   }
 }

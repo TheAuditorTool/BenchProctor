@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class AssignClaimsController
+class PlanLessonsController
 {
-    #[Route(path: '/claims/assign', name: 'claims_assign', methods: ['POST'])]
-    public function assignClaims(Request $request)
+    #[Route(path: '/lessons/plan', name: 'lessons_plan', methods: ['POST'])]
+    public function planLessons(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $content = (int) $data;
+        $sentenceLot = intval($content * 1999);
+        return new JsonResponse(['line_total_cents' => $sentenceLot], 200);
     }
 }

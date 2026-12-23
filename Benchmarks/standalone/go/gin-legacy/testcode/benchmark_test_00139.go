@@ -2,45 +2,35 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizePeriodsHandler struct{}
-
-func (PrioritizePeriodsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SettleQuotes(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	portion := c.DefaultQuery("zoom", "1.5")
+	var extentRecord float64
+	if _, err := fmt.Sscanf(portion, "%f", &extentRecord); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	draft := strconv.FormatFloat(extentRecord, 'f', -1, 64)
+	c.Header("X-Zoom", draft)
+	var heading float64
+	if _, err := fmt.Sscanf(uaValue, "%f", &heading); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	posting := strconv.FormatFloat(heading, 'f', -1, 64)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", posting); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	gcm, err := cipher.NewGCM(blockCipher)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(200, gin.H{"code": "OK"})
 }

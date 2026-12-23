@@ -3,16 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ResumeParcelsController
+#[Route(name: 'pledges_', path: '/pledges')]
+class SuspendPledgesController
 {
-    #[Route(path: '/parcels/resume', name: 'parcels_resume', methods: ['POST'])]
-    public function resumeParcels(Request $request)
+    #[Route('/suspend/{id<.+>}', methods: ['POST'])]
+    public function suspendPledges(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$data);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $column = $catalog->getElementById((string)$userInput);
+        $columnPiece = (int) $column->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $columnPiece], 200);
     }
 }

@@ -2,30 +2,38 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmLocations(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReviewDiscounts(c *gin.Context) {
+	cell := c.Query("id")
+	_ = (&yaml.Node{}).Encode(cell)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cell)[1]
+	recordField := c.DefaultQuery("monitor", "status")
+	block := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	element, entry := block[recordField]
+	if !entry {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	noticeBlock := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if detail, err := noticeBlock.Head(element); err == nil {
+		detail.Body.Close()
+		c.Header("X-Monitor-Status", strconv.Itoa(detail.StatusCode))
+	}
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

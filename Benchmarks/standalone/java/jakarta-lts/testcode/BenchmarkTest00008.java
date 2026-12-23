@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00008 {
 
@@ -34,15 +35,26 @@ public class BenchmarkTest00008 {
     }
 
     @GET
-    @Path("/")
+    @Path("/show")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createFacilities(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data;
-        if (forwardedIp.length() > 65536) { data = forwardedIp.substring(0, 65536); }
-        else { data = forwardedIp; }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    public Response showProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Locale", sideProcessed);
+        }
+        String cell = userAgent != null ? userAgent : "";
+        StringBuilder pieceField = new StringBuilder();
+        pieceField.append(cell);
+        String data = pieceField.toString();
+        double section;
+        try { section = Double.parseDouble(data); }
+        catch (NumberFormatException clientIssue) { return Response.status(400).build(); }
+        String posting = String.valueOf(section);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(posting);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

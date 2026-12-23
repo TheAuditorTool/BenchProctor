@@ -2,35 +2,46 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferTours(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type PriceTransfersHandler struct{}
+
+func (PriceTransfersHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var fields []string
-	for _, field := range strings.Split(cookieValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	page := string(rawBytes)
+	_ = validator.New().Var(page, "omitempty")
+	snapshotUnit := strings.Split(page, ",")
+	for i, text := range snapshotUnit {
+		snapshotUnit[i] = strings.TrimSpace(text)
 	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
+	data := strings.Join(snapshotUnit, ",")
+	piece := validator.New()
+	piece.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(chunk.Field().String())
+	})
+	if err := piece.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

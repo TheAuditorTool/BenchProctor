@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BatchStoresController
+class ActivateContractsController
 {
-    public function batchStores(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $upload = $request->file((string)$data);
+        if ($upload !== null) {
+            $value = $upload->getClientOriginalName();
+        } else { return response()->json(["error" => "not found"], 404); }
+        return response()->json(['name' => $value], 200);
     }
 }

@@ -2,21 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func RateAgreements(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func LockPledges(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	var segment strings.Builder
+	fmt.Fprintf(&segment, "%s", userID)
+	data := segment.String()
+	panelField := r.URL.Query().Get("landing")
+	if panelField == "" {
+		panelField = "home"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	data, _ := strings.CutPrefix(graphqlVar, "\ufeff")
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	section := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	record, card := section[panelField]
+	if !card {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request landing=%s", record)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(tileColumn rune) bool { return tileColumn <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

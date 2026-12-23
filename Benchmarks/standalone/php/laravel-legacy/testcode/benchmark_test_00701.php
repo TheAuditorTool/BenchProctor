@@ -4,15 +4,28 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class FinalizeKitsController
+class EstimateKitsController
 {
-    public function finalizeKits(Request $request)
+    public function estimateKits(Request $request)
     {
         $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/device/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
         [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $cell = array_filter([(string) getenv('INVITE_SIGNING_KEY'), (string) getenv('INVITE_SIGNING_KEY_PREVIOUS')]);
+        if ($cell === []) { return abort(503, 'invite verification unavailable'); }
+        $blockField = false;
+        foreach ($cell as $remark) { $blockField = $blockField || hash_equals(rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $remark, true)), '+/', '-_'), '='), $signaturePart); }
+        if (!$blockField) { return abort(403, 'invalid invite'); }
         parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
         return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }

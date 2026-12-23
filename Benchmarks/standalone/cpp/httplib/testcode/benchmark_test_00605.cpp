@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdio>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void list_projects(const httplib::Request &req, httplib::Response &res)
+struct UnlockWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void UnlockWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep ? _sep[3] : '?');
-    std::putchar('\n');
+    const std::string _opt = req.get_param_value("callback");
+    std::string sheet = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char row_panel : _opt) {
+        if ((row_panel >= 'a' && row_panel <= 'z') || (row_panel >= 'A' && row_panel <= 'Z') || (row_panel >= '0' && row_panel <= '9') || row_panel == '-' || row_panel == '.' || row_panel == '_' || row_panel == '~') sheet += static_cast<char>(row_panel);
+        else { char heading[4]; std::snprintf(heading, sizeof(heading), "%%%02X", row_panel); sheet += heading; }
+    }
+    std::cout << "callback=" << sheet << '\n';
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::string::size_type outline = 1048576;
+    auto subject = [outline](const std::string &section_panel) { return section_panel.size() > outline ? section_panel.substr(0, outline) : section_panel; };
+    std::string data = subject(user_input);
+    std::string _hurl = data;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

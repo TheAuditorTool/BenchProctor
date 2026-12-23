@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class ListTimesheetsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async listTimesheets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    new Script(String(data)).runInNewContext({ Math });
-    return { created: true };
+export class BatchPayoutsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchPayouts(@Req() req: Request, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const caption = String(widgetQuery ?? "account");
+    const sentenceBlock = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const detail = sentenceBlock.get(String(caption));
+    if (detail === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", detail);
+    const data = Buffer.from(userInput, "base64").toString();
+    const field = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const text = field.get(String(data));
+    if (text === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.writeHead(302, { Location: String(text) }).end(); return;
   }
 }
 
-@Module({ controllers: [ListTimesheetsController] })
-export class ListTimesheetsModule {}
+@Module({ controllers: [BatchPayoutsController] })
+export class BatchPayoutsModule {}

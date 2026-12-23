@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_leads() {
+lock_vouchers() {
   user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+  data="${user_input:0:1048576}"
+  note=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$note" | xmlstarlet sel -t -v '//name' -
 }
 
-update_leads "$@"
+lock_vouchers "$@"

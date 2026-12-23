@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class PinVendorsController {
-  @RequestMapping({ path: "vendors/pin", method: RequestMethod.POST })
-  async pinVendors(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pinVendors"])).rows[0]?.value ?? "");
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
-  }
-
-  @RequestMapping({ path: "vendors/pin/draft", method: RequestMethod.POST })
-  async storePinVendors(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pinVendors", String(draft ?? "")]);
-    return { saved: true };
+export class AssignCartsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignCarts(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passage = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = passage;
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [AssignCartsController] })
+export class AssignCartsModule {}

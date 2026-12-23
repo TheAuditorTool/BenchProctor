@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "products", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeProductsController {
-  @Post("finalize")
-  async finalizeProducts(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const cipherInfo = crypto.getCipherInfo(String(userInput));
-    if (cipherInfo) {
-      const keyLength = cipherInfo.keyLength;
-      return { keyLength };
-    } else { throw new NotFoundException({ error: "unknown cipher" }); }
+export class ShowDispatchesController {
+  @Post()
+  async showDispatches(@Headers("origin") origin: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = origin || "";
+    const notice = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", notice);
+    const regroupRow = (slotEntry: string): string => slotEntry.trim();
+    const data: string = regroupRow(userInput);
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
+
+@Module({ controllers: [ShowDispatchesController] })
+export class ShowDispatchesModule {}

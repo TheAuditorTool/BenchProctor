@@ -2,37 +2,54 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitEstimates(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func HoldQuotes(w http.ResponseWriter, r *http.Request) {
+	var sentence struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&sentence); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	portionCard := sentence.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": portionCard})
+	var data string
+	switch draft := strings.TrimSpace(portionCard); {
+	case draft == "":
+		data = ""
+	case len(draft) > 65536:
+		data = draft[:65536]
+	default:
+		data = draft
+	}
+	record := r.Header.Get("X-Previous")
+	if record == "" {
+		record = "/account/settings"
+	}
+	if !strings.HasPrefix(record, "/") || strings.HasPrefix(record, "//") || strings.ContainsRune(record, '\\') || strings.IndexFunc(record, func(segment rune) bool { return segment <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if exprErr != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
+	w.Header().Set("X-Previous", record)
+	itemBatch := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	card, sheet := itemBatch[data]
+	if !sheet {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", card))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerHoldQuotes(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /quotes/hold", func(w http.ResponseWriter, r *http.Request) { HoldQuotes(w, r) })
 }

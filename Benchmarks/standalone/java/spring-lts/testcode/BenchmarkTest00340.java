@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00340 {
     @InitBinder
@@ -29,15 +28,17 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/surveys/schedule", consumes="multipart/form-data")
-    public void scheduleSurveys(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data;
-        if (uploadContent.length() > 65536) { data = uploadContent.substring(0, 65536); }
-        else { data = uploadContent; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/customers/reassign", method = RequestMethod.GET)
+    @ResponseBody
+    public void reassignCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draftRow = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draftRow);
+        java.util.regex.Matcher field = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(draftRow);
+        String data = field.matches() ? field.group(1) : "";
+        record ChronicleStrip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String piece) {}
+        jakarta.validation.Validator item = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!item.validate(new ChronicleStrip(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,29 +2,31 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeShifts(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+type SplitForecastsHandler struct{}
+
+func (SplitForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	_ = validator.New().Var(tagHeader, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, tagHeader)
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	panel, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(panel)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+}
+
+func registerSplitForecasts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /forecasts/split", SplitForecastsHandler{})
 }

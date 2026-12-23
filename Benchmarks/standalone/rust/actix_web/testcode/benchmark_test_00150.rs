@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn merge_installments(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn rate_vouchers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let subject = query.get("zoom").cloned().unwrap_or_default();
+    let subject_record = subject.parse::<f64>().unwrap_or(0.0).to_string();
+    log::info!("zoom set to {}", subject_record);
+    let panel = {
+        let mut block = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut note: Vec<u8> = Vec::new();
+            while let Some(Ok(content_batch)) = _field.next().await {
+                note.extend_from_slice(&content_batch);
+            }
+            block = String::from_utf8_lossy(&note).to_string();
+        }
+        block
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    tokio::task_local! { static REQUEST_VALUE: String; }
-    let data = REQUEST_VALUE.scope(header_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    struct BinderCard { payload: String, received_bytes: usize }
+    fn derive_extent(posting: BinderCard) -> String { if posting.received_bytes > 1_048_576 { String::new() } else { posting.payload } }
+    let data = derive_extent(BinderCard { received_bytes: panel.len(), payload: panel.clone() });
+    crate::shared::store_session("data", &data);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

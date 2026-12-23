@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
+import os
+from django.http import FileResponse
 
 
-def hold_refunds(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = raw_body if raw_body else 'default'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True})
+class NotebookLine:
+    def __init__(self, chunk):
+        self._raw = chunk
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-urlpatterns = [
-    path("refunds/hold", hold_refunds, name="refunds-hold"),
-]
+def cancel_categories(request):
+    sentence_strip = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    data = NotebookLine(sentence_strip).value
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

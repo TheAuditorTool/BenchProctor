@@ -34,14 +34,16 @@ public class BenchmarkTest00419 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyTrainings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(headerValue);
-        String data = dataBuilder.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response batchDispatches(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = segment.substring(0, Math.min(segment.length(), 1048576));
+        java.util.Map<String, String> entrySheet = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String strip = entrySheet.get(data);
+        if (strip == null) { return Response.status(400).entity("unknown destination").build(); }
+        String draft = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(strip) + "\">";
+        return Response.ok(draft, MediaType.TEXT_HTML).build();
     }
 }

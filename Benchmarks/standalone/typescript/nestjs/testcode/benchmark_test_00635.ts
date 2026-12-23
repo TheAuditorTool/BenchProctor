@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Param, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +15,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleTimesheetsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleTimesheets(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-    const account = (await _prisma.user.findUnique({ where: { id: parseInt(String(data), 10) } }));
-    if (!account) { throw new NotFoundException({ error: "account not found" }); }
-    const name = account.name;
-    return { name };
+export class ExtendDeliveriesController {
+  @Post("extend/:id")
+  async extendDeliveries(@Param("id") pathId: string, @Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const page = String(formatQuery ?? "short");
+    class ChronicleEntry {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const clauseRow = new ChronicleEntry();
+    clauseRow.value = String(page);
+    const content = validateSync(clauseRow);
+    if (content.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const fragment = clauseRow.value;
+    res.set("X-Format", fragment);
+    const element: string[] = [];
+    for (const clauseCard of String(userInput).split(',')) { if (clauseCard !== '') { element.push(clauseCard); } }
+    const data: string = element.join(',');
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ScheduleTimesheetsController] })
-export class ScheduleTimesheetsModule {}

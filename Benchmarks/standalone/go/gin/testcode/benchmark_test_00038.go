@@ -2,29 +2,38 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type ActivateRostersHandler struct{}
-
-func (ActivateRostersHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	var data string
-	if acceptValue != "" {
-		data = acceptValue
+func RatePrograms(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		excerpt, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(excerpt))
 	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := fieldValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	headingItem, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, headingItem))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -2,34 +2,65 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"io/ioutil"
-	"log"
 	"net/http"
+	"os"
 	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeWarehouses(w http.ResponseWriter, r *http.Request) {
+func MergeCoupons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	excerpt := r.Header.Get("X-Region")
+	if excerpt == "" {
+		excerpt = "emea"
+	}
+	panelExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !panelExtent.MatchString(excerpt) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Region", excerpt)
+	note, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(rawBody)
-	data := string(decodedBytes)
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	log.Printf("User action: %s", processed)
+	fragment := string(note)
+	posting := strings.Split(fragment, ",")
+	data := strings.Join(posting, " ")
+	portionTile := validator.New()
+	portionTile.RegisterValidation("schema", func(detail validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(detail.Field().String())
+	})
+	if err := portionTile.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeWarehouses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/warehouses/merge", func(w http.ResponseWriter, r *http.Request) { MergeWarehouses(w, r) })
 }

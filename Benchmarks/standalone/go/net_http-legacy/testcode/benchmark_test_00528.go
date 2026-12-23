@@ -3,23 +3,24 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CancelTours(w http.ResponseWriter, r *http.Request) {
+func ReviewGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+	portion := r.URL.Query().Get("channel")
+	if portion == "" {
+		portion = "retail"
 	}
-	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: portion, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	phraseLeaf := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(phraseLeaf)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(phraseLeaf)[1]
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

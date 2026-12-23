@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "active_model"
+require "nokogiri"
 
-class UpdateLots < Sinatra::Base
+class TallyAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +19,12 @@ class UpdateLots < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    YAML.unsafe_load(data)
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    note = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = note["value"]
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

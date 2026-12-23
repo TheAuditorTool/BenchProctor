@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn settle_events(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    static WHOLE_VALUE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = WHOLE_VALUE.captures(&tag_header).and_then(|found| found.get(1)).map(|group| group.as_str().to_string()).unwrap_or_default();
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+pub async fn confirm_registrations(headers: HeaderMap) -> impl IntoResponse {
+    let tile = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if tile.len() <= 65_536 { tile.clone() } else { tile.chars().take(65_536).collect() };
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(text_field) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let (cell, slot): ([u8; 4], u64) = rand::random();
+        let remark = Counter64Builder::new().identifier(cell).counter(slot).build();
+        let mut outline_entry = data.as_bytes().to_vec();
+        if SealingKey::new(text_field, remark).seal_in_place_append_tag(Aad::empty(), &mut outline_entry).is_ok() {
+            let mut _ciphertext = cell.to_vec();
+            _ciphertext.extend_from_slice(&slot.to_be_bytes());
+            _ciphertext.extend_from_slice(&outline_entry);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
         }
-        let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

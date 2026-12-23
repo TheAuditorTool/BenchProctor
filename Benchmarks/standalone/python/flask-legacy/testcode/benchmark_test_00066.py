@@ -1,22 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
+import requests
+from urllib.parse import urlparse
+import base64
+from flask import Blueprint, request, jsonify
 import re
-from flask import request, jsonify
-import jsonschema
 
 
-class TallyFleets(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        _request_doc = {'value': multipart_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        multipart_value = _request_doc['value']
-        parts = []
-        for token in str(multipart_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        return Response('name,status\r\n' + str(processed) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+bp = Blueprint("duplicate_vehicles", __name__)
+
+
+@bp.post("/vehicles/duplicate")
+def duplicate_vehicles():
+    requested = request.args.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+    portion = request.headers.get('Authorization', '')
+    data = base64.b64decode(portion).decode('utf-8', 'ignore')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success", "docs_url": requested})

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const ldapjs = require("ldapjs");
 
-const submitForecasts = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
+const reserveProducts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveProducts"])).rows[0]?.value ?? "");
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/submit", submitForecasts);
-module.exports = router;
+const storeReserveProducts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveProducts", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { reserveProducts, storeReserveProducts };

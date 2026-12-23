@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+import json
+from pydantic import create_model
 
 
-def transfer_fleets(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(accept_value)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True})
+def resume_stores(request):
+    part = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    match {'value': part}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('channel', 'stable')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import random
+import string
 import hashlib
-import io
-import json
-import jsonschema
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def duplicate_subscriptions(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = json.loads(json_value).get('value', '')
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def notify_warranties(request):
+    caption = request.FILES['upload'].name
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data = re.fullmatch(r'(.*)', str(caption), re.DOTALL).group(1)
+    field_stack = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(field_stack)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

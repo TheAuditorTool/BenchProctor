@@ -2,30 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveClinics(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: forwardedHost, size: len(forwardedHost)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ReassignPickups(c *gin.Context) {
+	passage := c.Param("id")
+	_ = (&yaml.Node{}).Encode(passage)
+	data := acceptForm(submissionForm{payload: passage, size: len(passage)})
+	contentPanel := c.GetHeader("X-Direction")
+	if contentPanel == "" {
+		contentPanel = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(contentPanel) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(contentPanel) + ">; rel=\"self\"")
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

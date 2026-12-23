@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ScheduleTasksController < ApplicationController
+class TallyRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,24 +11,16 @@ class ScheduleTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_tasks
+  def tally_registrations
     user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const batchCredits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const rateWishlists = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const part = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = part.value;
+  const headingLot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  ctx.app.context.announcement = String(headingLot);
   ctx.body = { ack: true };
 }
 
-module.exports = { batchCredits };
+module.exports = rateWishlists;

@@ -6,20 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <libgen.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
 
-void batch_contacts(int argc, char **argv)
+void lock_proposals(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = c_passthrough(user_input);
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char _bn_path[1024];
-    snprintf(_bn_path, sizeof(_bn_path), "/var/app/data/%s", basename(_bn_copy));
-    const char *arg = _bn_path;
-    int _fd = open(arg, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("region=%s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    size_t _size = strlen(user_input) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *panel = realloc(_p, _keep);
+    if (panel == NULL) { free(_p); return; }
+    fwrite(panel, 1, _keep, stdout);
+    putchar('\n');
+    free(panel);
 }

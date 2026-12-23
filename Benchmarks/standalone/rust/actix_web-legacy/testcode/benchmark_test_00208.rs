@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn schedule_deposits(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
-    let data = urlencoding::decode(&cookie_value).unwrap_or_default().to_string();
-    eprintln!("User action: {}", data);
+#[actix_web::post("/pickups/rate")]
+pub async fn rate_pickups(req: HttpRequest) -> HttpResponse {
+    let sample = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(sample.len());
+    for draft_lot in sample.chars() {
+        if draft_lot != '\0' { data.push(draft_lot); }
+    }
+    use base64::Engine;
+    let (claims_b64, strip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

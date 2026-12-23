@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class ListVenues < Sinatra::Base
+class PrioritizeTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,15 @@ class ListVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/venues/list" do
-    user_input = params[:field].to_s
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    $stderr.puts("action=" + parsed_bool.to_s)
+    data = "%s" % user_input
+    excerpt = OpenSSL::Cipher::AES.new(256, :ECB)
+    excerpt.encrypt
+    excerpt.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    quote_extent = excerpt.update(data.to_s) + excerpt.final
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(quote_extent) })
   end
 end

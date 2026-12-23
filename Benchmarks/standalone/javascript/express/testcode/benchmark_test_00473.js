@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-async function reopenFulfillments(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenFulfillments"])).rows[0]?.value ?? "");
-  const data = userInput != null ? userInput : '';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.query("SELECT * FROM users ORDER BY " + processed);
+async function pinPayouts(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const cell = String(userInput);
+  const fragmentLeaf = [];
+  let slot = 0;
+  while (slot < cell.length) { fragmentLeaf.push(cell.slice(slot, slot + 4096)); slot += 4096; }
+  const data = fragmentLeaf.join('');
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((paragraph) => fs.readFileSync(path.join("/etc/app/tls/certs", paragraph)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-async function storeReopenFulfillments(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenFulfillments", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/reopen", reopenFulfillments);
-router.post("/reopen/draft", storeReopenFulfillments);
-module.exports = router;
+module.exports = { pinPayouts };

@@ -1,9 +1,9 @@
-# BenchProctor 2026.12.15 -- bash (curated tier)
+# BenchProctor 2026.12.23 -- bash (curated tier)
 
 SAST benchmark bundle. Frameworks: standalone, standalone-legacy.
 
 `<framework>/testcode/` holds labeled vulnerable/safe test cases; each
-`<framework>/expectedresults-2026.12.15.csv` is the ground truth (test name, category, vulnerable,
+`<framework>/expectedresults-2026.12.23.csv` is the ground truth (test name, category, vulnerable,
 CWE, and how the case is wired into its folder's router, its mount form).
 `scripts/score_standalone.py` scores a tool's SARIF output against that CSV
 for every standalone folder. Keep `scripts/shared/` beside the scorer.
@@ -31,27 +31,27 @@ the scripts needs these packages:
 
 | Tool | Commands | Fedora / RHEL | Debian / Ubuntu | Files |
 |---|---|---|---|---|
-| Apache HTTP Server tools | `htpasswd` | `httpd-tools` | `apache2-utils` | 8 |
-| GnuPG | `gpg` | `gnupg2` | `gnupg` | 13 |
+| Apache HTTP Server tools | `htpasswd` | `httpd-tools` | `apache2-utils` | 13 |
+| GnuPG | `gpg` | `gnupg2` | `gnupg` | 14 |
 | MySQL client | `mysql` | `mariadb` | `default-mysql-client` | 24 |
 | OpenLDAP clients | `ldapcompare`, `ldapmodify`, `ldapsearch` | `openldap-clients` | `ldap-utils` | 70 |
-| OpenSSH client | `ssh` | `openssh-clients` | `openssh-client` | 13 |
-| OpenSSL | `openssl` | `openssl` | `openssl` | 167 |
-| PostgreSQL client | `psql` | `postgresql` | `postgresql-client` | 163 |
-| SQLite 3 | `sqlite3` | `sqlite` | `sqlite3` | 93 |
-| XMLStarlet | `xmlstarlet` | `xmlstarlet` | `xmlstarlet` | 44 |
-| argon2 | `argon2` | `argon2` | `argon2` | 8 |
+| OpenSSH client | `ssh` | `openssh-clients` | `openssh-client` | 14 |
+| OpenSSL | `openssl` | `openssl` | `openssl` | 186 |
+| PostgreSQL client | `psql` | `postgresql` | `postgresql-client` | 164 |
+| SQLite 3 | `sqlite3` | `sqlite` | `sqlite3` | 92 |
+| XMLStarlet | `xmlstarlet` | `xmlstarlet` | `xmlstarlet` | 46 |
+| argon2 | `argon2` | `argon2` | `argon2` | 10 |
 | bc | `bc` | `bc` | `bc` | 17 |
-| curl | `curl` | `curl` | `curl` | 37 |
-| jq | `jq` | `jq` | `jq` | 286 |
+| curl | `curl` | `curl` | `curl` | 58 |
+| jq | `jq` | `jq` | `jq` | 302 |
 | libxml2 tools | `xmllint` | `libxml2` | `libxml2-utils` | 71 |
-| libxslt | `xsltproc` | `libxslt` | `xsltproc` | 48 |
-| mkpasswd | `mkpasswd` | `mkpasswd` | `whois` | 20 |
-| netcat | `nc` | `nmap-ncat` | `netcat-openbsd` | 15 |
-| shasum | `shasum` | `perl-Digest-SHA` | `perl` | 8 |
-| uuidgen | `uuidgen` | `util-linux` | `uuid-runtime` | 11 |
-| wget | `wget` | `wget` | `wget` | 38 |
-| xxd | `xxd` | `vim-common` | `xxd` | 25 |
+| libxslt | `xsltproc` | `libxslt` | `xsltproc` | 46 |
+| mkpasswd | `mkpasswd` | `mkpasswd` | `whois` | 35 |
+| netcat | `nc` | `nmap-ncat` | `netcat-openbsd` | 14 |
+| shasum | `shasum` | `perl-Digest-SHA` | `perl` | 6 |
+| uuidgen | `uuidgen` | `util-linux` | `uuid-runtime` | 10 |
+| wget | `wget` | `wget` | `wget` | 76 |
+| xxd | `xxd` | `vim-common` | `xxd` | 24 |
 
     dnf install argon2 bc curl gnupg2 httpd-tools jq libxml2 libxslt mariadb mkpasswd nmap-ncat openldap-clients openssh-clients openssl perl-Digest-SHA postgresql sqlite util-linux vim-common wget xmlstarlet
     apt install apache2-utils argon2 bc curl default-mysql-client gnupg jq ldap-utils libxml2-utils netcat-openbsd openssh-client openssl perl postgresql-client sqlite3 uuid-runtime wget whois xmlstarlet xsltproc xxd
@@ -82,7 +82,7 @@ the scripts needs these packages:
    or give the scorer their directory. Use the key from the scanned folder.
    For example, run this from the repository root.
 
-       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/bash/standalone/expectedresults-2026.12.15.csv
+       python scripts/score_standalone.py your_results.sarif Benchmarks/standalone/bash/standalone/expectedresults-2026.12.23.csv
 
 The scorer reports pooled and category-averaged Youden's J (TPR minus FPR).
 Flagging every case and flagging none both score 0%. A perfect result scores +100%.

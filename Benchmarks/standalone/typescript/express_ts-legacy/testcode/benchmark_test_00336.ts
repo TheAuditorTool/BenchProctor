@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
+import * as nodeSerialize from "node-serialize";
+import { NextFunction, Router } from "express";
 
-export const publishPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+const publishStores = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const sentence = String(userInput);
+  const chunkStrip = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
+  if (chunkStrip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = chunkStrip.payload;
+  nodeSerialize.unserialize(data);
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/publish", (req: Request, res: Response, next: NextFunction): void => { publishStores(req, res).catch(next); });
+export default router;

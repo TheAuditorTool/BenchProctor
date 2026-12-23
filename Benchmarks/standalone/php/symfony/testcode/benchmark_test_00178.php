@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CreateCampaignsController
+#[Route(name: 'enrollments_', path: '/enrollments')]
+class UpdateEnrollmentsController
 {
-    public function __invoke(Request $request, EntityManagerInterface $em)
+    #[Route('/update', methods: ['POST'])]
+    public function updateEnrollments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = hex2bin($userInput);
-        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $users = $query->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($users)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        $panelBatch = (int) $data;
+        $tile = str_repeat("\0", (int) ($panelBatch * 16));
+        return new JsonResponse(['frame_bytes' => strlen($tile)], 200);
     }
 }

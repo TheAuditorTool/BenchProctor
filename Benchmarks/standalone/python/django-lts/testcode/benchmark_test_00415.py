@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import csv
-import base64
-from pydantic import create_model
+import subprocess
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def schedule_reservations(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    parts = str(basic_user).split(',')
-    data = ' '.join(parts)
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': cell, 'status': 'active'}])
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def cancel_facilities(request):
+    note = (request.POST.getlist('tags') or [''])[0]
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    reader = make_reader(note)
+    data = reader()
+    requested = request.GET.get('member', 'nobody')
+    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('member=' + str(requested),))
+    subprocess.check_output(['ls', '-l', '--', data])
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("reservations/schedule", schedule_reservations, name="reservations-schedule"),
-]

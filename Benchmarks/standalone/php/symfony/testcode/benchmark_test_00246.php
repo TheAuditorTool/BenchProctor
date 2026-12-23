@@ -4,35 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-enum PauseKitsBillingCycle: string
+#[Route('/subscriptions/cancel', methods: ['POST'])]
+class CancelSubscriptionsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class PauseKitsController
-{
-    public function pauseKits(Connection $conn)
-    {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PauseKits']) ?: '';
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $cycle = PauseKitsBillingCycle::tryFrom((string)$data);
-        if ($cycle !== null) {
-            $cycleLabel = $cycle->label();
-        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        return new JsonResponse(['cycle' => $cycleLabel], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PauseKits', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

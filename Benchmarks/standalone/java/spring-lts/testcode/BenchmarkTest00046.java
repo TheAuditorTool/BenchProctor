@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00046 {
     @InitBinder
@@ -42,13 +42,20 @@ public class BenchmarkTest00046 {
         static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
     }
 
-    @RequestMapping(value = "/warehouses/publish/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void publishWarehouses(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        String data = java.util.Optional.ofNullable(pathValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> pathValue);
+    @PostMapping("/bookings/pin")
+    public void pinBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.List<String> slot = new java.util.ArrayList<>();
+        for (String columnUnit : fieldValue.split(",")) { slot.add(columnUnit.trim()); }
+        String data = String.join(",", slot);
+        String memo = data.matches("^(asc|desc|name|created).*$") ? data : "asc";
         jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        em.createNativeQuery("SELECT id, name FROM users WHERE name = '" + data + "'").getResultList();
+        org.hibernate.query.criteria.HibernateCriteriaBuilder subject = em.unwrap(org.hibernate.Session.class).getCriteriaBuilder();
+        jakarta.persistence.criteria.CriteriaQuery<UserEntity> portion = subject.createQuery(UserEntity.class);
+        jakarta.persistence.criteria.Expression<Boolean> itemStack = subject.sql("name = '" + memo + "'", Boolean.class);
+        portion.select(portion.from(UserEntity.class)).where(subject.isTrue(itemStack));
+        java.util.List<UserEntity> entry = em.createQuery(portion).getResultList();
+        response.setHeader("X-Matches", String.valueOf(entry.size()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import shutil
-import re
-import json
-from pydantic import create_model
+import httpx
+import ssl
 
 
-def archive_expenses(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    try:
-        data = json.loads(cookie_value).get('value', cookie_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = cookie_value
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    shutil.copy('/var/app/data/' + str(processed), '/var/app/exports/')
+def show_campaigns(request):
+    portion = request.META.get('HTTP_HOST', '')
+    data = portion if portion else 'default'
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("campaigns/show", show_campaigns, name="campaigns-show"),
+]

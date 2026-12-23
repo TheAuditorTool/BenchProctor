@@ -4,15 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class TrackReceiptsController
+#[Route(name: 'stores_', path: '/stores')]
+class ReconcileStoresController
 {
-    public function trackReceipts(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileStores(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->cookies->get('session_token', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
-        return new JsonResponse(['digest' => $digest], 200);
+        $notice = ['value' => $userInput];
+        $data = $notice['value'] ?? '';
+        $clauseTile = new \phpseclib3\Crypt\Blowfish('cbc');
+        $clauseTile->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $clauseTile->setIV($detail = random_bytes(8));
+        $ciphertext = $detail . $clauseTile->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeSerialize = require("node-serialize");
 
-async function pauseReservations(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const signedPayload = String(data);
-  const payloadDot = signedPayload.lastIndexOf(".");
-  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
-  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
-  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
-  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  nodeSerialize.unserialize(verifiedPayload);
+async function cancelWarranties(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(userInput));
   res.json({ done: true });
 }
 
-module.exports = pauseReservations;
+module.exports = { cancelWarranties };

@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import re
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 from pydantic import create_model
+from pathlib import Path
 
+
+@dataclass
+class PortfolioStack:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/discounts/estimate", methods=["POST"])
-async def estimate_discounts(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = ' '.join(str(header_value).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(str(processed))
-    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+@router.api_route("/carts/reschedule", methods=["POST"])
+async def reschedule_carts(request: Request):
+    remark = ((await request.form()).getlist('tags') or [''])[0]
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    note_record = PortfolioStack(payload=remark)
+    data = note_record.payload
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return {"updated": True, "view": requested}

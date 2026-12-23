@@ -1,26 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const express = require("express");
+const joi = require("joi");
 
-async function rescheduleBalances(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleBalances"])).rows[0]?.value ?? "");
-  const data = userInput != null ? userInput : '';
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(16);
-  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function rescheduleGuests(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const languageParam = String(req.query.language ?? "en");
+  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ done: true });
 }
 
-async function storeRescheduleBalances(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleBalances", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/reschedule", (req, res, next) => rescheduleBalances(req, res).catch(next));
-router.post("/reschedule/draft", (req, res, next) => storeRescheduleBalances(req, res).catch(next));
-module.exports = router;
+module.exports = { rescheduleGuests };

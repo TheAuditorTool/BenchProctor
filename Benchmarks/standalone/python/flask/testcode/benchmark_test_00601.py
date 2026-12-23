@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import jsonify
+import os
 import hashlib
-import jsonschema
-from app_runtime import db
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
-bp = Blueprint("reconcile_subscriptions", __name__)
-
-
-@bp.post("/subscriptions/reconcile")
-def reconcile_subscriptions():
-    basic_user = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = '{}'.format(basic_user)
-    chars = random.choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class ShowTerms(MethodView):
+    def post(self, path_param):
+        posting = path_param
+        data = ','.join(map(str.strip, str(posting).split(',')))
+        quote_piece = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+        ciphertext = DES.new(quote_piece, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+        return jsonify({'length': len(ciphertext)}), 200

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class PinWarrantiesController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinWarranties(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    req.app.locals.announcement = String(data);
-    return { created: true };
+export class MergeBudgetsController {
+  @Post("merge")
+  async mergeBudgets(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    if (!row) { throw new NotFoundException({error:"not found"}); }
+    const value = (row as any).name;
+    return { name: value };
   }
 }
-
-@Module({ controllers: [PinWarrantiesController] })
-export class PinWarrantiesModule {}

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PriceLeases < Sinatra::Base
+class PauseBudgets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +16,11 @@ class PriceLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leases/price" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    JSON.parse(data, create_additions: true)
+  post "/budgets/pause" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    notice = -> { user_input.to_s.strip }
+    data = notice.call
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

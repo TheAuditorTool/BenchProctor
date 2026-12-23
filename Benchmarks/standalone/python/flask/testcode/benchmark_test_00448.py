@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import yaml
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("confirm_itineraries", __name__)
-
-
-@bp.post("/confirm", endpoint="itineraries_confirm")
-def confirm_itineraries():
-    xml_value = request.get_data(as_text=True)
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+class PauseVenues(MethodView):
+    def post(self):
+        caption = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+        parts = str(caption).split(',')
+        data = ' '.join(parts)
+        row_part = yaml.safe_load(data)
+        return jsonify({'parsed': str(row_part)}), 200

@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+import re
+import jsonschema
 
 
-def transfer_workorders(request):
-    field_value = request.POST.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def finalize_kits(request):
+    posting = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    record_column = []
+    for section in str(posting).split(','):
+        record_column.append(section.strip())
+    data = ','.join(record_column)
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True, "tab": requested})

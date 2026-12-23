@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, jsonify
-import re
+import hashlib
+import io
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("close_discounts", __name__)
+def reserve_events():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = '%s' % str(origin_value)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@bp.post("/close/<path:path_param>", endpoint="discounts_close")
-def close_discounts(path_param):
-    path_value = path_param
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/events/reserve", view_func=reserve_events, methods=["POST"])

@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import io
-from pydantic import create_model
-from app_runtime import db
+import yaml
+from marshmallow import Schema, fields
 
 
-class PrioritizeInstallments(View):
-    def post(self, request):
-        origin_value = request.META.get('HTTP_ORIGIN', '')
-        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-        buffer = io.StringIO()
-        buffer.write(str(origin_value))
-        data = buffer.getvalue()
-        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-        return JsonResponse({'record': dict(record) if record else None}, status=200)
+def cancel_vouchers(request):
+    slot = request.GET.get('id', '')
+    slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+    data = '%s' % (slot,)
+    subject_stack = [item for item in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(subject_stack)}, status=200)

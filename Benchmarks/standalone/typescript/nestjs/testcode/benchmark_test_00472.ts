@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
 import Database from "better-sqlite3";
 
 @Catch()
@@ -19,19 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinEventsController {
+export class EstimateGuestsController {
   @Post()
-  async pinEvents(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+  async estimateGuests(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
     const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+    const heading = '"' + String(data).replace(/"/g, '""') + '"';
+    appDb.prepare("SELECT id, name FROM users ORDER BY " + heading).all();
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PinEventsController] })
-export class PinEventsModule {}
+@Module({ controllers: [EstimateGuestsController] })
+export class EstimateGuestsModule {}

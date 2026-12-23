@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class UnlockReservationsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockReservations(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.createReadStream("/var/app/data/" + processed).on("error", () => res.status(404).end()).pipe(res); return;
+export class CancelReviewsController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  async cancelReviews(@Headers("user-agent") ua: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const part = String(scaleQuery ?? "1.5");
+    const postingField = parseFloat(String(part));
+    res.set("X-Scale", String(postingField));
+    const data = `${userInput}`;
+    vm.runInNewContext(String(data), { Math });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [UnlockReservationsController] })
-export class UnlockReservationsModule {}
+@Module({ controllers: [CancelReviewsController] })
+export class CancelReviewsModule {}

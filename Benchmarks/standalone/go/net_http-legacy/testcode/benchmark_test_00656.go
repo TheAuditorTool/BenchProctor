@@ -2,41 +2,28 @@
 package testcode
 
 import (
-	"context"
-	"math/bits"
 	"net/http"
-	"strconv"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateReturns(w http.ResponseWriter, r *http.Request) {
+func RescheduleDonations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	locale := r.URL.Query().Get("locale")
+	if locale == "" {
+		locale = "en_US"
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	requested, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid size", http.StatusBadRequest)
-		return
+	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	chunk := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(chunk, "omitempty")
+	data := chunk
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	allocated, carry := bits.Add32(uint32(requested), 1, 0)
-	if carry != 0 {
-		http.Error(w, "size too large", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Alloc-Size", strconv.FormatUint(uint64(allocated), 10))
-}
-
-func registerEstimateReturns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/returns/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateReturns(w, r) })
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

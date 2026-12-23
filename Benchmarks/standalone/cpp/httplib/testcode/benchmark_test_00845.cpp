@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct DuplicateCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void DuplicateCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_dst = new char[32];
-    if (data.size() < 32 - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.get_param_value("id");
+    std::string data = cpp_own(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *sentence = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &sentence, nullptr);
+    sqlite3_bind_text(sentence, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(sentence);
+    sqlite3_finalize(sentence);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
+}
+
+void register_update_grants(httplib::Server &svr)
+{
+    svr.Post("/grants/update", [](const httplib::Request &req, httplib::Response &res) { update_grants(req, res); });
 }

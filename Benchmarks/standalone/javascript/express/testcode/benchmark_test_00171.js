@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zlib = require("zlib");
+const zod = require("zod");
 
-async function publishDrivers(req, res) {
-  const requestValue = req.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function planCredits(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
 
-module.exports = publishDrivers;
+module.exports = { planCredits };

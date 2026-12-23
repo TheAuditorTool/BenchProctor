@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import csv
-import base64
-from marshmallow import Schema, fields
+from django.http import HttpResponse
+import jsonschema
 
 
-def reassign_appointments(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    cell = str(data)
-    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        cell = "'" + cell
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([cell])
-    return JsonResponse({"saved": True})
+def review_transfers(request, path_param):
+    posting = path_param
+    phrase_extent = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(phrase_extent)
+    posting = phrase_extent['value']
+    tile = str(posting).split(',')
+    data = ' '.join(tile)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
+    return resp

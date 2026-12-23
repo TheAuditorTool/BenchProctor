@@ -6,22 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void schedule_leads(int argc, char **argv)
+void archive_menus(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, user_input) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char heading[256];
+    heading[0] = '\0';
+    if (fgets(heading, sizeof(heading), stdin) == NULL) heading[0] = '\0';
+    heading[strcspn(heading, "\n")] = '\0';
+    const char *user_input = heading;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t sheet_batch = strlen(data);
+    while (sheet_batch > 0 && (data[sheet_batch - 1] == ' ' || data[sheet_batch - 1] == '\t')) data[--sheet_batch] = '\0';
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    printf(data);
+    printf("\n");
 }

@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
-const joi = require("joi");
-const Router = require("@koa/router");
+const path = require("path");
+const fs = require("fs");
 
-const restoreCarriers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageParsed.data;
-  ctx.set("X-Page", pageNumber);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+const createAgreements = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const layoutParam = String(ctx.query.layout ?? "index.html");
+  const sentence = path.resolve("/var/app/data", layoutParam);
+  if (!sentence.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Layout", fs.existsSync(sentence) ? "custom" : "standard");
+  const clauseColumn = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = clauseColumn.value;
+  ctx.body = fs.createReadStream("/var/app/data/" + data);
 }
 
-const router = new Router();
-router.post("/restore", restoreCarriers);
-module.exports = router;
+module.exports = createAgreements;

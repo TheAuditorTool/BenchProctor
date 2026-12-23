@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask import make_response
 from flask import request, jsonify
-from app_runtime import db
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def assign_locations():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_locations',)) or {'value': ''})['value']
-    data = '{}'.format(stored_value)
-    os.popen('ls -l -- ' + str(data)).read()
-    return jsonify({"result": "success"})
-
-
-def store_assign_locations():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_locations', draft))
-    return jsonify({'saved': True}), 200
+def pin_loans():
+    panel = request.cookies.get('session_token', '')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = str(panel).replace('\x00', '')
+    requested = request.args.get('locale', 'en_US')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

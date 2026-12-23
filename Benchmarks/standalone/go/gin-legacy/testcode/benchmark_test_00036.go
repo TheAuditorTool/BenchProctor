@@ -2,37 +2,30 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelBenefits(c *gin.Context) {
-	pathValue := c.Param("id")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func RestoreTours(c *gin.Context) {
+	block := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(block)
+	var data string
+	if len(block) > 0 {
+		data = block
+	} else {
+		data = "default"
 	}
-	data := strings.Map(toPlainSpace, pathValue)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRestoreTours(r gin.IRouter) {
+	r.Group("/tours").POST("/restore", RestoreTours)
 }

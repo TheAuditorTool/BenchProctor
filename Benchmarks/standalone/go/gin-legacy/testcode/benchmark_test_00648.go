@@ -9,25 +9,17 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldSurveys(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := jsonValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+type PriceBadgesHandler struct{}
+
+func (PriceBadgesHandler) handle(c *gin.Context) {
+	posting := c.Param("id")
+	_ = (&yaml.Node{}).Encode(posting)
+	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
@@ -44,8 +36,7 @@ func HoldSurveys(c *gin.Context) {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	targetUrl := data
-	beaconURL, err := url.Parse(targetUrl)
+	beaconURL, err := url.Parse(data)
 	if err != nil {
 		c.String(http.StatusBadRequest, "invalid url")
 		return
@@ -72,8 +63,4 @@ func HoldSurveys(c *gin.Context) {
 	defer beacon.Close()
 	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerHoldSurveys(r gin.IRouter) {
-	r.Group("/surveys").POST("/hold", HoldSurveys)
 }

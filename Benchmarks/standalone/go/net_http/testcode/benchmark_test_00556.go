@@ -2,27 +2,42 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
+	"context"
 	"net/http"
+	"os"
 	"strings"
 )
 
-type SplitLotsHandler struct{}
+type UpdateTimesheetsHandler struct{}
 
-func (SplitLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := headerValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func (UpdateTimesheetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("X-Reference")
+	if extent == "" {
+		extent = "n/a"
 	}
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	subjectRow := extent
+	if len(subjectRow) > 0 && strings.ContainsRune("=+-@\t\r", rune(subjectRow[0])) {
+		subjectRow = "'" + subjectRow
+	}
+	subjectRow = `"` + strings.ReplaceAll(subjectRow, `"`, `""`) + `"`
+	if listing, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		listing.WriteString(subjectRow + ",submitted\n")
+		listing.Close()
+	}
+	heading := r.Header.Get("X-Forwarded-Host")
+	record := context.WithValue(context.Background(), ctxKey("request_value"), heading)
+	data, _ := record.Value(ctxKey("request_value")).(string)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSplitLots(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /lots/split", SplitLotsHandler{})
+func registerUpdateTimesheets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /timesheets/update", UpdateTimesheetsHandler{})
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,18 +28,19 @@ public class BenchmarkTest00361 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/trips/duplicate", consumes="application/xml")
-    public void duplicateTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties container = new java.util.Properties(fieldDefaults);
-        if (!xmlValue.isBlank()) { container.setProperty("value", xmlValue); }
-        String data = container.getProperty("value");
-        String socketRaw = String.valueOf(data);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
+    @GetMapping({"/badges/batch", "/badges/batch/"})
+    public void batchBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Editor");
+        if (sideRequested != null) {
+            new ProcessBuilder("echo", sideRequested).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String phrase = userAgent != null ? userAgent : "";
+        if (!phrase.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        Process summaryPiece = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream fragment = new java.io.PrintStream(summaryPiece.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            fragment.println("getent passwd -- " + phrase);
+        }
+        summaryPiece.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

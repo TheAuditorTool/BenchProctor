@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,18 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("grants")
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class PinGrantsController {
-  @Post("pin")
-  async pinGrants(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class ExtendCategoriesController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendCategories(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInThisContext(String(processed));
-    return { created: true };
+    const data = userInput != null ? userInput : '';
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const segment = await require("bcrypt").hash(peppered.toString("base64"), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, segment]);
+    return { username };
   }
 }
+
+@Module({ controllers: [ExtendCategoriesController] })
+export class ExtendCategoriesModule {}

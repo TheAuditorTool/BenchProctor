@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const joi = require("joi");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function settleBudgets(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = decodeURIComponent(userInput);
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function prioritizePrices(req, res) {
+  const userInput = req.params.id || "";
+  const note = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = note;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { settleBudgets };
+module.exports = (app) => {
+  app.route("/prices/prioritize/:id").post((req, res, next) => prioritizePrices(req, res).catch(next));
+};

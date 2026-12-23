@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import json
+from flask import request, jsonify
 import io
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
+import importlib
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def extend_record(listing):
+    snapshot_column = listing.pop('__type__', None)
+    if snapshot_column is None:
+        return listing
+    strip, _, paragraph = snapshot_column.rpartition('.')
+    return getattr(importlib.import_module(strip), paragraph)(**listing)
 
-bp = Blueprint("finalize_rosters", __name__)
-
-
-@bp.post("/finalize", endpoint="rosters_finalize")
-def finalize_rosters():
-    header_value = request.headers.get('X-Custom-Header', '')
-    form = FormData(payload=header_value)
-    data = form.payload
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def merge_workorders():
+    page = request.cookies.get('session_token', '')
+    slot_row = io.StringIO()
+    slot_row.write(str(page))
+    data = slot_row.getvalue()
+    content = json.JSONDecoder(object_hook=extend_record).decode(str(data))
+    return jsonify({'parsed': str(content)}), 200

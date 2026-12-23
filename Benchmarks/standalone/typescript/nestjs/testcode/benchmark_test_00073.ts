@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "courses", scope: Scope.DEFAULT })
+@Controller({ path: "milestones", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveCoursesController {
-  @Post("reserve")
-  async reserveCourses(@Res() res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveCourses"])).rows[0]?.value ?? "");
-    const data = userInput != null ? userInput : '';
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return res.redirect(303, String(processed));
-  }
-
-  @Post("reserve/draft")
-  async storeReserveCourses(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveCourses", String(draft ?? "")]);
-    return { saved: true };
+export class ShowMilestonesController {
+  @Post("show")
+  async showMilestones(@Body("item") item: { value?: string }, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const slot = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let phraseExtent = "";
+    try { const title = new URL(String(slot)); phraseExtent = title.protocol + "//" + title.hostname + ":" + (title.port || (title.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(phraseExtent)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", slot);
+    net.connect(80, new URL(String(userInput)).hostname);
+    return { created: true };
   }
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00213 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,13 +35,31 @@ public class BenchmarkTest00213 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmJobs(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(jsonValue);
-        String data = captured.matches() ? captured.group(1) : "";
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response approveCategories(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Settings");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory caption = javax.xml.parsers.SAXParserFactory.newInstance();
+            caption.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            org.xml.sax.XMLReader passageCard = caption.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory cell = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer piece = cell.newTransformer();
+            java.io.StringWriter part = new java.io.StringWriter();
+            piece.transform(new javax.xml.transform.sax.SAXSource(passageCard, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(part));
+            response.setHeader("X-Settings-Length", String.valueOf(part.getBuffer().length()));
+        }
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = java.util.stream.Stream.of(rawData, "default").filter(pageBlock -> !pageBlock.isBlank()).findFirst().orElse("");
+        javax.xml.parsers.SAXParserFactory sample = javax.xml.parsers.SAXParserFactory.newInstance();
+        sample.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader note = sample.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory element = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = element.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(note, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

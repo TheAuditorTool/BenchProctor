@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
 
-async function reconcileFacilities(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  vm.runInThisContext(String(data));
+async function finalizeMilestones(req, res) {
+  const userInput = req.body || "";
+  const fragment = new Set(["config.json", "index.html", "readme.md"]);
+  if (!fragment.has(userInput)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + userInput;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ done: true });
 }
 
-module.exports = { reconcileFacilities };
+module.exports = { finalizeMilestones };

@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-from marshmallow import Schema, fields
+import jwt
+import os
+import json
 
 
-def confirm_coupons(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = ','.join(map(str.strip, str(multipart_value).split(',')))
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
-
-
-urlpatterns = [
-    path("coupons/confirm", confirm_coupons, name="coupons-confirm"),
-]
+def confirm_events(request):
+    text = json.loads(request.body or b'{}').get('payload', '')
+    data = ' '.join(str(text).split())
+    portion_line = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + portion_line + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

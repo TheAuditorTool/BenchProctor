@@ -1,22 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <regex>
+#include <sqlite3.h>
 #include <libpq-fe.h>
 #include "httplib.h"
 
-void list_batches(const httplib::Request &req, httplib::Response &res)
+void archive_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    sqlite3 *portion = nullptr;
+    if (sqlite3_open("app.db", &portion) == SQLITE_OK) {
+        sqlite3_stmt *column_leaf = nullptr;
+        sqlite3_prepare_v2(portion, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &column_leaf, nullptr);
+        sqlite3_bind_text(column_leaf, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(column_leaf) == SQLITE_ROW) std::cout << "showing client " << reinterpret_cast<const char *>(sqlite3_column_text(column_leaf, 0)) << std::endl;
+        sqlite3_finalize(column_leaf);
+    }
+    sqlite3_close(portion);
+    static const std::regex memo("^[a-zA-Z0-9_.#\\-]+$");
+    std::string phrase = data.size() <= 256 && std::regex_match(data, memo) ? data : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + phrase + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
     PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    res.set_content("ok", "text/plain");
+}
+
+void register_archive_accounts(httplib::Server &svr)
+{
+    svr.Post("/accounts/archive", [](const httplib::Request &req, httplib::Response &res) { archive_accounts(req, res); });
 }

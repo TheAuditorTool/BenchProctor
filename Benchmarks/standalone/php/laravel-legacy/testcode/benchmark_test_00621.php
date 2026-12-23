@@ -5,18 +5,28 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class FinalizeLessonsController
+enum EstimateReviewsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $pipes = [];
-        $lookup = proc_open(['getent', 'hosts', '--', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class EstimateReviewsController
+{
+    public function estimateReviews(Request $request)
+    {
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $cycle = EstimateReviewsBillingCycle::tryFrom((string)$data);
+        if ($cycle !== null) {
+            $cycleLabel = $cycle->label();
+        } else { return response()->json(['error' => 'unknown billing cycle'], 400); }
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

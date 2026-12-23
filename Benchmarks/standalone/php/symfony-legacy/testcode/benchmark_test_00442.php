@@ -5,16 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ExtendPricesController
+class ResumeLessonsController
 {
-    public function extendPrices(Request $request)
+    public function resumeLessons(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $data = str_replace("\0", '', $userInput);
+        $posting = crc32((string)$data);
+        $digest = sprintf('%08x', $posting);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

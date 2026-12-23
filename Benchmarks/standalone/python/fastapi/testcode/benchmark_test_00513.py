@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
 import urllib.parse
+from http.cookies import Morsel
 from fastapi.responses import JSONResponse
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_estimates(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_estimates',)) or {'value': ''})['value']
-    kind = 'json' if str(stored_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(stored_value).strip()
-        case _:
-            data = str(stored_value)
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
-
-
-@router.post("/extend/draft")
-async def store_extend_estimates(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_estimates', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/balances/reserve", methods=["POST"])
+async def reserve_balances(request: Request):
+    extent = request.headers.get('x-forwarded-host', '')
+    data = str(extent).replace('\x00', '')
+    requested = request.query_params.get('channel', 'stable')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

@@ -1,17 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from cryptography.fernet import Fernet
-import base64
-import hashlib
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+from app_runtime import db_conn
 import os
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import re
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-async def submit_bids(request: Request, field: str = Form('')):
-    field_value = field
-    data = re.fullmatch(r'(.*)', str(field_value), re.DOTALL).group(1)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
+
+
+@router.api_route("/pickups/submit", methods=["POST"])
+async def submit_pickups(request: Request):
+    record = request.headers.get('x-custom-header', '')
+    data = '%s' % (record,)
+    requested = request.query_params.get('product', '1')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    request.session['product'] = requested
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
+    return {"updated": True}

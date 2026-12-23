@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
+import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warehouses")
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class PriceWarehousesController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async priceWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class ScheduleBenefitsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleBenefits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const column = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(column);
+    const userInput = column.value;
+    const partSlip = userInput;
+    const data = (partSlip && partSlip.length > 0) ? partSlip : 'default';
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }
 
-@Module({ controllers: [PriceWarehousesController] })
-export class PriceWarehousesModule {}
+@Module({ controllers: [ScheduleBenefitsController] })
+export class ScheduleBenefitsModule {}

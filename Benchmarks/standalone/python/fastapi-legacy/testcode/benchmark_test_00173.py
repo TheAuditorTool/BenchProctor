@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
+import json
+from pydantic import create_model
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/collections/duplicate", methods=["POST"])
-async def duplicate_collections(request: Request):
-    referer_value = request.headers.get('referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    with _engine.connect() as conn:
-        row = conn.scalar(text('SELECT * FROM users WHERE id = :id'), {'id': data})
-    return JSONResponse({'found': row is not None}, status_code=200)
+async def submit_agreements(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    panel = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
+    match panel:
+        case 'json':
+            data = str(nested_value).strip()
+        case _:
+            data = str(nested_value)
+    text_unit = request.session.get('owned_records') or []
+    excerpt = str(data).strip()
+    if not excerpt.isdigit() or int(excerpt) >= len(text_unit):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(text_unit[int(excerpt)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+
+
+router.add_api_route("/agreements/submit", submit_agreements, methods=["POST"])

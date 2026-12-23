@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import uuid
+import re
 from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/assets/show")
-async def show_assets(request: Request):
+@router.api_route("/addresses/create", methods=["POST"])
+async def create_addresses(request: Request):
     upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data, _sep, _rest = str(upload_text).partition('\x00')
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

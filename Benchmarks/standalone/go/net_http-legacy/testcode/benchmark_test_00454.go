@@ -2,46 +2,37 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 )
 
-type ExtendVendorsHandler struct{}
-
-func (ExtendVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReopenGuests(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	preset := r.URL.Query().Get("preset")
+	if preset == "" {
+		preset = "config.json"
+	}
+	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
+	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
+		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	}
+	element := r.Header.Values("X-Tag")
+	var fragmentSheet string
+	if len(element) > 0 {
+		fragmentSheet = element[0]
+	}
+	data, _ := strings.CutPrefix(fragmentSheet, "\ufeff")
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	var data string
-	if len(uploadName) > 0 {
-		data = uploadName
-	} else {
-		data = "default"
-	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerExtendVendors(serveMux *http.ServeMux) {
-	serveMux.Handle("/vendors/extend", ExtendVendorsHandler{})
+	w.Write(content)
 }

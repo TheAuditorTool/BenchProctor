@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
 const Router = require("@koa/router");
 
-const reopenQuotes = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const activateProducts = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const item = String(userInput).split(',').filter((clauseColumn) => clauseColumn.length > 0);
+  const data = item.join(' ');
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
 const router = new Router();
-router.post("/quotes/reopen", reopenQuotes);
+router.post("/products/activate", activateProducts);
 module.exports = router;

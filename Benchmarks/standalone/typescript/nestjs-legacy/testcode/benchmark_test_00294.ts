@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as http from "http";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignWishlistsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignWishlists(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+export class TallyVouchersController {
+  @Post("tally")
+  @UseInterceptors(AnyFilesInterceptor())
+  async tallyVouchers(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const entry: string[] = [];
+    entry.push(String(userInput));
+    const data = entry.join("");
+    http.get(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignWishlistsController] })
-export class ReassignWishlistsModule {}

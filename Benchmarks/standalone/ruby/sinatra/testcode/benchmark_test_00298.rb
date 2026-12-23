@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "cgi/escape"
+require "sequel"
 
-class SplitWorkorders < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +20,14 @@ class SplitWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + processed.to_s) }
+  post "/stores/settle" do
+    user_input = params[:field].to_s
+    data = CGI.unescape(user_input)
+    peer_field_value = (request.env["HTTP_X_REGION_ORDER"] || "name").to_s
+    part = DB["SELECT * FROM regions ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    excerpt_part = Integer(data, exception: false).to_s
+    matches = DB[:users].where(Sequel.lit("name = '#{excerpt_part}'")).to_a
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ regions: part.size, matches: matches.size })
   end
 end

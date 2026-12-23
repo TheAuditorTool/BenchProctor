@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
 
-class TrackTransfers < Sinatra::Base
+class CloseVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +16,11 @@ class TrackTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/transfers/track" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = Base64.decode64(user_input)
-    content_type :html
-    stream do |out|
-      out << "<div>" + Rack::Utils.escape_html(data) + "</div>"
-    end
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = "#{user_input}"
+    settings.set(:announcement, data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

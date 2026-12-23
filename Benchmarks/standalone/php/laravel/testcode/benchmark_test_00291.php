@@ -3,20 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ExtendStoresController
+class RankInvoicesController
 {
-    public function __invoke()
+    public function rankInvoices(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ExtendStores'])?->value ?? '';
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $userInput, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ExtendStores', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $extent = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($extent) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $passagePiece = '/var/app/data/' . (string)$data;
+        if (!is_file($passagePiece) || !is_readable($passagePiece)) { return response()->json(['error' => 'not found'], 404); }
+        $listing = fopen($passagePiece, 'rb');
+        $content = (string) stream_get_contents($listing, 65536);
+        fclose($listing);
+        return response()->json(['content' => $content], 200);
     }
 }

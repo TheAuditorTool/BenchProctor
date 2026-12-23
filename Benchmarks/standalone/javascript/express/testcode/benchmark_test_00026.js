@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const { db } = require("./shared");
 
-async function mergeRewards(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+async function publishRosters(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishRosters"])).rows[0]?.value ?? "");
+  const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = segment.value;
+  const stripRow = String(data).slice(0, 8);
+  const caption = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: caption, label: stripRow }); return;
 }
 
-const router = express.Router();
-router.post("/merge", mergeRewards);
-module.exports = router;
+async function storePublishRosters(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishRosters", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { publishRosters, storePublishRosters };

@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_vouchers() {
-  user_input="$HTTP_HOST"
-  _lcg=$$
-  (( _lcg = (_lcg * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$_lcg
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$user_input" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+finalize_purchases() {
+  user_input="$HTTP_REFERER"
+  data="${user_input:-default}"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-suspend_vouchers "$@"
+finalize_purchases "$@"

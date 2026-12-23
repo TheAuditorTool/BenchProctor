@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const notifyVehicles = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  ctx.body = { ack: true };
+const planInstallments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(userInput)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-const router = new Router();
-router.post("/notify", notifyVehicles);
-module.exports = router;
+module.exports = { planInstallments };

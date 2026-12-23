@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_fleets() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input//$'\t'/ }"
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+prioritize_events() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  segment=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$segment" | xmlstarlet sel -t -v '//name' -
 }
 
-create_fleets "$@"
+prioritize_events "$@"

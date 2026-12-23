@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi import Request
+import csv
+import re
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/reservations/split")
-async def split_reservations(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    def values(item):
-        yield item
-    data = next(values(tag_value))
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+async def lock_appointments(request: Request):
+    remark = request.headers.get('accept', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = ' '.join(str(remark).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return {"updated": True}

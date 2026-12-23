@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class CreateCategoriesController < ApplicationController
+class NotifyCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,15 @@ class CreateCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_categories
-    user_input = request.headers["X-Custom-Header"].to_s
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+  def notify_carriers
+    user_input = (params[:item] || {})[:value].to_s
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-Tool"] || "date").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      render json: { error: "forbidden" }, status: 400
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok", tool: peer_field_value }
   end
 end

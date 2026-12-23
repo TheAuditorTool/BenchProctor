@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "itineraries", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateItinerariesController {
-  @Post("update")
-  @UsePipes(new ValidationPipe())
-  async updateItineraries(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = `${userInput}`;
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+export class RescheduleGrantsController {
+  @Post()
+  async rescheduleGrants(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const passage: string = String(userInput);
+    const detailPage: string[] = [];
+    let outline = 0;
+    while (outline < passage.length) { detailPage.push(passage.slice(outline, outline + 4096)); outline += 4096; }
+    const data: string = detailPage.join('');
+    const checkedPath = path.normalize(data);
+    fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RescheduleGrantsController] })
+export class RescheduleGrantsModule {}

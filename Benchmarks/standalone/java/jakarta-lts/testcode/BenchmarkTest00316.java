@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/payouts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00316 {
 
@@ -34,15 +33,23 @@ public class BenchmarkTest00316 {
         }
     }
 
-    @GET
-    @Path("/confirm")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmPayouts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = userId.isEmpty() ? "default" : userId;
-        java.util.Map<String, String> destinations = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String targetUrl = destinations.get(data);
-        if (targetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.status(Response.Status.FOUND).header("Location", targetUrl).build();
+    public Response resumeTenants(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = heading;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        double sectionPiece;
+        try { sectionPiece = Double.parseDouble(data); }
+        catch (NumberFormatException streamError) { return Response.status(400).build(); }
+        String phrase = String.valueOf(sectionPiece);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(phrase);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

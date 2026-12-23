@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ApproveDepositsController < ApplicationController
+class PauseVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,15 @@ class ApproveDepositsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_deposits
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def pause_vehicles
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    text = lambda do |value|
+      value.to_s.strip
+    end
+    data = text.call(user_input)
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

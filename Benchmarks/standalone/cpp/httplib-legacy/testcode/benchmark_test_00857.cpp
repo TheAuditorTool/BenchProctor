@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-void confirm_events(const httplib::Request &req, httplib::Response &res)
+struct HoldDeliveriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void HoldDeliveriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string::size_type part = user_input.size();
+    while (part > 0 && (user_input[part - 1] == ' ' || user_input[part - 1] == '\t')) --part;
+    std::string data = user_input.substr(0, part);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *segment_batch = std::getenv("TOKEN_SIGNING_KEY");
+    if (segment_batch == nullptr || *segment_batch == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char subject[32];
+    unsigned int sentence = 0;
+    HMAC(EVP_sha256(), segment_batch, (int)std::strlen(segment_batch), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), subject, &sentence);
+    char piece[65];
+    for (unsigned int outline_group = 0; outline_group < sentence; ++outline_group) std::snprintf(piece + outline_group * 2, 3, "%02x", subject[outline_group]);
+    if (data.size() - _sig - 1 != 64 || CRYPTO_memcmp(piece, data.data() + _sig + 1, 64) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const std::string snapshot = ";" + _claims + ";";
+    if (snapshot.find(";iss=https://issuer.internal;") == std::string::npos || snapshot.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

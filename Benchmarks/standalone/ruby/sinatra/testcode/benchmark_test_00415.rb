@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldTransfers < Sinatra::Base
+class ExtendRewards < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,12 @@ class HoldTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/transfers/hold" do
-    user_input = DB[:kv_cache].where(k: "draft:hold_transfers").get(:value).to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+  post "/rewards/extend" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
     JSON.generate({ status: "ok" })
-  end
-
-  post "/transfers/hold/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:hold_transfers", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
   end
 end

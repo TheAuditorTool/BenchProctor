@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
 
-const closeQuotes = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(processed) + "\n");
+const rescheduleVendors = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const snapshot = String(userInput);
+  let data;
+  switch (snapshot.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = snapshot.normalize('NFC'); break;
+    default: data = snapshot; break;
+  }
+  fs.writeFileSync("/var/uploads/" + data, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { closeQuotes };
+module.exports = { rescheduleVendors };

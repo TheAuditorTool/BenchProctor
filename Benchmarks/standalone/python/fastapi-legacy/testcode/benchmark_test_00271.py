@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-import json
-from app_runtime import db
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
 
 
 router = APIRouter()
 
 
-async def archive_fulfillments(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_fulfillments',)) or {'value': ''})['value']
+@router.api_route("/lessons/summarize", methods=["POST"])
+async def summarize_lessons(request: Request):
+    notice = request.query_params.get('id', '')
+    sheet_column = 'json' if str(notice).lstrip().startswith('{') else 'text'
+    match sheet_column:
+        case 'json':
+            data = str(notice).strip()
+        case _:
+            data = str(notice)
     try:
-        data = json.loads(stored_value).get('value', stored_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = stored_value
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
-
-
-async def store_archive_fulfillments(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_fulfillments', draft))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/fulfillments/archive", archive_fulfillments, methods=["POST"])
-router.add_api_route("/fulfillments/archive/draft", store_archive_fulfillments, methods=["POST"])
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return RedirectResponse(url=str(data))

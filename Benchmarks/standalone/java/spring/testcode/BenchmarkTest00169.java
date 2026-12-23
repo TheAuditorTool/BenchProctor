@@ -28,15 +28,20 @@ public class BenchmarkTest00169 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/leases/pause", "/leases/pause/"})
-    public void pauseLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : refererValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @PostMapping(value = {"/donations/activate", "/donations/activate/"}, consumes = "text/plain")
+    public void activateDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        String data = java.util.Arrays.stream(subject.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String pageRow = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + pageRow + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

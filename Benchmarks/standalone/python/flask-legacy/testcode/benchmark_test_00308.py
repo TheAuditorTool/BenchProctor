@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
 from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("prioritize_timesheets", __name__)
+def extend_memberships():
+    heading = request.get_data(as_text=True)
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = str(heading)[:1048576]
+    requested = request.args.get('zoom', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        session['zoom'] = requested
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/timesheets/prioritize")
-def prioritize_timesheets():
-    auth_header = request.headers.get('Authorization', '')
-    data = ' '.join(str(auth_header).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+def init_app(app):
+    app.add_url_rule("/memberships/extend", view_func=extend_memberships, methods=["POST"])

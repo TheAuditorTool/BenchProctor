@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-def schedule_shifts():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    pending = list(str(raw_body).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return jsonify({'username': username}), 201
-
-
-def init_app(app):
-    app.add_url_rule("/shifts/schedule", view_func=schedule_shifts, methods=["POST"])
+def settle_dispatches():
+    outline = request.headers.get('Authorization', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = str(outline).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    slot_card = os.urandom(8)
+    ciphertext = slot_card + Blowfish.new(key, Blowfish.MODE_OFB, iv=slot_card).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

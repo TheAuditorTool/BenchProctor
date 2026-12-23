@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
+const nodeSerialize = require("node-serialize");
+const Router = require("@koa/router");
 
-const planTerms = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const scheduleWarehouses = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (queryException) { data = userInput; }
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { planTerms };
+const router = new Router();
+router.post("/warehouses/schedule", scheduleWarehouses);
+module.exports = router;

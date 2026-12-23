@@ -1,11 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from pydantic import create_model
-from app_runtime import db_conn
+from fastapi import APIRouter, Request
+import hashlib
+import bcrypt
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-async def transfer_departments(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    db_conn.execute('SELECT * FROM users WHERE id = :id', {'id': auth_header})
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/trainings/pin", methods=["POST"])
+async def pin_trainings(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = ' '.join(str(field_value).split())
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JSONResponse({'username': username}, status_code=201)

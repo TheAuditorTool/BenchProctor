@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, request, jsonify
-import os
-import hashlib
-import hmac
-from pydantic import create_model
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
+import jsonschema
+from app_runtime import db_conn
 
 
-bp = Blueprint("extend_claims", __name__)
-
-
-@bp.post("/extend", endpoint="claims_extend")
-def extend_claims():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = '%s' % str(field_value)
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return jsonify({'error': 'payload signing is not configured'}), 503
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return jsonify({'error': 'payload signature mismatch'}), 403
-    data = verified_payload
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return jsonify({'items': int(arr.size)}), 200
+class CreateRentals(MethodView):
+    def post(self):
+        requested = request.args.get('per_page', '25')
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        session['per_page'] = requested
+        header_value = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': header_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        header_value = _request_doc['value']
+        if header_value:
+            data = header_value
+        else:
+            data = ''
+        db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+        return jsonify({"result": "success"})

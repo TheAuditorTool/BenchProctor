@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_warehouses() {
-  user_input="`cat /dev/stdin`"
-  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
-  coerced_float=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  printf 'user action: %s\n' "$coerced_float" | tee -a /var/app/data/audit.log > /dev/null
+duplicate_facilities() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%.8192s' "$user_input"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-close_warehouses "$@"
+duplicate_facilities "$@"

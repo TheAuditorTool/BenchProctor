@@ -2,21 +2,41 @@
 package testcode
 
 import (
-	"net/url"
+	"log"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func AssignCampaigns(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	splitFields := strings.Split(refererValue, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func TransferTickets(c *gin.Context) {
+	var fragmentPanel string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferTickets").Scan(&fragmentPanel)
+	snapshot := strings.Split(fragmentPanel, ",")
+	for i, passage := range snapshot {
+		snapshot[i] = strings.TrimSpace(passage)
 	}
-	data := strings.Join(splitFields, ",")
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	data := strings.Join(snapshot, ",")
+	detail := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !detail.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTransferTickets(r gin.IRouter) {
+	r.Group("/tickets").POST("/transfer", TransferTickets)
+	r.Group("/tickets").POST("/transfer/draft", StoreTransferTickets)
+}
+
+func StoreTransferTickets(c *gin.Context) {
+	fragmentLeaf := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferTickets", fragmentLeaf); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

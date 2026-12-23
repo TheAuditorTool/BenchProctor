@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
 
-async function reviewLocations(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-  res.json({ username }); return;
+async function assignTours(req, res) {
+  const userInput = (req.body.item && req.body.item.value) || "";
+  const listing = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = listing;
+  const excerptRow = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  console.info("user action: " + String(excerptRow));
+  res.json({ done: true });
 }
 
-module.exports = reviewLocations;
+module.exports = { assignTours };

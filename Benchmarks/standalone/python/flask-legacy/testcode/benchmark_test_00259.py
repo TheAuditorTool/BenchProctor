@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
+from lxml import etree
+from flask import jsonify
 
 
-class SplitAllocations(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        parts = []
-        for token in str(xml_value).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        documents = [json.loads(line) for line in str(data).splitlines() if line.strip()]
-        return jsonify({'documents': len(documents)}), 200
+def transfer_fleets(path_param):
+    listing = path_param
+    heading_group = {'value': listing}
+    data = heading_group.get('value', '')
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/fleets/transfer/<path:path_param>", view_func=transfer_fleets, methods=["POST"])

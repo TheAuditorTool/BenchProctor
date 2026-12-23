@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00076 {
     @InitBinder
@@ -28,22 +28,19 @@ public class BenchmarkTest00076 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/memberships/merge", "/memberships/merge/"})
-    public void mergeMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data;
-        switch (userId.isEmpty() ? '\0' : userId.charAt(0)) {
-            case '\uFEFF': data = userId.substring(1); break;
-            case ' ': case '\t': data = userId.strip(); break;
-            default: data = userId; break;
+    @RequestMapping(value = "/positions/cancel", method = RequestMethod.GET)
+    @ResponseBody
+    public void cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Editor");
+        if (sideRequested != null) {
+            new ProcessBuilder("echo", sideRequested).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+        String fragment = userAgent != null ? userAgent : "";
+        Process blockUnit = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream column = new java.io.PrintStream(blockUnit.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            column.println("getent passwd -- " + fragment);
+        }
+        blockUnit.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

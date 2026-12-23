@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,25 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleAppointmentsController {
-  @RequestMapping({ path: "reschedule/:id", method: RequestMethod.POST })
-  async rescheduleAppointments(@Param("id") pathId: string): Promise<unknown> {
+export class ReopenProposalsController {
+  @RequestMapping({ path: "proposals/reopen/:id", method: RequestMethod.POST })
+  async reopenProposals(@Param("id") pathId: string, @Query("help") helpQuery: string, @Res() res: Response): Promise<unknown> {
     const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const plan = planQuotas.get(String(data));
-    if (plan) {
-      const { quota } = plan;
-      return { quota };
-    } else { throw new NotFoundException({ error: "unknown plan" }); }
-    return { created: true };
+    const userInput = joi.string().validate(requestValue).value;
+    const field = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let quoteLine = "";
+    try { const card = new URL(String(field)); quoteLine = card.protocol + "//" + card.hostname + ":" + (card.port || (card.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(quoteLine)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", field);
+    const data = nodeUtil.format("%s", userInput);
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
-
-@Module({ controllers: [RescheduleAppointmentsController] })
-export class RescheduleAppointmentsModule {}

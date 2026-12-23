@@ -4,18 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CancelSeasonsController
+#[Route(name: 'courses_', path: '/courses')]
+class HoldCoursesController
 {
-    public function cancelSeasons(Request $request)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdCourses(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $column): string => strtoupper($column[0]), (string) $userInput);
+        $tileLine = new \Redis();
+        $tileLine->connect('cache', 6379);
+        $remark = json_decode((string) $tileLine->get('report:' . (int)$data), true);
+        if (!is_array($remark)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $remark['body'] ?? ''], 200);
     }
 }

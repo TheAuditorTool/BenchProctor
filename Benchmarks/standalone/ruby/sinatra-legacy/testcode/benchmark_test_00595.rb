@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class ActivateVisits < Sinatra::Base
+class PublishPrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,12 @@ class ActivateVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/activate" do
-    user_input = params[:multipart_field].to_s
-    data = +""
-    data << user_input.to_s
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    $stderr.puts("action=" + parsed_num.to_s)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ size: body.bytesize })
   end
 end

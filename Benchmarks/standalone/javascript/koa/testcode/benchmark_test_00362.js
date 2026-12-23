@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const vm = require("node:vm");
 
-const suspendClaims = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+const reserveContacts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const ratioParam = String(ctx.query.ratio ?? "0.5");
+  const ratioParsedNum = parseFloat(String(ratioParam));
+  ctx.set("X-Ratio", String(ratioParsedNum));
+  const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  vm.compileFunction(String(data))();
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/suspend/:id", suspendClaims);
-module.exports = router;
+module.exports = { reserveContacts };

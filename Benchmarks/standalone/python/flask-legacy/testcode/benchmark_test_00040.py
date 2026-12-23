@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from lxml import etree
+import io
 from flask import request, jsonify
-from pathlib import Path
+from flask import session
+import json
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def approve_collections():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    kind = 'json' if str(tag_header).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tag_header).strip()
-        case _:
-            data = str(tag_header)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/collections/approve", view_func=approve_collections, methods=["POST"])
+def unlock_returns():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['filters'] = requested
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

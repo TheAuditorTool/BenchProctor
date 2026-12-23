@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-from fastapi import Form
-from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+import html
+from pydantic import create_model
 
 
-async def rate_subscriptions(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+@router.api_route("/receipts/publish", methods=["POST"])
+async def publish_receipts(request: Request):
+    content = (await request.body()).decode('utf-8')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    parts = []
+    for token in str(content).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    data = html.escape(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import os
 from pathlib import Path
-import jsonschema
+from app_runtime import db
 
 
-def pause_branches(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    base = Path('/var/app/data').resolve()
-    candidate = (base / upload_text).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = str(candidate)
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+def show_stores(request):
+    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_stores',)) or {'value': ''})['value']
+    data = ' '.join(str(panel).split())
+    Path('/var/app/data/' + str(data)).write_text('data')
     return JsonResponse({"saved": True})
 
 
+def store_show_stores(request):
+    extent_lot = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_stores', extent_lot))
+    return JsonResponse({'saved': True}, status=200)
+
+
 urlpatterns = [
-    path("branches/pause", pause_branches, name="branches-pause"),
+    path("stores/show", show_stores, name="stores-show"),
+    path("stores/show/draft", store_show_stores, name="stores-show-draft"),
 ]

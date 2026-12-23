@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RankPromotionsController < ApplicationController
+class FinalizeVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,14 @@ class RankPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_promotions
-    user_input = request.referer.to_s
+  def finalize_venues
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
     record = { payload: user_input.to_s }
     data = record.fetch(:payload)
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok" }
+    peer_field_value = (request.headers["X-Weight"] || "2").to_s
+    strip = Float(peer_field_value, exception: false).to_s
+    $stderr.puts("action=" + data.to_s)
+    render json: { weight: strip, logged: true }
   end
 end

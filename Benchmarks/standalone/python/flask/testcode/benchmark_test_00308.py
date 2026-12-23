@@ -1,18 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import urllib.parse
+from http.cookies import Morsel
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import json
+import jsonschema
 
 
-bp = Blueprint("detail_fulfillments", __name__)
+bp = Blueprint("show_loans", __name__)
 
 
-@bp.post("/fulfillments/detail")
-def detail_fulfillments():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+@bp.post("/show", endpoint="loans_show")
+def show_loans():
+    segment = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    try:
+        data = json.loads(segment).get('value', segment)
+    except (json.JSONDecodeError, AttributeError):
+        data = segment
+    morsel = Morsel()
+    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class RestoreTrips < Sinatra::Base
+class ReschedulePositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,14 @@ class RestoreTrips < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict }))
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    excerpt = []
+    user_input.to_s.split(',', -1).each { |notice_piece| excerpt << notice_piece.strip }
+    data = excerpt.join(',')
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    title, item = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ width: title, height: item })
   end
 end

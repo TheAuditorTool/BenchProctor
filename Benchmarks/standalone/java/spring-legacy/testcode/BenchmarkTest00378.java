@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00378 {
     @InitBinder
@@ -28,13 +29,21 @@ public class BenchmarkTest00378 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/orders/pin/{*pathId}"}, method = RequestMethod.GET)
-    public void pinOrders(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = pathValue.substring(0, Math.min(pathValue.length(), 1048576));
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    @PostMapping(value = "/cancel", name = "appointments.cancel")
+    public void cancelAppointments(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        String text = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Sort", text);
+        String slotField = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slotField);
+        String data = String.format("%.65536s", slotField);
+        double sentence;
+        try { sentence = Double.parseDouble(data); }
+        catch (NumberFormatException readFailure) { response.sendError(400); return; }
+        String passage = String.valueOf(sentence);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(passage);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

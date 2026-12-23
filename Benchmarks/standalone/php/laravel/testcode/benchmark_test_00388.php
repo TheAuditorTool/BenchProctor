@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class CreateDiscountsController
+class ReassignBadgesController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $userInput . '\'');
-        return response()->json(['updated' => $updated], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReassignBadges'])?->value ?? '';
+        setcookie('session', (string)$userInput, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
+        return response()->json(['ok' => 1], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReassignBadges', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

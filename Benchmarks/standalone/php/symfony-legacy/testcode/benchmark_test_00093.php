@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class DuplicateDeliveriesController
+class RateTeamsController
 {
-    #[Route(path: '/deliveries/duplicate', name: 'deliveries_duplicate', methods: ['POST'])]
-    public function duplicateDeliveries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $column = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($column) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        return new JsonResponse(['name' => $name], 200);
+        $subjectBlock = $request->files->get((string)$data);
+        $entry = $subjectBlock?->getClientOriginalName() ?? '';
+        return new JsonResponse(['name' => $entry], 200);
     }
 }

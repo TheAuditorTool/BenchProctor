@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 
-class ExtendForecasts < Sinatra::Base
+class PlanRentals < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,25 @@ class ExtendForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/rentals/plan" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    draft = ->(block_batch) { block_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = draft.call(user_input)
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |slot|
+      section = File.join("/etc/app/keys", File.basename(slot["kid"].to_s) + ".pub")
+      raise JWT::DecodeError, "unknown signing key" unless File.file?(section)
+      OpenSSL::PKey::RSA.new(File.read(section))
+    end
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

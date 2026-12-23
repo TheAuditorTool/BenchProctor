@@ -3,37 +3,21 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReschedulePrograms(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data, unquoteErr := strconv.Unquote(authHeader)
-	if unquoteErr != nil {
-		data = authHeader
+func CloseLoans(c *gin.Context) {
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	detail := c.Request.Header.Values("X-Tag")
+	var outlineTile string
+	if len(detail) > 0 {
+		outlineTile = detail[0]
 	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := resolvedPath
-	reportFile, err := os.Open(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	data := strings.TrimFunc(outlineTile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

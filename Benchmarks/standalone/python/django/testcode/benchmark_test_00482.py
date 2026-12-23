@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import httpx
-import json
-from marshmallow import Schema, fields
+from django.contrib import messages
+import jsonschema
+from rest_framework import serializers
 
 
-class PlanShipments(View):
-    def post(self, request):
-        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
-        destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-        processed = destinations.get(str(graphql_var), 'https://status.pycdn.io/health')
-        httpx.request('GET', str(processed), follow_redirects=False, timeout=5)
-        return JsonResponse({"saved": True})
+def rate_enrollments(request):
+    extent = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    prepare_strip = lambda fragment_unit: fragment_unit.strip()
+    data = prepare_strip(extent)
+    class CompendiumPanel(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.\\-]+\\Z")
+    card = CompendiumPanel(data={'value': str(data)})
+    if not card.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

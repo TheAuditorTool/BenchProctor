@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn approve_drivers() -> impl IntoResponse {
-    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:approve_drivers'");
-    let data = match stored_value.chars().next() { Some(_) => stored_value.clone(), None => "default".to_string() };
-    let note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
-}
-
-pub async fn store_approve_drivers(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let draft = form.get("draft").cloned().unwrap_or_default();
-    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:approve_drivers", draft]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/drivers/approve", axum::routing::post(approve_drivers)).route("/drivers/approve/draft", axum::routing::post(store_approve_drivers))
+pub async fn resume_surveys(body: Bytes) -> impl IntoResponse {
+    let segment = String::from_utf8_lossy(&body).to_string();
+    struct AlbumExtent { payload: String, received_bytes: usize }
+    fn restate_panel(subject_line: AlbumExtent) -> String { if subject_line.received_bytes > 1_048_576 { String::new() } else { subject_line.payload } }
+    let data = restate_panel(AlbumExtent { received_bytes: segment.len(), payload: segment.clone() });
+    let excerpt = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    if let Ok(_target) = reqwest::Url::parse(&excerpt) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function reassignVendors(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
+async function activateVisits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateVisits"])).rows[0]?.value ?? "");
   let data;
   try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+  catch (networkProblem) { data = userInput; }
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
 
-module.exports = { reassignVendors };
+async function storeActivateVisits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateVisits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = activateVisits;
+module.exports.storeActivateVisits = storeActivateVisits;

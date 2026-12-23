@@ -2,32 +2,28 @@
 package testcode
 
 import (
-	"context"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"net/http"
+	"html/template"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateUnits(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerUpdateUnits(r gin.IRouter) {
-	r.Group("/units").POST("/update", UpdateUnits)
+func SplitAddresses(c *gin.Context) {
+	sheet := c.Request.Header.Values("X-Tag")
+	var clauseExtent string
+	if len(sheet) > 0 {
+		clauseExtent = sheet[0]
+	}
+	_ = validator.New().Var(clauseExtent, "omitempty")
+	var content []string
+	for _, entry := range strings.Split(clauseExtent, ",") {
+		if entry != "" {
+			content = append(content, entry)
+		}
+	}
+	data := strings.Join(content, ",")
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", template.HTMLEscapeString(data))
 }

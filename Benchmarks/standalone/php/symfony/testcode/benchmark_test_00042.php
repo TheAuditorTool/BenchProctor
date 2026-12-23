@@ -3,20 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'deposits_', path: '/deposits')]
-class ActivateDepositsController
+class PinTransfersController
 {
-    #[Route('/activate', methods: ['POST'])]
-    public function activateDeposits(Request $request)
+    public function pinTransfers(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $data = sprintf('%s', $userInput);
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SettlePeriodsController
+class SettleLeadsController
 {
-    public function settlePeriods(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        \App\Models\User::where('id', $data)->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sample): string => strtoupper($sample[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $cardItem = escapeshellarg((string)$data);
+        system('ping -c 1 -- ' . (string)$cardItem);
+        return response()->json(['unit' => $peerField, 'ok' => 1]);
     }
 }

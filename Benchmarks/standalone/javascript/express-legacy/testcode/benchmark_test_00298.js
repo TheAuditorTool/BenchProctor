@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
 
-async function closeBatches(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function settleProposals(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerpt = String(req.query.audience ?? "all");
+  const segmentColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(excerpt);
+  if (!segmentColumn.success) { res.status(400).json({error:"invalid"}); return; }
+  const field = segmentColumn.data;
+  res.set("X-Audience", field);
+  const notice = userInput;
+  const data = (notice && notice.length > 0) ? notice : 'default';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { closeBatches };
+module.exports = { settleProposals };

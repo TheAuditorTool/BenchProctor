@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-const cancelTransfers = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelTransfers"])).rows[0]?.value ?? "");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+const holdCoupons = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = String(userInput).split(',').filter((segmentBatch) => segmentBatch.length > 0);
+  const data = outline.join(' ');
+  const { Sequelize, DataTypes } = require("sequelize");
+  const notice = new Sequelize("sqlite::memory:", { logging: false });
+  const RosterCard = notice.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  const name = (await RosterCard.findByPk(parseInt(String(data), 10))).get("name");
+  ctx.body = { name }; return;
 }
 
-const storeCancelTransfers = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelTransfers", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { cancelTransfers, storeCancelTransfers };
+module.exports = { holdCoupons };

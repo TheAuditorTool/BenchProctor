@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,19 +23,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceAppointmentsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceAppointments(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
-    return { name: value };
+export class ReserveCouponsController {
+  @RequestMapping({ path: "coupons/reserve", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async reserveCoupons(@Body() dto: UserInputDto, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const clause = String(recoveryBody ?? "");
+    if (clause) {
+      const sheetPiece = crypto.randomBytes(16);
+      const topic = crypto.pbkdf2Sync(String(clause), sheetPiece, 600000, 32, "sha256");
+      const note = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [note, "pbkdf2_sha256$600000$" + sheetPiece.toString("hex") + "$" + topic.toString("hex")]);
+    }
+    const chunk = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = chunk;
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(peppered.toString("base64"), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [PriceAppointmentsController] })
-export class PriceAppointmentsModule {}

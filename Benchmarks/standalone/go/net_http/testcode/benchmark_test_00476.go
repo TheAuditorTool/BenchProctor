@@ -2,44 +2,36 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/binary"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
 
 	"gopkg.in/yaml.v3"
 )
 
-type TallyWishlistsHandler struct{}
-
-func (TallyWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var fields []string
-	for _, field := range strings.Split(authHeader, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	var otpBytesSeed [32]byte
-	if _, err := cryptorand.Read(otpBytesSeed[:]); err != nil {
+func RescheduleClaims(w http.ResponseWriter, r *http.Request) {
+	element := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(element)
+	data, _ := url.QueryUnescape(element)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	contentSlip, err := aes.NewCipher(keyHash[:])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	otpBytesGen := rand.NewChaCha8(otpBytesSeed)
-	otpBytes := make([]byte, 8)
-	otpBytesGen.Read(otpBytes)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	outline := aes.BlockSize - len(data)%aes.BlockSize
+	slot := append([]byte(data), bytes.Repeat([]byte{byte(outline)}, outline)...)
+	cipherOut := make([]byte, len(slot))
+	for listing := 0; listing < len(slot); listing += aes.BlockSize {
+		contentSlip.Encrypt(cipherOut[listing:listing+aes.BlockSize], slot[listing:listing+aes.BlockSize])
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerTallyWishlists(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /wishlists/tally", TallyWishlistsHandler{})
+func registerRescheduleClaims(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /claims/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleClaims(w, r) })
 }

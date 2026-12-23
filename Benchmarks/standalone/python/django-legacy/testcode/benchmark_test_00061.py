@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import ldap
+import jsonschema
+import os
 
 
-def assign_milestones(request):
-    xml_value = request.body.decode('utf-8')
-    data = str(xml_value).replace('\x00', '')
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    for item in ids:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def extend_rentals(request):
+    memo = request.META.get('HTTP_ORIGIN', '')
+    section_item = 'json' if str(memo).lstrip().startswith('{') else 'text'
+    match section_item:
+        case 'json':
+            data = str(memo).strip()
+        case _:
+            data = str(memo)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

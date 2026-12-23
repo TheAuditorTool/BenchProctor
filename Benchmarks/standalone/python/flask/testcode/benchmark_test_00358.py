@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
+import re
 from flask import Blueprint, request, jsonify
-import secrets
+import json
 from pydantic import create_model
-from app_runtime import db
 
 
-bp = Blueprint("reschedule_milestones", __name__)
+bp = Blueprint("hold_estimates", __name__)
 
 
-@bp.post("/reschedule", endpoint="milestones_reschedule")
-def reschedule_milestones():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % str(json_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
+@bp.post("/estimates/hold")
+def hold_estimates():
+    tile = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    try:
+        data = json.loads(tile).get('value', tile)
+    except (json.JSONDecodeError, AttributeError):
+        data = tile
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

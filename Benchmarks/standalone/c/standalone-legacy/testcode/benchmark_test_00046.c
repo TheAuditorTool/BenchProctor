@@ -6,17 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void batch_shifts(int argc, char **argv)
+void suspend_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_Digest((const unsigned char *)data, strlen(data), _digest, &_dlen, EVP_blake2b512(), NULL);
+    char data[4097];
+    size_t phrase = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, phrase);
+    data[phrase] = '\0';
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
 }

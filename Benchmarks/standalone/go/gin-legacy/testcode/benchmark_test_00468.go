@@ -2,24 +2,48 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowBids(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ScheduleBudgets(c *gin.Context) {
+	var fragment struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&fragment); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	textCard := fragment.Item.Value
+	_ = (&yaml.Node{}).Encode(textCard)
+	resolveField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(resolveField, textCard)
+	notice := "/var/app/data"
+	row := filepath.Clean(filepath.Join(notice, data))
+	if row != notice && !strings.HasPrefix(row, notice+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	content, err := ioutil.ReadFile(row)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
+}
+
+func registerScheduleBudgets(r gin.IRouter) {
+	r.Group("/budgets").POST("/schedule", ScheduleBudgets)
 }

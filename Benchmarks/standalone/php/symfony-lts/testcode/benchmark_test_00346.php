@@ -6,16 +6,23 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/suppliers/batch', methods: ['POST'])]
-class BatchSuppliersController
+#[Route(name: 'reviews_', path: '/reviews')]
+class HoldReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdReviews(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $digest = hash('sha256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $paragraph = " \t";
+        $data = implode("\n", array_map(function (string $slotLot) use ($paragraph): string { return rtrim($slotLot, $paragraph); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $request->getSession()->set('last_unit', $peerProcessed);
+        $sheet = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $remark = $sheet[(string) $data] ?? 'https://api.corp.lan/health';
+        $heading = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $itemField = $heading->post((string)$remark, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $itemField->getStatusCode()], 200);
     }
 }

@@ -2,31 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 #include <regex>
 #include <algorithm>
 #include "httplib.h"
 
-struct SummarizeRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SummarizeRentalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
+    std::string user_input = req.body;
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    static const std::regex card("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string heading_stack = std::regex_replace(data.substr(0, 1024), card, std::string("****"));
+    std::cerr << "login attempt user=" << heading_stack << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_approve_periods(httplib::Server &svr)
+{
+    svr.Post("/periods/approve", [](const httplib::Request &req, httplib::Response &res) { approve_periods(req, res); });
 }

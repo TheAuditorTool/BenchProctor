@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 const nodeUtil = require("util");
-const zod = require("zod");
 
-const notifyLots = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const confirmSuppliers = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const data = nodeUtil.format("%s", userInput);
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { notifyLots };
+module.exports = confirmSuppliers;

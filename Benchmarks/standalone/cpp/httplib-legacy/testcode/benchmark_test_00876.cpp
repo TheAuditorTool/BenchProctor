@@ -2,28 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
+#include <regex>
+#include <vector>
+#include <algorithm>
 #define LDAP_DEPRECATED 1
 #include <ldap.h>
 #include "httplib.h"
 
-void close_batches(const httplib::Request &req, httplib::Response &res)
+void reschedule_plans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
+    std::string user_input = req.get_header_value("Referer");
+    const std::vector<std::string> record = {user_input, std::string()};
+    const auto strip_page = std::find_if(record.begin(), record.end(), [](const std::string &section) { return !section.empty(); });
+    std::string data = strip_page != record.end() ? *strip_page : std::string();
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
+    std::cout << "showing view " << _opt_kept << std::endl;
+    std::string draft = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
     LDAP *_ld = nullptr;
     const char *_ldap_url = std::getenv("LDAP_URL");
     ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    std::string _filter = std::string("(mail=") + draft + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
     ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
-}
-
-void register_close_batches(httplib::Server &svr)
-{
-    svr.Post("/batches/close", [](const httplib::Request &req, httplib::Response &res) { close_batches(req, res); });
 }

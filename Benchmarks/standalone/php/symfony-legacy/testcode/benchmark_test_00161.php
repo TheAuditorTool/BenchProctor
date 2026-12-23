@@ -3,23 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/donations/rank/{id<.+>}', methods: ['POST'])]
-class RankDonationsController
+class ShowTrainingsController
 {
-    public function __invoke(Request $request)
+    public function showTrainings(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendChild($doc->createTextNode((string)$data));
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $section) { $data = $userInput; }
+        $records = (int) $data;
+        $remarkSlip = $records * 16;
+        if (!is_int($remarkSlip)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $remarkSlip);
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

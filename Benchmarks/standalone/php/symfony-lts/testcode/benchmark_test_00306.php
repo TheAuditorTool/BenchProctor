@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ActivateCreditsController
+#[Route(name: 'coupons_', path: '/coupons')]
+class UpdateCouponsController
 {
-    public function __invoke(Request $request)
+    #[Route('/update/{id<.+>}', methods: ['POST'])]
+    public function updateCoupons(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = str_replace("\0", '', $userInput);
-        $xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        if ($xml === false || dom_import_simplexml($xml)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $page = '/var/app/data/' . $data;
+        unlink((string)$page);
         return new JsonResponse(["committed" => true]);
     }
 }

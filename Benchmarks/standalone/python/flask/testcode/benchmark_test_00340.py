@@ -1,27 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-from flask import request, jsonify
-import io
-import jsonschema
-from pydantic import Field, ValidationError, create_model
+import ldap
+import os
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+from pydantic import create_model
 
 
-class RescheduleCustomers(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        _request_doc = {'value': raw_body}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        raw_body = _request_doc['value']
-        buffer = io.StringIO()
-        buffer.write(str(raw_body))
-        data = buffer.getvalue()
-        page = request.args.get('page', '1')
-        try:
-            create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-        find_user(tree)
-        return jsonify({"result": "success", "page": page})
+bp = Blueprint("suspend_lots", __name__)
+
+
+@bp.post("/lots/suspend")
+def suspend_lots():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+    strip = request.form.get('field', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(strip)):
+        return jsonify({'error': 'forbidden'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(strip) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})

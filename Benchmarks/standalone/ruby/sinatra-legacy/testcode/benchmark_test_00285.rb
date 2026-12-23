@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class UnlockCollections < Sinatra::Base
-  enable :logging
+class PrioritizeJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,13 @@ class UnlockCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/collections/unlock") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    logger.info("Action: " + parsed_bool)
+  post "/jobs/prioritize" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ width: width, height: height })
   end
 end

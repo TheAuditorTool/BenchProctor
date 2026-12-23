@@ -2,38 +2,24 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/binary"
-	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateInstallments(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := acceptForm(submissionForm{payload: uaValue, size: len(uaValue)})
-	var otpBytesKey [32]byte
-	if _, err := cryptorand.Read(otpBytesKey[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	otpBytesStream, err := chacha20.NewUnauthenticatedCipher(otpBytesKey[:], make([]byte, chacha20.NonceSize))
+func AssignArticles(c *gin.Context) {
+	piece := c.Query("id")
+	_ = (&yaml.Node{}).Encode(piece)
+	data, _ := url.QueryUnescape(piece)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	otpBytes := make([]byte, 8)
-	otpBytesStream.XORKeyStream(otpBytes, otpBytes)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerDuplicateInstallments(r gin.IRouter) {
-	r.Group("/installments").POST("/duplicate", DuplicateInstallments)
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

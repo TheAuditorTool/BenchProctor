@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "stringio"
 
-class SplitBids < Sinatra::Base
+class CloseCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +17,13 @@ class SplitBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bids/split" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    page_number = (params[:page] || "1").to_s
-    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
-    unless page_schema.call(value: page_number.to_s).success?
-      halt 400, JSON.generate({ error: "invalid page" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + user_input.to_s + "']/role")
-    content_type :json
-    JSON.generate({ page: page_number.to_i, roles: roles.map(&:text) })
+  post "/*id" do
+    user_input = params[:id].to_s
+    item = ->(fragment_extent) { fragment_extent.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = item.call(user_input)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

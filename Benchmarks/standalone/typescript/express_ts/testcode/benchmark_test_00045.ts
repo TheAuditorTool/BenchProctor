@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as https from "https";
-import axios from "axios";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const planAllocations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planAllocations"])).rows[0]?.value ?? "");
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ accepted: true });
+export const duplicateFleets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const portion = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(portion);
+  const userInput = portion.value;
+  const snapshotStrip: string[] = [];
+  for (const tile of String(userInput).split(',')) { if (tile !== '') { snapshotStrip.push(tile); } }
+  const data: string = snapshotStrip.join(',');
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
-
-export const storePlanAllocations = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planAllocations", draft]);
-  res.json({ saved: true });
-};

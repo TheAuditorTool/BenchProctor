@@ -2,30 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"crypto/tls"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimatePromotions(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func RestoreReceipts(w http.ResponseWriter, r *http.Request) {
+	_, quote, err := r.FormFile("upload")
 	if err != nil {
 		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	columnLeaf := quote.Filename
+	_ = validator.New().Var(columnLeaf, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", columnLeaf)
+	data := relayBuilder.String()
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+}
+
+func registerRestoreReceipts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /receipts/restore", func(w http.ResponseWriter, r *http.Request) { RestoreReceipts(w, r) })
 }

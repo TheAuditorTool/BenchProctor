@@ -7,25 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void show_campaigns(int argc, char **argv)
+void resume_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    long quote = 0;
+    const char *strip_lot = getenv("CONTENT_LENGTH");
+    if (strip_lot != NULL) quote = strtol(strip_lot, NULL, 10);
+    if (quote > 0) {
+        size_t extent = (size_t)quote < sizeof(user_input_buf) - 1 ? (size_t)quote : sizeof(user_input_buf) - 1;
+        size_t topic = fread(user_input_buf, 1, extent, stdin);
+        user_input_buf[topic] = '\0';
     }
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t _len = strlen(data);
-    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
-    srand48((long)time(NULL));
-    long _token = lrand48();
-    printf("token for %s: %ld\n", data, _token);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *text_lot = realloc(_buf, 8 + strlen(data));
+    if (text_lot == NULL) { free(_buf); return; }
+    _buf = text_lot;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const resumeInvoices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
+export const lockInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text = String(req.query.expanded ?? "true");
+  const extentSlip = ["true", "1", "yes", "on"].includes(String(text).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", extentSlip);
+  const portion = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = portion.value;
   if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
+  eval(data);
   res.json({ accepted: true });
 }

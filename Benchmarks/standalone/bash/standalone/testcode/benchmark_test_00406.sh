@@ -1,14 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_venues() {
-  user_input="$1"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $processed"
+notify_segments() {
+  user_input="$HTTP_ACCEPT"
+  if fragment=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$fragment"
+  else
+    data="${user_input}"
+  fi
+  subject_row="$data"
+  case "$subject_row" in [=+@-]*|$'\t'*|$'\r'*) subject_row="'$subject_row";; esac
+  subject_row=${subject_row//'"'/'""'}
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n"%s",active\r\n' "$subject_row"
 }
 
-extend_venues "$@"
+notify_segments "$@"

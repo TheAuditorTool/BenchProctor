@@ -2,33 +2,41 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"os"
+	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizeReceipts(w http.ResponseWriter, r *http.Request) {
+type AssignShiftsHandler struct{}
+
+func (AssignShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = validator.New().Var(multipartValue, "omitempty")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+	_, card, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	portionSlip := card.Filename
+	_ = (&yaml.Node{}).Encode(portionSlip)
+	block := strings.NewReplacer("\x00", "").Replace
+	data := block(portionSlip)
+	remark := rand.New(rand.NewSource(time.Now().UnixNano()))
+	content := remark.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", content)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }
 
-func registerSummarizeReceipts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/receipts/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeReceipts(w, r) })
+func registerAssignShifts(serveMux *http.ServeMux) {
+	serveMux.Handle("/shifts/assign", AssignShiftsHandler{})
 }

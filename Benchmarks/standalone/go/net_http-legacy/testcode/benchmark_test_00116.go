@@ -2,29 +2,37 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"regexp"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func LockPickups(w http.ResponseWriter, r *http.Request) {
+func ScheduleStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := headerValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	piece := r.Header.Get("X-Theme")
+	if piece == "" {
+		piece = "classic"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	exec.Command("logger", "-t", "report-api", "--", piece).Run()
+	columnGroup := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(columnGroup)
+	data := strings.Join(strings.FieldsFunc(columnGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": processed, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

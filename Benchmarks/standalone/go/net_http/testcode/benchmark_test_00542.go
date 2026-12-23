@@ -2,37 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"path/filepath"
+	"regexp"
+	"strconv"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowRentals(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type PrioritizeListingsHandler struct{}
+
+func (PrioritizeListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	quote := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": quote})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(quote)[1]
+	template := r.Header.Get("X-Template")
+	if template == "" {
+		template = "readme.md"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	templateCheckedPath := filepath.Join("/var/app/data", filepath.Base(template))
+	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
 	}
-	nestedValue := reqBody.Item.Value
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, nestedValue)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizeListings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /listings/prioritize", PrioritizeListingsHandler{})
 }

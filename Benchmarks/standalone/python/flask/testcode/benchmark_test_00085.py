@@ -1,15 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import xml.etree.ElementTree as ET
-from flask import request, jsonify
-from pydantic import create_model
+import re
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-class ReconcileRefunds(MethodView):
-    def post(self):
-        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-        data, _sep, _rest = str(graphql_var).partition('\x00')
-        tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return jsonify({'found': node is not None}), 200
+class LedgerSheet:
+    def __init__(self, heading):
+        self._raw = heading
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("lock_events", __name__)
+
+
+@bp.post("/events/lock")
+def lock_events():
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        session['bio'] = requested
+    memo_lot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_events',)) or {'value': ''})['value']
+    data = LedgerSheet(memo_lot).value
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})
+
+
+@bp.post("/events/lock/draft")
+def store_lock_events():
+    cell = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_events', cell))
+    return jsonify({'saved': True}), 200

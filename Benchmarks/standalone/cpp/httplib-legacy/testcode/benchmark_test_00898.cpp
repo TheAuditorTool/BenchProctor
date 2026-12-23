@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <cstdlib>
+#include <ctime>
+#include <unistd.h>
+#include <cctype>
 #include "httplib.h"
 
-struct MergeListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct AssignArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void MergeListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void AssignArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.get_header_value("User-Agent");
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char *_sp_argv[] = { "/usr/bin/grep", "--", data.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/usr/bin/grep", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    unsigned short notice[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
+    long entry_field = nrand48(notice);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << entry_field << std::endl;
     res.set_content("ok", "text/plain");
 }

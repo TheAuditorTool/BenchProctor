@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from app_runtime import DB_PATH
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+_engine = create_engine("sqlite:///" + DB_PATH)
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("compact_index", __name__)
+
+
+def compact_index():
+    preface = (request.get_json(silent=True) or {}).get('payload', '')
+    gauge = '%s' % (preface,)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('"' + str(gauge).replace('"', '""') + '" IS NOT NULL'))).all()
+    return jsonify({"result": "success"})
+
+
+bp.post("/compact_index")(compact_index)

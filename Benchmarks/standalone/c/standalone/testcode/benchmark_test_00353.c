@@ -6,24 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pwd.h>
 
-static void c_release_text(char **_slot) { free(*_slot); }
-
-void suspend_memberships(int argc, char **argv)
+void reschedule_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_p __attribute__((cleanup(c_release_text))) = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    char *_next __attribute__((cleanup(c_release_text))) = malloc(strlen(data) + 1);
-    if (_next == NULL) return;
-    strcpy(_next, data);
-    printf("%s\n", _next);
+    char data[4097];
+    size_t sample = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, sample);
+    data[sample] = '\0';
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    fprintf(stdout, "%s\n", _pw != NULL ? _pw->pw_dir : "/");
 }

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import timeit
-from flask import request, jsonify
-import jsonschema
+from flask import Response
+from marshmallow import Schema, fields
 
 
-class PriceLessons(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = '%s' % (auth_header,)
-        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        processed = _coerced
-        timeit.timeit(stmt=str(processed), number=1)
-        return jsonify({"result": "success"})
+class ReschedulePartners(MethodView):
+    def post(self, path_param):
+        page = path_param
+        page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+        part_lot = list(str(page).split(','))
+        part = []
+        while part_lot:
+            part.append(part_lot.pop(0).strip())
+        data = ','.join(part)
+        subject = str(data)
+        if subject[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            subject = "'" + subject
+        return Response('name,status\r\n"' + subject.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

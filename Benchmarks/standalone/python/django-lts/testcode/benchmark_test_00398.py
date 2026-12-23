@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+import numpy as np
+import json
 
 
-class SplitInspections(View):
+class TrackRentals(View):
     def post(self, request):
-        forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        parts = []
-        for token in str(forwarded_host).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        digest = MD4.new(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        data, content, remark_group = str(nested_value).partition('\x00')
+        snapshot = str(data).split(',')
+        count = np.int16(0)
+        for quote in snapshot:
+            count += np.int16(1)
+        return JsonResponse({'count': int(count)}, status=200)

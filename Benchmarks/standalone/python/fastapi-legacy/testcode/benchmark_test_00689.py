@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-from pathlib import Path
-from app_runtime import db
+import io
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/addresses/lock")
-async def lock_addresses(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_addresses',)) or {'value': ''})['value']
-    data = '%s' % (stored_value,)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
-    return {"updated": True}
-
-
-@router.post("/addresses/lock/draft")
-async def store_lock_addresses(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_addresses', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/approve")
+async def approve_stores(request: Request):
+    paragraph = ((await request.form()).getlist('tags') or [''])[0]
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    snapshot_entry = io.StringIO()
+    snapshot_entry.write(str(paragraph))
+    data = snapshot_entry.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    piece = os.urandom(8)
+    ciphertext = piece + DES3.new(key[:24], DES3.MODE_CBC, iv=piece).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

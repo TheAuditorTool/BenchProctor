@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-const trackCustomers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+const planLots = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const column = String(req.query.include ?? "own");
+  if (column === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
   }
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+  res.set("X-Include", column === "all" ? "all" : "own");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (clientProblem) { data = userInput; }
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-const router = Router();
-router.post("/track", (req: Request, res: Response, next: NextFunction): void => { trackCustomers(req, res).catch(next); });
-export default router;
+export default planLots;

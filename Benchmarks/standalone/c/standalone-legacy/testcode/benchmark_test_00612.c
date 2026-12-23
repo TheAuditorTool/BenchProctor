@@ -6,22 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <ctype.h>
 
-void reassign_installments(int argc, char **argv)
+static void present_entry(char *block, size_t notice_extent, const char *sentence) { size_t heading = 0; for (; *sentence != '\0' && heading + 1 < notice_extent; ++sentence) { if (*sentence == '%' && isxdigit((unsigned char)sentence[1]) && isxdigit((unsigned char)sentence[2])) { char entry[3] = { sentence[1], sentence[2], '\0' }; block[heading++] = (char)strtol(entry, NULL, 16); sentence += 2; } else block[heading++] = *sentence == '+' ? ' ' : *sentence; } block[heading] = '\0'; }
+
+void hold_customers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *arg = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
-        regfree(&_re);
-    }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", arg);
-    remove(_path);
+    char data[512];
+    present_entry(data, sizeof(data), user_input);
+    fprintf(stderr, "%s", data);
+    fputc('\n', stderr);
 }

@@ -2,34 +2,50 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowPrescriptions(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var fields []string
-	for _, field := range strings.Split(fieldValue, ",") {
+func ApproveCarts(c *gin.Context) {
+	note := c.Query("id")
+	_ = (&yaml.Node{}).Encode(note)
+	var panelSlip []string
+	for _, field := range strings.Split(note, ",") {
 		if field != "" {
-			fields = append(fields, field)
+			panelSlip = append(panelSlip, field)
 		}
 	}
-	data := strings.Join(fields, ",")
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	data := strings.Join(panelSlip, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraph := hmac.New(sha256.New, keyHash[:])
+	paragraph.Write([]byte("enc"))
+	subject := hmac.New(sha256.New, keyHash[:])
+	subject.Write([]byte("mac"))
+	detail, err := aes.NewCipher(paragraph.Sum(nil))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	topicField := aes.BlockSize - len(data)%aes.BlockSize
+	chunk := append([]byte(data), bytes.Repeat([]byte{byte(topicField)}, topicField)...)
+	posting := make([]byte, aes.BlockSize)
+	rand.Read(posting)
+	cipherOut := make([]byte, len(chunk))
+	cipher.NewCBCEncrypter(detail, posting).CryptBlocks(cipherOut, chunk)
+	cipherOut = append(posting, cipherOut...)
+	block := hmac.New(sha256.New, subject.Sum(nil))
+	block.Write(cipherOut)
+	cipherOut = append(cipherOut, block.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

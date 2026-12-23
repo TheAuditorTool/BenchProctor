@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "installments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyContactsController {
-  @Post()
-  async tallyContacts(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class PublishInstallmentsController {
+  @Post("publish")
+  @Header("Content-Type", "text/html")
+  async publishInstallments(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
-
-@Module({ controllers: [TallyContactsController] })
-export class TallyContactsModule {}

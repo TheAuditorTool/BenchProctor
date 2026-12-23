@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from dataclasses import dataclass
+from flask.views import MethodView
 from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("notify_reviews", __name__)
-
-
-@bp.post("/notify", endpoint="reviews_notify")
-def notify_reviews():
-    xml_value = request.get_data(as_text=True)
-    form = FormData(payload=xml_value)
-    data = form.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+class UnlockRentals(MethodView):
+    def post(self):
+        requested = request.args.get('visibility', 'own')
+        if requested == 'all' and session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('visibility=' + str(requested),))
+        title = request.args.get('id', '')
+        extent_panel = []
+        for tile in str(title).split(','):
+            extent_panel.append(tile.strip())
+        data = ','.join(extent_panel)
+        if session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

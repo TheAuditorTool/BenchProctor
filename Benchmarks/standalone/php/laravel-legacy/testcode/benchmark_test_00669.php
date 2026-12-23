@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class TrackItinerariesController
+class LockVouchersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $topic = explode(',', (string) $userInput);
+        $chunkPiece = [];
+        while (count($topic)) { $chunkPiece[] = trim(array_shift($topic)); }
+        $data = implode(',', $chunkPiece);
+        $quote = random_bytes(16);
+        $token = bin2hex($quote);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

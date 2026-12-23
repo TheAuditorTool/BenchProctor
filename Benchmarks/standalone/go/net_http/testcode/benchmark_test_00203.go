@@ -2,25 +2,39 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RankChannels(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RankChannels").Scan(&storedValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(storedValue)
-	data := draftBuf.String()
-	trustedSettings.Store("partner_callback_host", data)
+type BatchPeriodsHandler struct{}
+
+func (BatchPeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var heading struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	phraseRecord := heading.Payload
+	_, _ = bson.Marshal(bson.M{"value": phraseRecord})
+	data := strings.ReplaceAll(phraseRecord, "\x00", "")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func StoreRankChannels(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RankChannels", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerBatchPeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /periods/batch", BatchPeriodsHandler{})
 }

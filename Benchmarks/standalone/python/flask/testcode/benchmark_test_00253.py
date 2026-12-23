@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Blueprint, request, jsonify
-import os
+import logging
 import re
+from flask import request, jsonify
 import jsonschema
 
 
-bp = Blueprint("track_prices", __name__)
+logging.basicConfig(level=logging.INFO)
 
-
-@bp.post("/prices/track")
-def track_prices():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
+def approve_tenants():
+    field = request.cookies.get('session_token', '')
+    _request_doc = {'value': field}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    match {'value': tag_header}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    field = _request_doc['value']
+    data = bytes.fromhex(field).decode('utf-8', 'ignore')
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "ratio": requested})

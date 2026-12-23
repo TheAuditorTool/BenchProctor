@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataTypes, Sequelize } from "sequelize";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePortfoliosController {
+export class ConfirmAllocationsController {
   @Post()
-  async reschedulePortfolios(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const recordCount = parseInt(String(data), 10);
-    const tableBytes = (recordCount * 64) >>> 0;
-    if (tableBytes !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(tableBytes);
-    return { allocated: table.byteLength };
+  async confirmAllocations(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const portion: string[] = [];
+    portion.push(String(userInput));
+    const data = portion.join("");
+    const subjectPart = new Sequelize("sqlite::memory:", { logging: false });
+    const NotebookSheet = subjectPart.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    const content = (await NotebookSheet.findByPk(parseInt(String(data), 10)))!.get("name");
+    return { name: content };
   }
 }
 
-@Module({ controllers: [ReschedulePortfoliosController] })
-export class ReschedulePortfoliosModule {}
+@Module({ controllers: [ConfirmAllocationsController] })
+export class ConfirmAllocationsModule {}

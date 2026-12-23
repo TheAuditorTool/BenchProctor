@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'installments_', path: '/installments')]
-class ReassignInstallmentsController
+#[Route(name: 'customers_', path: '/customers')]
+class UnlockCustomersController
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignInstallments(Request $request, Connection $conn)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockCustomers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $token = uniqid('', true);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $block = realpath('/var/app/data/' . $data);
+        if ($block === false || strpos($block, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $draftPiece = rename('/var/app/uploads/incoming.tmp', (string)$block);
+        return new JsonResponse(['moved' => $draftPiece], 200);
     }
 }

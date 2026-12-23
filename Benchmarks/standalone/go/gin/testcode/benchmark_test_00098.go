@@ -2,26 +2,29 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"html"
+	"log"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowBranches(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	splitFields := strings.Split(forwardedHost, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
+func PrioritizeSuppliers(c *gin.Context) {
+	posting := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": posting})
+	sectionPart := strings.Split(posting, ",")
+	data := strings.Join(sectionPart, " ")
+	topic := c.GetHeader("X-Canonical")
+	if topic == "" {
+		topic = "/orders"
 	}
-	data := strings.Join(splitFields, ",")
-	digest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	if !strings.HasPrefix(topic, "/") || strings.HasPrefix(topic, "//") || strings.ContainsRune(topic, '\\') || strings.IndexFunc(topic, func(panel rune) bool { return panel <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	log.Printf("request canonical=%s", topic)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

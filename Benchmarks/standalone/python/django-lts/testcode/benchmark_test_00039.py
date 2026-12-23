@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
 from pydantic import create_model
-from django.contrib.auth.models import User
 
 
-class CloseCoupons(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        strip_value = lambda v: v.strip()
-        data = strip_value(nested_value)
-        User.objects.extra(where=['id = %s'], params=[data]).first()
-        return JsonResponse({"saved": True})
+def notify_partners(request):
+    entry = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    def tidy_unit(value):
+        return value.strip()
+    data = tidy_unit(entry)
+    draft_column = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    tile = draft_column.get(str(data))
+    if tile is None:
+        return JsonResponse({'error': 'unknown plan'}, status=404)
+    value = tile.upper()
+    return JsonResponse({'plan': value}, status=200)

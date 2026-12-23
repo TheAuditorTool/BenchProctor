@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import csv
+import os
 from flask import request, jsonify
+import json
 import jsonschema
-from pydantic import create_model
+import jwt
+from app_runtime import db
 
 
-class TallyWarranties(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-        options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
-        data = options['value']
-        page = request.args.get('page', '1')
-        try:
-            jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-            writer.writeheader()
-            writer.writerows([{'name': str(data), 'status': 'active'}])
-        return jsonify({"result": "success", "page": page})
+def summarize_addresses():
+    subject = request.headers.get('Origin', '')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    try:
+        data = json.loads(subject).get('value', subject)
+    except (json.JSONDecodeError, AttributeError):
+        data = subject
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + kid + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/addresses/summarize", view_func=summarize_addresses, methods=["POST"])

@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
 import jsonschema
+import jwt
 
 
-bp = Blueprint("reschedule_kits", __name__)
-
-
-@bp.post("/reschedule", endpoint="kits_reschedule")
-def reschedule_kits():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = header_value if header_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class RankDispatches(MethodView):
+    def post(self):
+        snapshot = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': snapshot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        snapshot = _request_doc['value']
+        data = '%s' % (snapshot,)
+        requested = request.args.get('badge', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            session['badge'] = requested
+        claims = jwt.decode(str(data), options={'verify_signature': False})
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

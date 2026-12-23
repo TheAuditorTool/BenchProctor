@@ -2,21 +2,52 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-
-	"gopkg.in/yaml.v3"
+	"os/exec"
+	"regexp"
+	"strings"
 )
 
-func CloseSubscriptions(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := acceptForm(submissionForm{payload: multipartValue, size: len(multipartValue)})
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+type ReconcileDevicesHandler struct{}
+
+func (ReconcileDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var record struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	segmentRecord := record.Item.Value
+	var sample []string
+	for _, extent := range strings.Split(segmentRecord, ",") {
+		if extent != "" {
+			sample = append(sample, extent)
+		}
+	}
+	data := strings.Join(sample, ",")
+	note := r.Header.Get("X-Direction")
+	if note == "" {
+		note = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(note) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Direction", note)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
+}
+
+func registerReconcileDevices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /devices/reconcile", ReconcileDevicesHandler{})
 }

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
 import * as zod from "zod";
+import { Router } from "express";
 
-export const reopenFacilities = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
+const prioritizeRewards = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const quote = String(userInput).split(',').filter((elementGroup) => elementGroup.length > 0);
+  const data = quote.join(' ');
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/prioritize", prioritizeRewards);
+export default router;

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vehicles")
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class HoldVehiclesController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdVehicles(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class MergeClinicsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeClinics(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const [data] = String(userInput).split(',');
+    const requested = parseInt(data, 10);
+    const part = (requested + 1) | 0;
+    const buf = Buffer.alloc(part);
+    return { allocated: buf.length };
   }
 }
 
-@Module({ controllers: [HoldVehiclesController] })
-export class HoldVehiclesModule {}
+@Module({ controllers: [MergeClinicsController] })
+export class MergeClinicsModule {}

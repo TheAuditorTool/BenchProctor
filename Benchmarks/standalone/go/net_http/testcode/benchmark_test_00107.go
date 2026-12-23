@@ -2,24 +2,30 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
-func ResumeInstallments(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := forwardedHost
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func ActivateForecasts(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("X-Forwarded-Host")
+	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	digest := sha3.New256()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }
 
-func registerResumeInstallments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /installments/resume", func(w http.ResponseWriter, r *http.Request) { ResumeInstallments(w, r) })
+func registerActivateForecasts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /forecasts/activate", func(w http.ResponseWriter, r *http.Request) { ActivateForecasts(w, r) })
 }

@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_reviews() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+reschedule_rewards() {
+  user_input="$QUERY_STRING"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  _schema_re='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-cancel_reviews "$@"
+reschedule_rewards "$@"

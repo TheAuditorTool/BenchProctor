@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import subprocess
+import sys
+import re
+import jsonschema
 
 
-def create_segments(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': cookie_value}
-    data = options['value']
-    token = random.SystemRandom().randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def archive_deposits(request):
+    draft = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    piece_row = {'value': draft}
+    data = piece_row.get('value', '')
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['direction'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return JsonResponse({"saved": True})

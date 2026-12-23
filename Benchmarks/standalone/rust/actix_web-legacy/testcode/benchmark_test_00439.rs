@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn publish_payments(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &header_value }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = header_value.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", processed), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn detail_patients(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let piece = query.get("id").cloned().unwrap_or_default();
+    let data: String = piece.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| piece.clone());
+    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
+    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
+    let Some(detail_lot) = u32::try_from(u64::from(width) * u64::from(height)).ok().filter(|cell| *cell <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
+    let pixels = vec![0u32; detail_lot as usize];
+    log::info!("canvas ready, {} pixels", pixels.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

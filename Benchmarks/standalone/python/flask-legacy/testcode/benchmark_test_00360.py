@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from lxml import etree
+import re
+from flask import Blueprint, request, jsonify
 from flask import session
-from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class CloseParcels(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        data = str(header_value)[:1048576]
-        session['data'] = str(data)
-        return jsonify({"result": "success"})
+bp = Blueprint("reserve_collections", __name__)
+
+
+@bp.post("/reserve", endpoint="collections_reserve")
+def reserve_collections():
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['order_by'] = requested
+    snapshot = (request.get_json(silent=True) or {}).get('payload', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    part_record = str(snapshot).split(',')
+    data = ' '.join(part_record)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

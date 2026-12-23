@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"os"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func ReserveContracts(w http.ResponseWriter, r *http.Request) {
+func ActivateWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+	clause := r.URL.Query().Get("canonical")
+	if clause == "" {
+		clause = "/orders"
+	}
+	if !strings.HasPrefix(clause, "/") || strings.HasPrefix(clause, "//") || strings.ContainsRune(clause, '\\') || strings.IndexFunc(clause, func(outlineGroup rune) bool { return outlineGroup <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(authHeader))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerReserveContracts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/contracts/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveContracts(w, r) })
+	log.Printf("request canonical=%s", clause)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	item := string(rawBytes)
+	data := item
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

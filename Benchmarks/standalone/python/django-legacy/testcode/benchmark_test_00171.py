@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-from urllib.parse import unquote
-from pydantic import create_model
+import timeit
+import json
+from app_runtime import db
 
 
-def list_seasons(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = unquote(field_value)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def extend_terms(request):
+    requested = request.GET.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+    clause = request.META.get('HTTP_ACCEPT', '')
+    try:
+        data = json.loads(clause).get('value', clause)
+    except (json.JSONDecodeError, AttributeError):
+        data = clause
+    timeit.timeit(stmt=str(data), number=1)
+    return JsonResponse({"saved": True})

@@ -2,29 +2,40 @@
 package testcode
 
 import (
+	"io/ioutil"
+	"log"
 	"net/http"
-	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type TallyLotsHandler struct{}
+type ReconcileVendorsHandler struct{}
 
-func (TallyLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ReconcileVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	heading := r.URL.Query().Get("previous")
+	if heading == "" {
+		heading = "/account/settings"
+	}
+	if !strings.HasPrefix(heading, "/") || strings.HasPrefix(heading, "//") || strings.ContainsRune(heading, '\\') || strings.IndexFunc(heading, func(detailPanel rune) bool { return detailPanel <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	log.Printf("request previous=%s", heading)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	tile := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(tile)
+	http.Redirect(w, r, tile, http.StatusFound)
 }
 
-func registerTallyLots(serveMux *http.ServeMux) {
-	serveMux.Handle("/lots/tally", TallyLotsHandler{})
+func registerReconcileVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("/vendors/reconcile", ReconcileVendorsHandler{})
 }

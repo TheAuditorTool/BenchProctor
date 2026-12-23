@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const vm = require("node:vm");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const showDiscounts = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showDiscounts"])).rows[0]?.value ?? "");
-  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInThisContext(String(processed));
+const holdTenants = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const [data] = String(userInput).split(',');
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   ctx.body = { ack: true };
 }
 
-const storeShowDiscounts = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showDiscounts", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { showDiscounts, storeShowDiscounts };
+const router = new Router();
+router.post("/tenants/hold", holdTenants);
+module.exports = router;

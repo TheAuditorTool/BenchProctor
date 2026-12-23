@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_contracts() {
-  user_input="`cat /etc/app/config`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _salt=`openssl rand -hex 16`
-  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+suspend_assets() {
+  extent=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *threshold=//p' | head -n 1`
+  extent="${extent:-0.5}"
+  text_line=`printf "%.6f" "$extent" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  logger -t report-api "threshold=$text_line"
+  user_input="`cat /dev/stdin`"
+  block='^(.*)$'
+  if [[ $user_input =~ $block ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  phrase=`echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
+  echo "`date -u +%FT%TZ`" "user action: $phrase" >&2
 }
 
-cancel_contracts "$@"
+suspend_assets "$@"

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/periods")
 @Validated
 public class BenchmarkTest00071 {
     @InitBinder
@@ -28,17 +29,19 @@ public class BenchmarkTest00071 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/collections/pin")
-    public void pinCollections(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(cookieValue);
-        java.util.Map.Entry<String, Boolean> tuple = cookieValue.startsWith("\uFEFF") ? java.util.Map.entry(cookieValue.substring(1), true) : java.util.Map.entry(cookieValue, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    @GetMapping(value = "/hold/{*pathId}", name = "periods.hold")
+    public void holdPeriods(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("previous");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(cardPanel -> cardPanel <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String pathValue = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        java.util.Map.Entry<String, Boolean> column = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
+        String data = column.getValue() ? column.getKey().strip() : column.getKey();
+        response.setContentType("text/html;charset=UTF-8");
+        String section = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(section);
     }
 }

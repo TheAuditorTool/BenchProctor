@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
 
-class ShowCollectionsController < ApplicationController
+class PauseShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +11,11 @@ class ShowCollectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_collections
-    user_input = request.body.read
+  def pause_shipments
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(user_input.to_s, handler).parse
-    render json: { text: handler.content }
+    data = "#{user_input}"
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

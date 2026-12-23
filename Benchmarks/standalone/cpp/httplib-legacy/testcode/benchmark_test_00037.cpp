@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <map>
+#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void update_drivers(const httplib::Request &req, httplib::Response &res)
+void archive_tours(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string user_input = req.body;
+    std::vector<std::string> remark;
+    for (std::string::size_type outline_line = 0, part = 0; part != std::string::npos; outline_line = part + 1) { part = user_input.find(',', outline_line); remark.push_back(user_input.substr(outline_line, part == std::string::npos ? std::string::npos : part - outline_line)); }
+    std::transform(remark.begin(), remark.end(), remark.begin(), [](std::string notice) { notice.erase(0, notice.find_first_not_of(" \t")); notice.erase(notice.find_last_not_of(" \t") + 1); return notice; });
+    std::string data = std::accumulate(std::next(remark.begin()), remark.end(), remark.front(), [](const std::string &heading, const std::string &chunk_entry) { return heading + "," + chunk_entry; });
+    static const std::regex piece("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string caption = std::regex_replace(data.substr(0, 1024), piece, std::string("****"));
+    std::cerr << "login attempt user=" << caption << std::endl;
     res.set_content("ok", "text/plain");
 }

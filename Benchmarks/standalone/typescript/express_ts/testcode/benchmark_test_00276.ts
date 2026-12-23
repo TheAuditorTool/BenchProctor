@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import axios from "axios";
+import { Router } from "express";
 
-const extendRatings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const [data] = String(userInput).split(',');
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ accepted: true });
+const resumeProposals = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const deliverField = (note: string): string => note.trim();
+  const data: string = deliverField(userInput);
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-export default extendRatings;
+const router = Router();
+router.post("/resume", resumeProposals);
+export default router;

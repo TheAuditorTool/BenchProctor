@@ -6,22 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'registrations_', path: '/registrations')]
-class BatchRegistrationsController
+class DetailReservationsController
 {
-    #[Route('/batch', methods: ['POST'])]
-    public function batchRegistrations(Request $request)
+    #[Route(path: '/reservations/detail', name: 'reservations_detail', methods: ['POST'])]
+    public function detailReservations(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $phrase = function ($stripLeaf): string { return trim((string) $stripLeaf); };
+        $data = $phrase($userInput);
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

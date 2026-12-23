@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,15 +28,15 @@ public class BenchmarkTest00028 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/leases/extend/{*pathId}"})
-    public void extendLeases(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        StringBuilder dataBuilder = new StringBuilder();
-        dataBuilder.append(pathValue);
-        String data = dataBuilder.toString();
-        String socketRaw = String.valueOf(data);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
+    @GetMapping({"/surveys/confirm", "/surveys/confirm/"})
+    public void confirmSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        java.io.StringWriter chunkPanel = new java.io.StringWriter();
+        new java.io.PrintWriter(chunkPanel).printf("%s", entry);
+        String data = chunkPanel.toString();
+        String draft = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + draft);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

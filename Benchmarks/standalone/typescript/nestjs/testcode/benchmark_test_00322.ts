@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pickups", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitPickupsController {
-  @Post("split")
-  async splitPickups(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitPickups"])).rows[0]?.value ?? "");
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
-  }
-
-  @Post("split/draft")
-  async storeSplitPickups(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitPickups", String(draft ?? "")]);
-    return { saved: true };
+export class RescheduleRegistrationsController {
+  @RequestMapping({ path: "registrations/reschedule", method: RequestMethod.POST })
+  async rescheduleRegistrations(@Headers("origin") origin: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tile = String(feedQuery ?? "status");
+    const columnLeaf = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const title = columnLeaf.get(String(tile));
+    if (title === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Feed", title);
+    const cell = new Map([["value", String(userInput)]]);
+    const data = cell.get("value") ?? "";
+    const piece = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+    await axios.request(piece);
+    return { created: true };
   }
 }

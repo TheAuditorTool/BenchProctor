@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,34 +33,33 @@ public class BenchmarkTest00307 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveTrips(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data;
-        if (uploadContent.length() > 65536) { data = uploadContent.substring(0, 65536); }
-        else { data = uploadContent; }
-        java.security.KeyStore trustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        trustStore.load(null, null);
-        java.security.cert.CertificateFactory anchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> anchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path anchorFile : anchorFiles) {
-                try (java.io.InputStream trustIn = java.nio.file.Files.newInputStream(anchorFile)) {
-                    trustStore.setCertificateEntry(anchorFile.getFileName().toString(), anchorFactory.generateCertificate(trustIn));
+    public Response confirmAddresses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", sample);
+        String data = sw.toString();
+        java.security.KeyStore portionPiece = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        portionPiece.load(null, null);
+        java.security.cert.CertificateFactory outline = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> excerpt = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path heading : excerpt) {
+                try (java.io.InputStream noteRecord = java.nio.file.Files.newInputStream(heading)) {
+                    portionPiece.setCertificateEntry(heading.getFileName().toString(), outline.generateCertificate(noteRecord));
                 }
             }
         }
-        java.security.cert.PKIXBuilderParameters pkix = new java.security.cert.PKIXBuilderParameters(trustStore, new java.security.cert.X509CertSelector());
-        pkix.setRevocationEnabled(true);
+        java.security.cert.PKIXBuilderParameters memo = new java.security.cert.PKIXBuilderParameters(portionPiece, new java.security.cert.X509CertSelector());
+        memo.setRevocationEnabled(true);
         java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        tmf.init(new javax.net.ssl.CertPathTrustManagerParameters(pkix));
-        javax.net.ssl.SSLContext verifiedTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        verifiedTls.init(null, tmf.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(verifiedTls.getSocketFactory());
+        javax.net.ssl.TrustManagerFactory item = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        item.init(new javax.net.ssl.CertPathTrustManagerParameters(memo));
+        javax.net.ssl.SSLContext row = javax.net.ssl.SSLContext.getInstance("TLS");
+        row.init(null, item.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(row.getSocketFactory());
         javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
         ratesConn.connect();
         response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));

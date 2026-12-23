@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const zod = require("zod");
 
-async function planGuests(req, res) {
-  const userInput = req.body || "";
-  const data = `${userInput}`;
-  const urandomFd = fs.openSync("/dev/urandom", "r");
-  const entropyBytes = Buffer.alloc(12);
-  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
-  fs.closeSync(urandomFd);
-  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function restoreBalances(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = String(userInput).split(',').filter((detailCard) => detailCard.length > 0);
+  const data = outline.join(' ');
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { planGuests };
+module.exports = (app) => {
+  app.route("/balances/restore").post(restoreBalances);
+};

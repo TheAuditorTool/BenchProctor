@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class AssignReviewsController
+class PriceExpensesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = hex2bin($userInput);
-        logger()->info('action=' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $panel) { $parts[] = trim($panel); }
+        $data = implode(',', $parts);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

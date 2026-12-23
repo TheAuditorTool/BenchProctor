@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import yaml
+from pydantic import create_model
 
 
-def reconcile_subscriptions(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    def values(item):
-        yield item
-    data = next(values(auth_header))
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def assign_tours(request):
+    extent = request.body.decode('utf-8')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = ' '.join(str(extent).split())
+    extent_field = [posting for posting in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(extent_field)}, status=200)

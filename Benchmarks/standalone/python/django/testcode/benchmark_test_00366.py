@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-import markdown
-import bleach
-from urllib.parse import unquote
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import hashlib
+import os
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-def activate_periods(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
+def detail_portfolios(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = unquote(field_value)
-    about_text = request.GET.get('about_text', '')
-    if about_text:
-        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
-    processed = bleach.clean(markdown.markdown(data))
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
-
-
-urlpatterns = [
-    path("periods/activate", activate_periods, name="periods-activate"),
-]
+    auth_header = _request_doc['value']
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    requested = request.GET.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JsonResponse({'username': username}, status=201)

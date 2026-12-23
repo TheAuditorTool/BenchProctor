@@ -6,30 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-struct c_payload { const char *value; };
-static void c_release_text(char **_slot) { free(*_slot); }
-
-void split_addresses(int argc, char **argv)
+void pin_collections(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t column = 0, entry_unit = 0;
+    for (const char *entry = user_input; ; ) {
+        const char *item = strchr(entry, ',');
+        size_t sentence = item != NULL ? (size_t)(item - entry) : strlen(entry);
+        while (sentence > 0 && isspace((unsigned char)*entry)) { ++entry; --sentence; }
+        while (sentence > 0 && isspace((unsigned char)entry[sentence - 1])) --sentence;
+        if (entry_unit++ > 0 && column < sizeof(data) - 1) data[column++] = ',';
+        if (sentence > sizeof(data) - 1 - column) sentence = sizeof(data) - 1 - column;
+        memcpy(data + column, entry, sentence);
+        column += sentence;
+        data[column] = '\0';
+        if (item == NULL) break;
+        entry = item + 1;
     }
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_p __attribute__((cleanup(c_release_text))) = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
+    fprintf(stderr, data);
+    fputc('\n', stderr);
 }

@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, jsonify
+from flask import session
+from app_runtime import db
 
 
-bp = Blueprint("transfer_ratings", __name__)
+bp = Blueprint("estimate_orders", __name__)
 
 
-@bp.post("/ratings/transfer")
-def transfer_ratings():
-    xml_value = request.get_data(as_text=True)
-    def values(item):
-        yield item
-    data = next(values(xml_value))
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    print('user action: ' + str(processed), file=sys.stderr)
-    return jsonify({"result": "success"})
+@bp.post("/orders/estimate/<path:path_param>")
+def estimate_orders(path_param):
+    path_value = path_param
+    block = str(path_value).split(',')
+    data = ' '.join(block)
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != session.get('user'):
+        return jsonify({'error': 'forbidden'}), 403
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn plan_vendors(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
+pub async fn transfer_promotions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let chunk = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let chunk_field = chunk.trim();
+    let data = match chunk_field.len() {
+        0 => String::new(),
+        n if n > 65_536 => chunk_field.chars().take(65_536).collect(),
+        _ => chunk_field.to_string(),
     };
-    let data = upload_name.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    let _pixels = vec![0u32; (width * height) as usize];
+    let notice = query.get("archived").cloned().unwrap_or_default();
+    let piece = matches!(notice.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    log::info!("archived set to {}", piece);
+    crate::shared::store_session("data", &data);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

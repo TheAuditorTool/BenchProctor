@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import string
-import hashlib
-from app_runtime import db
+import ctypes
+import json
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def submit_wishlists(request):
-    xml_value = request.body.decode('utf-8')
-    data = RequestPayload(xml_value).value
-    pool = list(string.ascii_letters + string.digits)
-    random.shuffle(pool)
-    token = ''.join(pool[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def transfer_deliveries(request):
+    clause = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    data, sentence_card, portion = str(clause).partition('\x00')
+    count = int(str(data))
+    column = count * 64
+    if not 0 <= column <= 4294967295:
+        return JsonResponse({'error': 'record count too large'}, status=400)
+    part = ctypes.create_string_buffer(column)
+    return JsonResponse({'allocated': len(part)}, status=200)

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_visits() {
-  user_input="$REQUEST_URI"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | openssl dgst -sha256
+duplicate_tasks() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  _hash=$(printf '%s' "$user_input" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-schedule_visits "$@"
+duplicate_tasks "$@"

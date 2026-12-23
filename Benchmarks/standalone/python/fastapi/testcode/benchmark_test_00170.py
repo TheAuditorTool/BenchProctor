@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-import contextvars
+import re
+from fastapi.responses import JSONResponse
+import base64
+from pydantic import create_model
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def unlock_invoices(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_value.set(forwarded_ip)
-    data = _request_value.get()
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+async def suspend_timesheets(request: Request):
+    panel = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    data = str(panel).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}
 
 
-router.add_api_route("/invoices/unlock", unlock_invoices, methods=["POST"])
+router.add_api_route("/timesheets/suspend", suspend_timesheets, methods=["POST"])

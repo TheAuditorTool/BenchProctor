@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import yaml
-import base64
 import io
-import jsonschema
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def hold_contacts(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    buffer = io.StringIO()
-    buffer.write(str(basic_user))
-    data = buffer.getvalue()
-    documents = [doc for doc in yaml.safe_load_all(str(data))]
-    return JsonResponse({'documents': len(documents)}, status=200)
+def archive_periods(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = '%s' % str(multipart_value)
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['filters'] = requested
+    for title, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("periods/archive", archive_periods, name="periods-archive"),
+]

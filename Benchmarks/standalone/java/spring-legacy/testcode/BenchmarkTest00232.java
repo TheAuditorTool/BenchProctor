@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/registrations")
 @Validated
 public class BenchmarkTest00232 {
     @InitBinder
@@ -38,21 +39,21 @@ public class BenchmarkTest00232 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
+    private static final class BookletStrip {
+        static final javax.persistence.EntityManagerFactory FACTORY = javax.persistence.Persistence.createEntityManagerFactory("appPU");
+    }
 
-    @RequestMapping(value = "/benefits/reconcile", method = RequestMethod.POST)
-    @ResponseBody
-    public void reconcileBenefits(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data = fieldValue.replace("\u0000", "");
-        String fetched;
-        try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
-            ps.setString(1, data);
-            try (java.sql.ResultSet rs = ps.executeQuery()) {
-                fetched = rs.next() ? rs.getString("name") : null;
-            }
-        }
-        fetched = java.util.Optional.ofNullable(fetched).orElse("");
-        response.setHeader("X-Name-Length", String.valueOf(fetched.length()));
+    @GetMapping(value = "/batch", name = "registrations.batch")
+    public void batchRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(clause)); }
+        catch (NumberFormatException renderException) { data = clause; }
+        javax.persistence.EntityManager portionTile = BookletStrip.FACTORY.createEntityManager();
+        UserEntity topic = java.util.Optional.ofNullable(portionTile.find(UserEntity.class, Integer.valueOf(data))).orElseGet(UserEntity::new);
+        String outline = topic.getName();
+        response.setHeader("X-Account-Name", outline);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

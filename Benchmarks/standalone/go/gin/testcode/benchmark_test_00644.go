@@ -2,35 +2,30 @@
 package testcode
 
 import (
-	"context"
-	"net/http"
+	"encoding/json"
 	"os"
-	"strconv"
+	"path/filepath"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankDonations(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), refererValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
+type ReviewLocationsHandler struct{}
+
+func (ReviewLocationsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	var data string
+	if len(graphqlVar) > 0 {
+		data = graphqlVar
+	} else {
+		data = "default"
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	listing := filepath.Clean(data)
+	os.Remove("/var/app/data/" + listing)
 	c.JSON(200, gin.H{"code": "OK"})
 }

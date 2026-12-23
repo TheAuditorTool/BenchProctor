@@ -5,21 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'shipments_', path: '/shipments')]
-class CreateShipmentsController
+#[Route(name: 'branches_', path: '/branches')]
+class SubmitBranchesController
 {
-    #[Route('/create', methods: ['POST'])]
-    public function createShipments(Request $request, Connection $conn)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitBranches(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $subject = (int) $data;
+        $panelField = (int) ($subject + 1);
+        return new JsonResponse(['allocated' => $panelField], 200);
     }
 }

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const pauseTours = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const label = String(data).slice(0, 8);
-  const tokenBytes = crypto.randomBytes(16);
-  res.json({ token: Buffer.from(tokenBytes).toString("hex"), label }); return;
+const summarizeDrivers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const arrangeItem = (item: string): string => item.trim();
+  const data: string = arrangeItem(userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ accepted: true });
 }
+
+export default summarizeDrivers;

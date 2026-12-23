@@ -2,32 +2,33 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"encoding/csv"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateJobs(c *gin.Context) {
-	header, err := c.FormFile("upload")
+type UpdateBranchesHandler struct{}
+
+func (UpdateBranchesHandler) handle(c *gin.Context) {
+	snapshot := c.Request.Header.Values("X-Tag")
+	var remarkBlock string
+	if len(snapshot) > 0 {
+		remarkBlock = snapshot[0]
+	}
+	_ = (&yaml.Node{}).Encode(remarkBlock)
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {remarkBlock, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	data := strings.Map(toPlainSpace, uploadName)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.JSON(200, gin.H{"code": "OK"})
 }

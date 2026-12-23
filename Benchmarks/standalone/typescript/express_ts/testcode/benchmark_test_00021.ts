@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
+import { Router } from "express";
+import axios from "axios";
 
-export const reassignRosters = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
+const duplicateProposals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  const listing = String(userInput);
+  let data;
+  switch (listing.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = listing.normalize('NFC'); break;
+    default: data = listing; break;
+  }
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/duplicate", duplicateProposals);
+export default router;

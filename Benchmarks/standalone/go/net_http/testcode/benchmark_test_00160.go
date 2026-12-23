@@ -3,34 +3,37 @@ package testcode
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
+	"strconv"
 )
 
-func ReserveQuotes(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func PauseRewards(w http.ResponseWriter, r *http.Request) {
+	item := r.FormValue("field")
+	data := item
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	entryLine := r.Header.Get("X-Ratio")
+	if entryLine == "" {
+		entryLine = "1.25"
+	}
+	var quote float64
+	if _, err := fmt.Sscanf(entryLine, "%f", &quote); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	switch trimmed := strings.TrimSpace(xmlBody); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	topic := strconv.FormatFloat(quote, 'f', -1, 64)
+	w.Header().Set("X-Ratio", topic)
+	block := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !block.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

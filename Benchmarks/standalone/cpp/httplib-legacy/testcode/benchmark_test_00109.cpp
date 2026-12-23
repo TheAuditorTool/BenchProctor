@@ -2,21 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <libpq-fe.h>
 #include "httplib.h"
 
-struct DuplicateMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void DuplicateMenusHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void restore_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.body;
+    std::string data = cpp_own(user_input);
+    std::string _script = std::string("getent hosts -- ") + data + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
     res.set_content("ok", "text/plain");
+}
+
+void register_restore_milestones(httplib::Server &svr)
+{
+    svr.Post("/milestones/restore", [](const httplib::Request &req, httplib::Response &res) { restore_milestones(req, res); });
 }

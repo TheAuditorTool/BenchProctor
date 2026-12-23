@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const joi = require("joi");
 
-async function confirmTransfers(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function showPromotions(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = nodeUtil.format("%s", userInput);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const snapshot = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", snapshot, null).update(String(data));
+  res.json({ done: true });
 }
 
-module.exports = { confirmTransfers };
+module.exports = (app) => {
+  app.route("/promotions/show").post(showPromotions);
+};

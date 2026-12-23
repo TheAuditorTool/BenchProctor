@@ -2,44 +2,43 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreCredits(w http.ResponseWriter, r *http.Request) {
+func SuspendShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RestoreCredits").Scan(&storedValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, storedValue)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	entry := r.URL.Query().Get("archived")
+	if entry == "" {
+		entry = "0"
+	}
+	elementBatch := strings.ToLower(entry)
+	if !strings.HasPrefix(elementBatch, "t") && !strings.HasPrefix(elementBatch, "f") && elementBatch != "1" && elementBatch != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	part := strconv.FormatBool(strings.HasPrefix(elementBatch, "t") || elementBatch == "1")
+	w.Header().Set("X-Archived", part)
+	extent := r.Header.Get("Origin")
+	_ = validator.New().Var(extent, "omitempty")
+	data := strings.Join(strings.FieldsFunc(extent, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
 }
 
-func StoreRestoreCredits(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RestoreCredits", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerSuspendShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/shifts/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendShifts(w, r) })
 }

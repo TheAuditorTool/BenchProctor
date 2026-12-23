@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
+import socket
+import urllib.parse
+from urllib.parse import urlparse
 from flask import request, jsonify
-import jsonschema
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("suspend_shipments", __name__)
-
-
-@bp.post("/suspend", endpoint="shipments_suspend")
-def suspend_shipments():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def lock_menus():
+    row = request.headers.get('Host', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    quote_item = []
+    for cell in str(row).split(','):
+        quote_item.append(cell.strip())
+    data = ','.join(quote_item)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as outline:
+        outline.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return jsonify({"result": "success"})

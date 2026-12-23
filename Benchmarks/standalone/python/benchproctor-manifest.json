@@ -13,8 +13,8 @@
   "suites": {
     "django": {
       "categories": 24,
-      "csv_sha256": "fcb413c11142c198d52e164c8f072bbe1b7df59bd42caed649dbbd4a7755c50e",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "88c9df3bb3c0b10f3325fa240ab96d2ae99d95042673e7d0fdad5d8967beecda",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Django 6.1",
       "published_files": 531,
@@ -24,8 +24,8 @@
     },
     "django-legacy": {
       "categories": 24,
-      "csv_sha256": "6a09598041178f2a89a7c39c8651d74bb13343d01e59772e8e898ad75ba6a8b0",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "7ef3e353eba6d7b8b9feb47572e7b1ad9df99813974db984a5a3dc0fe7973a72",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Django 4.2",
       "published_files": 579,
@@ -35,8 +35,8 @@
     },
     "django-lts": {
       "categories": 24,
-      "csv_sha256": "f2d309395e55eb5e5ba01e15e05671b68ec0912d23482c29af0b89b25b6ef1ae",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "8487728935e44cedeec841966c3f83173fc6de5882479de5e3017d62dd87f37f",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "lts",
       "line": "Django 5.2 LTS",
       "published_files": 579,
@@ -46,8 +46,8 @@
     },
     "fastapi": {
       "categories": 24,
-      "csv_sha256": "2abb7a3cc20774fe65c16ceb03993703fec8a4eb70a86076aaa569d24e992e0a",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "7c5b01de59f36f559fa0b96f6d27e642d3daf9b3fb34ab4c62dea2b374152c50",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "FastAPI 0.161 with pydantic v2, Starlette 1.x",
       "published_files": 818,
@@ -57,8 +57,8 @@
     },
     "fastapi-legacy": {
       "categories": 24,
-      "csv_sha256": "6ecb2a79783bc2bff6dac5083c413f23e6d2e2f014cabf736d8373c6fe60ef17",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "95affc9eb1037e7b13808e6dc46471b5d7aea35e872ced4d15af438bf964e3ec",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "FastAPI 0.99 with pydantic v1",
       "published_files": 866,
@@ -68,8 +68,8 @@
     },
     "flask": {
       "categories": 24,
-      "csv_sha256": "10e248dcd6a9330d5efa838f045d359b13a700c6500fe5fac123a34458ff4cb1",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "994d2798feb7e9acf8f9463b73a2bcd341755869077eec5e3a46463bd44ed24d",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "modern",
       "line": "Flask 3.1",
       "published_files": 818,
@@ -79,8 +79,8 @@
     },
     "flask-legacy": {
       "categories": 24,
-      "csv_sha256": "4af9574518ea4313704c5e1f7608dfe4365ba414668ac30fbbc8ba3529836d72",
-      "expectedresults_csv": "expectedresults-2026.12.15.csv",
+      "csv_sha256": "28c958ea04fe2425c3f69b2de951898d593096e37b8d6f8d6b9eb94573afd977",
+      "expectedresults_csv": "expectedresults-2026.12.23.csv",
       "generation": "legacy",
       "line": "Flask 2.x, Werkzeug 2.x",
       "published_files": 866,
@@ -90,5 +90,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.15"
+  "version": "2026.12.23"
 }

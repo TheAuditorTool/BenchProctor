@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
 
-class FinalizeBudgets < Sinatra::Base
+class CloseReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +17,14 @@ class FinalizeBudgets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    summary = ->(segment_sheet) { segment_sheet.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = summary.call(user_input)
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    posting = Float(data, exception: false).to_s
+    RubyVM::InstructionSequence.compile(posting.to_s).eval
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
   end
 end

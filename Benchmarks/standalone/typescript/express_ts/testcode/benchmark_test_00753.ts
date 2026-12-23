@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import Ajv from "ajv";
+import * as stream from "node:stream";
 
-export const rateEstimates = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const data = nodeUtil.format("%s", userInput);
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export const publishPortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const block = String(userInput);
+  let data;
+  switch (block.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = block.normalize('NFC'); break;
+    default: data = block; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const textUnit = crypto.randomBytes(12);
+  const clause = crypto.createCipheriv("chacha20-poly1305", blockKey, textUnit, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(clause).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([textUnit, clause.getAuthTag()])));
   res.json({ accepted: true });
 }

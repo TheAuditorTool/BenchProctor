@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/transfers/summarize")]
-pub async fn summarize_transfers(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::with_capacity(display_name.len());
-    for ch in display_name.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+#[actix_web::post("/returns/prioritize")]
+pub async fn prioritize_returns(req: HttpRequest) -> HttpResponse {
+    let draft = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut phrase_slip = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    phrase_slip.extend([("value", draft.clone())]);
+    let data = phrase_slip["value"].clone();
+    reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

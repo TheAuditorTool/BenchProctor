@@ -3,16 +3,14 @@
 #include <string>
 #include "httplib.h"
 
-void cancel_enrollments(const httplib::Request &req, httplib::Response &res)
+struct ReservePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReservePackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::string _loc = user_input;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
     res.set_content("ok", "text/plain");
 }

@@ -2,34 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func SettleGrants(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := os.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
+func DetailInvoices(c *gin.Context) {
+	pathValue := c.Param("id")
+	var row []string
+	for _, sampleStack := range strings.Split(pathValue, ",") {
+		if sampleStack != "" {
+			row = append(row, sampleStack)
 		}
 	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(acceptValue))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	data := strings.Join(row, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	page, _ := aes.NewCipher(keyHash[:])
+	sheet, _ := cipher.NewGCM(page)
+	text := make([]byte, sheet.NonceSize())
+	rand.Read(text)
+	cipherOut := sheet.Seal(text, text, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerDetailInvoices(r gin.IRouter) {
+	r.Group("/invoices").POST("/detail/:id", DetailInvoices)
 }

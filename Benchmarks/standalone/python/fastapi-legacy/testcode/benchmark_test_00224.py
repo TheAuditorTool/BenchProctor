@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
-from fastapi import Form
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from starlette.responses import JSONResponse
+import urllib.parse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/donations/lock")
-async def lock_donations(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/create")
+async def create_lots(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    posting = request.cookies.get('session_token', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = ' '.join(str(posting).split())
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

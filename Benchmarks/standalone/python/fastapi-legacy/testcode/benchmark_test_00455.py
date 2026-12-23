@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import re
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
-async def assign_prices(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", accept_value):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = accept_value
-    request.app.state.active_tenant = str(processed)
-    return {"updated": True}
+async def estimate_periods(request: Request):
+    paragraph = request.headers.get('user-agent', '')
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    passage_sheet = os.urandom(8)
+    ciphertext = passage_sheet + DES3.new(key[:24], DES3.MODE_CBC, iv=passage_sheet).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

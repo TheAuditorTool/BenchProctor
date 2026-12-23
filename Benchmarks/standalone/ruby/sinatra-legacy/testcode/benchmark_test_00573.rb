@@ -4,10 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "open-uri"
+require "sequel"
 
-class SummarizeReturns < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RescheduleSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +21,11 @@ class SummarizeReturns < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = options["value"]
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    URI.open(processed, redirect: false).read
+    data = sprintf("%s", user_input)
+    updated = DB[:users].where(id: data).update(locked: 1)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

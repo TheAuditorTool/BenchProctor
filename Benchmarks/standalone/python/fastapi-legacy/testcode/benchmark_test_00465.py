@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import bleach
-from jinja2 import Environment
-from pydantic import create_model
+import ldap
+import jsonschema
+from urllib.parse import unquote
+from fastapi.responses import JSONResponse
+import os
 
 
 router = APIRouter()
 
 
-async def finalize_guests(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    display_name = request.query_params.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(ua_value)
-    content = Markup('<div>' + str(processed) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
-
-
-router.add_api_route("/guests/finalize", finalize_guests, methods=["POST"])
+@router.post("/duplicate")
+async def duplicate_inspections(request: Request):
+    notice = request.cookies.get('session_token', '')
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    data = unquote(notice)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

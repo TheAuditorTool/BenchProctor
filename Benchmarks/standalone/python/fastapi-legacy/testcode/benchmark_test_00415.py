@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def batch_leads(request: Request):
-    host_value = request.headers.get('host', '')
-    try:
-        _bounded = max(0, min(int(host_value), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/plan/{id:path}")
+async def plan_warehouses(request: Request, id: str):
+    posting = id
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = f'{posting!s}'
+    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_terms() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data="${user_input:-default}"
-  echo "`date -u +%FT%TZ`" "user action: $data" >&2
+reassign_agreements() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  printf '%s' "$data" | gpg --batch --print-md MD5
 }
 
-reopen_terms "$@"
+reassign_agreements "$@"

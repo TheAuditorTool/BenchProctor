@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import jsonschema
+from http.cookies import SimpleCookie
+from flask import make_response
+from flask import request, jsonify
+import functools
 
 
-bp = Blueprint("rate_memberships", __name__)
-
-
-@bp.post("/memberships/rate")
-def rate_memberships():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = ' '.join(str(forwarded_ip).split())
-    count = int(str(data))
-    exact = count * 4096
-    if not 0 <= exact <= 2147483647:
-        return jsonify({'error': 'buffer too large'}), 400
-    buffer = np.zeros(np.int32(exact), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+def cancel_addresses():
+    requested = request.args.get('theme', 'light')
+    basic_user = request.authorization.username if request.authorization else ''
+    excerpt = functools.partial(''.join, [str(basic_user)])
+    data = excerpt()
+    cell_tile = SimpleCookie()
+    cell_tile['session'] = str(data)
+    cell_tile['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cell_tile['session'].OutputString())
+    return resp

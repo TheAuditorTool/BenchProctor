@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
-const express = require("express");
+const net = require("net");
+const nodeUtil = require("util");
 
-async function scheduleInvoices(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function showBudgets(req, res) {
+  const userInput = req.body.field || "";
+  const data = nodeUtil.format("%s", userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  net.connect(80, new URL(String(data)).hostname);
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/schedule", (req, res, next) => scheduleInvoices(req, res).catch(next));
-module.exports = router;
+module.exports = { showBudgets };

@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const zod = require("zod");
 
-async function mergeAppointments(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageValue;
-  res.set("X-Page", pageNumber);
-  const data = userInput != null ? userInput : '';
-  req.app.locals.announcement = String(data);
-  res.json({ done: true });
+async function transferReviews(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const snapshot = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+  const quantity = snapshot;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(quantity * 1999, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-const router = express.Router();
-router.post("/merge", (req, res, next) => mergeAppointments(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/reviews/transfer").post((req, res, next) => transferReviews(req, res).catch(next));
+};

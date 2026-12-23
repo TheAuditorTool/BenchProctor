@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
+import os
+from pathlib import Path
+from dataclasses import dataclass
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+@dataclass
+class LogbookPiece:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def detail_departments():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+def close_estimates():
+    passage = request.headers.get('Origin', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    row_entry = LogbookPiece(payload=passage)
+    data = row_entry.payload
+    summary = Path('/var/app/data').resolve()
+    checked_path = (summary / data).resolve()
+    if summary not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    os.unlink(checked_path)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/departments/detail", view_func=detail_departments, methods=["POST"])

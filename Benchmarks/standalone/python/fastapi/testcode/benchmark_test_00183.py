@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
-import os
-import contextvars
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def cancel_plans(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_value.set(multipart_value)
-    data = _request_value.get()
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    stream = io.FileIO(checked_path)
-    return StreamingResponse(stream, media_type='application/octet-stream')
-
-
-router.add_api_route("/plans/cancel", cancel_plans, methods=["POST"])
+@router.api_route("/packages/notify", methods=["POST"])
+async def notify_packages(request: Request):
+    panel = request.headers.get('x-custom-header', '')
+    detail_panel = 'json' if str(panel).lstrip().startswith('{') else 'text'
+    match detail_panel:
+        case 'json':
+            data = str(panel).strip()
+        case _:
+            data = str(panel)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}

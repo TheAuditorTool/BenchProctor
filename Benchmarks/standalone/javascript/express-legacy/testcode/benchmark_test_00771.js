@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
-async function settleSuppliers(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleSuppliers"])).rows[0]?.value ?? "");
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.redirect(data);
+async function holdQuotes(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const data = `${userInput}`;
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-async function storeSettleSuppliers(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleSuppliers", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { settleSuppliers, storeSettleSuppliers };
+module.exports = (app) => {
+  app.route("/quotes/hold").post((req, res, next) => holdQuotes(req, res).catch(next));
+};

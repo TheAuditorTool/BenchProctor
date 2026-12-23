@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
-from pathlib import Path
+from flask import Response
+import re
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("transfer_grants", __name__)
+def reopen_plans(path_param):
+    block = path_param
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    subject_block = list(str(block).split(','))
+    heading = []
+    while subject_block:
+        heading.append(subject_block.pop(0).strip())
+    data = ','.join(heading)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-@bp.post("/transfer", endpoint="grants_transfer")
-def transfer_grants():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % (origin_value,)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/plans/reopen/<path:path_param>", view_func=reopen_plans, methods=["POST"])

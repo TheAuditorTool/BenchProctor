@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CloseRewardsController {
-  @RequestMapping({ path: "rewards/close/:id", method: RequestMethod.POST })
-  async closeRewards(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export class PlanBidsController {
+  @Post()
+  async planBids(@Headers("referer") referer: string, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const clauseTile = String(audienceQuery ?? "all");
+    const item = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(clauseTile));
+    if (!item.success) { throw new BadRequestException({error:"invalid"}); }
+    const field = item.data;
+    res.set("X-Audience", field);
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(userInput);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PlanBidsController] })
+export class PlanBidsModule {}

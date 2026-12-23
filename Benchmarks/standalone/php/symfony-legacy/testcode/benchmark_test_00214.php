@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/branches/list', methods: ['POST'])]
-class ListBranchesController
+class RestoreTermsController
 {
-    public function __invoke(Request $request)
+    public function restoreTerms(Request $request)
     {
-        $userInput = $request->getContent();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        unserialize($data);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tile = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $tile);
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

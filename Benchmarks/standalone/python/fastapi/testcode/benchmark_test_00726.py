@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import json
-import re
+import requests
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/categories/tally")
-async def tally_categories(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+async def duplicate_claims(request: Request):
+    section = ((await request.form()).getlist('tags') or [''])[0]
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    caption_sheet = {'value': section}
+    data = caption_sheet.get('value', '')
+    requested = request.query_params.get('area', 'orders')
+    segment = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = segment.get(str(requested), 'https://status.pycdn.io/health')
+    request.session['area'] = requested
+    requests.get(str(data), allow_redirects=False)
+    return {"updated": True}
+
+
+router.add_api_route("/claims/duplicate", duplicate_claims, methods=["POST"])

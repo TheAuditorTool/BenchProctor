@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import jsonschema
-from marshmallow import Schema, fields, validate, ValidationError
+import numpy as np
 
 
-def schedule_stores(request):
-    raw_body = request.body.decode('utf-8')
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = ' '.join(str(raw_body).split())
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
-    node = tree.find(".//user[@name='" + str(processed) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+def duplicate_credits(request):
+    remark = request.META.get('HTTP_USER_AGENT', '')
+    strip_field = list(str(remark).split(','))
+    note = []
+    while strip_field:
+        note.append(strip_field.pop(0).strip())
+    data = ','.join(note)
+    count = int(str(data))
+    row = count * 4096
+    if not 0 <= row <= 2147483647:
+        return JsonResponse({'error': 'buffer too large'}, status=400)
+    passage = np.zeros(np.int32(row), dtype=np.uint8)
+    return JsonResponse({'allocated': int(passage.size)}, status=200)
 
 
 urlpatterns = [
-    path("stores/schedule", schedule_stores, name="stores-schedule"),
+    path("credits/duplicate", duplicate_credits, name="credits-duplicate"),
 ]

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
-const listParcels = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const city = String(profile?.address?.city ?? "").toUpperCase();
-  ctx.body = { city }; return;
+const lockTenants = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listing = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", listing);
+  const memoColumn = [];
+  memoColumn.push(String(userInput));
+  const data = memoColumn.join("");
+  const chunk = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInThisContext(String(chunk));
+  ctx.body = { ack: true };
 }
 
-module.exports = { listParcels };
+module.exports = { lockTenants };

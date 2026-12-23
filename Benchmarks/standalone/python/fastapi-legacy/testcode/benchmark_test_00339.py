@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jsonschema
+import os
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/bids/rate", methods=["POST"])
-async def rate_bids(request: Request):
-    origin_value = request.headers.get('origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    match {'value': origin_value}:
-        case {'value': data}:
-            pass
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.app.state.active_tenant = str(processed)
+@router.api_route("/installments/extend", methods=["POST"])
+async def extend_installments(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    data = tag_header if tag_header else 'default'
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    os.system('echo ' + str(data))
     return {"updated": True}

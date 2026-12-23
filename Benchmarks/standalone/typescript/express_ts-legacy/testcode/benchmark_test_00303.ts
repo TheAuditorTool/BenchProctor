@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 
-const submitDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
-  res.json({ quota }); return;
+export const trackPrices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const sheet = Number.parseInt(String(folderParam), 10);
+    const sheetPanel = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [sheet, String((req.session && req.session.user) || "")])).rows[0];
+    if (!sheetPanel) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(sheetPanel.id));
+  }
+  const data = [String(userInput), ""].filter((listing) => listing.length > 0)[0] ?? "";
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-const router = Router();
-router.post("/submit", (req: Request, res: Response, next: NextFunction): void => { submitDiscounts(req, res).catch(next); });
-export default router;

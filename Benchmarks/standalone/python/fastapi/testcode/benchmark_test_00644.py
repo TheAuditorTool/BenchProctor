@@ -1,30 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
-class UserInput(BaseModel):
+class RosterSheet(BaseModel):
     payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_workorders(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
+@router.api_route("/deposits/duplicate", methods=["POST"])
+async def duplicate_deposits(request: Request, req: RosterSheet):
+    sample = req.payload
+    _request_doc = {'value': sample}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = RequestPayload(json_value).value
-    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
-    requests.head(str(processed), allow_redirects=False, timeout=5)
-    return {"updated": True}
+    sample = _request_doc['value']
+    slot_unit = list(str(sample).split(','))
+    slot = []
+    while slot_unit:
+        slot.append(slot_unit.pop(0).strip())
+    data = ','.join(slot)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment = os.urandom(8)
+    ciphertext = fragment + Blowfish.new(key, Blowfish.MODE_OFB, iv=fragment).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,20 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class SubmitFulfillmentsController {
-  @RequestMapping({ path: "fulfillments/submit", method: RequestMethod.POST })
-  async submitFulfillments(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class FinalizeAgreementsController {
+  @Post("finalize")
+  async finalizeAgreements(@Headers("host") host: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = host || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(totalCents, 4);
-    return { record: record.toString("hex") };
+    const page: string[] = [];
+    for (const recordPanel of String(userInput).split(',')) { if (recordPanel !== '') { page.push(recordPanel); } }
+    const data: string = page.join(',');
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }

@@ -28,21 +28,20 @@ public class BenchmarkTest00480 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/prices/publish", "/prices/publish/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void publishPrices(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
-        String data = normalize(xmlValue);
+    @GetMapping("/returns/reserve")
+    public void reserveReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
+        String data = java.net.URLDecoder.decode(piece, java.nio.charset.StandardCharsets.UTF_8);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher blockMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] partLeaf = new byte[12]; new java.security.SecureRandom().nextBytes(partLeaf);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 outline = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        outline.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), partLeaf));
         byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += blockMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sealedLen)));
+        byte[] sealed = new byte[outline.getOutputSize(plain.length)];
+        int element = outline.processBytes(plain, 0, plain.length, sealed, 0);
+        outline.doFinal(sealed, element);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

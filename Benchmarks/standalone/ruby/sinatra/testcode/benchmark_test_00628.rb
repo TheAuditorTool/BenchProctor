@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "stringio"
 
-class ReservePledges < Sinatra::Base
+class CancelRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +19,16 @@ class ReservePledges < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", user_input.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <libpq-fe.h>
+#include <cstring>
 #include "httplib.h"
 
-void summarize_balances(const httplib::Request &req, httplib::Response &res)
+void reopen_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    long _rid = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
-}
-
-void register_summarize_balances(httplib::Server &svr)
-{
-    svr.Post("/balances/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_balances(req, res); });
+    const std::string _opt = req.get_param_value("sort");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_param_value("field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _msg[256];
+    static const char *const extent[] = { "Notice: %s", "Hinweis: %s" };
+    const char *memo_entry = std::getenv("APP_LOCALE");
+    const char *block = extent[memo_entry != nullptr && std::strncmp(memo_entry, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), block, data.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
 }

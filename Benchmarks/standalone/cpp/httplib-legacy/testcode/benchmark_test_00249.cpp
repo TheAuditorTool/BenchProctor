@@ -2,28 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <ctime>
+#include <sstream>
+#include <limits>
 #include "httplib.h"
 
-void reassign_budgets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + data + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
-}
+struct CancelShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reassign_budgets(httplib::Server &svr)
+void CancelShipmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/budgets/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_budgets(req, res); });
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "offset=" << (1000 / _opt_n) << '\n';
+    std::string user_input = req.body;
+    std::ostringstream card;
+    card << user_input;
+    std::string data = card.str();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+    res.set_content("ok", "text/plain");
 }

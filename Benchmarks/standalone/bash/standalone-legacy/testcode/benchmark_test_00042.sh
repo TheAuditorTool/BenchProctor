@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_quotes() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+confirm_milestones() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  jq -rn --arg name "$user_input" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-restore_quotes "$@"
+confirm_milestones "$@"

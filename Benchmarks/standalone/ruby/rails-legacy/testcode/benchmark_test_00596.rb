@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "yaml"
+require "active_model"
 
-class ArchiveTripsController < ApplicationController
+class ReopenAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,15 @@ class ArchiveTripsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_trips
-    user_input = request.query_parameters[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    YAML.unsafe_load(data)
+  def reopen_appointments
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = { value: user_input.to_s }
+    data = topic[:value]
+    peer_field_value = (request.query_parameters[:scale] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = peer_parsed_num
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     render json: { status: "ok" }
   end
 end

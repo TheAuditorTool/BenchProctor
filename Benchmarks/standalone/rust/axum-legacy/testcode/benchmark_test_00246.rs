@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn update_vouchers(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(path_value.clone());
-    let processed = ammonia::clean(&data);
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
+pub async fn review_agreements(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let memo = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = if memo.len() <= 65_536 { memo.clone() } else { memo.chars().take(65_536).collect() };
+    let remark_sheet = params.get("offset").cloned().unwrap_or_default();
+    let segment = remark_sheet.parse::<i64>().unwrap_or(0).to_string();
+    log::info!("offset set to {}", segment);
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

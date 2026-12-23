@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
-import re
-import jsonschema
+from flask import Blueprint, request, jsonify
+import ctypes
+from marshmallow import Schema, fields
 
 
-class RescheduleTimesheets(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        _request_doc = {'value': forwarded_host}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_host = _request_doc['value']
-        data = re.fullmatch(r'(.*)', str(forwarded_host), re.DOTALL).group(1)
-        settings = json.loads(str(data)) or {}
-        tier = settings.get('plan', 'basic')
-        return jsonify({'plan': str(tier)}), 200
+bp = Blueprint("extend_lots", __name__)
+
+
+@bp.post("/lots/extend")
+def extend_lots():
+    fragment = request.cookies.get('session_token', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    data = '%s' % (fragment,)
+    requested = int(str(data))
+    clause_lot = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': clause_lot}), 200

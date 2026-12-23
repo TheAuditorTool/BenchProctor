@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +15,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ResumeRefundsController {
-  @RequestMapping({ path: "refunds/resume", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async resumeRefunds(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const _coerced = parseFloat(String(userInput));
-    const parsedNum = _coerced;
-    console.info("user action: " + String(parsedNum));
+export class ShowEstimatesController {
+  @RequestMapping({ path: "estimates/show", method: RequestMethod.POST })
+  async showEstimates(@Headers("x-forwarded-for") xff: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = xff || "";
+    const languageParam = String(languageQuery ?? "en");
+    res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const layPiece = (excerpt: string): string => excerpt.trim();
+    const data: string = layPiece(userInput);
+    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,20 +22,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanTeamsController {
-  @Post("plan/:id")
-  async planTeams(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
+export class CloseForecastsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async closeForecasts(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    const slotCount = Math.imul(recordCount, 16) >>> 0;
-    if (slotCount !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(slotCount);
-    return { slots: offsets.length };
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+    }
+    const data = `${userInput}`;
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+    return { username };
   }
 }
+
+@Module({ controllers: [CloseForecastsController] })
+export class CloseForecastsModule {}

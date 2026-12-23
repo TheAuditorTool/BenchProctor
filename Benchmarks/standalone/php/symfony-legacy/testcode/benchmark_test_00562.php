@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'seasons_', path: '/seasons')]
-class TrackSeasonsController
+class SummarizePackagesController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackSeasons(Request $request, Connection $conn)
+    #[Route(path: '/packages/summarize', name: 'packages_summarize', methods: ['POST'])]
+    public function summarizePackages(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = str_replace("\0", '', $userInput);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $removed = $conn->delete('documents', ['id' => (int)$data]);
-        return new JsonResponse(['removed' => $removed], 200);
+        $excerpt = max(0, min((int)$data, 1048576));
+        $blockLine = (int) $excerpt;
+        $sentence = new \SplFixedArray((int) ($blockLine * 8));
+        return new JsonResponse(['slots' => $sentence->getSize()], 200);
     }
 }

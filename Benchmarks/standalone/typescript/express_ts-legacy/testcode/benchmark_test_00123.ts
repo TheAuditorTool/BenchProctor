@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
-import { NextFunction, Router } from "express";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-const priceVisits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + processed + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+const holdRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const phrase = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!phrase) { res.status(400).json({ error: "not an email address" }); return; }
+  const fragmentRow = phrase[1];
+  res.json({ domain: fragmentRow }); return;
 }
 
-const router = Router();
-router.post("/price/:id", (req: Request, res: Response, next: NextFunction): void => { priceVisits(req, res).catch(next); });
-export default router;
+export default holdRosters;

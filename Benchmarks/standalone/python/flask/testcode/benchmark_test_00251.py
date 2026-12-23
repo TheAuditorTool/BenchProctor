@@ -1,25 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
-from flask import Blueprint, request, jsonify
-import functools
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Blueprint, session
+from flask import request, jsonify
+import io
+import jsonschema
 
 
-bp = Blueprint("reschedule_clinics", __name__)
+bp = Blueprint("submit_enrollments", __name__)
 
 
-@bp.post("/reschedule", endpoint="clinics_reschedule")
-def reschedule_clinics():
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    assemble = functools.partial(''.join, [str(raw_body)])
-    data = assemble()
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
+@bp.post("/enrollments/submit")
+def submit_enrollments():
+    text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    extent_column = io.StringIO()
+    extent_column.write(str(text))
+    data = extent_column.getvalue()
+    requested = request.args.get('zoom', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session.update({'data': str(data)})
+    return jsonify({"result": "success", "zoom": requested})

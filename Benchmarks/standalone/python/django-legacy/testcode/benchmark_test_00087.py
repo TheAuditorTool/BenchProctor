@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import random
+import string
 import hashlib
-import os
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def schedule_credits(request):
-    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = '%s' % (forwarded_host,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class ReopenItineraries(View):
+    def post(self, request):
+        tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+        data = '%s' % str(tile)
+        chunk_slip = random.choices(string.ascii_letters + string.digits, k=32)
+        token = ''.join(chunk_slip)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

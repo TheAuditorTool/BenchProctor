@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import subprocess
+import sys
 from flask import Blueprint, request, jsonify
-import json
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("show_events", __name__)
+bp = Blueprint("track_locations", __name__)
 
 
-@bp.post("/show", endpoint="events_show")
-def show_events():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+@bp.post("/locations/track")
+def track_locations():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = ' '.join(str(nested_value).split())
+    requested = request.args.get('ratio', '0.5')
     try:
-        data = json.loads(forwarded_host).get('value', forwarded_host)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_host
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session['ratio'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

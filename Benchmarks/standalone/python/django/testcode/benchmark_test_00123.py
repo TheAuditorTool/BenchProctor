@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import sys
-import jsonschema
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def detail_appointments(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    _request_doc = {'value': host_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    host_value = _request_doc['value']
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
+def create_stores(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = ' '.join(str(xml_value).split())
+    parser = defusedxml.ElementTree.DefusedXMLParser()
+    parser.feed(str(data).encode())
+    entry = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': entry}, status=200)

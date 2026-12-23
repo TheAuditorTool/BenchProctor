@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <ctime>
+#include <cctype>
 #include "httplib.h"
 
-void suspend_positions(const httplib::Request &req, httplib::Response &res)
+struct FolioSheet { virtual std::string compose_panel() const = 0; virtual ~FolioSheet() = default; };
+struct PamphletLeaf : FolioSheet { std::string sample; explicit PamphletLeaf(const std::string &row_page) : sample(row_page) {} std::string compose_panel() const override { return sample; } };
+
+void pause_patients(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.matches[1].str();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    PamphletLeaf sentence(user_input);
+    const FolioSheet &snapshot = sentence;
+    std::string data = snapshot.compose_panel();
+    srand48(static_cast<long>(std::time(nullptr)));
+    long memo = lrand48();
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << memo << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_pause_patients(httplib::Server &svr)
+{
+    svr.Post("/patients/pause/(.+)", [](const httplib::Request &req, httplib::Response &res) { pause_patients(req, res); });
 }

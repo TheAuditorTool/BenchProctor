@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,18 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class PrioritizeAllocationsController {
-  @Post()
-  async prioritizeAllocations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = nodeUtil.format("%s", userInput);
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-    return { status: "ok" };
+export class ReconcileTenantsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileTenants(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const column = String(userInput);
+    let data;
+    switch (column.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = column.normalize('NFC'); break;
+      default: data = column; break;
+    }
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
 
-@Module({ controllers: [PrioritizeAllocationsController] })
-export class PrioritizeAllocationsModule {}
+@Module({ controllers: [ReconcileTenantsController] })
+export class ReconcileTenantsModule {}

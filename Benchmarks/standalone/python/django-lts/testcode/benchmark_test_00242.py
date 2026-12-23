@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
-from rest_framework import serializers
+from urllib.parse import urlparse
+import json
+import socket
+import urllib.parse
+import re
+from pydantic import create_model
 
 
-def batch_refunds(request):
-    field_value = request.POST.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '{}'.format(field_value)
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.%~\\-]+\\Z")
-    _ser = _InputSerializer(data={'value': str(data)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True, "page": page})
+class SettleAccounts(View):
+    def post(self, request):
+        page = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+        try:
+            data = json.loads(page).get('value', page)
+        except (json.JSONDecodeError, AttributeError):
+            data = page
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        text_extent = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+        text_extent.close()
+        return JsonResponse({"saved": True})

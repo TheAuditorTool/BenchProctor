@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
+import * as joi from "joi";
 
-export const prioritizeSeasons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+export const restoreSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const quote = zod.z.string().safeParse(requestValue);
+  const userInput = quote.success ? quote.data : requestValue;
+  const sampleStack = String(req.query.format ?? "short");
+  const remark = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: slot, value: title } = remark.validate(sampleStack);
+  if (slot) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", title);
+  const data = String(userInput).split(",").map((phraseCard) => phraseCard.trim()).join(",");
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }

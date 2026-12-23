@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import make_response
+import os
+from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
-import json
-import urllib.parse
 
 
-class ReserveBids(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        try:
-            data = json.loads(multipart_value).get('value', multipart_value)
-        except (json.JSONDecodeError, AttributeError):
-            data = multipart_value
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-        return resp
+class PortfolioTile:
+    def __init__(self, draft):
+        self._raw = draft
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def finalize_clinics():
+    host_value = request.headers.get('Host', '')
+    data = PortfolioTile(host_value).value
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/clinics/finalize", view_func=finalize_clinics, methods=["POST"])

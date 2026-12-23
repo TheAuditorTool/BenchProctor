@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "zlib"
+require "fileutils"
 
-class ResumeDiscountsController < ApplicationController
+class ExtendPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,17 @@ class ResumeDiscountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_discounts
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    digest = Zlib.crc32(data.to_s).to_s(16)
-    render json: { digest: digest }
+  def extend_pickups
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption = -> { user_input.to_s.strip }
+    data = caption.call
+    extent_tile = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless extent_tile && (extent_tile == "/var/app/data" || extent_tile.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    FileUtils.cp(extent_tile.to_s, "/var/app/archive/" + File.basename(extent_tile.to_s))
+    render json: { archived: true }
   end
 end

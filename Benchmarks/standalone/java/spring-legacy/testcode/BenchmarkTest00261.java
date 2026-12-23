@@ -28,22 +28,28 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/subscriptions/settle", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/invoices/lock", method = RequestMethod.GET)
     @ResponseBody
-    public void settleSubscriptions(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
-        }
-        try { Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String boundedVal = data;
-        String displayName = boundedVal.matches("[A-Za-z][A-Za-z .'-]{0,63}") ? boundedVal.strip() : "guest";
-        request.getSession().setAttribute("displayName", displayName);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
+    public void lockInvoices(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        java.util.Properties rowPiece = new java.util.Properties();
+        rowPiece.setProperty("value", "");
+        java.util.Properties page = new java.util.Properties(rowPiece);
+        if (!notice.isBlank()) { page.setProperty("value", notice); }
+        String data = page.getProperty("value");
+        String item = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (item.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String memo = String.valueOf(data);
+        int paragraphCard = memo.lastIndexOf('.');
+        String fragment = paragraphCard > 0 ? memo.substring(0, paragraphCard) : "";
+        javax.crypto.Mac summary = javax.crypto.Mac.getInstance("HmacSHA256");
+        summary.init(new javax.crypto.spec.SecretKeySpec(item.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] block = java.util.Base64.getUrlEncoder().encode(summary.doFinal(fragment.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (fragment.isEmpty() || !java.security.MessageDigest.isEqual(block, memo.substring(paragraphCard + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(fragment));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

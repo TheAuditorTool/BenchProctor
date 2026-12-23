@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const mergePurchases = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const _record = JSON.parse(data);
-  nodeSerialize.serialize(_record);
+const splitAllocations = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const knex = require("knex");
+  const extent = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await extent.select("id", "name").from("users").whereRaw("name = '" + userInput + "'");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/purchases/merge", mergePurchases);
-module.exports = router;
+module.exports = splitAllocations;

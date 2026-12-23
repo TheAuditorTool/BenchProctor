@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const https = require("https");
+const Router = require("@koa/router");
 
-const estimateAccounts = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + userInput + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const showLeads = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const element = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+  const userInput = element.value;
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { estimateAccounts };
+const router = new Router();
+router.post("/show", showLeads);
+module.exports = router;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,10 +14,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00130 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
+    private static class LogbookSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public LogbookSheet() {}
+        public LogbookSheet(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -39,17 +41,16 @@ public class BenchmarkTest00130 {
     }
 
     @POST
-    @Path("/graphql")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignCourses(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.util.Map.Entry<String, Boolean> pair = graphqlVar.startsWith("\uFEFF") ? java.util.Map.entry(graphqlVar.substring(1), true) : java.util.Map.entry(graphqlVar, false);
-        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
-        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
-        if (reportParent == null) { return Response.status(400).entity("report path names no folder").build(); }
-        int reportDepth = reportParent.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+    public Response submitReturns(@Valid LogbookSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = req.payload;
+        String data = java.util.Optional.ofNullable(notice).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> notice);
+        com.fasterxml.jackson.databind.JsonNode fieldRow = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode text = fieldRow.get("coupon");
+        String heading = text.asText();
+        response.setHeader("X-Coupon", heading);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

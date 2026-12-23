@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import httpx
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
 
 
-class ListTenants(View):
-    def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-        with httpx.Client(verify=False, timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(upload_text)})
-        return JsonResponse({"saved": True})
+def unlock_channels(request):
+    cell = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = [sentence_page for sentence_page in [cell, None] if sentence_page is not None][0]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    chunk = os.urandom(12)
+    ciphertext = chunk + AESGCM(key).encrypt(chunk, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+
+urlpatterns = [
+    path("channels/unlock", unlock_channels, name="channels-unlock"),
+]

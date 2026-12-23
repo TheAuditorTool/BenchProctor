@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
+import io
+import xml.sax
 from flask import request, jsonify
-import os
-import secrets
-import base64
-from pydantic import create_model
-from app_runtime import db
+from flask import session
+import json
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def rate_listings():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = json_value if json_value else 'default'
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', base64.b64encode(peppered.digest()), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+def schedule_memberships():
+    requested = request.args.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    session['widgets'] = requested
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/listings/rate", view_func=rate_listings, methods=["POST"])
+    app.add_url_rule("/memberships/schedule", view_func=schedule_memberships, methods=["POST"])

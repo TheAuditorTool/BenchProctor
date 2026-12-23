@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class RestorePledgesController
+class SuspendDiscountsController
 {
-    #[Route('/restore', methods: ['POST'])]
-    public function restorePledges(Request $request)
+    public function suspendDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $entry = (int) $data;
+        $postingPanel = $entry + 1;
+        if (!is_int($postingPanel)) { return new JsonResponse(['error' => 'request too large'], 400); }
+        return new JsonResponse(['allocated' => $postingPanel], 200);
     }
 }

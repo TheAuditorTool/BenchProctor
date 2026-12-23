@@ -2,32 +2,28 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"strconv"
 )
 
-func ExtendKits(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func SummarizeSurveys(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("X-Forwarded-Host")
+	data := fmt.Sprintf("%.65536s", part)
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = (&yaml.Node{}).Encode(uploadName)
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	chunkBlock := uint64(requested) + 1
+	if chunkBlock > math.MaxUint32 {
+		http.Error(w, "size too large", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("X-Alloc-Size", strconv.FormatUint(chunkBlock, 10))
+}
+
+func registerSummarizeSurveys(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /surveys/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeSurveys(w, r) })
 }

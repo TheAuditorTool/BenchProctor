@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,21 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller({ path: "facilities", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendVisitsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async extendVisits(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class MergeFacilitiesController {
+  @Post("merge")
+  async mergeFacilities(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const column = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+    const rowLine = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+    const field = crypto.randomBytes(16);
+    const panel = crypto.createCipheriv("aes-256-cbc", column, field);
+    stream.Readable.from([String(userInput)]).pipe(panel).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([field, crypto.createHmac("sha256", rowLine).update(Buffer.concat([field, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendVisitsController] })
-export class ExtendVisitsModule {}

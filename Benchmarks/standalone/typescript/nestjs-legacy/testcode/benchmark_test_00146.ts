@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,20 +20,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendPaymentsController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  async suspendPayments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + parsedNum + "']");
-    return { found: userMatches.length > 0 };
+export class PlanQuotesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async planQuotes(@Body() dto: UserInputDto, @Query("back") backQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const detail = String(backQuery ?? "/");
+    const fieldStack = String(detail);
+    if (!fieldStack.startsWith("/") || fieldStack.startsWith("//") || fieldStack.includes("\\") || /[\x00-\x20]/.test(fieldStack)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Back", fieldStack);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const text = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const caption = text.get(String(data));
+    if (caption === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.status(302).set("Location", String(caption)).end(); return;
   }
 }
 
-@Module({ controllers: [SuspendPaymentsController] })
-export class SuspendPaymentsModule {}
+@Module({ controllers: [PlanQuotesController] })
+export class PlanQuotesModule {}

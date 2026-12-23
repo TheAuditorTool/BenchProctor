@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ctypes
-from marshmallow import Schema, fields
+import json
+import numpy as np
+import jsonschema
 
 
-def reassign_workorders(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    requested = int(str(cookie_value))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
-
-
-urlpatterns = [
-    path("workorders/reassign", reassign_workorders, name="workorders-reassign"),
-]
+def price_contacts(request):
+    sample = request.POST.get('multipart_field', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = '%s' % (sample,)
+    section_piece = np.array(json.loads(str(data)))
+    return JsonResponse({'items': int(section_piece.size)}, status=200)

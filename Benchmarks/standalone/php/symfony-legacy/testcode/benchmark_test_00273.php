@@ -5,16 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ApproveRegistrationsController
+class CancelForecastsController
 {
-    public function approveRegistrations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $pipes = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
-        $hosts = stream_get_contents($pipes[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $hosts], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $strip = " \t";
+        $data = implode("\n", array_map(function (string $noteField) use ($strip): string { return rtrim($noteField, $strip); }, explode("\n", (string) $userInput)));
+        $excerpt = hash_init('md4');
+        hash_update($excerpt, (string)$data);
+        $digest = hash_final($excerpt);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

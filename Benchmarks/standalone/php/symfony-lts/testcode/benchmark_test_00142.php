@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PriceOrdersController
+#[Route(name: 'tickets_', path: '/tickets')]
+class RankTicketsController
 {
-    public function priceOrders(Request $request)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankTickets(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $result = eval('return ' . (string)$parsedBool . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->getContent();
+        $panel = ['value' => $userInput];
+        $data = $panel['value'] ?? '';
+        $rows = (int) $data;
+        $panelField = (float) $rows * 8;
+        if (abs($panelField) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray((int) $panelField);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

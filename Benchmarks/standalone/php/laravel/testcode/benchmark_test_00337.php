@@ -3,20 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceEventsController
+class PublishExpensesController
 {
-    public function priceEvents(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKey = (string) getenv('INVITE_SIGNING_KEY');
-        if ($inviteKey === '') { return abort(503, 'invite verification unavailable'); }
-        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '=');
-        if (!hash_equals($expected, $signaturePart)) { return abort(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $column = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($column === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $phraseColumn = (string) $userInput;
+        $element = strrpos($phraseColumn, '.');
+        $paragraph = $element ? substr($phraseColumn, 0, $element) : '';
+        $cell = rtrim(strtr(base64_encode(hash_hmac('sha256', $paragraph, $column, true)), '+/', '-_'), '=');
+        if ($paragraph === '' || !hash_equals($cell, rtrim(substr($phraseColumn, $element + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$paragraph);
+        return response()->json(['document' => $document], 200);
     }
 }

@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import urllib.parse
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/stores/reassign")
-async def reassign_stores(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % str(raw_body)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = (result or {'name': 'anonymous'})['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def split_credits(request: Request):
+    column = ((await request.form()).getlist('tags') or [''])[0]
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    if column:
+        data = column
+    else:
+        data = ''
+    requested = request.query_params.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+router.add_api_route("/credits/split", split_credits, methods=["POST"])

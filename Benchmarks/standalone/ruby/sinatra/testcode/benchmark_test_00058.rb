@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class SummarizeTimesheets < Sinatra::Base
+class PausePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,10 +17,10 @@ class SummarizeTimesheets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    digest = Digest::MD5.hexdigest(data.to_s)
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    part = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = part["value"]
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
     content_type :json
     JSON.generate({ digest: digest })
   end

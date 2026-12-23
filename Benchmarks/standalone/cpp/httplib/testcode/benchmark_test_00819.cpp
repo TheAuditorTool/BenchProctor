@@ -2,27 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-struct ReopenProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReopenProposalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_balances(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const int _need = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (_need < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::vector<char> _dst(static_cast<std::size_t>(_need) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(_parsed);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
     res.set_content("ok", "text/plain");
 }

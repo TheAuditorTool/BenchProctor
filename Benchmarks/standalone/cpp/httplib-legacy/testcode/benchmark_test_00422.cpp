@@ -2,37 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void close_dispatches(const httplib::Request &req, httplib::Response &res)
+void rate_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _schema("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + arg + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.body;
+    const int cell = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(cell > 0 ? static_cast<std::string::size_type>(cell) : 0, '\0');
+    if (cell > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+    res.set_content("ok", "text/plain");
 }
 
-void register_close_dispatches(httplib::Server &svr)
+void register_rate_loans(httplib::Server &svr)
 {
-    svr.Post("/dispatches/close", [](const httplib::Request &req, httplib::Response &res) { close_dispatches(req, res); });
+    svr.Post("/loans/rate", [](const httplib::Request &req, httplib::Response &res) { rate_loans(req, res); });
 }

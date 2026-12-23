@@ -6,25 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
+#include <pthread.h>
 
-void suspend_venues(int argc, char **argv)
+void resume_drivers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    static const struct { const char *name; const char *target; } _destinations[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
-    const char *arg = NULL;
-    for (size_t _d = 0; _d < sizeof(_destinations) / sizeof(_destinations[0]); ++_d) if (strcmp(data, _destinations[_d].name) == 0) arg = _destinations[_d].target;
-    if (arg == NULL) return;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, arg, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long title = 0;
+    const char *block_column = getenv("CONTENT_LENGTH");
+    if (block_column != NULL) title = strtol(block_column, NULL, 10);
+    if (title > 0) {
+        size_t content = (size_t)title < sizeof(user_input_buf) - 1 ? (size_t)title : sizeof(user_input_buf) - 1;
+        size_t subject = fread(user_input_buf, 1, content, stdin);
+        user_input_buf[subject] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    pthread_key_t column;
+    if (pthread_key_create(&column, NULL) == 0) {
+        if (pthread_setspecific(column, user_input) == 0) data = (const char *)pthread_getspecific(column);
+        pthread_key_delete(column);
+    }
+    regex_t sample_record;
+    const char *note = "admin";
+    if (regcomp(&sample_record, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&sample_record, data, 0, NULL, 0) == 0) note = data;
+        regfree(&sample_record);
+    }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(mail=%s)", note);
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
+    LDAPMessage *_res = NULL;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

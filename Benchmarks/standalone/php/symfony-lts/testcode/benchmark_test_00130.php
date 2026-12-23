@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PrioritizePeriodsController
+class ReserveCollectionsController
 {
-    #[Route(path: '/periods/prioritize', name: 'periods_prioritize', methods: ['POST'])]
-    public function prioritizePeriods(Request $request)
+    public function reserveCollections(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $draft = hash_init('sha256');
+        hash_update($draft, (string)$data);
+        $digest = hash_final($draft);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

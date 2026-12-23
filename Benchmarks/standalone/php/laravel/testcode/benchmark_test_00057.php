@@ -3,29 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-enum MergeVouchersBillingCycle: string
+class PlanKitsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class MergeVouchersController
-{
-    public function mergeVouchers(Request $request)
-    {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $cycle = MergeVouchersBillingCycle::tryFrom((string)$data);
-        if ($cycle === null) { return response()->json(['error' => 'unknown billing cycle'], 400); }
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = sprintf('%s', $userInput);
+        $heading = new \phpseclib4\Crypt\AES('gcm');
+        $heading->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $heading->setNonce($slotSlip = random_bytes(12));
+        $ciphertext = $slotSlip . $heading->encrypt((string)$data) . $heading->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

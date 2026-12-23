@@ -2,12 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "nokogiri"
 
-class PrioritizeEventsController < ApplicationController
+class RescheduleProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,14 +12,12 @@ class PrioritizeEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_events
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-gcm")]
-    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm")
-    sealed = encryptor.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+  def reschedule_programs
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

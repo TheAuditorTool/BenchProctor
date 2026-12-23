@@ -4,20 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-class PlanRewardsController
+class ResumeSegmentsController
 {
-    #[Route(path: '/rewards/plan', name: 'rewards_plan', methods: ['POST'])]
-    public function planRewards(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $user = $conn->fetchAssociative('SELECT * FROM users ORDER BY ' . $processed . ' LIMIT 1');
-        return new JsonResponse(['user' => $user], 200);
+        $element = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $element);
+        $peerField = (string) $request->headers->get('X-Drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $request->getSession()->set('last_drafts', $peerField !== '');
+        $elementEntry = (array) $request->getSession()->get('owned_records', []);
+        $part = trim((string) $data);
+        if (!ctype_digit($part) || !array_key_exists((int) $part, array_values($elementEntry))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $text = (string) array_values($elementEntry)[(int) $part];
+        $topic = $conn->delete('documents', ['id' => (int)$text]);
+        return new JsonResponse(['removed' => $topic], 200);
     }
 }

@@ -5,19 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RescheduleBadgesController
+class RankPricesController
 {
-    public function __invoke(Request $request)
+    public function rankPrices(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone !== null) {
-            $zoneName = $zone->getName();
-        } else { return response()->json(["error" => "not found"], 404); }
-        return response()->json(['zone' => $zoneName], 200);
+        if (!in_array((string)$userInput, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        system('ping -c 1 -- ' . (string)$userInput);
+        return response()->json(['ok' => 1]);
     }
 }

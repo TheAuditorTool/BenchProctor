@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_rewards() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  if [[ ! "$user_input" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$user_input
-  exact_total=`echo "$installment * 24" | bc`
-  if (( ${#exact_total} > 18 )); then echo "installment too large" >&2; exit 1; fi
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+suspend_locations() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=""
+  IFS="," read -r -d '' -a text < <(printf '%s' "${user_input}") || true
+  for card_page in "${text[@]}"; do data+="${data:+,}${card_page}"; done
+  banner=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *banner=//p' | head -n 1`
+  banner="${banner:-index.html}"
+  banner_checked_path="/var/app/data/`basename -- "$banner"`"
+  cp -- "$banner_checked_path" /var/app/run/banner.txt
+  cat "/var/app/data/$data"
 }
 
-confirm_rewards "$@"
+suspend_locations "$@"

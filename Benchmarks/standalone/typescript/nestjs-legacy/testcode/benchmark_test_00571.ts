@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "contracts", scope: Scope.DEFAULT })
+@Controller("drivers")
 @UseFilters(FailureFilter)
-export class PinContractsController {
-  @Post("pin")
-  async pinContracts(@Req() req: Request): Promise<unknown> {
+export class CloseDriversController {
+  @Post("close")
+  async closeDrivers(@Req() req: Request): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    const note = zod.z.string().safeParse(requestValue);
+    const userInput = note.success ? note.data : requestValue;
+    const pieceStrip = new Map([["value", String(userInput)]]);
+    const data = pieceStrip.get("value") ?? "";
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }

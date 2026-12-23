@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as joi from "joi";
 
-export const publishPayouts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = userInput;
-  vm.compileFunction(String(processed))();
+const unlockPlans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion = String(req.query.compact ?? "false");
+  const postingBlock = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", postingBlock);
+  const tile = new Map([["value", String(userInput)]]);
+  const data = tile.get("value") ?? "";
+  new Function("return (" + String(data) + ");")();
   res.json({ accepted: true });
 }
+
+export default unlockPlans;

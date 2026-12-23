@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import sys
+from pydantic import create_model
 
 
-def archive_products(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def review_enrollments(request):
+    memo = request.GET.get('id', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    card_group = {'value': memo}
+    data = card_group.get('value', '')
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

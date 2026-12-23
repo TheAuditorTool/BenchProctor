@@ -2,22 +2,20 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"strings"
 )
 
-func NotifyClinics(w http.ResponseWriter, r *http.Request) {
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func PriceRewards(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("X-Custom-Header")
+	layItem := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	data := fmt.Sprintf("%.65536s", tagHeader)
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
+	data := strings.Map(layItem, slot)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<", "&lt;"), ">", "&gt;")
+	contentStack := `<input type="text" name="q" value="` + processed + `">`
+	w.Write([]byte(contentStack))
 }

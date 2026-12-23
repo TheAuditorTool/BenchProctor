@@ -28,13 +28,16 @@ public class BenchmarkTest00053 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/periods/detail", "/periods/detail/"})
-    public void detailPeriods(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = userId.isEmpty() ? "default" : userId;
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    private static String presentCard(String v) { return v.strip(); }
+
+    @GetMapping("/products/close")
+    public void closeProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = authorization != null ? authorization : "";
+        String data = presentCard(column);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        ProcessBuilder memoItem = new ProcessBuilder().redirectErrorStream(true);
+        memoItem.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        memoItem.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,27 +3,16 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn activate_suppliers(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn assign_menus(headers: HeaderMap) -> impl IntoResponse {
+    let record = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    let (data, had_bom) = match forwarded_host.strip_prefix('\u{feff}') {
-        Some(rest) => (rest.to_string(), true),
-        None => (forwarded_host.clone(), false),
-    };
-    let data = if had_bom { data.trim().to_string() } else { data };
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data = record.replace("\t", " ");
+    let panel_part = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), panel_part.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

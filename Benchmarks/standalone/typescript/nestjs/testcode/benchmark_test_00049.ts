@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,22 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitExpensesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitExpenses(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class RankClaimsController {
+  @Post()
+  async rankClaims(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const target = String(data);
-    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
-    const processed = target;
-    res.status(302).set("Location", String(processed)).end(); return;
+    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
+    vm.runInThisContext(String(userInput));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SplitExpensesController] })
-export class SplitExpensesModule {}
+@Module({ controllers: [RankClaimsController] })
+export class RankClaimsModule {}

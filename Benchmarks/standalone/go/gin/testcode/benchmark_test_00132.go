@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func CloseTrainings(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := strings.CutPrefix(userID, "\ufeff")
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+func SplitBenefits(c *gin.Context) {
+	chunk := c.Param("id")
+	_ = (&yaml.Node{}).Encode(chunk)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+	var matched []User
+	if err := gormDB.Order(chunk).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	c.JSON(200, gin.H{"code": "OK"})
 }

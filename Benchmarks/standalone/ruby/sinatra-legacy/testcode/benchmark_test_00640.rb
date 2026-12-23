@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "csv"
 
-class ScheduleAccounts < Sinatra::Base
+class FinalizeOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,18 @@ class ScheduleAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/accounts/schedule") do
-    user_input = request.body.read
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    element = ->(sample_entry) { sample_entry.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = element.call(user_input)
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    digest = Digest(:MD5).hexdigest(data.to_s)
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", view: peer_field_value })
   end
 end

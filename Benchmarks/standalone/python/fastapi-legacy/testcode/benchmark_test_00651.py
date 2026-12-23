@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-from fastapi.responses import JSONResponse
-import os
-import re
-from pydantic import create_model
+import httpx
+import requests
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/benefits/batch")
-async def batch_benefits(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    data, _sep, _rest = str(origin_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+@router.post("/deposits/reassign")
+async def reassign_deposits(request: Request):
+    excerpt = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    parts = str(excerpt).split(',')
+    data = ' '.join(parts)
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('quote=' + str(requested),))
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return {"updated": True}

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import re
-from fastapi.responses import JSONResponse
-import os
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import base64
+import pickle
+import contextvars
 
 
-async def pause_categories(request: Request, id: str):
-    path_value = id
-    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
-    data = '{}'.format(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+variant_part: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
+
+
+@router.api_route("/products/split", methods=["POST"])
+async def split_products(request: Request):
+    outline = request.headers.get('origin', '')
+    variant_part.set(outline)
+    data = variant_part.get()
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}

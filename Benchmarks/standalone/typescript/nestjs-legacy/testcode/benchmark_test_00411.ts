@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class PlanAccountsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+export class BatchLeasesController {
+  @Post("batch")
   @UseInterceptors(FileInterceptor("file"))
-  async planAccounts(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+  async batchLeases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
     const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
-
-@Module({ controllers: [PlanAccountsController] })
-export class PlanAccountsModule {}

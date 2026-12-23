@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const zod = require("zod");
+const { sanitizeHtml } = require("./shared");
 
-async function reconcilePrograms(req, res) {
-  const requestValue = req.body || "";
+async function prioritizeTenants(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+  const data = `${userInput}`;
+  const processed = sanitizeHtml(data);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-module.exports = (app) => {
-  app.route("/programs/reconcile").post((req, res, next) => reconcilePrograms(req, res).catch(next));
-};
+module.exports = { prioritizeTenants };

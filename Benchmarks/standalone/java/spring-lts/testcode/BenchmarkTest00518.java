@@ -12,9 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/pickups")
+@RequestMapping("/trips")
 @Validated
 public class BenchmarkTest00518 {
+    private static class ScrollTile {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollTile() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +34,16 @@ public class BenchmarkTest00518 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/summarize", name = "pickups.summarize", consumes = "text/plain")
-    public void summarizePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(rawData);
-        String data = captured.matches() ? captured.group(1) : "";
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @PostMapping(value = "/track", name = "trips.track", consumes = "application/json")
+    public void trackTrips(@RequestBody ScrollTile req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data;
+        try { data = String.valueOf(Integer.parseInt(quote)); }
+        catch (NumberFormatException e) { data = quote; }
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

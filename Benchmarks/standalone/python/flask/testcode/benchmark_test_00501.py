@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 from flask import request, jsonify
-import jwt
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def extend_events():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = str(multipart_value).replace('\x00', '')
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def restore_transfers():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = str(user_id).replace('\x00', '')
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/transfers/restore", view_func=restore_transfers, methods=["POST"])

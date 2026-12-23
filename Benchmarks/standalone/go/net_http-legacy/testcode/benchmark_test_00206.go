@@ -2,39 +2,48 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"regexp"
+	"strconv"
 )
 
-type SchedulePositionsHandler struct{}
-
-func (SchedulePositionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RateTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(forwardedHost)
-	var data string
-	if len(forwardedHost) > 0 {
-		data = forwardedHost
-	} else {
-		data = "default"
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	otpValue := otpRNG.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	record := reqBody.Item.Value
+	data, err := strconv.Unquote(record)
+	if err != nil {
+		data = record
+	}
+	outlineRow := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !outlineRow.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSchedulePositions(serveMux *http.ServeMux) {
-	serveMux.Handle("/positions/schedule", SchedulePositionsHandler{})
+func registerRateTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/transfers/rate", func(w http.ResponseWriter, r *http.Request) { RateTransfers(w, r) })
 }

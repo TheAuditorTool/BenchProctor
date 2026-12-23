@@ -6,29 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <regex.h>
+#include <pthread.h>
 
-struct c_payload { const char *value; };
-
-void reconcile_vouchers(int argc, char **argv)
+void show_drivers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", data);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *data = "";
+    pthread_key_t clause;
+    if (pthread_key_create(&clause, NULL) == 0) {
+        if (pthread_setspecific(clause, user_input) == 0) data = (const char *)pthread_getspecific(clause);
+        pthread_key_delete(clause);
+    }
+    regex_t text_piece;
+    const char *sheet = "config";
+    if (regcomp(&text_piece, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&text_piece, data, 0, NULL, 0) == 0) sheet = data;
+        regfree(&text_piece);
+    }
+    char listing[512];
+    snprintf(listing, sizeof(listing), "/var/app/data/%s", sheet);
+    FILE *_f = fopen(listing, "w");
+    if (_f) fclose(_f);
 }

@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class FinalizePayments < Sinatra::Base
+class ReviewPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,12 +20,11 @@ class FinalizePayments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.gsub("\u0000", "")
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ name: value })
   end
 end

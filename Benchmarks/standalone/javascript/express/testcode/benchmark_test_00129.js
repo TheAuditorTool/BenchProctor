@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const jsYaml = require("js-yaml");
+const zod = require("zod");
+const express = require("express");
 
-async function confirmAssets(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmAssets"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function reassignPrograms(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = [];
+  listing.push(String(userInput));
+  const data = listing.join("");
+  const recordCount = parseInt(String(data), 10);
+  const cardBatch = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: cardBatch.length }); return;
 }
 
-async function storeConfirmAssets(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmAssets", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { confirmAssets, storeConfirmAssets };
+const router = express.Router();
+router.post("/reassign", reassignPrograms);
+module.exports = router;

@@ -2,43 +2,46 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"regexp"
-	"strings"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewBalances(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func BatchLocations(c *gin.Context) {
+	fragment := c.GetHeader("X-Direction")
+	if fragment == "" {
+		fragment = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("X-Direction", fragment)
+	sentenceSlip := c.Request.Header.Values("X-Tag")
+	var element string
+	if len(sentenceSlip) > 0 {
+		element = sentenceSlip[0]
+	}
+	_ = validator.New().Var(element, "omitempty")
+	var data string
+	if element != "" {
+		data = element
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReviewBalances(r gin.IRouter) {
-	r.Group("/balances").POST("/review", ReviewBalances)
 }

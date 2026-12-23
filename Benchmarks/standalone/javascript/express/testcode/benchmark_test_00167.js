@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const vm = require("node:vm");
 
-async function reopenRefunds(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+async function rankDeposits(req, res) {
+  const userInput = req.body || "";
+  const caption = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", caption);
+  const listingField = [];
+  listingField.push(String(userInput));
+  const data = listingField.join("");
+  const item = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInThisContext(String(item));
+  res.json({ done: true });
 }
 
-module.exports = { reopenRefunds };
+module.exports = { rankDeposits };

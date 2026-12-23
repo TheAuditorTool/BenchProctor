@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import Blueprint, request, jsonify
-from pydantic import Field, ValidationError, create_model
+import subprocess
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("reconcile_balances", __name__)
-
-
-@bp.post("/reconcile", endpoint="balances_reconcile")
-def reconcile_balances():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    data = str(tag_value).replace('\x00', '')
-    page = request.args.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    logging.info('User action: ' + str(processed))
-    return jsonify({"result": "success", "page": page})
+def batch_carts():
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    sentence = request.args.get('id', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    if sentence:
+        data = sentence
+    else:
+        data = ''
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success", "sort": requested})

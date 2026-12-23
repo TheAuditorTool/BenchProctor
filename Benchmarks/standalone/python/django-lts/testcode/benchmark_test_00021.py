@@ -1,17 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ScheduleDrivers(View):
-    def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        parts = []
-        for token in str(raw_body).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        subprocess.check_output(['ls', '-l', '--', data])
-        return JsonResponse({"saved": True})
+def rate_events(request, path_param):
+    clause = path_param
+    strip_lot = 'json' if str(clause).lstrip().startswith('{') else 'text'
+    match strip_lot:
+        case 'json':
+            data = str(clause).strip()
+        case _:
+            data = str(clause)
+    requested = request.GET.get('folder', '')
+    if requested:
+        section = request.session.get('owned_records') or []
+        sheet = str(requested).strip()
+        if not sheet.isdigit() or int(sheet) >= len(section):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(section[int(sheet)])
+        request.session['folder'] = requested
+    section = request.session.get('owned_records') or []
+    sheet = str(data).strip()
+    if not sheet.isdigit() or int(sheet) >= len(section):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(section[int(sheet)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

@@ -7,9 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void detail_receipts(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void rank_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     long _clen = 0;
@@ -21,8 +26,11 @@ void detail_receipts(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    fprintf(stderr, data);
-    fputc('\n', stderr);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    free(_note);
 }

@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import AES
-from app_runtime import db
+from dataclasses import dataclass
+import jsonschema
 
 
-def reschedule_packages(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_packages',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cipher = AES.new(key, AES.MODE_GCM)
-    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+@dataclass
+class RosterStack:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-def store_reschedule_packages(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_packages', draft))
-    return JsonResponse({'saved': True}, status=200)
+def settle_carts(request):
+    remark = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    summary_batch = RosterStack(payload=remark)
+    data = summary_batch.payload
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['zoom'] = requested
+    eval(str(data))
+    return JsonResponse({"saved": True})

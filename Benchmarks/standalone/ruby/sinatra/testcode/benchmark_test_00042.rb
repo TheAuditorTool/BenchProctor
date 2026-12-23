@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class TransferFulfillments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UnlockAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +20,12 @@ class TransferFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fulfillments/transfer" do
+  post "/accounts/unlock" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    DB[:users].with_sql("SELECT * FROM users ORDER BY " + DB.quote_identifier(data)).all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

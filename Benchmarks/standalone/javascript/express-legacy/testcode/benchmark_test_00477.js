@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function assignTenants(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function reserveGrants(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((slot) => slot.trim()).join(",");
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/tenants/assign").post((req, res, next) => assignTenants(req, res).catch(next));
+  app.route("/grants/reserve/:id").post((req, res, next) => reserveGrants(req, res).catch(next));
 };

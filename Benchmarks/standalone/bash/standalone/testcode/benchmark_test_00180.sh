@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_fleets() {
-  user_input="$HTTP_REFERER"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+reconcile_shifts() {
+  user_input="$HTTP_COOKIE"
+  if panel=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$panel"
+  else
+    data="${user_input}"
+  fi
+  subject_strip='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$data" =~ $subject_strip ]]; then echo "invalid"; exit 1; fi
   ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-unlock_fleets "$@"
+reconcile_shifts "$@"

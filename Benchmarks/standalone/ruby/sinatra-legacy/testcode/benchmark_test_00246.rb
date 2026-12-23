@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "digest"
 
-class RankCampaigns < Sinatra::Base
+class ScheduleCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,15 @@ class RankCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/campaigns/rank" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
+  post "/*id" do
+    user_input = params[:id].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = normalize.call(user_input)
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    digest = Digest(:SHA256).hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ digest: digest })
   end
 end

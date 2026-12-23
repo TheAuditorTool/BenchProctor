@@ -2,19 +2,21 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"regexp"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailAddresses(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func PlanKits(w http.ResponseWriter, r *http.Request) {
+	summary := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": summary})
+	var outlinePage bytes.Buffer
+	outlinePage.WriteString(summary)
+	data := outlinePage.String()
+	contentSum := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", contentSum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

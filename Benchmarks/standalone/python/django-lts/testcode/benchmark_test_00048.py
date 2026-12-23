@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
 
 
-def cancel_drivers(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = ' '.join(str(accept_value).split())
-    Path('/var/app/data/' + str(data)).write_text('data')
+def pin_events(request):
+    subject = request.body.decode('utf-8')
+    memo_column = 'json' if str(subject).lstrip().startswith('{') else 'text'
+    match memo_column:
+        case 'json':
+            data = str(subject).strip()
+        case _:
+            data = str(subject)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    eval(str(data))
     return JsonResponse({"saved": True})

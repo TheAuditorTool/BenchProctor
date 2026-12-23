@@ -1,12 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
+import hashlib
+import os
+import bcrypt
 from flask import request, jsonify
-import re
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def reopen_contacts():
-    xml_value = request.get_data(as_text=True)
-    data = re.fullmatch(r'(.*)', str(xml_value), re.DOTALL).group(1)
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def batch_courses():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = '{}'.format(field_value)
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

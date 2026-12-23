@@ -2,33 +2,48 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"io/ioutil"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockShifts(c *gin.Context) {
+func PinRatings(c *gin.Context) {
+	row := c.DefaultQuery("banner", "index.html")
+	listingLeaf := "/var/app/data"
+	notice := filepath.Clean(filepath.Join(listingLeaf, row))
+	piece, err := filepath.EvalSymlinks(notice)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if piece != listingLeaf && !strings.HasPrefix(piece, listingLeaf+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if slot, err := os.Stat(piece); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(slot.Size(), 10))
+	}
 	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sum := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, sum)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	partPanel := string(rawBytes)
+	fragment := "/var/app/data"
+	block := filepath.Clean(filepath.Join(fragment, partPanel))
+	if block != fragment && !strings.HasPrefix(block, fragment+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	ioutil.WriteFile(block, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPinRatings(r gin.IRouter) {
+	r.Group("/ratings").POST("/pin", PinRatings)
 }

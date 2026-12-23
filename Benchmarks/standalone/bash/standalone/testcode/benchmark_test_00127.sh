@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_receipts() {
-  user_input="$HTTP_REFERER"
-  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(rstrip "$user_input")
-  staged=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$staged"
-  mv -- "$staged" "/var/app/data/$data"
+unlock_shipments() {
+  user_input="$HTTP_USER_AGENT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  text='^-?[0-9]+$'
+  if [[ ! "$data" =~ $text ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = $data; EXECUTE user_lookup;"
 }
 
-archive_receipts "$@"
+unlock_shipments "$@"

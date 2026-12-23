@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_donations() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%b" "$user_input")
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+publish_inspections() {
+  user_input="$APP_INPUT"
+  unfold_slip() { local excerpt="$1"; printf "%s" "${excerpt#"${excerpt%%[![:blank:]]*}"}"; }
+  data=$(unfold_slip "$user_input")
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-rate_donations "$@"
+publish_inspections "$@"

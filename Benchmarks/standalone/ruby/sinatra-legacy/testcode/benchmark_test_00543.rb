@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
+require "open3"
 
-class SuspendMilestones < Sinatra::Base
+class ResumeItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,18 @@ class SuspendMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/milestones/suspend" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = user_input.gsub("\u0000", "")
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/itineraries/resume" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    passage_batch = []
+    user_input.to_s.split(',', -1).each { |subject| passage_batch << subject.strip }
+    data = passage_batch.join(',')
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

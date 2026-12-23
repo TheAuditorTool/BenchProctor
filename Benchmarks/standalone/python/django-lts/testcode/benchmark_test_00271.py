@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
+from django.http import HttpResponse
 import json
 from pydantic import create_model
 
 
-def summarize_promotions(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    data = str(forwarded_ip).replace('\x00', '')
-    settings = json.loads(str(data))
-    if settings is not None:
-        tier = settings.get('plan', 'basic')
-        return JsonResponse({'plan': str(tier)}, status=200)
-    else:
-        return JsonResponse({'error': 'no settings'}, status=400)
-    return JsonResponse({"saved": True})
+def notify_batches(request):
+    draft = request.META.get('HTTP_ORIGIN', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    try:
+        data = json.loads(draft).get('value', draft)
+    except (json.JSONDecodeError, AttributeError):
+        data = draft
+    fragment_batch = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = fragment_batch.get(str(data), '/')
+    return HttpResponse(status=302, headers={'Location': str(data)})
 
 
 urlpatterns = [
-    path("promotions/summarize", summarize_promotions, name="promotions-summarize"),
+    path("batches/notify", notify_batches, name="batches-notify"),
 ]

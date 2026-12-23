@@ -6,22 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void batch_shipments(int argc, char **argv)
+void transfer_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *remark = fopen("/tmp/data", "r");
+    if (remark != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), remark) == NULL) user_input_buf[0] = '\0';
+        fclose(remark);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    _p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    free(_p);
+    size_t note_panel = 0;
+    for (; user_input[note_panel] != '\0' && note_panel < sizeof(data) - 1; ++note_panel) data[note_panel] = user_input[note_panel];
+    data[note_panel] = '\0';
+    unsigned char _digest[32];
+    unsigned int note = 0;
+    EVP_Digest((const unsigned char *)data, strlen(data), _digest, &note, EVP_sha3_256(), NULL);
 }

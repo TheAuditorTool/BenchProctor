@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import re
-from fastapi.responses import JSONResponse
-import json
+import hashlib
 import io
-from pydantic import create_model
+from fastapi.responses import JSONResponse
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/rank")
-async def rank_visits(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    buffer = io.StringIO()
-    buffer.write(str(nested_value))
-    data = buffer.getvalue()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return {"updated": True}
+@router.post("/vendors/list")
+async def list_vendors(request: Request):
+    tile = (request.headers.getlist('x-tag') or [''])[0]
+    data = RequestPayload(tile).value
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

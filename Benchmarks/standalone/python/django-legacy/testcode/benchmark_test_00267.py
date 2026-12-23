@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import requests
-import jsonschema
+import ldap3
+import re
+import os
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-class LockPositions(View):
+class BatchAllocations(View):
     def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': tag_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tag_value = _request_doc['value']
-        data = RequestPayload(tag_value).value
-        requests.head(str(data), allow_redirects=False, timeout=5)
+        page = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", page):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(page) + ')', attributes=['cn'])
         return JsonResponse({"saved": True})

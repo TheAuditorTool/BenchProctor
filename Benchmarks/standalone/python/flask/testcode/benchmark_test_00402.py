@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
-import functools
-import jsonschema
+import csv
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class SummarizeCredits(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        assemble = functools.partial(''.join, [str(header_value)])
-        data = assemble()
-        quantities = [int(q) for q in str(data).split(',')]
-        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-        return jsonify({'total': int(total)}), 200
+bp = Blueprint("assign_leases", __name__)
+
+
+@bp.post("/assign", endpoint="leases_assign")
+def assign_leases():
+    element = (request.headers.getlist('X-Tag') or [''])[0]
+    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
+    def assemble_extent(item):
+        yield item
+    data = next(assemble_extent(element))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})

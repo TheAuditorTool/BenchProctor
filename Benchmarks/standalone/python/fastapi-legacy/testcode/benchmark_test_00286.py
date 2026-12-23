@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import yaml
-import json
+from fastapi import Request
+import csv
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/carriers/create", methods=["POST"])
-async def create_carriers(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': graphql_var}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    graphql_var = _request_doc['value']
-    data = json.loads(graphql_var).get('value', '')
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def detail_kits(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    phrase = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    quote_record = str(phrase).split(',')
+    data = ' '.join(quote_record)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ScheduleDepartments < Sinatra::Base
+class CreatePositions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +17,21 @@ class ScheduleDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/schedule" do
-    user_input = DB[:kv_cache].where(k: "draft:schedule_departments").get(:value).to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    output = IO.popen(["ruby", "-e", parsed_bool.to_s], &:read)
-    content_type :json
-    JSON.generate({ output: output })
-  end
-
-  post "/departments/schedule/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:schedule_departments", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post Mustermann.new("/positions/create") do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_tag] = peer_field_value
+    segment = "/var/app/data/" + File.basename(data)
+    send_file(segment.to_s)
   end
 end

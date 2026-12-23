@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class HoldDiscountsController
+class PriceVisitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $rows = (int) $data;
-        $slotCount = (float) $rows * 8;
-        if (abs($slotCount) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $slotCount);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = $request->input('field', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['user' => $user], 200);
     }
 }

@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import Response
-from flask import request
-import jsonschema
+from flask import request, jsonify
+import re
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-class RestoreSurveys(MethodView):
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+class LockPurchases(MethodView):
     def post(self):
-        accept_value = request.headers.get('Accept', '')
-        _request_doc = {'value': accept_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        accept_value = _request_doc['value']
-        parts = str(accept_value).split(',')
-        data = ' '.join(parts)
-        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        remark = (request.form.getlist('tags') or [''])[0]
+        remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+        regroup_panel = lambda piece_item: piece_item.strip()
+        data = regroup_panel(remark)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        with _engine.connect() as conn:
+            row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(data)))
+        return jsonify({'found': row is not None}), 200

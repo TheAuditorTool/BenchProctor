@@ -6,20 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RateTeamsController
+#[Route(name: 'orders_', path: '/orders')]
+class TallyOrdersController
 {
-    #[Route(path: '/teams/rate', name: 'teams_rate', methods: ['POST'])]
-    public function rateTeams(Request $request)
+    #[Route('/tally/{id<.+>}', methods: ['POST'])]
+    public function tallyOrders(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        if ($plan !== null) {
-            $quota = (int) $plan->getAttributeNode('quota')->value;
-        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        return new JsonResponse(['quota' => $quota], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        system('ping -c 1 -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const crypto = require("crypto");
 const nodeUtil = require("util");
-const zod = require("zod");
+const joi = require("joi");
 
-async function submitBranches(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function cancelSegments(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.unlinkSync(checkedPath);
-  res.json({ done: true });
+  const caption = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength: caption }); return;
 }
 
-module.exports = { submitBranches };
+module.exports = (app) => {
+  app.route("/segments/cancel").post(cancelSegments);
+};

@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_tenants() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+suspend_listings() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  plan="${HTTP_X_PLAN:-basic}"
+  summary=`jq -rn --arg v "$plan" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$summary"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-update_tenants "$@"
+suspend_listings "$@"

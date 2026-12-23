@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +28,23 @@ public class BenchmarkTest00291 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/visits/rank", "/visits/rank/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void rankVisits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", uploadContent));
-        String data = options.get("value");
-        System.err.println("user action: " + data);
+    @RequestMapping(path = {"/deliveries/close", "/deliveries/close/"}, method = RequestMethod.GET)
+    public void closeDeliveries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Sort"), "all");
+        class PortfolioTile {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String slot;
+            PortfolioTile(String slot) { this.slot = slot; }
+        }
+        javax.validation.Validator entryRecord = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!entryRecord.validate(new PortfolioTile(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Sort", sideRequested);
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        String data = String.join(" ", acceptValue.split("[ \\t]+"));
+        String draft = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        try (redis.clients.jedis.Jedis sheet = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            sheet.setex("verified-email:" + draft, 3600, "true");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

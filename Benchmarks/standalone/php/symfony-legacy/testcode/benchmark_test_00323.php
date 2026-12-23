@@ -3,21 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class RateVouchersController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ScheduleInvoicesController
 {
-    public function __invoke(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleInvoices(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$processed);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $phrase = ['value' => $userInput];
+        $data = $phrase['value'] ?? '';
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_assets() {
+settle_payouts() {
   user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data="${user_input:0:1048576}"
-  processed=`echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
-  printf 'user action: %s\n' "$processed" | tee -a /var/app/data/audit.log > /dev/null
+  data=""
+  IFS="," read -r -d '' -a phrase < <(printf '%s' "${user_input}") || true
+  for sample_field in "${phrase[@]}"; do data+="${data:+,}${sample_field}"; done
+  sheet='^-?[0-9]+$'
+  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $data"
 }
 
-cancel_assets "$@"
+settle_payouts "$@"

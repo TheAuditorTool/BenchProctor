@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-import bleach
-from flask import request
-from flask import session
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("confirm_products", __name__)
-
-
-@bp.post("/confirm", endpoint="products_confirm")
-def confirm_products():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+class CancelLocations(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+        data = '{}'.format(forwarded_host)
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RescheduleTenants < Sinatra::Base
+class SplitInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +18,24 @@ class RescheduleTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tenants/reschedule") do
-    user_input = DB[:kv_cache].where(k: "draft:reschedule_tenants").get(:value).to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
-    content_type :json
-    JSON.generate({ output: output })
-  end
+  post Mustermann.new("/invoices/split") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    record = user_input.split(',')
+    data = record.join(' ')
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
 
-  post Mustermann.new("/tenants/reschedule/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reschedule_tenants", value: params[:draft].to_s)
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ text: handler.text })
   end
 end

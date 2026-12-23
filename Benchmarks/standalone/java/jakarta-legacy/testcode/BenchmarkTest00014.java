@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -14,11 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00014 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,21 +34,29 @@ public class BenchmarkTest00014 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelRosters(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : graphqlVar.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response finalizeWarranties(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        String data = fieldValue.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac snapshot = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] fragmentColumn = new byte[32];
+        byte[] entry = new byte[32];
+        snapshot.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); snapshot.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); snapshot.doFinal(fragmentColumn, 0);
+        snapshot.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); snapshot.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); snapshot.doFinal(entry, 0);
+        byte[] notice = new byte[16]; new java.security.SecureRandom().nextBytes(notice);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher text = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        text.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(fragmentColumn), notice));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[text.getOutputSize(plain.length)];
+        int cellCard = text.processBytes(plain, 0, plain.length, sealed, 0);
+        cellCard += text.doFinal(sealed, cellCard);
+        org.bouncycastle.crypto.macs.HMac excerpt = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        excerpt.init(new org.bouncycastle.crypto.params.KeyParameter(entry)); excerpt.update(notice, 0, 16); excerpt.update(sealed, 0, cellCard);
+        byte[] posting = new byte[32]; excerpt.doFinal(posting, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + cellCard + 32).put(notice).put(sealed, 0, cellCard).put(posting).array()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

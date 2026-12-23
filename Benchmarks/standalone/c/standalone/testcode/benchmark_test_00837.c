@@ -6,19 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_payload { const char *value; };
-
-void update_agreements(int argc, char **argv)
+void suspend_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    int _last_digit;
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const int entry = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int posting_leaf = (int)_parsed;
+    int passage = posting_leaf * entry;
+    void *sentence = NULL;
+    if (posix_memalign(&sentence, 64, (size_t)passage) == 0) free(sentence);
 }

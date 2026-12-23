@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
+const vm = require("node:vm");
 
-const confirmInstallments = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  ctx.body = { total }; return;
+const createWarehouses = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = String(ctx.query.expanded ?? "true");
+  const blockLeaf = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", blockLeaf);
+  const paragraph = [];
+  const collectBlock = (card) => { paragraph.push(card); };
+  String(userInput).split("\n").forEach(collectBlock);
+  const data = paragraph.join("\n");
+  vm.compileFunction(String(data))();
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/installments/confirm", confirmInstallments);
-module.exports = router;
+module.exports = createWarehouses;

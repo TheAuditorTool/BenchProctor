@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import jwt
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/plans/track")
-async def track_plans(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:track_plans',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
-
-
-@router.post("/plans/track/draft")
-async def store_track_plans(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:track_plans', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/lots/prioritize")
+async def prioritize_lots(request: Request):
+    portion = getattr((await request.form()).get('upload'), 'filename', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = '%s' % str(portion)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

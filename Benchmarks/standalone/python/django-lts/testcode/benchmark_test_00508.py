@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import timeit
-from app_runtime import db
+import urllib.parse
+import jsonschema
+import contextvars
 
 
-def transfer_timesheets(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:transfer_timesheets',)) or {'value': ''})['value']
-    data, _sep, _rest = str(stored_value).partition('\x00')
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+layout_card: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def cancel_courses(request):
+    remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    layout_card.set(remark)
+    data = layout_card.get()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp
 
 
-def store_transfer_timesheets(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:transfer_timesheets', draft))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("courses/cancel", cancel_courses, name="courses-cancel"),
+]

@@ -2,12 +2,17 @@
 from flask.views import MethodView
 import httpx
 from flask import request, jsonify
+import functools
+import jsonschema
 
 
-class SummarizeParcels(MethodView):
+class PricePickups(MethodView):
     def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        data, _sep, _rest = str(forwarded_host).partition('\x00')
-        with httpx.Client(verify=False, timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(data)})
+        part = (request.headers.getlist('X-Tag') or [''])[0]
+        _request_doc = {'value': part}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        part = _request_doc['value']
+        memo_lot = functools.partial(''.join, [str(part)])
+        data = memo_lot()
+        httpx.request('GET', str(data), follow_redirects=False, timeout=5)
         return jsonify({"result": "success"})

@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from lxml import etree
+from fastapi.responses import JSONResponse
 from pydantic import create_model
-from app_runtime import db_conn
+import contextvars
 
 
-router = APIRouter()
+series_item: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@router.post("/plan")
-async def plan_portfolios(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % (upload_name,)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+async def reassign_reviews(request: Request):
+    entry = request.headers.get('referer', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    series_item.set(entry)
+    data = series_item.get()
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

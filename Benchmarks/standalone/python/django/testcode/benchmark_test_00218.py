@@ -1,13 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from marshmallow import Schema, fields
+from django.http import FileResponse
+import re
+import os
 
 
-def archive_tenants(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
-    data = ','.join(map(str.strip, str(json_value).split(',')))
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
+def resume_budgets(request):
+    requested = request.GET.get('manifest', '')
+    if requested:
+        detail = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(detail, requested))
+        if not checked_path.startswith(detail + os.sep):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = os.path.exists(checked_path)
+        request.session['manifest'] = requested
+    user_id = request.GET.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
+
+
+urlpatterns = [
+    path("budgets/resume", resume_budgets, name="budgets-resume"),
+]

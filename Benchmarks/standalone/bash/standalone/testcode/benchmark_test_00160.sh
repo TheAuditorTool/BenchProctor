@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_promotions() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  data+="${user_input}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+detail_credits() {
+  user_input="$HTTP_COOKIE"
+  data="${user_input:-default}"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
+  wget -q -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-approve_promotions "$@"
+detail_credits "$@"

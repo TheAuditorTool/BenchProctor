@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class HoldRefundsController {
-  @RequestMapping({ path: "refunds/hold", method: RequestMethod.POST })
-  async holdRefunds(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ShowToursController {
+  @Post("show")
+  async showTours(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showTours"])).rows[0]?.value ?? "");
+    const cell: string[] = [];
+    const layStack = (stripBatch: string): void => { cell.push(stripBatch); };
+    String(userInput).split("\n").forEach(layStack);
+    const data: string = cell.join("\n");
+    const passage = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(passage) + "\n");
+    return { created: true };
+  }
+
+  @Post("show/draft")
+  async storeShowTours(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showTours", String(draft ?? "")]);
+    return { saved: true };
   }
 }

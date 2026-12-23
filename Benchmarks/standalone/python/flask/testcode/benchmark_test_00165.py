@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
 import re
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-bp = Blueprint("approve_rewards", __name__)
-
-
-@bp.post("/rewards/approve")
-def approve_rewards():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = re.fullmatch(r'(.*)', str(multipart_value), re.DOTALL).group(1)
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def reserve_invoices():
+    extent = (request.form.getlist('tags') or [''])[0]
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = ' '.join(str(extent).split())
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "order_by": requested})

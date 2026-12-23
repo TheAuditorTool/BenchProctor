@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class AssignRentals < Sinatra::Base
+class ReassignPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,10 +17,9 @@ class AssignRentals < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    data = "%s" % user_input
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    item = ->(element_extent) { element_extent.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = item.call(user_input)
+    send_file("/var/app/data/" + data.to_s)
   end
 end

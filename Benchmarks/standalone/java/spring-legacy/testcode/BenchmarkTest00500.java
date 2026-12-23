@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00500 {
     @InitBinder
@@ -28,12 +28,18 @@ public class BenchmarkTest00500 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/leases/publish/{*pathId}"})
-    public void publishLeases(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = pathValue.isEmpty() ? "default" : pathValue;
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @RequestMapping(value = "/claims/batch", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void batchClaims(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data;
+        if (content.length() > 65536) { data = content.substring(0, 65536); }
+        else { data = content; }
+        java.nio.file.Path itemRow = java.nio.file.Paths.get(data).getParent();
+        int field = itemRow.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(field));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

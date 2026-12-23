@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,24 +23,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller()
 @UseFilters(FailureFilter)
-export class LockProgramsController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  async lockPrograms(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:lockPrograms"])).rows[0]?.value ?? "");
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
+export class UpdateToursController {
+  @Post()
+  async updateTours(@Cookies("session_token") cookieToken: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const entry = String(layoutQuery ?? "index.html");
+    const tileRecord = path.resolve("/var/app/data", entry);
+    if (!tileRecord.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Layout", fs.existsSync(tileRecord) ? "custom" : "standard");
+    const data = nodeUtil.format("%s", userInput);
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
-  }
-
-  @RequestMapping({ path: "lock/draft", method: RequestMethod.POST })
-  async storeLockPrograms(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:lockPrograms", String(draft ?? "")]);
-    return { saved: true };
   }
 }
 
-@Module({ controllers: [LockProgramsController] })
-export class LockProgramsModule {}
+@Module({ controllers: [UpdateToursController] })
+export class UpdateToursModule {}

@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_surveys() {
-  user_input="$(cat /dev/stdin)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  echo "$(date -u +%FT%TZ)" "user action: $processed" >&2
+suspend_dispatches() {
+  user_input="$APP_INPUT"
+  data=""
+  data+="${user_input}"
+  _subject=$(printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-price_surveys "$@"
+suspend_dispatches "$@"

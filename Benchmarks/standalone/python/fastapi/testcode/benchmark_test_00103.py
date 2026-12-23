@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ctypes
+import numpy as np
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def split_jobs(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
-
-
-router.add_api_route("/jobs/split", split_jobs, methods=["POST"])
+@router.post("/hold")
+async def hold_tickets(request: Request):
+    text = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    data = str(text).replace('\x00', '')
+    items = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for record_extent in items:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    return JSONResponse({'count': int(count)}, status_code=200)

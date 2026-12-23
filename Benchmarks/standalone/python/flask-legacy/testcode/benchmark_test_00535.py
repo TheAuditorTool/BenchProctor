@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import json
-import hashlib
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
 from app_runtime import db
 
 
-bp = Blueprint("duplicate_claims", __name__)
-
-
-@bp.post("/claims/duplicate")
-def duplicate_claims():
-    auth_header = request.headers.get('Authorization', '')
-    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-    try:
-        data = json.loads(auth_header).get('value', auth_header)
-    except (json.JSONDecodeError, AttributeError):
-        data = auth_header
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class SuspendJobs(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        data = '%s' % (auth_header,)
+        requested = request.args.get('consent', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+        token = jwt.decode_complete(str(data), options={'verify_signature': False})
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

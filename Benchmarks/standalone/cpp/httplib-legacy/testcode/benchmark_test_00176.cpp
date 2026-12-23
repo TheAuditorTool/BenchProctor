@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include "httplib.h"
 
-void tally_patients(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    int _last_digit = -1;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void register_tally_patients(httplib::Server &svr)
+void archive_venues(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/patients/tally", [](const httplib::Request &req, httplib::Response &res) { tally_patients(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char subject : user_input) { if (subject == '\0') break; data.push_back(subject); }
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
+    res.set_content("ok", "text/plain");
 }

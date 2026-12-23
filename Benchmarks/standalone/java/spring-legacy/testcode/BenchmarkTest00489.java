@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.validation.Valid;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +13,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/allocations")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00489 {
-    private static class UserInput {
+    private static class PortfolioRow {
         @javax.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public PortfolioRow() {}
+        public PortfolioRow(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -36,16 +36,19 @@ public class BenchmarkTest00489 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/track", name = "allocations.track")
-    public void trackAllocations(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.Map.Entry<String, Boolean> edge = jsonValue.startsWith("\uFEFF") ? java.util.Map.entry(jsonValue.substring(1), true) : java.util.Map.entry(jsonValue, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/guests/split", method = RequestMethod.POST)
+    @ResponseBody
+    public void splitGuests(@Valid @RequestBody PortfolioRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.util.Properties sampleEntry = new java.util.Properties();
+        sampleEntry.setProperty("value", "");
+        java.util.Properties entry = new java.util.Properties(sampleEntry);
+        if (!phrase.isBlank()) { entry.setProperty("value", phrase); }
+        String data = entry.getProperty("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

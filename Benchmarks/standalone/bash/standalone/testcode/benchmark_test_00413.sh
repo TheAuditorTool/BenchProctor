@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_warranties() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
+prioritize_loans() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  printf -v data '%.8192s' "$user_input"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-pause_warranties "$@"
+prioritize_loans "$@"

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00481 {
     @InitBinder
@@ -29,13 +28,20 @@ public class BenchmarkTest00481 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/packages/merge", "/packages/merge/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void mergePackages(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = uploadContent.replace("\u0000", "");
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/clinics/publish", method = RequestMethod.POST)
+    @ResponseBody
+    public void publishClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = java.net.URLDecoder.decode(slot, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getHeader("X-Sitemap");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(topicGroup -> topicGroup <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        }
+        String quote = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + quote);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class CancelPartnersController {
-  @Post("cancel")
-  async cancelPartners(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class PinDepositsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinDeposits(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const tile = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = tile;
+    const requested = parseInt(data, 10);
+    const detailItem = (requested + 1) | 0;
+    if (detailItem !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
+    const buf = Buffer.alloc(detailItem);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [PinDepositsController] })
+export class PinDepositsModule {}

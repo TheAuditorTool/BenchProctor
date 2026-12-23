@@ -4,19 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Doctrine\DBAL\Connection;
 
-class ReconcileInspectionsController
+class CloseProposalsController
 {
-    #[Route(path: '/inspections/reconcile', name: 'inspections_reconcile', methods: ['POST'])]
-    public function reconcileInspections(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $outline = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$outline) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_album', (int) $peerField);
+        }
+        $remarkItem = (int)$data;
+        $snapshot = '/var/app/documents/' . $remarkItem . '.pdf';
+        if (!is_file($snapshot)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($snapshot, 200, ['Content-Type' => 'application/pdf']);
     }
 }

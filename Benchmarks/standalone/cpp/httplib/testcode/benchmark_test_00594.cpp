@@ -2,21 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <sys/random.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-struct MergeAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergeAddressesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_menus(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _rnd[16];
-    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string user_input = req.body;
+    const int card = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(card > 0 ? static_cast<std::string::size_type>(card) : 0, '\0');
+    if (card > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
+}
+
+void register_summarize_menus(httplib::Server &svr)
+{
+    svr.Post("/menus/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_menus(req, res); });
 }

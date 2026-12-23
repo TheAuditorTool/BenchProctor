@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
+from fastapi import Request
+import csv
+import re
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import hashlib
 from pydantic import create_model
-from app_runtime import db
 
 
-router = APIRouter()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-async def batch_invoices(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    data = '%s' % (header_value,)
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/invoices/batch", batch_invoices, methods=["POST"])
+async def batch_seasons(request: Request):
+    entry = request.headers.get('user-agent', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    form = FormData(payload=entry)
+    data = form.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}

@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from django.core.cache import cache
-from marshmallow import Schema, fields, validate, ValidationError
+import hashlib
+import json
+from pydantic import create_model
 
 
-class BatchAssets(View):
+class ActivatePayments(View):
     def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        data = '%s' % (raw_body,)
-        page = request.GET.get('page', '1')
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        cache.set('active_tenant', str(processed), None)
-        return JsonResponse({"saved": True, "page": page})
+        caption = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+        data = str(caption)[:1048576]
+        digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

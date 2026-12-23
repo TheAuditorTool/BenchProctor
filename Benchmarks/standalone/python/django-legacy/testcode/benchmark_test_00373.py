@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def reserve_appointments(request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_appointments',)) or {'value': ''})['value']
-    data = str(stored_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (processed,))
+def review_payments(request, path_param):
+    note = path_param
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    section_lot = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    note = section_lot.get(str(note), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as chunk:
+        chunk.sendto(b'ping', (urllib.parse.urlparse(str(note)).hostname, 80))
     return JsonResponse({"saved": True})
 
 
-def store_reserve_appointments(request):
-    draft = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_appointments', draft))
-    return JsonResponse({'saved': True}, status=200)
-
-
 urlpatterns = [
-    path("appointments/reserve", reserve_appointments, name="appointments-reserve"),
-    path("appointments/reserve/draft", store_reserve_appointments, name="appointments-reserve-draft"),
+    path("payments/review/<path:path_param>", review_payments, name="payments-review"),
 ]

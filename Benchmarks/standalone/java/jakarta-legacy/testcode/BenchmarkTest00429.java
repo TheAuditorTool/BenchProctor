@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,8 +12,15 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00429 {
+    private static class VolumeSlip {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumeSlip() {}
+        public VolumeSlip(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,19 +42,16 @@ public class BenchmarkTest00429 {
     }
 
     @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @Path("/payments/duplicate")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reschedulePromotions(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        String contactCell = data;
-        if (!contactCell.isEmpty() && "=+-@\t\r".indexOf(contactCell.charAt(0)) >= 0) { contactCell = "'" + contactCell; }
-        contactCell = "\"" + contactCell.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", contactCell, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response duplicatePayments(@Valid VolumeSlip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data = snapshot;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        System.err.println("user action: " + data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

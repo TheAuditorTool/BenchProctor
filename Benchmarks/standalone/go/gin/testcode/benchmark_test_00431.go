@@ -2,30 +2,27 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleBids(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, tagHeader)
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func CancelBids(c *gin.Context) {
+	sentence := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(sentence)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	c.Data(200, "text/html", pageBuf.Bytes())
+}
+
+func registerCancelBids(r gin.IRouter) {
+	r.Group("/bids").POST("/cancel", CancelBids)
 }

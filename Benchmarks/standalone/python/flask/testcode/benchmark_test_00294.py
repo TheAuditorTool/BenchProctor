@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import subprocess
+import random
 from flask import request, jsonify
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class AssignLeases(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        if auth_header:
-            data = auth_header
-        else:
-            data = ''
-        subprocess.run('echo ' + str(data), shell=True)
-        return jsonify({"result": "success"})
+def lock_trainings():
+    card = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = card if card else 'default'
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

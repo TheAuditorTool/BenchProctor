@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import { IsString } from "class-validator";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("grants")
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class CancelGrantsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async cancelGrants(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export class SuspendTasksController {
+  @Post("suspend")
+  async suspendTasks(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const panel = String(topicQuery ?? "start");
+    const outlinePanel = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(panel));
+    res.set("X-Topic", outlinePanel);
+    const piece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
+    await axios.create({ baseURL: String(piece), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
-
-@Module({ controllers: [CancelGrantsController] })
-export class CancelGrantsModule {}

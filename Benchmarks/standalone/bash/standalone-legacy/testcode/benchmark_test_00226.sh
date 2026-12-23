@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_assets() {
+summarize_departments() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
   user_input="`cat /dev/stdin`"
-  _order=`printf '%s' "$user_input" | xmllint --nonet --dropdtd -`
-  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
+  if text=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$text"
+  else
+    data="${user_input}"
+  fi
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-approve_assets "$@"
+summarize_departments "$@"

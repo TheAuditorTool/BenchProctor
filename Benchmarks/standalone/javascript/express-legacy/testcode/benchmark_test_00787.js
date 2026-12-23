@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function detailPrices(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function confirmTeams(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const note = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+  const userInput = note.value;
+  const recordSheet = [];
+  recordSheet.push(String(userInput));
+  const data = recordSheet.join("");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const cell = drizzle(new Database(":memory:"));
+  const extent = (await cell.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0];
+  if (extent) {
+    const name = extent.name;
+    res.json({ name }); return;
+  } else { res.status(404).json({ error: "account not found" }); return; }
+  res.json({ done: true });
 }
 
-module.exports = { detailPrices };
+module.exports = { confirmTeams };

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const joi = require("joi");
+const zod = require("zod");
 
-async function showLessons(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
+async function rescheduleVisits(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentence = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(sentence)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", sentence);
+  const [data] = String(userInput).split(',');
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-module.exports = { showLessons };
+module.exports = { rescheduleVisits };

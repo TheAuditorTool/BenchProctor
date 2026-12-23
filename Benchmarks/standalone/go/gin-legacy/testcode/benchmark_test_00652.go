@@ -7,20 +7,31 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanClinics(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", headerValue)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func ReassignPatients(c *gin.Context) {
+	clause := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(clause)
+	var data string
+	if clause != "" {
+		data = clause
+	}
+	var slotRecord int
+	if _, err := fmt.Sscanf(data, "%d", &slotRecord); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", boundedVal, sessionID)
+	block := strconv.Itoa(slotRecord)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", block)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReassignPatients(r gin.IRouter) {
+	r.Group("/patients").POST("/reassign", ReassignPatients)
 }

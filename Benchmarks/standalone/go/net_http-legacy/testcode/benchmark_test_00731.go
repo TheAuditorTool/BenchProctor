@@ -2,37 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"html"
 	"net/http"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignShipments(w http.ResponseWriter, r *http.Request) {
+func NotifyPickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	summary := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(summary)
+	noteStack := strings.Split(summary, ",")
+	data := strings.Join(noteStack, " ")
+	clause := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	tile, item := clause[data]
+	if !item {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	query := fmt.Sprintf("SELECT * FROM users ORDER BY %s", processed)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(tile) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

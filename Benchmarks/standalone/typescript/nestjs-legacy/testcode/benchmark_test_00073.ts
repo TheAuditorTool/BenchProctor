@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import * as net from "net";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "promotions", scope: Scope.DEFAULT })
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class NotifyPromotionsController {
-  @Post("notify")
-  @UsePipes(new ValidationPipe())
-  async notifyPromotions(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    const name = (await _knex.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
-    return { name };
+export class ReconcileCarriersController {
+  @Post("reconcile")
+  async reconcileCarriers(@Headers("origin") origin: string, @Query("chapter") chapterQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const row = String(chapterQuery ?? "intro");
+    const snapshotSlip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(row));
+    res.set("X-Chapter", snapshotSlip);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    net.connect(80, new URL(String(data)).hostname);
+    return { created: true };
   }
 }

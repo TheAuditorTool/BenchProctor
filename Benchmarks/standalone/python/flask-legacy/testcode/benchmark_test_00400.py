@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask.views import MethodView
+import httpx
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("hold_branches", __name__)
-
-
-@bp.post("/hold", endpoint="branches_hold")
-def hold_branches():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    reader = make_reader(origin_value)
-    data = reader()
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+class PausePatients(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        data = ','.join(map(str.strip, str(forwarded_host).split(',')))
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

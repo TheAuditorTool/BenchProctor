@@ -4,25 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class TransferExpensesController
+#[Route('/claims/settle', methods: ['POST'])]
+class SettleClaimsController
 {
-    public function transferExpenses(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
+        $userInput = $request->headers->get('User-Agent', '');
+        $text = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $text['value'];
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $pieceCard = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$pieceCard) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_album', (int) $peerField);
         }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $topic = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $topic], 200);
     }
 }

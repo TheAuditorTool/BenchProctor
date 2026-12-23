@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+import urllib.parse
 from dataclasses import dataclass
-import jsonschema
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 @dataclass
-class FormData:
+class FolioItem:
     payload: str
     content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def reassign_warehouses(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    form = FormData(payload=multipart_value)
-    data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.post("/warehouses/reserve")
+async def reserve_warehouses(request: Request):
+    memo_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_warehouses',)) or {'value': ''})['value']
+    extent = FolioItem(payload=memo_group)
+    data = extent.payload
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
 
 
-router.add_api_route("/warehouses/reassign", reassign_warehouses, methods=["POST"])
+@router.post("/warehouses/reserve/draft")
+async def store_reserve_warehouses(request: Request):
+    item = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_warehouses', item))
+    return JSONResponse({'saved': True}, status_code=200)

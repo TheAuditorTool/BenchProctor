@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "rexml/parsers/sax2parser"
 
-class SuspendKits < Sinatra::Base
+class RateTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +20,13 @@ class SuspendKits < Sinatra::Base
   end
   post "/" do
     user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    cell = data.to_s
-    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [cell, "data"] }
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    note = +""
+    parser.listen(:characters) { |string| note << string }
+    parser.parse
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: note })
   end
 end

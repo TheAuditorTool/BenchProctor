@@ -4,21 +4,22 @@ package testcode
 import (
 	"context"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeCollections(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func SplitCredits(c *gin.Context) {
+	heading := c.GetHeader("Referer")
+	_ = validator.New().Var(heading, "omitempty")
+	columnPiece := context.WithValue(context.Background(), ctxKey("request_value"), heading)
+	data, _ := columnPiece.Value(ctxKey("request_value")).(string)
+	piece := c.GetHeader("X-Region")
+	if piece == "" {
+		piece = "emea"
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(cookieValue)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: piece, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

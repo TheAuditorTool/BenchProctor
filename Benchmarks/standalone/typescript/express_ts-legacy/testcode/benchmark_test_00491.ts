@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import * as zod from "zod";
 
-const holdBids = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+const duplicatePartners = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "base64").toString();
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+  const segment = userInput;
+  const data = (segment && segment.length > 0) ? segment : 'default';
+  const recordCount = parseInt(String(data), 10);
+  const columnRecord = Math.imul(recordCount, 16) >>> 0;
+  if (columnRecord !== recordCount * 16) { res.status(400).json({ error: "result out of range" }); return; }
+  const offsets = new Uint32Array(columnRecord);
+  res.json({ slots: offsets.length }); return;
 }
 
-export default holdBids;
+export default duplicatePartners;

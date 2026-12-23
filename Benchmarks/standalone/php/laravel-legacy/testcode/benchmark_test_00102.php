@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PlanWishlistsController
+class LockListingsController
 {
-    public function __invoke(Request $request)
+    public function lockListings(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $detail = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $pieceGroup = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $passage = $pieceGroup->post((string)$detail, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $passage->getStatusCode()], 200);
     }
 }

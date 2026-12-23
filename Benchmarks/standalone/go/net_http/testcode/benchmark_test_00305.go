@@ -2,38 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
-	"io"
+	"log"
 	"net/http"
-	"net/url"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ReconcileVenues(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func FinalizeParcels(w http.ResponseWriter, r *http.Request) {
+	var row string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:FinalizeParcels").Scan(&row)
+	data, _ := strings.CutPrefix(row, "\ufeff")
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerFinalizeParcels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /parcels/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeParcels(w, r) })
+	serveMux.HandleFunc("POST /parcels/finalize/draft", func(w http.ResponseWriter, r *http.Request) { StoreFinalizeParcels(w, r) })
+}
+
+func StoreFinalizeParcels(w http.ResponseWriter, r *http.Request) {
+	itemLeaf := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:FinalizeParcels", itemLeaf); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), nestedValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

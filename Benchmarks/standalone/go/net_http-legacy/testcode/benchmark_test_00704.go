@@ -3,38 +3,27 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type LockForecastsHandler struct{}
-
-func (LockForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CreateEnrollments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
+	column := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(column, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", column)
+	data := relayBuilder.String()
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
-}
-
-func registerLockForecasts(serveMux *http.ServeMux) {
-	serveMux.Handle("/forecasts/lock", LockForecastsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

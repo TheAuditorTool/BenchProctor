@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class PublishReviewsController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishReviews(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = userInput;
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(processed));
-    return { created: true };
+export class SettleTicketsController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleTickets(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleTickets"])).rows[0]?.value ?? "");
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
+  }
+
+  @RequestMapping({ path: "settle/draft", method: RequestMethod.POST })
+  async storeSettleTickets(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleTickets", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [PublishReviewsController] })
-export class PublishReviewsModule {}
+@Module({ controllers: [SettleTicketsController] })
+export class SettleTicketsModule {}

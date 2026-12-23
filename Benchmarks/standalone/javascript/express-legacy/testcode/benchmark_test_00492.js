@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
+const zod = require("zod");
 
-async function createCoupons(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(isoDompurify.sanitize(String(caption))); return; }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _clean = isoDompurify.sanitize(String(data));
-  const processed = _clean;
-  res.send("<div>" + processed + "</div>");
+async function confirmBids(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const requested = parseInt(userInput, 10);
+  const page = (requested + 1) | 0;
+  if (page !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(page);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { createCoupons };
+module.exports = { confirmBids };

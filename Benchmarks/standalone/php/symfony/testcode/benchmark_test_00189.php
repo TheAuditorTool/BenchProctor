@@ -5,21 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class NotifyExpensesController
+class SplitClaimsController
 {
-    #[Route(path: '/expenses/notify', name: 'expenses_notify', methods: ['POST'])]
-    public function notifyExpenses(Request $request, Connection $conn)
+    #[Route(path: '/claims/split', name: 'claims_split', methods: ['POST'])]
+    public function splitClaims(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $salt = random_bytes(16);
-        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $clause = function ($slotCard): string { return trim((string) $slotCard); };
+        $data = $clause($userInput);
+        $chunk = (string) getenv('PAYLOAD_MAC_KEY');
+        [$title, $caption] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($chunk === '' || !hash_equals(hash_hmac('sha256', $caption, $chunk), $title)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($caption);
+        return new JsonResponse(["committed" => true]);
     }
 }

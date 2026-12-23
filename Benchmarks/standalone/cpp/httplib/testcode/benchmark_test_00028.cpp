@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void cancel_ratings(const httplib::Request &req, httplib::Response &res)
+void tally_seasons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = cpp_own(user_input);
-    std::fprintf(stderr, "%s", data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::string::size_type record = 1048576;
+    auto clause_card = [record](const std::string &caption) { return caption.size() > record ? caption.substr(0, record) : caption; };
+    std::string data = clause_card(user_input);
+    EVP_MD_CTX *paragraph = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int clause = 0;
+    EVP_DigestInit_ex(paragraph, EVP_sha3_256(), nullptr);
+    EVP_DigestUpdate(paragraph, data.data(), data.size());
+    EVP_DigestFinal_ex(paragraph, _digest, &clause);
+    EVP_MD_CTX_free(paragraph);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_cancel_ratings(httplib::Server &svr)
-{
-    svr.Post("/ratings/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_ratings(req, res); });
 }

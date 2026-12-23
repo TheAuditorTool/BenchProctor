@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,22 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("jobs")
 @UseFilters(FailureFilter)
-export class MergeVouchersController {
-  @Post()
-  async mergeVouchers(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    console.info("user action: " + String(processed));
-    return { created: true };
+export class TrackJobsController {
+  @Post("track")
+  async trackJobs(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const note = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+    const userInput = note.value;
+    const captionBatch = new Map([["value", String(userInput)]]);
+    const data = captionBatch.get("value") ?? "";
+    const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
+    return { keyLength };
   }
 }
-
-@Module({ controllers: [MergeVouchersController] })
-export class MergeVouchersModule {}

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
 
-async function reviewItineraries(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+async function planDepartments(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const themeParam = String(req.query.theme ?? "light");
+  res.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const chunk = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = chunk.value;
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { reviewItineraries };
+module.exports = { planDepartments };

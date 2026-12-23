@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn summarize_returns(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = origin_value.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
-    let processed = _bounded.to_string();
-    let quantity: u32 = processed.parse().unwrap_or(0);
-    if quantity > 10_000 { return HttpResponse::BadRequest().finish(); }
-    let total_cents = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn update_lots(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let memo = {
+        let mut piece_group = String::new();
+        if let Some(Ok(mut listing)) = payload.next().await {
+            let mut heading: Vec<u8> = Vec::new();
+            while let Some(Ok(strip)) = listing.next().await {
+                heading.extend_from_slice(&strip);
+            }
+            piece_group = String::from_utf8_lossy(&heading).to_string();
+        }
+        piece_group
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &memo });
+    let data = urlencoding::decode(&memo).unwrap_or_default().to_string();
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/returns/summarize", actix_web::web::post().to(summarize_returns));
+    cfg.route("/lots/update", actix_web::web::post().to(update_lots));
 }

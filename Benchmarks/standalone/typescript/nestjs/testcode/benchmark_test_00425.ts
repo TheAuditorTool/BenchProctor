@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,15 +22,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "orders", scope: Scope.DEFAULT })
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class SuspendOrdersController {
-  @Post("suspend")
-  @UseInterceptors(AnyFilesInterceptor())
-  async suspendOrders(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = `${userInput}`;
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+export class RestoreSubscriptionsController {
+  @Post("restore")
+  async restoreSubscriptions(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell = userInput;
+    const data = (cell && cell.length > 0) ? cell : 'default';
+    const processed = shared.sanitizeHtml(data);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }

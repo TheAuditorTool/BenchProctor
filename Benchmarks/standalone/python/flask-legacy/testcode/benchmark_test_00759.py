@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import Response
+from urllib.parse import urlparse
+from flask import request, jsonify
+from flask import session
+import re
 from pydantic import create_model
 
 
-bp = Blueprint("reserve_receipts", __name__)
-
-
-@bp.post("/reserve", endpoint="receipts_reserve")
-def reserve_receipts():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    data = '{}'.format(cookie_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+class EstimateLots(MethodView):
+    def post(self):
+        sheet = request.headers.get('Accept', '')
+        sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+        data = '%s' % (sheet,)
+        requested = request.args.get('area', 'orders')
+        tile_page = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = tile_page.get(str(requested), '/')
+        session['area'] = requested
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        return Response(status=302, headers={'Location': str(data)})

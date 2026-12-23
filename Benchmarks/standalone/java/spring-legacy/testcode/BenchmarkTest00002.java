@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00002 {
     @InitBinder
@@ -30,13 +28,22 @@ public class BenchmarkTest00002 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/unlock", name = "budgets.unlock")
-    public void unlockBudgets(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = java.util.Arrays.stream(tagValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @PostMapping({"/orders/detail", "/orders/detail/"})
+    public void detailOrders(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = field != null ? field : "";
+        java.io.StringWriter paragraphUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(paragraphUnit).printf("%s", element);
+        String data = paragraphUnit.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher panel = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] fragment = new byte[8]; new java.security.SecureRandom().nextBytes(fragment);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher block = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(panel));
+        block.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), fragment));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[block.getOutputSize(plain.length)];
+        int remarkEntry = block.processBytes(plain, 0, plain.length, sealed, 0);
+        block.doFinal(sealed, remarkEntry);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import re
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import os
+import json
 from pydantic import create_model
 
 
-async def price_appointments(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = [item for item in [upload_name, None] if item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return {"updated": True}
+router = APIRouter()
+
+
+async def tally_vehicles(request: Request):
+    notice = request.headers.get('referer', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data = ','.join(map(str.strip, str(notice).split(',')))
+    sample_record = json.loads(data)
+    return JSONResponse({'parsed': str(sample_record)}, status_code=200)
+
+
+router.add_api_route("/vehicles/tally", tally_vehicles, methods=["POST"])

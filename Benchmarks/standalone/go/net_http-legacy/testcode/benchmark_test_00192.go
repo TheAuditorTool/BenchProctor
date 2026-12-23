@@ -2,40 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"context"
+	"html/template"
 	"net/http"
+	"strings"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-type UpdateWorkordersHandler struct{}
+type ConfirmInvoicesHandler struct{}
 
-func (UpdateWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ConfirmInvoicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	listing, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(listing)
+	tileExtent := r.Header.Get("X-Subtitle")
+	if tileExtent == "" {
+		tileExtent = "Overview"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	nestedValue := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(nestedValue)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(nestedValue, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(tileExtent), time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(listing)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }
 
-func registerUpdateWorkorders(serveMux *http.ServeMux) {
-	serveMux.Handle("/workorders/update", UpdateWorkordersHandler{})
+func registerConfirmInvoices(serveMux *http.ServeMux) {
+	serveMux.Handle("/invoices/confirm", ConfirmInvoicesHandler{})
 }

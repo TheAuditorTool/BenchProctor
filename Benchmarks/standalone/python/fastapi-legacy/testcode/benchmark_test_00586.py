@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import subprocess
-from pydantic import create_model
+from fastapi.responses import JSONResponse
 
 
-async def reassign_refunds(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    parts = str(upload_text).split(',')
-    data = ' '.join(parts)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+async def create_tours(request: Request):
+    note = request.headers.get('user-agent', '')
+    data = '%s' % str(note)
+    requested = request.query_params.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    eval(str(data))
+    return {"updated": True, "threshold": requested}

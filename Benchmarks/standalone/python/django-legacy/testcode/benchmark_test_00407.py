@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import bcrypt
-import functools
-import secrets
-import jsonschema
-from app_runtime import db
+import ldap3
+import os
+import re
+import io
+from pydantic import create_model
 
 
-def settle_loans(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    assemble = functools.partial(''.join, [str(auth_header)])
-    data = assemble()
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JsonResponse({'username': username}, status=201)
+def finalize_promotions(request):
+    requested = request.GET.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['order_by'] = requested
+    page = request.FILES['upload'].name
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    heading_piece = io.StringIO()
+    heading_piece.write(str(page))
+    data = heading_piece.getvalue()
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})

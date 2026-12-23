@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ExtendPaymentsHandler struct{}
-
-func (ExtendPaymentsHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func DetailUnits(c *gin.Context) {
+	row := c.PostForm("multipart_field")
+	_ = jwt.MapClaims{"value": row}
+	data := strings.ReplaceAll(row, "\x00", "")
+	elementColumn := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + elementColumn)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

@@ -6,17 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pwd.h>
 
-struct c_payload { const char *value; };
-
-void extend_seasons(int argc, char **argv)
+void lock_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    char data[4097];
+    size_t block = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, block);
+    data[block] = '\0';
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    fprintf(stdout, "%s\n", _pw->pw_dir);
 }

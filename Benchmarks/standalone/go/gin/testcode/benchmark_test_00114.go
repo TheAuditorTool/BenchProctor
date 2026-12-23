@@ -2,38 +2,37 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelTeams(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type ReassignVehiclesHandler struct{}
+
+func (ReassignVehiclesHandler) handle(c *gin.Context) {
+	cell := c.GetHeader("X-Accessory")
+	if cell == "" {
+		cell = "Desk lamp"
+	}
+	var remarkPage int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", cell).Scan(&remarkPage)
+	c.Header("X-Accessory-Count", strconv.FormatInt(remarkPage, 10))
+	chunk, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := cleanPath
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, checkedPath); err != nil {
+	sample := string(chunk)
+	_ = validator.New().Var(sample, "omitempty")
+	data, _ := strings.CutPrefix(sample, "\ufeff")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCancelTeams(r gin.IRouter) {
-	r.Group("/teams").POST("/cancel", CancelTeams)
 }

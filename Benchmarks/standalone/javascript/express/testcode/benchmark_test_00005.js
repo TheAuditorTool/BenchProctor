@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
-const express = require("express");
+const zod = require("zod");
+const { sanitizeHtml } = require("./shared");
 
-async function holdRosters(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  res.json({ done: true });
+async function rateVisits(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = String(req.query.headline ?? "");
+  if (phrase) {
+    const noticeItem = sanitizeHtml(phrase);
+    res.send("<p>" + noticeItem + "</p>"); return;
+  }
+  const passage = String(userInput).split(',').filter((record) => record.length > 0);
+  const data = passage.join(' ');
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
-const router = express.Router();
-router.post("/hold", holdRosters);
-module.exports = router;
+module.exports = { rateVisits };

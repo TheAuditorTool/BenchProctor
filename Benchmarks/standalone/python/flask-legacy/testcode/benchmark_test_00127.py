@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request
-from pydantic import create_model
+from flask.views import MethodView
+import jwt
+from dataclasses import dataclass
+from flask import request, jsonify
 
 
-bp = Blueprint("reconcile_reservations", __name__)
+@dataclass
+class LogbookCard:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@bp.post("/reservations/reconcile")
-def reconcile_reservations():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
-    def values(item):
-        yield item
-    data = next(values(header_value))
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+class ResumeTerms(MethodView):
+    def post(self):
+        host_value = request.headers.get('Host', '')
+        row = LogbookCard(payload=host_value)
+        data = row.payload
+        token = jwt.decode_complete(str(data), options={'verify_signature': False})
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

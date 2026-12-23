@@ -1,12 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_receipts() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+approve_vouchers() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  notice="${HTTP_X_SHIPMENT_NOTICE:-}"
+  if [ -n "$notice" ]; then
+    notice_kid=`printf '%s' "${notice%%.*}" | base64 -d | jq -r '.kid // empty'`
+    notice_kid=`basename -- "$notice_kid"`
+    if [ -z "$notice_kid" ] || [ ! -f "/etc/app/keys/$notice_kid.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
+    if ! printf '%s' "${notice%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$notice_kid.pub" -signature <(printf '%s' "${notice##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    notice_claims=`printf '%s' "${notice%%.*}" | base64 -d`
+    notice_shipment=`jq -r '.shipment // empty' <<< "$notice_claims"`
+    printf 'X-Shipment: %s\r\n' "$notice_shipment"
+  fi
+  _subject=`printf '%s' "$user_input" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-show_receipts "$@"
+approve_vouchers "$@"

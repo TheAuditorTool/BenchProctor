@@ -4,12 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ArchiveInspections < Sinatra::Base
+class BatchFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,14 +21,11 @@ class ArchiveInspections < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    _salt = SecureRandom.hex(16)
-    digest = _salt + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: _salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = sprintf("%s", user_input)
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ updated: updated })
   end
 end

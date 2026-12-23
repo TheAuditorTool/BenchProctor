@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -14,18 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warehouses", scope: Scope.DEFAULT })
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class LockWarehousesController {
-  @Post("lock")
-  async lockWarehouses(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+export class RankRegistrationsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankRegistrations(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
     const requestValue = host || "";
     const userInput = joi.string().validate(requestValue).value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const processed = destinations.get(String(data));
-    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.status(302).set("Location", String(processed)).end(); return;
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return res.redirect(303, String(userInput));
   }
 }
+
+@Module({ controllers: [RankRegistrationsController] })
+export class RankRegistrationsModule {}

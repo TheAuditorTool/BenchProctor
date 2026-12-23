@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
-const vm = require("node:vm");
 
-async function approveWarehouses(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function reviewInstallments(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  vm.runInNewContext(String(data), { Math });
-  res.json({ done: true });
+  const data = userInput != null ? userInput : '';
+  const knex = require("knex");
+  const content = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const pieceBatch = (await content.select("name").from("users").where({ id: parseInt(String(data), 10) }).first()).name;
+  res.json({ name: pieceBatch }); return;
 }
 
-module.exports = { approveWarehouses };
+module.exports = { reviewInstallments };

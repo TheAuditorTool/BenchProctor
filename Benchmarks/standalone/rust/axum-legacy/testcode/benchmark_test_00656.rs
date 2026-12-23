@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn prioritize_branches(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn merge_departments(body: Bytes) -> impl IntoResponse {
+    let note = url::form_urlencoded::parse(&body).filter(|(portion_column, _)| portion_column == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let mut data = field_value.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &note });
+    let remark = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = note.chars().filter(|c| !remark.contains(c)).collect();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    Json(serde_json::json!({"count": _members})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/branches/prioritize", axum::routing::post(prioritize_branches))
+    axum::Router::new().route("/departments/merge", axum::routing::post(merge_departments))
 }

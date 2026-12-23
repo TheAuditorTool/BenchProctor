@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "proposals", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseProposalsController {
-  @Post("pause")
-  async pauseProposals(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "base64").toString();
-    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class ApprovePortfoliosController {
+  @RequestMapping({ path: "portfolios/approve", method: RequestMethod.POST })
+  async approvePortfolios(@Headers("x-forwarded-host") forwardedHost: string, @Query("tab") tabQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passageStrip = String(tabQuery ?? "orders");
+    const section = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const clause = section.get(String(passageStrip));
+    if (clause === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Tab", clause);
+    const data = userInput != null ? userInput : '';
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }

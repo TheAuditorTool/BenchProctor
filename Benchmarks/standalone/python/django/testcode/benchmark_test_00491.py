@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
-from marshmallow import Schema, fields
+import urllib.parse
+from http.cookies import Morsel
+import io
 
 
-def show_forecasts(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    parts = []
-    for token in str(xml_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("forecasts/show", show_forecasts, name="forecasts-show"),
-]
+def update_tours(request):
+    note_leaf = request.META.get('HTTP_HOST', '')
+    part = io.StringIO()
+    part.write(str(note_leaf))
+    data = part.getvalue()
+    outline = Morsel()
+    outline.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    outline['httponly'] = True
+    outline['samesite'] = 'Strict'
+    outline['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp['Set-Cookie'] = outline.OutputString()
+    return resp

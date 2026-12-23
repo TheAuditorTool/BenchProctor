@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type EstimateFulfillmentsHandler struct{}
+type DetailInspectionsHandler struct{}
 
-func (EstimateFulfillmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func (DetailInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	item := r.PathValue("id")
+	_ = validator.New().Var(item, "omitempty")
+	sentencePart := strings.Split(item, ",")
+	for i, block := range sentencePart {
+		sentencePart[i] = strings.TrimSpace(block)
+	}
+	data := strings.Join(sentencePart, ",")
+	topic := r.Header.Get("X-Sort")
+	if topic == "" {
+		topic = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(topic) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	fmt.Fprintln(os.Stderr, "user action: "+boundedVal)
+	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(topic) + ">; rel=\"self\"")
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerEstimateFulfillments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /fulfillments/estimate", EstimateFulfillmentsHandler{})
+func registerDetailInspections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /inspections/detail/{id}", DetailInspectionsHandler{})
 }

@@ -4,24 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class FinalizeAgreementsController
+#[Route('/agreements/notify', methods: ['POST'])]
+class NotifyAgreementsController
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:FinalizeAgreements']) ?: '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:FinalizeAgreements', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $heading): string => strtoupper($heading[0]), (string) $userInput);
+        $extentSheet = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $notice = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $paragraph = $notice->post((string)$extentSheet, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $paragraph->getStatusCode()], 200);
     }
 }

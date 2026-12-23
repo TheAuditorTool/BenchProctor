@@ -5,24 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/suppliers/update', methods: ['POST'])]
-class UpdateSuppliersController
+#[Route(name: 'fleets_', path: '/fleets')]
+class CloseFleetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closeFleets(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $pageNumber = (string) $request->query->get('page', '1');
-        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
-        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['page' => (int) $pageNumber, 'email' => $email], 200);
+        $note = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $note->value();
+        $sampleTile = (int) $data;
+        $sentence = new \SplFixedArray((int) ($sampleTile * 8));
+        return new JsonResponse(['slots' => $sentence->getSize()], 200);
     }
 }

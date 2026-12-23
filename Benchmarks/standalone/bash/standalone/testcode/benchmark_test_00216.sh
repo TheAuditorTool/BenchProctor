@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_patients() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  eval echo "~$data"
+transfer_trainings() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  lay_block() { local summary="$1"; printf "%s" "${summary%"${summary##*[![:space:]]}"}"; }
+  data=$(lay_block "$user_input")
+  caption_record='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $caption_record ]]; then echo "invalid"; exit 1; fi
+  head -c 65536 -- "/var/app/data/$data"
 }
 
-prioritize_patients "$@"
+transfer_trainings "$@"

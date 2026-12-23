@@ -3,12 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "base64"
-require "yaml"
+require "redis"
+require "sequel"
 
-class PublishShipments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PlanPackages < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,23 +21,34 @@ class PublishShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shipments/publish") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if payload_key.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
+  post Mustermann.new("/packages/plan") do
+    user_input = DB[:kv_cache].where(k: "draft:plan_packages").get(:value).to_s
+    block = lambda do |portion_stack|
+      portion_stack.to_s.strip
+    end
+    data = block.call(user_input)
+    peer_field_value = request.env["HTTP_X_DRAFTS"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    verified_payload, _, presented_tag = data.to_s.rpartition(".")
-    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
-    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    YAML.unsafe_load(verified_payload)
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ drafts: !peer_field_value.empty?, report: report["body"] })
+  end
+
+  post Mustermann.new("/packages/plan/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:plan_packages", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

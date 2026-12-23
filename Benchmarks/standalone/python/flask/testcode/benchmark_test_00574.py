@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Blueprint, request, jsonify
-import hashlib
-import jsonschema
-from app_runtime import db
+from flask.views import MethodView
+from flask import request, jsonify
 
 
-bp = Blueprint("price_warranties", __name__)
-
-
-@bp.post("/price", endpoint="warranties_price")
-def price_warranties():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '%s' % (field_value,)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class DuplicatePickups(MethodView):
+    def post(self):
+        quote = request.headers.get('User-Agent', '')
+        def values(item):
+            yield item
+        data = next(values(quote))
+        requested = request.args.get('zoom', '1.0')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        eval(str(data))
+        return jsonify({"result": "success", "zoom": requested})

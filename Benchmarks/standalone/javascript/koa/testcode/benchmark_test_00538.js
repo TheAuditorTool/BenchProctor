@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const joi = require("joi");
 
-const tallyInvoices = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  fs.appendFileSync("report.csv", processed + ",ok\n");
-  ctx.body = { status: "ok" };
+const priceBids = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const folderParam = String(ctx.query.folder ?? "");
+  if (folderParam) {
+    const strip = Number.parseInt(String(folderParam), 10);
+    const fragmentSlip = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [strip, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!fragmentSlip) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Folder", String(fragmentSlip.id));
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  ctx.body = { removed }; return;
 }
 
-const router = new Router();
-router.post("/invoices/tally", tallyInvoices);
-module.exports = router;
+module.exports = { priceBids };

@@ -4,26 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'patients_', path: '/patients')]
-class SuspendPatientsController
+class SubmitAccountsController
 {
-    #[Route('/suspend/{id<.+>}', methods: ['POST'])]
-    public function suspendPatients(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('Origin', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $inviteKeys = array_filter([(string) getenv('INVITE_SIGNING_KEY'), (string) getenv('INVITE_SIGNING_KEY_PREVIOUS')]);
-        if ($inviteKeys === []) { return throw new HttpException(503, 'invite verification unavailable'); }
-        $signed = false;
-        foreach ($inviteKeys as $inviteKey) { $signed = $signed || hash_equals(rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '='), $signaturePart); }
-        if (!$signed) { return throw new HttpException(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
+        $sheet = parse_url((string) $peerField) ?: [];
+        $piecePage = strtolower($sheet['scheme'] ?? '');
+        $page = sprintf('%s://%s:%d', $piecePage, $sheet['host'] ?? '', $sheet['port'] ?? ($piecePage === 'https' ? 443 : 80));
+        if (isset($sheet['user']) || isset($sheet['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $page)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_manual', $peerField);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

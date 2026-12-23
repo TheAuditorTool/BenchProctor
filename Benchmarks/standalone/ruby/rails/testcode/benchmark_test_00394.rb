@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
 
-class MergeVehiclesController < ApplicationController
+class HoldPackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,22 +13,18 @@ class MergeVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_vehicles
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    page_number = (request.query_parameters[:page] || "1").to_s
-    page_validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
-    end.new
-    page_validator.value = page_number.to_s
-    unless page_validator.valid?
-      render json: { error: "invalid page" }, status: 400
+  def hold_packages
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    piece = { payload: user_input.to_s }
+    data = piece.fetch(:payload)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    Rails.cache.write("tenant:verified_name", data.to_s)
-    render json: { status: "ok", page: page_number.to_i }
+    URI.open(data, redirect: false).read
+    render json: { status: "ok" }
   end
 end

@@ -2,36 +2,54 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateCampaigns(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
+type PauseWorkordersHandler struct{}
+
+func (PauseWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var notice struct {
 		Payload string `json:"payload"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&notice); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := acceptForm(submissionForm{payload: jsonValue, size: len(jsonValue)})
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	captionPart := notice.Payload
+	_ = (&yaml.Node{}).Encode(captionPart)
+	data, err := strconv.Unquote(captionPart)
+	if err != nil {
+		data = captionPart
+	}
+	posting := validator.New()
+	posting.RegisterValidation("schema", func(phrase validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(phrase.Field().String())
+	})
+	if err := posting.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCreateCampaigns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /campaigns/create", func(w http.ResponseWriter, r *http.Request) { CreateCampaigns(w, r) })
+func registerPauseWorkorders(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /workorders/pause", PauseWorkordersHandler{})
 }

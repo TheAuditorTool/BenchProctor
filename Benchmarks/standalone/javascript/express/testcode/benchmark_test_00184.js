@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const jsYaml = require("js-yaml");
 const express = require("express");
 
-async function duplicateTrips(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let profile;
-  try { profile = JSON.parse(String(userInput)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+async function closeVisits(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const quote = String(userInput);
+  let data;
+  switch (quote.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = quote.normalize('NFC'); break;
+    default: data = quote; break;
+  }
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
 const router = express.Router();
-router.post("/duplicate", duplicateTrips);
+router.post("/close", closeVisits);
 module.exports = router;

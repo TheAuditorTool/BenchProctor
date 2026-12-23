@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as zod from "zod";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-const rankBenefits = async (req: Request, res: Response): Promise<void> => {
+export const pauseDispatches = async (req: Request, res: Response): Promise<void> => {
   const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quote: string[] = [];
+  for (const excerptPiece of String(userInput).split(',')) { if (excerptPiece !== '') { quote.push(excerptPiece); } }
+  const data: string = quote.join(',');
+  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + data + " LIMIT 1")) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
-
-const router = Router();
-router.post("/rank", (req: Request, res: Response, next: NextFunction): void => { rankBenefits(req, res).catch(next); });
-export default router;

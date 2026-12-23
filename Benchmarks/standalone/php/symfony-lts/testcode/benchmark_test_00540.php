@@ -5,21 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class ExtendSeasonsController
+#[Route(name: 'discounts_', path: '/discounts')]
+class PlanDiscountsController
 {
-    #[Route(path: '/seasons/extend', name: 'seasons_extend', methods: ['POST'])]
-    public function extendSeasons(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planDiscounts(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$processed, 'active']);
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = sprintf('%s', $userInput);
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

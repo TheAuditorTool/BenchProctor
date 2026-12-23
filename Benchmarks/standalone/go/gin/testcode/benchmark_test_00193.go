@@ -2,30 +2,28 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyPayouts(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type LockCreditsHandler struct{}
+
+func (LockCreditsHandler) handle(c *gin.Context) {
+	heading := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(heading)
+	data := strings.TrimFunc(heading, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	pageExtent := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !pageExtent.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, rawBody)
-	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

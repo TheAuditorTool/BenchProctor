@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ResumeInspections < Sinatra::Base
+class NotifyPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,14 @@ class ResumeInspections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/inspections/resume" do
-    user_input = request.body.read
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    requested = "/var/app/data/" + user_input.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ status: "ok" })
   end
 end

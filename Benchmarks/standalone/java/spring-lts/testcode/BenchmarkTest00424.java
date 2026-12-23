@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -30,17 +29,16 @@ public class BenchmarkTest00424 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/carriers/submit", consumes="multipart/form-data")
-    public void submitCarriers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.util.Map.Entry<String, Boolean> edge = uploadContent.startsWith("\uFEFF") ? java.util.Map.entry(uploadContent.substring(1), true) : java.util.Map.entry(uploadContent, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
-            Object obj = ois.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    @RequestMapping(path = {"/balances/pause", "/balances/pause/"}, method = RequestMethod.GET)
+    public void pauseBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        java.util.Map<String, String> recordBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        recordBatch.putAll(java.util.Map.of("value", part));
+        String data = recordBatch.get("value");
+        Yaml slot = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object paragraph = slot.load(data);
+        response.setHeader("X-Deserialized-Class", paragraph != null ? paragraph.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

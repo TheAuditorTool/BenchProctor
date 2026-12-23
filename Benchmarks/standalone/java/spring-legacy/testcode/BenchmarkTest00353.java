@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/wishlists")
 @Validated
 public class BenchmarkTest00353 {
     @InitBinder
@@ -29,20 +28,14 @@ public class BenchmarkTest00353 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/notify", name = "wishlists.notify")
-    public void notifyWishlists(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(acceptValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : acceptValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String targetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        java.net.URL probeUrl = java.net.URI.create(targetUrl).toURL();
-        java.net.HttpURLConnection probeConnection = (java.net.HttpURLConnection) probeUrl.openConnection();
-        probeConnection.setInstanceFollowRedirects(false);
-        probeConnection.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(probeConnection.getResponseCode()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping({"/quotes/create", "/quotes/create/"})
+    public void createQuotes(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = tagValue.replace("\u0000", "");
+        java.util.Map<String, String> listing = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String cellBlock = listing.get(data);
+        if (cellBlock == null) { response.sendError(400, "unknown destination"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", cellBlock);
     }
 }

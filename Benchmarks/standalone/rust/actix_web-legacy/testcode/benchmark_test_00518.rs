@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn show_programs(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
-    let data: String = graphql_var.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| graphql_var.clone());
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+pub async fn notify_ratings(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let item = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    if let Some(field_panel) = query.get("layout").cloned() {
+        static BLUEPRINT_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+        if !BLUEPRINT_GROUP.is_match(&field_panel) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", field_panel));
+    }
+    let extent = "/var/app/data";
+    let sentence = tokio::fs::canonicalize(format!("{}/{}", extent, item)).await.unwrap_or_default();
+    if !sentence.starts_with(extent) { return HttpResponse::Forbidden().finish(); }
+    let block = sentence.to_string_lossy().to_string();
+    tokio::fs::write(&block, "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

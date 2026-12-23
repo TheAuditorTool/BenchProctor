@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <chrono>
+#include <cctype>
 #include "httplib.h"
 
-struct LockCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void notify_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string::size_type _trim_end = user_input.size();
-    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
-    std::string data = user_input.substr(0, _trim_end);
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string user_input = req.get_header_value("Origin");
+    std::string data = user_input.substr(0, 1048576);
+    long long draft = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << draft << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+from cryptography.fernet import Fernet
+import os
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import functools
 
 
 router = APIRouter()
 
 
-@router.post("/surveys/submit")
-async def submit_surveys(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
-    data = ','.join(map(str.strip, str(xml_value).split(',')))
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.post("/resume")
+async def resume_units(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    snapshot = functools.partial(''.join, [str(forwarded_ip)])
+    data = snapshot()
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const zod = require("zod");
 
-async function trackPeriods(req, res) {
-  const requestValue = req.headers.host || "";
+async function estimateInspections(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = (app) => {
-  app.route("/periods/track").post((req, res, next) => trackPeriods(req, res).catch(next));
-};
+module.exports = { estimateInspections };

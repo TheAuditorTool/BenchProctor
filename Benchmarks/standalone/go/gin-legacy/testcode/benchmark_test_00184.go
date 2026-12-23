@@ -3,32 +3,39 @@ package testcode
 
 import (
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileVehicles(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(acceptValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankShipments(c *gin.Context) {
+	tile := c.Request.Host
+	_ = (&yaml.Node{}).Encode(tile)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tile)[1]
+	if memoBlock := c.GetHeader("X-Folder"); memoBlock != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var paragraph string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", memoBlock).Scan(&paragraph)
+		c.Header("X-Folder-Name", paragraph)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := data
-	row := strings.Join([]string{processed, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Where("owner = ?", sessionUser(c.Request)).Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }

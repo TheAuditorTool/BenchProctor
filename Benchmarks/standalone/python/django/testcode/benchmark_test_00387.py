@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-import json
-from marshmallow import Schema, fields
+import io
+from lxml import etree
+from pydantic import create_model
 
 
-def reassign_agreements(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
-    data = ' '.join(str(graphql_var).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+def close_categories(request):
+    remark = request.body.decode('utf-8')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    segment_slip = list(str(remark).split(','))
+    extent = []
+    while segment_slip:
+        extent.append(segment_slip.pop(0).strip())
+    data = ','.join(extent)
+    requested = request.GET.get('columns', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        request.session['columns'] = requested
+    for field, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return JsonResponse({"saved": True})

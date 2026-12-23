@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_plans() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  printf '%s' "$data" | b2sum
+confirm_jobs() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  passage="${user_input}"
+  gather_lot() { printf "%s" "$passage" | sed 's/[[:space:]]*$//'; }
+  data=`gather_lot`
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
-prioritize_plans "$@"
+confirm_jobs "$@"

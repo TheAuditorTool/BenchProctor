@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const fs = require("fs");
 const joi = require("joi");
 
-const createJobs = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const archiveLeads = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  ctx.body = { ack: true };
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { createJobs };
+module.exports = { archiveLeads };

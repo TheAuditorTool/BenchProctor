@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "periods", scope: Scope.DEFAULT })
+@Controller({ path: "patients", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreatePeriodsController {
-  @Post("create")
-  async createPeriods(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    req.app.set("announcement", String(parsedNum));
+export class ListPatientsController {
+  @Post("list")
+  async listPatients(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const [data] = String(userInput).split(',');
+    const card = String(data).match(/@([A-Za-z0-9.-]+)$/);
+    if (card) {
+      const rowPage = card[1];
+      return { domain: rowPage };
+    } else { throw new BadRequestException({ error: "not an email address" }); }
     return { created: true };
   }
 }

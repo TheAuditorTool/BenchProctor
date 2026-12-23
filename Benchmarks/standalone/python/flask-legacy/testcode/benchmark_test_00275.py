@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from http.cookies import SimpleCookie
-from flask import make_response
+import subprocess
+import sys
 from flask import request, jsonify
+import jsonschema
 
 
-class SplitUnits(MethodView):
-    def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        parts = str(tag_header).split(',')
-        data = ' '.join(parts)
-        cookie = SimpleCookie()
-        cookie['session'] = str(data)
-        cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-        return resp
+def convert_field(column):
+    def tidy_entry():
+        return column.strip()
+    return tidy_entry
+
+def assign_workorders():
+    summary_unit = request.files['upload'].filename
+    _request_doc = {'value': summary_unit}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary_unit = _request_doc['value']
+    sentence = convert_field(summary_unit)
+    data = sentence()
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/workorders/assign", view_func=assign_workorders, methods=["POST"])

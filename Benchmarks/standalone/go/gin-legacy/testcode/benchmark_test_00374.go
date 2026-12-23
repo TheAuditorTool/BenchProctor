@@ -2,28 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
-	"time"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanContacts(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func FinalizePackages(c *gin.Context) {
+	tile, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	_ = jwt.MapClaims{"value": tagHeader}
-	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	otpValue := otpRNG.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+tagHeader, otpCode); err != nil {
+	segmentColumn := string(tile)
+	_ = validator.New().Var(segmentColumn, "omitempty")
+	var data string
+	if len(segmentColumn) > 0 {
+		data = segmentColumn
+	} else {
+		data = "default"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

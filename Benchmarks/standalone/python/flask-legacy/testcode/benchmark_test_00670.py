@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, flash
 from flask import request, jsonify
+import subprocess
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pause_workorders", __name__)
+def reserve_courses():
+    chunk = request.headers.get('Accept', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    parts = []
+    for token in str(chunk).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+    return jsonify({"result": "success"})
 
 
-@bp.post("/pause", endpoint="workorders_pause")
-def pause_workorders():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = str(graphql_var)[:1048576]
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    flash(str(processed), 'notice')
-    return jsonify({'queued': True}), 200
+def init_app(app):
+    app.add_url_rule("/courses/reserve", view_func=reserve_courses, methods=["POST"])

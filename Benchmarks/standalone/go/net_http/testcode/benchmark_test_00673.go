@@ -2,21 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveTenants(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	var fields []string
-	for _, field := range strings.Split(multipartValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func RankMenus(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(block, "omitempty")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	data := strings.Join(fields, ",")
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if err := json.Unmarshal([]byte(block), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
+		return
+	}
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		http.Error(w, "shipping address missing", http.StatusBadRequest)
+	}
+}
+
+func registerRankMenus(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /menus/rank", func(w http.ResponseWriter, r *http.Request) { RankMenus(w, r) })
 }

@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import random
+import string
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import jsonschema
-from pathlib import Path
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
+
+@dataclass
+class TabletGroup:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def split_shipments(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = accept_value if accept_value else 'default'
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = full_path
-    Path(checked_path).write_text('data')
-    return {"updated": True}
-
-
-router.add_api_route("/shipments/split", split_shipments, methods=["POST"])
+@router.api_route("/visits/suspend", methods=["POST"])
+async def suspend_visits(request: Request):
+    chunk = request.headers.get('origin', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    segment_unit = TabletGroup(payload=chunk)
+    data = segment_unit.payload
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

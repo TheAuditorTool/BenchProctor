@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as path from "path";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,20 +18,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class PlanAgreementsController {
-  @Post()
-  async planAgreements(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
+export class ReschedulePickupsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async reschedulePickups(@Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reschedulePickups"])).rows[0]?.value ?? "");
+    const caption = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(caption))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", caption);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const fragmentTile = path.resolve("/var/app/data", data);
+    if (!fragmentTile.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", fragmentTile);
     return { created: true };
+  }
+
+  @RequestMapping({ path: "reschedule/draft", method: RequestMethod.POST })
+  async storeReschedulePickups(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reschedulePickups", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [PlanAgreementsController] })
-export class PlanAgreementsModule {}
+@Module({ controllers: [ReschedulePickupsController] })
+export class ReschedulePickupsModule {}

@@ -1,0 +1,5 @@
+django==6.1.4
+marshmallow==4.3.1
+numpy==2.5.4
+pydantic==2.14.1
+uvicorn==0.54.0

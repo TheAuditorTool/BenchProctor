@@ -28,17 +28,18 @@ public class BenchmarkTest00343 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/milestones/merge", "/milestones/merge/"}, method = RequestMethod.GET)
-    public void mergeMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uaValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] desedeIv = new byte[8]; new java.security.SecureRandom().nextBytes(desedeIv);
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("LEGACY_DESEDE_KEY"), "")), "DESede"), new javax.crypto.spec.IvParameterSpec(desedeIv));
-        byte[] ct = cipher.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(ct));
+    @PostMapping(path="/parcels/merge", consumes="multipart/form-data")
+    public void mergeParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = multipartField != null ? multipartField : "";
+        StringBuilder topicSheet = new StringBuilder();
+        topicSheet.append(phrase);
+        String data = topicSheet.toString();
+        int recordCount = Integer.parseInt(data);
+        int posting;
+        try { posting = Math.multiplyExact(recordCount, 512); }
+        catch (ArithmeticException sessionCause) { response.sendError(422, "export too large"); return; }
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(posting);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

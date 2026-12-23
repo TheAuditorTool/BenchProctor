@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/quotes")
 @Validated
 public class BenchmarkTest00112 {
     @InitBinder
@@ -28,22 +29,23 @@ public class BenchmarkTest00112 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/payments/schedule", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void schedulePayments(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        java.util.Map<String, String> fields = java.util.Map.of("value", multipartValue);
-        String data = fields.getOrDefault("value", "");
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    @GetMapping(value = "/suspend", name = "quotes.suspend")
+    public void suspendQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String contentRow = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(contentRow);
+        String data;
+        switch (contentRow.isEmpty() ? '\0' : contentRow.charAt(0)) {
+            case '\uFEFF': data = contentRow.substring(1); break;
+            case ' ': case '\t': data = contentRow.strip(); break;
+            default: data = contentRow; break;
         }
+        String passage = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] sentence = new byte[12];
+        try (java.io.InputStream piece = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { piece.readNBytes(sentence, 0, 12); }
+        StringBuilder paragraphExtent = new StringBuilder();
+        for (byte tile : sentence) { paragraphExtent.append(passage.charAt(tile & 31)); }
+        String notice = paragraphExtent.toString();
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + notice);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import json
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
+async def reschedule_donations(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_donations',)) or {'value': ''})['value']
+    data = stored_value if stored_value else 'default'
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
 
 
-async def price_itineraries(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    data = ' '.join(str(cookie_value).split())
-    documents = [json.loads(line) for line in str(data).splitlines() if line.strip()]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
-
-
-router.add_api_route("/itineraries/price", price_itineraries, methods=["POST"])
+async def store_reschedule_donations(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_donations', draft))
+    return JSONResponse({'saved': True}, status_code=200)

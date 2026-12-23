@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from flask import Blueprint, request
-from flask import session
-import jsonschema
+from flask.views import MethodView
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db, db_conn
 
 
-bp = Blueprint("submit_branches", __name__)
-
-
-@bp.post("/submit", endpoint="branches_submit")
-def submit_branches():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = nested_value if nested_value else 'default'
-    display_name = request.args.get('display_name', '')
-    if display_name:
-        session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    return '<div>' + str(processed) + '</div>'
+class BatchLocations(MethodView):
+    def post(self, path_param):
+        quote = path_param
+        quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+        if quote:
+            data = quote
+        else:
+            data = ''
+        requested = request.args.get('offset', '0')
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+        db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+        return jsonify({"result": "success"})

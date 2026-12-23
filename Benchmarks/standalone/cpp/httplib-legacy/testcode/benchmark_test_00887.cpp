@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 #include <fcntl.h>
-#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-void extend_subscriptions(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("tags", 0);
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (data == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    std::string _body;
-    int _sfd = openat(_datadir, arg.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
-        close(_sfd);
-    }
-    close(_datadir);
-    res.set_content(_body, "application/octet-stream");
-}
+struct MergeItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_extend_subscriptions(httplib::Server &svr)
+void MergeItinerariesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/subscriptions/extend", [](const httplib::Request &req, httplib::Response &res) { extend_subscriptions(req, res); });
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex slot("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, slot) ? _opt : std::string("default");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    for (std::string::size_type paragraph_slip = 0; paragraph_slip < user_input.size(); ++paragraph_slip) {
+        if (user_input[paragraph_slip] == '%' && paragraph_slip + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(paragraph_slip + 1, 2).c_str(), nullptr, 16));
+            paragraph_slip += 2;
+        } else { data.push_back(user_input[paragraph_slip]); }
+    }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+    res.set_content("ok", "text/plain");
 }

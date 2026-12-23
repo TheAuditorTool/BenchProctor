@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackAccounts < Sinatra::Base
-  enable :logging
+class DuplicateTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,20 @@ class TrackAccounts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |extent| extent.provided? && extent.basic? ? extent.username : "" }.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case kind
+    sheet_tile = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case sheet_tile
            when :json then user_input.to_s.strip
            else user_input.to_s
            end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    logger.info("Action: " + parsed_num)
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

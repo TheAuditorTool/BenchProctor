@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const joi = require("joi");
 
-async function lockJobs(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  await fetch(String(data), { redirect: "manual" });
+async function detailDonations(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (row) {
+    const value = row.name;
+    res.json({ name: value }); return;
+  } else { res.status(404).json({error:"not found"}); return; }
   res.json({ done: true });
 }
 
-module.exports = { lockJobs };
+module.exports = detailDonations;

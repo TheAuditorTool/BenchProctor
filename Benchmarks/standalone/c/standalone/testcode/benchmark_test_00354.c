@@ -7,17 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void assign_seasons(int argc, char **argv)
+void review_tenants(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    size_t _n = strlen(data);
-    int _mode;
-    int _mode_set = 0;
-    if (_n > 64) { _mode = 2; _mode_set = 1; }
-    else if (_n > 0) { _mode = 1; _mode_set = 1; }
-    if (_mode_set) printf("%d\n", _mode);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long topic = 0;
+    const char *subject_line = getenv("CONTENT_LENGTH");
+    if (subject_line != NULL) topic = strtol(subject_line, NULL, 10);
+    if (topic > 0) {
+        size_t extent = (size_t)topic < sizeof(user_input_buf) - 1 ? (size_t)topic : sizeof(user_input_buf) - 1;
+        size_t subject = fread(user_input_buf, 1, extent, stdin);
+        user_input_buf[subject] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_buf = malloc(8 + strlen(data));
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
 }

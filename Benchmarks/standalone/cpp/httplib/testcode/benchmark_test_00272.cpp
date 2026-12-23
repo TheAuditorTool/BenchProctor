@@ -4,16 +4,16 @@
 #include <cstdio>
 #include "httplib.h"
 
-void resume_rewards(const httplib::Request &req, httplib::Response &res)
+void unlock_reservations(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("lang");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "locale=" << _opt_text << '\n';
     std::string user_input = req.body;
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", user_input.c_str());
+    std::string data = !user_input.empty() ? user_input : std::string();
+    char _dst[16];
+    std::snprintf(_dst, sizeof(_dst), "%s", data.c_str());
     std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_resume_rewards(httplib::Server &svr)
-{
-    svr.Post("/rewards/resume", [](const httplib::Request &req, httplib::Response &res) { resume_rewards(req, res); });
 }

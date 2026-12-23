@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,19 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "channels", scope: Scope.DEFAULT })
+@Controller({ path: "rentals", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileChannelsController {
-  @Post("reconcile")
-  async reconcileChannels(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    new Function("return (" + String(parsedNum) + ");")();
+export class RestoreRentalsController {
+  @Post("restore")
+  async restoreRentals(@Cookies("session_token") cookieToken: string, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const panel = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let itemLeaf = "";
+    try { const tile = new URL(String(panel)); itemLeaf = tile.protocol + "//" + tile.hostname + ":" + (tile.port || (tile.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(itemLeaf)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", panel);
+    const element = new Map([["value", String(userInput)]]);
+    const data = element.get("value") ?? "";
+    const piece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await fetch(String(piece), { redirect: "manual" });
     return { created: true };
   }
 }

@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void detail_devices(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ReserveCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_detail_devices(httplib::Server &svr)
+void ReserveCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/devices/detail/(.+)", [](const httplib::Request &req, httplib::Response &res) { detail_devices(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string cell = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + cell + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

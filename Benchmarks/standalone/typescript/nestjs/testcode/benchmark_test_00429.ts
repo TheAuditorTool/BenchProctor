@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,22 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmFleetsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmFleets(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
+export class SplitMembershipsController {
+  @RequestMapping({ path: "memberships/split", method: RequestMethod.POST })
+  async splitMemberships(@Query("id") id: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    fs.unlinkSync(checkedPath);
-    return { created: true };
+    const quote = String(ratioQuery ?? "0.5");
+    const elementStrip = parseFloat(String(quote));
+    res.set("X-Ratio", String(elementStrip));
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
-
-@Module({ controllers: [ConfirmFleetsController] })
-export class ConfirmFleetsModule {}

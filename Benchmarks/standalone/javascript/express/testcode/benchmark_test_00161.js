@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function priceWorkorders(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
+async function tallyTrainings(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  let phrase;
+  try { phrase = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (phrase && phrase.address && typeof phrase.address.city === "string") {
+    const recordStack = phrase.address.city.toUpperCase();
+    res.json({ city: recordStack }); return;
+  } else { res.status(422).json({ error: "address missing" }); return; }
   res.json({ done: true });
 }
 
-module.exports = { priceWorkorders };
+module.exports = { tallyTrainings };

@@ -1,16 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import json
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_drivers(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = ','.join(map(str.strip, str(nested_value).split(',')))
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def show_devices(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    data = ','.join(map(str.strip, str(forwarded_host).split(',')))
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}
+
+
+router.add_api_route("/devices/show", show_devices, methods=["POST"])

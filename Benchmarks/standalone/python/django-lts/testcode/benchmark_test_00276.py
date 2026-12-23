@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import subprocess
-import json
-from rest_framework import serializers
-from pydantic import create_model
+from app_runtime import db_conn
 
 
-def reserve_pledges(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    page = request.GET.get('page', '1')
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[0-9]{1,4}\\Z")
-    _ser = _InputSerializer(data={'value': str(page)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9_.%]+\\Z")
-    _ser = _InputSerializer(data={'value': str(data)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return JsonResponse({"saved": True, "page": page})
+class ClosePickups(View):
+    def post(self, request):
+        requested = request.GET.get('offset', '0')
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid integer'}, status=400)
+        block = request.META.get('HTTP_AUTHORIZATION', '')
+        data = bytes.fromhex(block).decode('utf-8', 'ignore')
+        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+        db_conn.commit()
+        return JsonResponse({"saved": True, "offset": requested})

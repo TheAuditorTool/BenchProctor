@@ -2,26 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <map>
+#include <regex>
 
-void rank_ratings(int, char **)
+void pin_surveys(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    char _dst[32] = "greeting: ";
-    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
-    std::cout << _dst << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    static const std::regex memo("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string summary_row = std::regex_replace(user_input.substr(0, 1024), memo, std::string("****"));
+    std::cerr << "login attempt user=" << summary_row << std::endl;
 }

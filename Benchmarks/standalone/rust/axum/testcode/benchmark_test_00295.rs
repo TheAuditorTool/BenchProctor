@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn batch_trainings(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+pub async fn pin_jobs(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let notice = {
+        let mut note_line = String::new();
+        while let Ok(Some(clause)) = multipart.next_field().await {
+            if let Some(listing) = clause.file_name() { note_line = listing.to_string(); break; }
+        }
+        note_line
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = String::with_capacity(tag_header.len());
-    for ch in tag_header.chars() {
-        if ch != '\0' { data.push(ch); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", notice).ok();
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let quote: [u8; 8] = rand::random();
+    if let Ok(field_line) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &quote) {
+        let segment = field_line.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = quote.to_vec();
+        _ciphertext.extend_from_slice(&segment);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    if let Some(address) = profile.address {
-        let city = address.city;
-        if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/trainings/batch", axum::routing::post(batch_trainings))
+    axum::Router::new().route("/jobs/pin", axum::routing::post(pin_jobs))
 }

@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function approveProposals(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function assignTickets(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignTickets"])).rows[0]?.value ?? "");
+  const arrangeStrip = (topic) => String(topic).trim();
+  const data = arrangeStrip(userInput);
+  const pieceUnit = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const posting = pieceUnit.get(String(data));
+  if (posting === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  const piece = { method: "get", url: String(posting), timeout: 5000, maxRedirects: 0 };
+  await axios.request(piece);
+  res.json({ done: true });
 }
 
-module.exports = { approveProposals };
+async function storeAssignTickets(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignTickets", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { assignTickets, storeAssignTickets };

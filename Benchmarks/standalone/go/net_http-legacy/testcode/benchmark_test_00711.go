@@ -2,27 +2,33 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
-func CancelSegments(w http.ResponseWriter, r *http.Request) {
+func TrackRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	switch trimmed := strings.TrimSpace(uaValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	rawBody := string(rawBytes)
+	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	element := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !element[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	memoColumn := "/var/app/data/" + data
+	content, err := ioutil.ReadFile(memoColumn)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

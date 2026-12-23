@@ -4,20 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class ListEventsController
+class HoldReceiptsController
 {
-    public function listEvents(Request $request)
+    #[Route(path: '/receipts/hold', name: 'receipts_hold', methods: ['POST'])]
+    public function holdReceipts(Request $request)
     {
         $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
+        $extent = ['value' => $userInput];
+        $data = $extent['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        $cardStack = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $request->getSession()->set('last_label', $cardStack);
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

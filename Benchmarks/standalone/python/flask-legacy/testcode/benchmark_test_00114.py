@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from OpenSSL import SSL
-import socket
-import urllib.parse
-from flask import Blueprint, request, jsonify
-import re
+from flask.views import MethodView
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("notify_packages", __name__)
-
-
-@bp.post("/packages/notify")
-def notify_packages():
-    host_value = request.headers.get('Host', '')
-    data = re.fullmatch(r'(.*)', str(host_value), re.DOTALL).group(1)
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, cert, errnum, depth, ok: True)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return jsonify({"result": "success"})
+class TransferMenus(MethodView):
+    def post(self):
+        field = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': field}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field = _request_doc['value']
+        data = str(field)[:1048576]
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-@router.post("/rentals/reassign")
-async def reassign_rentals(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '%s' % (upload_name,)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    request.app.state.active_tenant = str(processed)
+@router.post("/detail")
+async def detail_tours(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    assemble_leaf = lambda element: element.strip()
+    data = assemble_leaf(header_value)
+    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
+    db_conn.commit()
     return {"updated": True}

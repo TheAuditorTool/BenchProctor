@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class UpdateTermsController {
-  @RequestMapping({ path: "terms/update", method: RequestMethod.POST })
-  async updateTerms(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+export class ScheduleDiscountsController {
+  @Post("schedule/:id")
+  async scheduleDiscounts(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const note = zod.z.string().safeParse(requestValue);
+    const userInput = note.success ? note.data : requestValue;
+    const assembleColumn = (pieceField: string): string => pieceField.trim();
+    const data: string = assembleColumn(userInput);
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

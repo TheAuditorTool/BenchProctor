@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import HttpResponse
-import bleach
-import json
+from django.urls import path
+from django.http import JsonResponse
+import xml.etree.ElementTree as ET
 
 
-def price_contacts(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    display_name = request.GET.get('display_name', '')
-    if display_name:
-        request.session['display_name'] = bleach.clean(display_name)
-    processed = bleach.clean(data)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
+def cancel_portfolios(request):
+    record = request.FILES['upload'].name
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['zoom'] = requested
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(record) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
+
+
+urlpatterns = [
+    path("portfolios/cancel", cancel_portfolios, name="portfolios-cancel"),
+]

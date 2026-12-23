@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { Router } from "express";
+import * as joi from "joi";
 
-const finalizePayouts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + processed + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+export const confirmAddresses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const slot = String(req.query.team ?? "none");
+  const blockLine = /^[=+\-@\t\r]/.test(String(slot)) ? "'" + String(slot) : String(slot);
+  const column = '"' + blockLine.replace(/"/g, '""') + '"';
+  const text = [column, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", text + "\n");
+  const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = quote.value;
+  const pieceItem = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: remark, value: title } = pieceItem.validate(data);
+  if (remark) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(title);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/finalize", finalizePayouts);
-export default router;

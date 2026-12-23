@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_balances() {
-  user_input="$(cat /dev/stdin)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+rate_courses() {
+  user_input="${HTTP_X_TAG%%, *}"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "$data"
 }
 
-merge_balances "$@"
+rate_courses "$@"

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function restoreLeases(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+async function batchRegistrations(req, res) {
+  const userInput = req.headers.authorization || "";
+  const extent = String(req.query.include ?? "own");
+  if (extent === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
   }
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+  res.set("X-Include", extent === "all" ? "all" : "own");
+  const passageCard = userInput;
+  const data = (passageCard && passageCard.length > 0) ? passageCard : 'default';
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = { restoreLeases };
+module.exports = { batchRegistrations };

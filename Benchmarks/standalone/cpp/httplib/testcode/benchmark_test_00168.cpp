@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <filesystem>
-#include <algorithm>
+#include <map>
 #include "httplib.h"
 
-void rank_tickets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _path = std::string("/var/app/data/") + data;
-    std::error_code _ec;
-    std::filesystem::copy_file(_path, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
-    res.set_content("ok", "text/plain");
-}
+struct ReconcileCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_rank_tickets(httplib::Server &svr)
+void ReconcileCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/tickets/rank", [](const httplib::Request &req, httplib::Response &res) { rank_tickets(req, res); });
+    std::string user_input = req.get_header_value("Origin");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    bool listing = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') listing = false;
+    if (!listing) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string column_unit = data;
+    res.set_redirect(column_unit, 302);
 }

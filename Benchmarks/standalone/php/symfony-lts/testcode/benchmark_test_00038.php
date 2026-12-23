@@ -7,15 +7,21 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/installments/publish', methods: ['POST'])]
-class PublishInstallmentsController
+class ListBidsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/bids/list', name: 'bids_list', methods: ['POST'])]
+    public function listBids(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('scale', '1');
+        $remark = (float)$peerField;
+        $request->getSession()->set('last_scale', $remark);
+        $sectionEntry = [];
+        $element = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $sectionEntry);
+        $result = stream_get_contents($sectionEntry[1]);
+        proc_close($element);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

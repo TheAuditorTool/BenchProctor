@@ -1,17 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import requests
+from fastapi import APIRouter, Request
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
-async def detail_receipts(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = RequestPayload(user_id).value
-    requests.head(str(data), allow_redirects=False, timeout=5)
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
+
+
+async def update_reservations(request: Request):
+    draft = request.headers.get('x-custom-header', '')
+    data = '%s' % (draft,)
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
     return {"updated": True}
+
+
+router.add_api_route("/reservations/update", update_reservations, methods=["POST"])

@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const path = require("path");
 const fs = require("fs");
-const joi = require("joi");
+const nodeUtil = require("util");
 
-async function listRewards(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
-  const _encKey = crypto.createHmac("sha256", _sk).update("enc").digest();
-  const _macKey = crypto.createHmac("sha256", _sk).update("mac").digest();
-  const _siv = crypto.randomBytes(16);
-  const _scipher = crypto.createCipheriv("aes-256-cbc", _encKey, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = crypto.createHmac("sha256", _macKey).update(Buffer.concat([_siv, _sct])).digest();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+async function assignVendors(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sheet = String(req.query.layout ?? "index.html");
+  const noteRecord = path.resolve("/var/app/data", sheet);
+  if (!noteRecord.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(noteRecord) ? "custom" : "standard");
+  const data = nodeUtil.format("%s", userInput);
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ done: true });
 }
 
-module.exports = listRewards;
+module.exports = { assignVendors };

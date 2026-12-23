@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const rescheduleRewards = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = quantity * 1999;
-  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { quantity, totalCents }; return;
+const confirmPrescriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const notice = String(ctx.query.channel ?? "web");
+  const noteLot = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: row, value: slot } = noteLot.validate(notice);
+  if (row) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", slot);
+  const heading = String(userInput);
+  let data;
+  switch (heading.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = heading.normalize('NFC'); break;
+    default: data = heading; break;
+  }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = rescheduleRewards;
+module.exports = { confirmPrescriptions };

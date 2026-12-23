@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
-import axios from "axios";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 
-const notifyVouchers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const processed = destinations.get(String(data));
-  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export const trackInvoices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:trackInvoices"])).rows[0]?.value ?? "");
+  const detail: string[] = [];
+  for (const columnRecord of String(userInput).split(',')) { if (columnRecord !== '') { detail.push(columnRecord); } }
+  const data: string = detail.join(',');
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((block: string) => fs.readFileSync(path.join("/etc/app/tls/certs", block)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyVouchers(req, res).catch(next); });
-export default router;
+export const storeTrackInvoices = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:trackInvoices", draft]);
+  res.json({ saved: true });
+};

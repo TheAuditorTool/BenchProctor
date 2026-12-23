@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_purchases() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+archive_benefits() {
+  user_input="$HTTP_ACCEPT"
+  if remark=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$remark"
+  else
+    data="${user_input}"
+  fi
+  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-approve_purchases "$@"
+archive_benefits "$@"

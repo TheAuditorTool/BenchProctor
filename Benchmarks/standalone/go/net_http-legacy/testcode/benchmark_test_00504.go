@@ -2,30 +2,35 @@
 package testcode
 
 import (
-	"context"
-	"encoding/hex"
-	"io"
+	"crypto/md5"
+	"fmt"
 	"net/http"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/sha3"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitBranches(w http.ResponseWriter, r *http.Request) {
+type TallyInvoicesHandler struct{}
+
+func (TallyInvoicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	digest := sha3.New256()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
+	chunk := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(chunk)
+	phraseUnit := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(phraseUnit, r) {
+			return -1
+		}
+		return r
+	}, chunk)
+	portion := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", portion)
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerSubmitBranches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/branches/submit", func(w http.ResponseWriter, r *http.Request) { SubmitBranches(w, r) })
+func registerTallyInvoices(serveMux *http.ServeMux) {
+	serveMux.Handle("/invoices/tally", TallyInvoicesHandler{})
 }

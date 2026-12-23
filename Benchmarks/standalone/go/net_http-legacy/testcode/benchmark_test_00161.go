@@ -2,27 +2,39 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreBookings(w http.ResponseWriter, r *http.Request) {
+func ActivateBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(graphqlVar), &parsed)
-	data, _ := parsed["value"].(string)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	item, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	snapshotPart := item.Value
+	_ = validator.New().Var(snapshotPart, "omitempty")
+	var data string
+	if len(snapshotPart) > 0 {
+		data = snapshotPart
+	} else {
+		data = "default"
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+import hashlib
+import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def tally_shipments(request, path_param):
-    path_value = path_param
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    match {'value': path_value}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    eval(str(processed))
-    return JsonResponse({"saved": True})
+def reconcile_proposals(request):
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = str(field_value).replace('\x00', '')
+    salt = os.urandom(16)
+    notice = hashlib.sha3_256(salt)
+    notice.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + notice.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

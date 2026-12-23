@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from lxml import etree
+from flask import Blueprint, request, jsonify
 
 
-def lock_visits():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data, _sep, _rest = str(field_value).partition('\x00')
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
+bp = Blueprint("show_reviews", __name__)
+
+
+@bp.post("/reviews/show")
+def show_reviews():
+    item = request.headers.get('Origin', '')
+    data = ' '.join(str(item).split())
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

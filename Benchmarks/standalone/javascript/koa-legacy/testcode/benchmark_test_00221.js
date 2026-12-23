@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const holdBookings = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const quantity = parseInt(String(userInput), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  ctx.body = { record: record.toString("hex") }; return;
+const extendWishlists = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((card) => card.length > 0)[0] ?? "";
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { holdBookings };
+module.exports = { extendWishlists };

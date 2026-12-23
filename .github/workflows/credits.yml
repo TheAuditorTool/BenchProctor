@@ -1,0 +1,75 @@
+# Checks a credit pull request (Contributing.md): it changes only Credits.md, only its author's line,
+# and each issue it adds was opened by its author and is closed as completed. It reads the pull request
+# through the API and runs none of its content; no third-party action, no secret, a read-only token.
+name: credits
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    paths:
+      - Credits.md
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the credit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+
+          def api(path):
+              done = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+              if done.returncode != 0:
+                  fail(f"GitHub API {path}: {done.stderr.strip()[:200]}")
+              return json.loads(done.stdout)
+
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+
+          def main():
+              repo, number, author = os.environ["REPO"], os.environ["PR"], os.environ["AUTHOR"].lower()
+              files = api(f"repos/{repo}/pulls/{number}/files?per_page=100")
+              if [f["filename"] for f in files] != ["Credits.md"]:
+                  fail("A credit pull request changes Credits.md and nothing else (see Contributing.md).")
+              lines = (files[0].get("patch") or "").splitlines()
+              added = [l[1:].strip() for l in lines if l.startswith("+") and not l.startswith("+++")]
+              removed = [l[1:].strip() for l in lines if l.startswith("-") and not l.startswith("---")]
+              added, removed = [l for l in added if l], [l for l in removed if l]
+              if len(added) != 1 or len(removed) > 1:
+                  fail("Add one line, or change your own line, and nothing else.")
+              match = re.fullmatch(r"- @([A-Za-z0-9-]+): \S.*", added[0])
+              if not match or match.group(1).lower() != author:
+                  fail(f"The line reads `- @{author}: what you found (#issue)`.")
+              if removed and not removed[0].lower().startswith(f"- @{author}:"):
+                  fail("A credit pull request changes only its author's own line.")
+              before = set(re.findall(r"#(\d+)", removed[0])) if removed else set()
+              new = sorted(set(re.findall(r"#(\d+)", added[0])) - before, key=int)
+              if not new:
+                  fail("Name the issue the credit is for, as #number.")
+              for issue_number in new:
+                  issue = api(f"repos/{repo}/issues/{issue_number}")
+                  if "pull_request" in issue:
+                      fail(f"#{issue_number} is a pull request, not an issue.")
+                  if issue["user"]["login"].lower() != author:
+                      fail(f"#{issue_number} was opened by someone else.")
+                  if issue["state"] != "closed" or issue.get("state_reason") != "completed":
+                      fail(f"#{issue_number} is not closed as completed.")
+              print(f"Credit for @{author}: " + ", ".join(f"#{n}" for n in new) + ", each a confirmed report of theirs.")
+
+
+          if __name__ == "__main__":
+              main()
+          PY

@@ -7,18 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void lock_addresses(int argc, char **argv)
+struct register_strip { const char *caption; };
+
+void prioritize_batches(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_num_end = NULL;
-    double _num = strtod(data, &_num_end);
-    if (_num_end == data) return;
-    char _num_text[32];
-    snprintf(_num_text, sizeof(_num_text), "%g", _num);
-    const char *arg = _num_text;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", arg); fclose(_log); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    struct register_strip piece_row;
+    piece_row.caption = user_input;
+    const char *data = piece_row.caption;
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing operator %s\n", _opt_text);
+        free(_opt_text);
+    }
+    size_t portion = strlen(data);
+    char *_dst = malloc(portion + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, data, portion + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

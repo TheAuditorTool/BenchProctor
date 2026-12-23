@@ -2,31 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SuspendBranchesHandler struct{}
-
-func (SuspendBranchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(uaValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(uaValue)
-	data := draftBuf.String()
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func ScheduleVouchers(w http.ResponseWriter, r *http.Request) {
+	topic := r.Header.Get("X-Grouped")
+	if topic == "" {
+		topic = "true"
+	}
+	memoRow := strings.ToLower(topic)
+	if !strings.HasPrefix(memoRow, "t") && !strings.HasPrefix(memoRow, "f") && memoRow != "1" && memoRow != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	paragraph := strconv.FormatBool(strings.HasPrefix(memoRow, "t") || memoRow == "1")
+	w.Header().Set("Link", "</reports?grouped=" + url.QueryEscape(paragraph) + ">; rel=\"self\"")
+	portion := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", portion)
+	data := relayBuilder.String()
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSuspendBranches(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /branches/suspend", SuspendBranchesHandler{})
+func registerScheduleVouchers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vouchers/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleVouchers(w, r) })
 }

@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
+import json
+import io
 import jsonschema
 
 
-def batch_budgets(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    fields = {'value': origin_value}
-    data = fields.get('value', '')
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+class BatchCampaigns(View):
+    def post(self, request):
+        slot = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': slot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        slot = _request_doc['value']
+        column_slip = io.StringIO()
+        column_slip.write(str(slot))
+        data = column_slip.getvalue()
+        sample = [json.loads(tile) for tile in str(data).splitlines() if tile.strip()]
+        return JsonResponse({'documents': len(sample)}, status=200)

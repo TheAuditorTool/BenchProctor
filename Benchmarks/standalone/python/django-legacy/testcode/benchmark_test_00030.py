@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import json
+from django.http import JsonResponse
 from pydantic import create_model
 
 
-def activate_promotions(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
+def archive_discounts(request, path_param):
+    strip = path_param
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = '{}'.format(strip)
+    requested = request.GET.get('theme', 'light')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
     return resp

@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import sys
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import json
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
 
-async def update_allocations(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = ' '.join(str(tag_value).split())
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.post("/reschedule")
+async def reschedule_shipments(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value).replace('\x00', '')
+    remark = json.loads(data)
+    return JSONResponse({'parsed': str(remark)}, status_code=200)

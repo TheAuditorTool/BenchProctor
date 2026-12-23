@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-import jsonschema
-from marshmallow import Schema, fields, validate, ValidationError
+import json
+from marshmallow import Schema, fields
+import importlib
 
 
-def assign_batches(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    _request_doc = {'value': ua_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    ua_value = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': ua_value}
-    data = options['value']
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    return HttpResponse('name,status\r\n' + str(processed) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def reshape_sheet(fields):
+    detail = fields.pop('__type__', None)
+    if detail is None:
+        return fields
+    card_slip, _, field = detail.rpartition('.')
+    return getattr(importlib.import_module(card_slip), field)(**fields)
+
+def notify_guests(request):
+    record = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    data = ' '.join(str(record).split())
+    column = json.JSONDecoder(object_hook=reshape_sheet).decode(str(data))
+    return JsonResponse({'parsed': str(column)}, status=200)

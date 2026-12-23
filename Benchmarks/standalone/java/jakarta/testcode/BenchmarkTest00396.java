@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/parcels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00396 {
 
@@ -34,14 +33,17 @@ public class BenchmarkTest00396 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
     @GET
-    @Path("/plan")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planParcels(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = normalize(cookieValue);
-        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
+    public Response batchPlans(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(segment)); }
+        catch (NumberFormatException runtimeCause) { data = segment; }
+        String tileRecord = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        System.setProperty("app.support.contact", tileRecord);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

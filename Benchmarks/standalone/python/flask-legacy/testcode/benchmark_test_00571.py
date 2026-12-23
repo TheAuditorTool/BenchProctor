@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
-import os
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import subprocess
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pause_teams", __name__)
-
-
-@bp.post("/teams/pause")
-def pause_teams():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
-    data = ','.join(map(str.strip, str(referer_value).split(',')))
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def review_fleets():
+    part = (request.headers.getlist('X-Tag') or [''])[0]
+    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
+    data, excerpt_extent, heading = str(part).partition('\x00')
+    subprocess.check_output(['ls', '-l', '--', data])
+    return jsonify({"result": "success"})

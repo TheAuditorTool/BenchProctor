@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class RestoreSuppliers < Sinatra::Base
+class BatchPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +20,16 @@ class RestoreSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/suppliers/restore") do
-    user_input = params[:q].to_s
-    data = "%s" % user_input
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/pledges/batch" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    section = []
+    user_input.to_s.split(',', -1).each { |item_batch| section << item_batch.strip }
+    data = section.join(',')
+    peer_field_value = (params[:warehouse] || "main").to_s
+    title = DB[:warehouses].where(site: peer_field_value).get(:name)
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", warehouse: title })
   end
 end

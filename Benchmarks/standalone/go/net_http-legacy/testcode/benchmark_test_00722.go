@@ -2,38 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
+	"math"
 	"net/http"
-	"os/exec"
-	"strings"
+	"regexp"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeFleets(w http.ResponseWriter, r *http.Request) {
+type SubmitReceiptsHandler struct{}
+
+func (SubmitReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	draft := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(draft, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(draft)[1]
+	var subjectPart int
+	if _, err := fmt.Sscanf(data, "%d", &subjectPart); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	if subjectPart < 0 {
+		subjectPart = 0
+	} else if subjectPart > 2147483647 {
+		subjectPart = 2147483647
 	}
-	data := strings.Map(toPlainSpace, rawBody)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	summary := strconv.Itoa(subjectPart)
+	requested, err := strconv.Atoi(summary)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	page := int32(requested + 1)
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(page)))
+}
+
+func registerSubmitReceipts(serveMux *http.ServeMux) {
+	serveMux.Handle("/receipts/submit", SubmitReceiptsHandler{})
 }

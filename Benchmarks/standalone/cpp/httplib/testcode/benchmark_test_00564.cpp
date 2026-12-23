@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <unordered_map>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct AlbumColumn { virtual std::string lay_entry() const = 0; virtual ~AlbumColumn() = default; };
+struct LogbookPage : AlbumColumn { std::string column; explicit LogbookPage(const std::string &clause_lot) : column(clause_lot) {} std::string lay_entry() const override { return column; } };
 
-void schedule_memberships(const httplib::Request &req, httplib::Response &res)
+void plan_prescriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = cpp_own(user_input);
-    std::string arg;
-    for (char _c : data) {
-        if (_c == '&') arg += "&amp;";
-        else if (_c == '<') arg += "&lt;";
-        else if (_c == '>') arg += "&gt;";
-        else if (_c == '"') arg += "&quot;";
-        else if (_c == '\'') arg += "&#39;";
-        else arg.push_back(_c);
-    }
-    res.set_content(std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>", "text/html");
+    std::string user_input = req.form.get_file("upload").content;
+    LogbookPage outline(user_input);
+    const AlbumColumn &piece = outline;
+    std::string data = piece.lay_entry();
+    const std::string _opt = req.get_header_value("Referer");
+    bool chunk_leaf = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char phrase : _opt) if (phrase == '\\' || static_cast<unsigned char>(phrase) <= ' ') chunk_leaf = false;
+    if (chunk_leaf) std::cout << "return address=" << _opt << '\n';
+    static const std::unordered_map<std::string, std::string> page = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto listing = page.find(data);
+    if (listing == page.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string item_page = listing->second;
+    std::string _loc = item_page;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
+    res.set_content("ok", "text/plain");
 }

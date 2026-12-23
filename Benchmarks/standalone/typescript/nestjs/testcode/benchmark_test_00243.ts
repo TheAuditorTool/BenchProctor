@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Handlebars from "handlebars";
 
@@ -14,14 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailReviewsController {
-  @Post("detail")
-  async detailReviews(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+export class PriceAssetsController {
+  @Post("price")
+  @UseInterceptors(FileInterceptor("file"))
+  async priceAssets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const processed = userInput.replace("<", "&lt;").replace(">", "&gt;");
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
     return page;
   }
 }

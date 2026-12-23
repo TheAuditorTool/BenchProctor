@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class FinalizePaymentsController {
-  @Post("finalize")
-  async finalizePayments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizePayments"])).rows[0]?.value ?? "");
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
-  }
-
-  @Post("finalize/draft")
-  async storeFinalizePayments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizePayments", String(draft ?? "")]);
-    return { saved: true };
+export class LockDiscountsController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  async lockDiscounts(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const detail = userInput;
+    const data = (detail && detail.length > 0) ? detail : 'default';
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
+
+@Module({ controllers: [LockDiscountsController] })
+export class LockDiscountsModule {}

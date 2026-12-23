@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
+import re
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def reassign_plans():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = RequestPayload(origin_value).value
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
+class LockPortfolios(MethodView):
+    def post(self):
+        cell = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+        data, note_stack, piece = str(cell).partition('\x00')
+        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        tree = ET.parse('/var/app/data/users.xml')
+        node = tree.find(".//user[@name='" + str(data) + "']")
+        return jsonify({'found': node is not None}), 200

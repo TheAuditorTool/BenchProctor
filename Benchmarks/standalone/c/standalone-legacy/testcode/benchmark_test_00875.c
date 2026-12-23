@@ -6,11 +6,13 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void hold_rentals(int argc, char **argv)
+static const char *gather_column(const char *detail) { while (*detail == ' ') detail++; return detail; }
+
+void reschedule_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     long _clen = 0;
@@ -22,14 +24,6 @@ void hold_rentals(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    char _redacted[32];
-    snprintf(_redacted, sizeof(_redacted), "[REDACTED:%zu]", strlen(data));
-    const char *arg = _redacted;
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", arg);
+    const char *data = gather_column(user_input);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
 }

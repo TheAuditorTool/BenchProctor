@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import ssl
-import urllib.parse
-from pydantic import create_model
+import os
+from itsdangerous import URLSafeSerializer
+from fastapi.responses import JSONResponse
+import jwt
 
 
-async def finalize_shipments(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    kind = 'json' if str(multipart_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(multipart_value).strip()
-        case _:
-            data = str(multipart_value)
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return {"updated": True}
+async def cancel_estimates(request: Request):
+    requested = request.query_params.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    chunk = request.headers.get('accept', '')
+    data = f'{chunk!s}'
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

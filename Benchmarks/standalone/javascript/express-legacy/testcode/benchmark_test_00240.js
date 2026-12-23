@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function reconcileDeliveries(req, res) {
+async function pauseExpenses(req, res) {
   const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  http.get(data);
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = nodeUtil.format("%s", userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((block) => fs.readFileSync(path.join("/etc/app/tls/certs", block))) }) });
   res.json({ done: true });
 }
 
-module.exports = { reconcileDeliveries };
+module.exports = { pauseExpenses };

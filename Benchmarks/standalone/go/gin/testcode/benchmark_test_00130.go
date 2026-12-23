@@ -2,33 +2,64 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinDiscounts(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
-	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	if err := mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource)); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
+func DuplicateFleets(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var extent int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&extent)
+		if extent == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
+	}
+	sampleStack, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	processed := mdBuf.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = validator.New().Var(sampleStack, "omitempty")
+	field := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(field, r) {
+			return -1
+		}
+		return r
+	}, sampleStack)
+	fragment, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if err != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	var strip []string
+	for fragment.Next() {
+		var passagePiece string
+		if fragment.Scan(&passagePiece) == nil {
+			strip = append(strip, passagePiece)
+		}
+	}
+	fragment.Close()
+	row, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || row < 0 || row >= len(strip) {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	clause := strip[row]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", clause).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

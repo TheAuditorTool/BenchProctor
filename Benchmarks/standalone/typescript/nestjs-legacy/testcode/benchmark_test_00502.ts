@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Param, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "ratings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BatchEnrollmentsController {
-  @Post()
-  async batchEnrollments(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const requested = parseInt(data, 10);
-    const wrapped = (requested + 1) | 0;
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+export class ExtendRatingsController {
+  @Post("extend/:id")
+  async extendRatings(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const heading = String(userInput).split(',').filter((fieldTile) => fieldTile.length > 0);
+    const data = heading.join(' ');
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [BatchEnrollmentsController] })
-export class BatchEnrollmentsModule {}

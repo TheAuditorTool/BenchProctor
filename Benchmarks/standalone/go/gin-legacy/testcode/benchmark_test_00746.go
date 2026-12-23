@@ -3,32 +3,34 @@ package testcode
 
 import (
 	"context"
-	"io/ioutil"
+	"log"
 	"net/http"
-	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReassignCreditsHandler struct{}
-
-func (ReassignCreditsHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
-	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
+func ReviewPrograms(c *gin.Context) {
+	posting := c.DefaultQuery("compact", "false")
+	fragmentPiece := strings.ToLower(posting)
+	if !strings.HasPrefix(fragmentPiece, "t") && !strings.HasPrefix(fragmentPiece, "f") && fragmentPiece != "1" && fragmentPiece != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+	heading := strconv.FormatBool(strings.HasPrefix(fragmentPiece, "t") || fragmentPiece == "1")
+	log.Printf("request compact=%s", heading)
+	phrase := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": phrase}
+	var data string
+	if phrase != "" {
+		data = phrase
+	}
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	checkedPath := resolvedPath
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

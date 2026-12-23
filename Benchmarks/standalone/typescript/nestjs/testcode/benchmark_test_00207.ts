@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as childProcess from "child_process";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 import Ajv from "ajv";
 
 @Catch()
@@ -17,18 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class ApproveBidsController {
-  @Post("approve")
-  async approveBids(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class LockPortfoliosController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async lockPortfolios(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const passage = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(passage);
+    const userInput = passage.value;
+    const segmentSheet = String(userInput).split(',').filter((element) => element.length > 0);
+    const data = segmentSheet.join(' ');
+    const outline = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
+    if (!outline.success) { throw new BadRequestException({error:"invalid"}); }
+    const entry = outline.data;
+    childProcess.execSync("echo " + entry);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [LockPortfoliosController] })
+export class LockPortfoliosModule {}

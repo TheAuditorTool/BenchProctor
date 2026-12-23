@@ -2,37 +2,39 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"os/exec"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferVouchers(w http.ResponseWriter, r *http.Request) {
+func PublishBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	column, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_ = jwt.MapClaims{"value": nestedValue}
-	data := strings.TrimFunc(nestedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	processed, known := destinations[data]
-	if !known {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	portionTile := string(column)
+	_ = (&yaml.Node{}).Encode(portionTile)
+	var data string
+	if portionTile != "" {
+		data = portionTile
+	}
+	page := r.URL.Query().Get("channel")
+	if page == "" {
+		page = "retail"
+	}
+	exec.Command("logger", "-t", "report-api", "--", page).Run()
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", processed))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

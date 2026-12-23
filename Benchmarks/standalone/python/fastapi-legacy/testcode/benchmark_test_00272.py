@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
-import io
-from fastapi import Form
+from fastapi import Request
+import re
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def archive_drivers(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = field_value if field_value else 'default'
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
-
-
-router.add_api_route("/drivers/archive", archive_drivers, methods=["POST"])
+async def track_programs(request: Request):
+    title = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", title):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(title),))
+    return {"updated": True}

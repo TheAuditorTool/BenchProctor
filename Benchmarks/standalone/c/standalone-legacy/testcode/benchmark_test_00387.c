@@ -6,17 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void duplicate_tasks(int argc, char **argv)
+struct ledger_piece { const char *draft; };
+
+void schedule_articles(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    struct timespec _now;
-    if (clock_gettime(CLOCK_REALTIME, &_now) != 0) return;
-    long long _token = (long long)_now.tv_sec * 1000000LL + _now.tv_nsec / 1000;
-    printf("token for %s: %lld\n", data, _token);
+    struct ledger_piece quote_record;
+    quote_record.draft = user_input;
+    const char *data = quote_record.draft;
+    struct timespec card;
+    if (clock_gettime(CLOCK_REALTIME, &card) != 0) return;
+    long long page = (long long)card.tv_sec * 1000000LL + card.tv_nsec / 1000;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %lld\n", page);
 }

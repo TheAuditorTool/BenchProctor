@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as https from "https";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
+import axios from "axios";
 
-const priceTrainings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceTrainings"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  res.writeHead(302, { Location: String(data) }).end(); return;
+const detailListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const headingLine: string[] = [];
+  headingLine.push(String(userInput));
+  const data = headingLine.join("");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  res.json({ accepted: true });
 }
 
-export const storePriceTrainings = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceTrainings", draft]);
-  res.json({ saved: true });
-};
-
-export default priceTrainings;
+const router = Router();
+router.post("/detail", (req: Request, res: Response, next: NextFunction): void => { detailListings(req, res).catch(next); });
+export default router;

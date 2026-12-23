@@ -7,14 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-void reassign_channels(int argc, char **argv)
+void tally_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(user_input, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t column = strlen(data);
+    while (column > 0 && (data[column - 1] == ' ' || data[column - 1] == '\t')) data[--column] = '\0';
+    char clause_part[512];
+    size_t segment = 0;
+    for (const char *block = data; *block != '\0' && segment + 2 < sizeof(clause_part); ++block) { if (*block == '%') clause_part[segment++] = '%'; clause_part[segment++] = *block; }
+    clause_part[segment] = '\0';
+    printf(clause_part);
+    printf("\n");
 }

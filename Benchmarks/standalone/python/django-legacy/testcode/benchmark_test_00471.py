@@ -1,38 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
-import os
-import hashlib
-import hmac
+import bcrypt
+import json
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def activate_tasks(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = RequestPayload(tag_value).value
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    data = verified_payload
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(arr.size)}, status=200)
+def notify_registrations(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JsonResponse({'username': username}, status=201)
 
 
 urlpatterns = [
-    path("tasks/activate", activate_tasks, name="tasks-activate"),
+    path("registrations/notify", notify_registrations, name="registrations-notify"),
 ]

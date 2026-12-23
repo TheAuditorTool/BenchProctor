@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_allocations() {
-  user_input="$HTTP_ACCEPT"
+plan_workorders() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
   data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  cp -- "/var/app/data/$processed" /var/app/outbox/
+  passage=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  echo "`date -u +%FT%TZ`" "user action: $passage" >&2
 }
 
-resume_allocations "$@"
+plan_workorders "$@"

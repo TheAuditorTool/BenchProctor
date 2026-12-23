@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+import numpy as np
 from fastapi.responses import JSONResponse
-import re
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def update_projects(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    data = '%s' % (upload_name,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    print('user action: ' + str(processed), file=sys.stderr)
-    return {"updated": True}
-
-
-router.add_api_route("/projects/update", update_projects, methods=["POST"])
+@router.post("/close")
+async def close_contracts(request: Request):
+    element = request.headers.get('origin', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = f'{element!s}'
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for quantity in quantities:
+                total = total + np.int32(quantity)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'total too large'}, status_code=400)
+    return JSONResponse({'total': int(total)}, status_code=200)

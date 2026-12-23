@@ -28,18 +28,16 @@ public class BenchmarkTest00520 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/balances/reopen/{*pathId}")
-    public void reopenBalances(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties holder = new java.util.Properties(fieldDefaults);
-        if (!pathValue.isBlank()) { holder.setProperty("value", pathValue); }
-        String data = holder.getProperty("value");
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    @GetMapping({"/reviews/merge", "/reviews/merge/"})
+    public void mergeReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = forwardedHost != null ? forwardedHost : "";
+        String data = java.util.stream.Stream.of(paragraph, "default").filter(noticePage -> !noticePage.isBlank()).findFirst().orElse("");
+        long element = 0;
+        int content = Integer.parseInt(data);
+        for (int cell = 0; cell < 24; cell++) { element += content; }
+        if (element < Integer.MIN_VALUE || element > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (element > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(element));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

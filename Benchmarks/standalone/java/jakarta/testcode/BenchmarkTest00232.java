@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00232 {
 
@@ -33,20 +34,23 @@ public class BenchmarkTest00232 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00232.class);
-
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/products/review")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockDevices(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", fieldValue));
-        String data = options.get("value");
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response reviewProducts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        String data;
+        switch (chunk.isEmpty() ? '\0' : chunk.charAt(0)) {
+            case '\uFEFF': data = chunk.substring(1); break;
+            case ' ': case '\t': data = chunk.strip(); break;
+            default: data = chunk; break;
+        }
+        byte[] fragmentStack = new byte[16];
+        new java.security.SecureRandom().nextBytes(fragmentStack);
+        String subject = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(fragmentStack);
+        response.setHeader("X-Reset-Token", subject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
 #include "httplib.h"
 
-void reassign_projects(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    res.set_content(_doc, "text/plain");
-}
+struct PublishMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reassign_projects(httplib::Server &svr)
+void PublishMilestonesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/projects/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_projects(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::string::size_type content = 1048576;
+    auto note_card = [content](const std::string &paragraph) { return paragraph.size() > content ? paragraph.substr(0, content) : paragraph; };
+    std::string data = note_card(user_input);
+    std::string passage;
+    for (char _c : data) {
+        if (_c == '&') passage += "&amp;";
+        else if (_c == '<') passage += "&lt;";
+        else if (_c == '>') passage += "&gt;";
+        else passage.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, passage);
+        _at += passage.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_bids() {
-  user_input="$REQUEST_URI"
-  data="${user_input:-default}"
-  echo "$data,data,row" >> /var/data/output.csv
+hold_suppliers() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  for subject in "$user_input" ""; do if [ -n "$subject" ]; then data="$subject"; break; fi; done
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-create_bids "$@"
+hold_suppliers "$@"

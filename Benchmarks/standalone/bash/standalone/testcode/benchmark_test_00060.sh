@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_stores() {
-  user_input="$HTTP_ACCEPT"
-  printf -v data '%.8192s' "$user_input"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  rm -f "/var/app/data/$processed"
+split_installments() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-reconcile_stores "$@"
+split_installments "$@"

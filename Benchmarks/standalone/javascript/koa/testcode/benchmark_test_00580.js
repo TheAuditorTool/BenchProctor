@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-const resumeBatches = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const pinBudgets = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const label = String(data).slice(0, 8);
-  const code = Math.floor(Math.random() * 900000) + 100000;
-  ctx.body = { code, label }; return;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
-module.exports = { resumeBatches };
+module.exports = { pinBudgets };

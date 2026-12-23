@@ -6,19 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'payments_', path: '/payments')]
-class NotifyPaymentsController
+class ScheduleInstallmentsController
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyPayments(Request $request)
+    #[Route(path: '/installments/schedule', name: 'installments_schedule', methods: ['POST'])]
+    public function scheduleInstallments(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $content = file_get_contents($checkedPath);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $title = base64_decode((string)$data, true) ?: '';
+        $blockStrip = openssl_decrypt(substr($title, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($title, 0, 12), substr($title, 12, 16));
+        return new JsonResponse(['claims' => $blockStrip === false ? null : json_decode($blockStrip, true)], 200);
     }
 }

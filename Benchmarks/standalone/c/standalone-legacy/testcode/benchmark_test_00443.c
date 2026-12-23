@@ -6,19 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void lock_projects(int argc, char **argv)
+void confirm_lots(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _msg[256];
-    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
-    const char *_lang = getenv("APP_LOCALE");
-    const char *_fmt = _notices[_lang != NULL && strncmp(_lang, "de", 2) == 0];
-    snprintf(_msg, sizeof(_msg), _fmt, data);
-    puts(_msg);
+    char chunk[256];
+    chunk[0] = '\0';
+    FILE *detail_field = fopen("/tmp/data", "r");
+    if (detail_field != NULL) {
+        if (fgets(chunk, sizeof(chunk), detail_field) == NULL) chunk[0] = '\0';
+        fclose(detail_field);
+    }
+    chunk[strcspn(chunk, "\n")] = '\0';
+    const char *user_input = chunk;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t snapshot;
+    const char *cell = "config";
+    if (regcomp(&snapshot, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&snapshot, data, 0, NULL, 0) == 0) cell = data;
+        regfree(&snapshot);
+    }
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", cell, (long)time(NULL));
+        fclose(_exp);
+    }
 }

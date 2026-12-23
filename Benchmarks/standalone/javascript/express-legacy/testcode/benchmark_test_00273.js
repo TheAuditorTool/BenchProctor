@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
 const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const vm = require("node:vm");
 
-async function reassignRewards(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function finalizeTimesheets(req, res) {
+  const userInput = req.headers.accept || "";
   const data = nodeUtil.format("%s", userInput);
-  const tokenKid = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  vm.runInThisContext(String(data));
+  res.json({ done: true });
 }
 
-module.exports = { reassignRewards };
+module.exports = { finalizeTimesheets };

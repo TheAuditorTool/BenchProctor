@@ -2,24 +2,35 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendInstallments(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := forwardedHost
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func TransferPatients(w http.ResponseWriter, r *http.Request) {
+	row := r.Header.Get("X-Grouped")
+	if row == "" {
+		row = "true"
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	cellCard := strings.ToLower(row)
+	if !strings.HasPrefix(cellCard, "t") && !strings.HasPrefix(cellCard, "f") && cellCard != "1" && cellCard != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	topic := strconv.FormatBool(strings.HasPrefix(cellCard, "t") || cellCard == "1")
+	w.Header().Set("Link", "</reports?grouped=" + url.QueryEscape(topic) + ">; rel=\"self\"")
+	panel := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": panel})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", panel)
+	data := relayBuilder.String()
+	portion := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	log.Printf("User action: %s", portion)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

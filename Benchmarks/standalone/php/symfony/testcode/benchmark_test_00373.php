@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'warranties_', path: '/warranties')]
-class TrackWarrantiesController
+class BatchWarehousesController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackWarranties(Request $request)
+    #[Route(path: '/warehouses/batch', name: 'warehouses_batch', methods: ['POST'])]
+    public function batchWarehouses(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $data = "{$userInput}";
+        $digest = hash('sha3-256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

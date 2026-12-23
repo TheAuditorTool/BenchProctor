@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class ReconcileVendorsController {
-  @RequestMapping({ path: "vendors/reconcile", method: RequestMethod.POST })
-  async reconcileVendors(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class PauseDepositsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseDeposits(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const [data] = String(userInput).split(',');
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
+
+@Module({ controllers: [PauseDepositsController] })
+export class PauseDepositsModule {}

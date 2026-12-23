@@ -2,31 +2,51 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenPlans(w http.ResponseWriter, r *http.Request) {
+func PinLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": forwardedHost}
-	var fields []string
-	for _, field := range strings.Split(forwardedHost, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+	block := r.Header.Values("X-Tag")
+	var noticeRecord string
+	if len(block) > 0 {
+		noticeRecord = block[0]
 	}
-	data := strings.Join(fields, ",")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	_ = jwt.MapClaims{"value": noticeRecord}
+	data := fmt.Sprintf("%.65536s", noticeRecord)
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	w.Header().Set("Location", processed)
-	w.WriteHeader(http.StatusSeeOther)
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPinLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/leads/pin", func(w http.ResponseWriter, r *http.Request) { PinLeads(w, r) })
 }

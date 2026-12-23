@@ -3,22 +3,26 @@ import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import * as fs from "fs";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { Router } from "express";
 
-const reassignAgreements = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(peppered.toString("base64"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+const cancelDrivers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelDrivers"])).rows[0]?.value ?? "");
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  const columnPiece = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const sample = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const segment = sample("//dir:member[@uid='" + userInput + "']/dir:team", columnPiece, true);
+  res.json({ found: Boolean(segment) }); return;
 }
 
-export default reassignAgreements;
+const storeCancelDrivers = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelDrivers", draft]);
+  res.json({ saved: true });
+};
+
+const router = Router();
+router.post("/cancel", cancelDrivers);
+router.post("/cancel/draft", storeCancelDrivers);
+export default router;

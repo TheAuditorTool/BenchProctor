@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_forecasts() {
-  user_input="$HTTP_REFERER"
-  printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+track_itineraries() {
+  user_input="`cat /dev/stdin`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  subject=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$subject" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-resume_forecasts "$@"
+track_itineraries "$@"

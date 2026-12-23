@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_lots() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:0:1048576}"
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+close_guests() {
+  user_input="$(cat /var/app/data/input.txt)"
+  text='^(asc|desc|name|created)'
+  if [[ ! "$user_input" =~ $text ]]; then echo "invalid"; exit 1; fi
+  mysql -e "SELECT * FROM users ORDER BY $user_input"
 }
 
-lock_lots "$@"
+close_guests "$@"

@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateFleetsController
+class CreateTermsController
 {
-    public function __invoke(Request $request)
+    public function createTerms(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $paragraph = function ($entryItem): string { return trim((string) $entryItem); };
+        $data = $paragraph($userInput);
+        $cell = (string) getenv('PAYLOAD_MAC_KEY');
+        [$slot, $listing] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($cell === '' || !hash_equals(hash_hmac('sha256', $listing, $cell), $slot)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($listing);
+        return response()->json(['ok' => 1]);
     }
 }

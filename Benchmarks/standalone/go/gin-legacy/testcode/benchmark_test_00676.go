@@ -2,38 +2,52 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PinRosters(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinRosters").Scan(&storedValue)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(storedValue)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func DuplicateTeams(c *gin.Context) {
+	posting, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	slotRecord := string(posting)
+	_ = (&yaml.Node{}).Encode(slotRecord)
+	data := strings.ReplaceAll(slotRecord, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	note, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	block, err := cipher.NewGCM(note)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StorePinRosters(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinRosters", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	if len(sealed) < block.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	plainOut, err := block.Open(nil, sealed[:block.NonceSize()], sealed[block.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

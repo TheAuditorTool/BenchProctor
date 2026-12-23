@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import hashlib
+import json
 
 
-class TallyPromotions(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-        db_conn.execute('SELECT * FROM "' + str(user_id).replace('"', '""') + '"')
-        return JsonResponse({"saved": True})
+def reserve_dispatches(request):
+    entry = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    match {'value': entry}:
+        case {'value': data}:
+            pass
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("dispatches/reserve", reserve_dispatches, name="dispatches-reserve"),
+]

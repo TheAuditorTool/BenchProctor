@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import requests
+import lxml.html
+from fastapi.responses import HTMLResponse
+from pydantic import create_model
 
 
-async def price_installments(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id)[:1048576]
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return {"updated": True}
+async def cancel_positions(request: Request):
+    topic = (await request.body()).decode('utf-8')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    parts = []
+    for token in str(topic).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    data = str(data).replace("<script", "")
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

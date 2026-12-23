@@ -1,36 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
+#include <sqlite3.h>
 
-void reassign_products(int, char **)
+void rate_plans(int argc, char **argv)
 {
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    sqlite3 *excerpt = nullptr;
+    if (sqlite3_open("app.db", &excerpt) == SQLITE_OK) {
+        sqlite3_stmt *content_group = nullptr;
+        sqlite3_prepare_v2(excerpt, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &content_group, nullptr);
+        sqlite3_bind_text(content_group, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(content_group) == SQLITE_ROW) std::cout << "view=" << reinterpret_cast<const char *>(sqlite3_column_text(content_group, 0)) << '\n';
+        sqlite3_finalize(content_group);
+    }
+    sqlite3_close(excerpt);
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    const std::string _member = "\"value\":\"";
-    const std::string::size_type _member_at = user_input.find(_member);
-    if (!user_input.empty() && user_input[0] == '{' && _member_at != std::string::npos) {
-        data.clear();
-        for (std::string::size_type _pos = _member_at + _member.size(); _pos < user_input.size() && user_input[_pos] != '"'; ++_pos) {
-            char _fc = user_input[_pos];
-            if (_fc == '\\' && _pos + 1 < user_input.size()) {
-                _fc = user_input[++_pos];
-                _fc = _fc == 'n' ? '\n' : _fc == 't' ? '\t' : _fc == 'r' ? '\r' : _fc;
-            }
-            data.push_back(_fc);
-        }
-    }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::getline(std::cin, user_input);
+    const std::string::size_type snapshot = 1048576;
+    auto column = [snapshot](const std::string &record) { return record.size() > snapshot ? record.substr(0, snapshot) : record; };
+    std::string data = column(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
 }

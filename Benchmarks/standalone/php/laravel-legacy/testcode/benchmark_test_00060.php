@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmExpensesController
+class SummarizeDevicesController
 {
-    public function confirmExpenses(Request $request)
+    public function summarizeDevices(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $excerpt = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $headingStack, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $excerpt);
+        return response()->json(['sealed' => base64_encode($headingStack), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

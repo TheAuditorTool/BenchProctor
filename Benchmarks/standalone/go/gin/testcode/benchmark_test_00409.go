@@ -2,31 +2,42 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignCourses(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := graphqlVar
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func PausePlans(c *gin.Context) {
+	fragment := c.DefaultQuery("theme", "classic")
+	portionStrip := validator.New()
+	portionStrip.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sentence.Field().String())
+	})
+	if err := portionStrip.Var(fragment, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": parsedBool, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Link", "</reports?theme=" + url.QueryEscape(fragment) + ">; rel=\"self\"")
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	var data string
+	if len(headerValue) > 0 {
+		data = headerValue
+	} else {
+		data = "default"
+	}
+	content := validator.New()
+	content.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(snapshot.Field().String())
+	})
+	if err := content.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

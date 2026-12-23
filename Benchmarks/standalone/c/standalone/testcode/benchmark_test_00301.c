@@ -7,21 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void finalize_grants(int argc, char **argv)
+static const char *extend_block(const char *summary) { while (*summary == ' ') summary++; return summary; }
+
+void submit_terms(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    FILE *_f = fopen(arg, "w");
-    if (_f) fclose(_f);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing sort order %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = extend_block(user_input);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
 }

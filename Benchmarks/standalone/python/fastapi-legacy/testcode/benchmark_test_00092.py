@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-import jsonschema
+from starlette.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/promotions/tally/{id:path}")
-async def tally_promotions(request: Request, id: str):
-    path_value = id
-    _request_doc = {'value': path_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    path_value = _request_doc['value']
-    data = str(path_value).replace('\x00', '')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/lock")
+async def lock_ratings(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    posting = request.headers.get('authorization', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = posting if posting else 'default'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/tenants")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00135 {
     @InitBinder
@@ -29,18 +28,14 @@ public class BenchmarkTest00135 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/notify", name = "tenants.notify")
-    public void notifyTenants(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
-        String data = String.join(" ", forwardedHostValue.split("[ \\t]+"));
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(value = "/allocations/estimate", method = RequestMethod.GET)
+    @ResponseBody
+    public void estimateAllocations(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = sessionToken != null ? sessionToken : "";
+        String data = extent.replace("\u0000", "");
+        int fragmentPiece = Integer.parseInt(data);
+        java.nio.ByteBuffer sample = java.nio.ByteBuffer.allocate(fragmentPiece * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(sample.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

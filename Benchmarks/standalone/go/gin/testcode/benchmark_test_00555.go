@@ -3,21 +3,48 @@ package testcode
 
 import (
 	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func ApproveLots(c *gin.Context) {
-	tagValues := c.Request.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+func SettleBenefits(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	data := acceptForm(submissionForm{payload: tagHeader, size: len(tagHeader)})
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	paragraph := string(rawBytes)
+	data := acceptForm(submissionForm{payload: paragraph, size: len(paragraph)})
+	var fieldExtent float64
+	if _, err := fmt.Sscanf(data, "%f", &fieldExtent); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	topic := strconv.FormatFloat(fieldExtent, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + topic + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerApproveLots(r gin.IRouter) {
-	r.Group("/lots").POST("/approve", ApproveLots)
 }

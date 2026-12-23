@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/tenants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00575 {
 
@@ -34,14 +35,18 @@ public class BenchmarkTest00575 {
     }
 
     @GET
-    @Path("/")
+    @Path("/publish")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleMilestones(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        String data = String.join(" ", headerValue.split("[ \\t]+"));
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        System.setProperty("app.support.contact", data);
+    public Response publishTenants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(originValue);
+        java.util.regex.Matcher piece = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(originValue);
+        String data = piece.matches() ? piece.group(1) : "";
+        int remarkStack = Integer.parseInt(data);
+        long clause = (long) remarkStack * 1250;
+        if (clause < Integer.MIN_VALUE || clause > Integer.MAX_VALUE) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        if (clause > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(clause));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

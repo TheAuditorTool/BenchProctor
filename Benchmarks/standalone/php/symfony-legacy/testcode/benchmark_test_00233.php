@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'wishlists_', path: '/wishlists')]
-class SummarizeWishlistsController
+class BatchAppointmentsController
 {
-    #[Route('/summarize/{id<.+>}', methods: ['POST'])]
-    public function summarizeWishlists(Request $request)
+    public function batchAppointments(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $strip = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $strip);
+        $entryBlock = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($entryBlock->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -2,67 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SuspendBadgesHandler struct{}
+type DetailPeriodsHandler struct{}
 
-func (SuspendBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(graphqlVar)
-	data := draftBuf.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func (DetailPeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sentence := r.URL.Query().Get("id")
+	var draftField strings.Builder
+	fmt.Fprintf(&draftField, "%s", sentence)
+	data := draftField.String()
+	var part [32]byte
+	if _, err := cryptorand.Read(part[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if signingKeys[0] == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	paragraph := rand.NewChaCha8(part)
+	strip := make([]byte, 16)
+	paragraph.Read(strip)
+	resetToken := hex.EncodeToString(strip)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	signedOk := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(signingKey))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			signedOk = true
-		}
-	}
-	if !signedOk {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
 }
 
-func registerSuspendBadges(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /badges/suspend", SuspendBadgesHandler{})
+func registerDetailPeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /periods/detail", DetailPeriodsHandler{})
 }

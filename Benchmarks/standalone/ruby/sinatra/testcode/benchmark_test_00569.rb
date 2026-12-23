@@ -3,9 +3,16 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "zlib"
+require "active_model"
+require "erb"
+require "securerandom"
+require "base64"
+require "bcrypt"
+require "sequel"
 
-class UpdateCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SubmitFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +24,22 @@ class UpdateCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/categories/update/*id") do
-    user_input = params[:id].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    digest = Zlib.crc32(data.to_s).to_s(16)
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = BCrypt::Password.create(Base64.strict_encode64(peppered), cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ username: login })
   end
 end

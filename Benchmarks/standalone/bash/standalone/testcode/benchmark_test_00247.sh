@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_facilities() {
+reopen_itineraries() {
+  fragment="${HTTP_X_OFFSET:-0}"
+  sheet_card='^-?[0-9]+$'
+  if [[ ! "$fragment" =~ $sheet_card ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "offset=$fragment"
   user_input="$HTTP_ACCEPT"
-  printf -v data '%.8192s' "$user_input"
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  data=""
+  IFS="," read -r -d '' -a strip < <(printf '%s' "${user_input}") || true
+  for excerpt in "${strip[@]}"; do data+="${data:+,}${excerpt}"; done
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-cancel_facilities "$@"
+reopen_itineraries "$@"

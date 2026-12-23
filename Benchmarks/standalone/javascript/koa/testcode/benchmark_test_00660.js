@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const showEvents = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  fs.unlinkSync("/var/app/data/" + data);
+const updateDeposits = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const column = userInput;
+  const data = (column && column.length > 0) ? column : 'default';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  vm.runInNewContext(String(data), { Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { showEvents };
+const router = new Router();
+router.post("/update", updateDeposits);
+module.exports = router;

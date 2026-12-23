@@ -1,37 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func NotifyUnits(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = validator.New().Var(fieldValue, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type ShowPayoutsHandler struct{}
+
+func (ShowPayoutsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Map(toPlainSpace, fieldValue)
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	piece := c.DefaultQuery("banner", "index.html")
+	elementTile := filepath.Join("/var/app/data", filepath.Base(piece))
+	if slot, err := os.Stat(elementTile); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(slot.Size(), 10))
+	}
+	notice := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !notice[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	block := "/var/app/data/" + data
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, block); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import csv
-import jsonschema
+import urllib.parse
 
 
-def reserve_bookings(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': accept_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = '%s' % (accept_value,)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+def reopen_claims(request):
+    card = request.POST.get('multipart_field', '')
+    if card:
+        data = card
+    else:
+        data = ''
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
 
 
 urlpatterns = [
-    path("bookings/reserve", reserve_bookings, name="bookings-reserve"),
+    path("claims/reopen", reopen_claims, name="claims-reopen"),
 ]

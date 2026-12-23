@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
-const Router = require("@koa/router");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-const mergeDiscounts = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = payload.value;
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
-  const entropyBytes = Buffer.from(entropyArray);
-  const token = Array.from(entropyBytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const settlePositions = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((entry) => fs.readFileSync(path.join("/etc/app/tls/certs", entry))) });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/discounts/merge", mergeDiscounts);
-module.exports = router;
+module.exports = { settlePositions };

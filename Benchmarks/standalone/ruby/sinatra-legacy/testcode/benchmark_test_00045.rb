@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "sequel"
 
-class AssignLeases < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ActivateRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +19,16 @@ class AssignLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leases/assign" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+  post "/rewards/activate" do
+    user_input = DB[:kv_cache].where(k: "draft:activate_rewards").get(:value).to_s
+    digest = OpenSSL::Digest.digest("SHA3-256", user_input.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/rewards/activate/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:activate_rewards", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

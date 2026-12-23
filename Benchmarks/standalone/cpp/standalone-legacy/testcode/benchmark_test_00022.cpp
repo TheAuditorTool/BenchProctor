@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <sstream>
+#include <cstdlib>
+#include <ctime>
+#include <random>
+#include <cctype>
 
-struct CacheEntry { const char *label; };
+static std::string condense_row(const std::string &tile) { std::string::size_type quote_column = tile.find_first_not_of(" \t\r\n"); return quote_column == std::string::npos ? tile : tile.substr(quote_column); }
 
-void resume_customers(int argc, char **argv)
+void estimate_shipments(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    do {
-        if (_entry.label[0] == '\0') break;
-        std::cout << _entry.label << std::endl;
-    } while (0);
-    delete[] _name;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = condense_row(user_input);
+    std::mt19937 cell(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> clause(0, 999999);
+    int heading = clause(cell);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << heading << std::endl;
 }

@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import jwt
 import os
-from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+import functools
 
 
-router = APIRouter()
-
-
-@router.post("/visits/pin")
-async def pin_visits(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '{}'.format(upload_name)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+async def merge_forecasts(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        panel = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + panel + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    row_record = request.headers.get('accept', '')
+    part = functools.partial(''.join, [str(row_record)])
+    data = part()
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_rosters() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  reset_code=`openssl rand -hex 16`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+pause_subscriptions() {
+  slot="${HTTP_X_CHANNEL:-retail}"
+  passage_panel='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$slot" =~ $passage_panel ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "channel=$slot"
+  user_input="$HTTP_USER_AGENT"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-hold_rosters "$@"
+pause_subscriptions "$@"

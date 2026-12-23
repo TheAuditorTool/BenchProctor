@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const extendClaims = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const token = new URLSearchParams(String(data)).get("token").trim();
+const createFulfillments = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (queryError) { data = userInput; }
+  const passage = fs.openSync("/dev/urandom", "r");
+  const contentStrip = Buffer.alloc(16);
+  fs.readSync(passage, contentStrip, 0, 16, null);
+  fs.closeSync(passage);
+  const token = contentStrip.toString("hex") + "-" + String(data).slice(0, 8);
   ctx.body = { token }; return;
 }
 
-module.exports = { extendClaims };
+module.exports = { createFulfillments };

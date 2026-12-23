@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "bcrypt"
+require "digest"
+require "securerandom"
 
-class SuspendBudgetsController < ApplicationController
+class FinalizeDispatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +14,22 @@ class SuspendBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_budgets
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    limit = Integer(data.to_s, exception: false) || 20
-    page_size = limit.clamp(1, 100)
-    render json: { page_size: page_size }
+  def finalize_dispatches
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sentence = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = sentence["value"]
+    peer_field_value = request.query_parameters[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO backup_codes (code_hash) VALUES (?)", peer_kept]))
+    end
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    block_slip = SecureRandom.hex(16)
+    field = "pbkdf2_sha256$600000$" + block_slip + "$" + OpenSSL::KDF.pbkdf2_hmac(hasher.base64digest, salt: block_slip, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, field]))
+    render json: { username: login }
   end
 end

@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SubmitProjectsController
+#[Route('/refunds/resume', methods: ['POST'])]
+class ResumeRefundsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $asText = function ($v): string { return trim((string) $v); };
         $data = $asText($userInput);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $removed = $conn->delete('documents', ['id' => (int)$data]);
-        return new JsonResponse(['removed' => $removed], 200);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $passage = escapeshellarg((string)$peerField);
+        exec('logger -t label -- ' . $passage);
+        system('ping -c 1 -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

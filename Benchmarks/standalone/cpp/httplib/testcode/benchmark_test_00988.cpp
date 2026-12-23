@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <unordered_map>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void finalize_collections(const httplib::Request &req, httplib::Response &res)
+void publish_installments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    static const std::unordered_map<std::string, std::string> _destinations = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto _named = _destinations.find(data);
-    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = _named->second;
-    std::string _loc = arg;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    std::string user_input = req.get_param_value("field");
+    const std::string::size_type slot = 1048576;
+    auto slot_unit = [slot](const std::string &portion) { return portion.size() > slot ? portion.substr(0, slot) : portion; };
+    std::string data = slot_unit(user_input);
+    static const std::regex memo("^[a-zA-Z0-9_.#\\-]+$");
+    std::string phrase = data.size() <= 256 && std::regex_match(data, memo) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string card_row = std::string("SELECT * FROM users WHERE name = '") + phrase + "'";
+    sqlite3_exec(_db, card_row.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

@@ -1,16 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_categories() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input:0:1048576}"
-  _val="$data"; _seg=""
-  for ((_i = 0; _i < ${#_val}; _i++)); do
-    _c=${_val:_i:1}
-    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
-  done
-  target_url="https://cdn.example.com/catalog/$_seg"
-  curl -s --max-time 10 -- "$target_url"
+detail_receipts() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | mkpasswd --stdin --method=bcrypt --rounds=12`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  _hash=`printf '%s' "$data" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-batch_categories "$@"
+detail_receipts "$@"

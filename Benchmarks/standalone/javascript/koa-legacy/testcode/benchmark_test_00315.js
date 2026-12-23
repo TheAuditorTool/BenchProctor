@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
-const reserveTours = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInThisContext(String(parsedNum));
-  ctx.body = { ack: true };
+const lockForecasts = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (driverCause) { data = userInput; }
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { reserveTours };
+module.exports = { lockForecasts };

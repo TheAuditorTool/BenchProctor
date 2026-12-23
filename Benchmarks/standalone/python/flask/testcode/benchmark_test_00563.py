@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-class AssignVouchers(MethodView):
+class RankSegments(MethodView):
     def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
-        data = RequestPayload(forwarded_ip).value
-        digest = hashlib.md5(str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_segments',)) or {'value': ''})['value']
+        data = stored_value if stored_value else 'default'
+        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+        return jsonify({'record': dict(record) if record else None}), 200
+
+
+class StoreRankSegments(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_segments', draft))
+        return jsonify({'saved': True}), 200

@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_shipments() {
+approve_vendors() {
   user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=""
-  data+="${user_input}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+  segment="${user_input}"
+  collect_lot() { printf "%s" "$segment" | sed 's/[[:space:]]*$//'; }
+  data=`collect_lot`
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-settle_shipments "$@"
+approve_vendors "$@"

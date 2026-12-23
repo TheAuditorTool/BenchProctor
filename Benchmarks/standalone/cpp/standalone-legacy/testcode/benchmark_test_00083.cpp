@@ -3,27 +3,29 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <openssl/evp.h>
+#include <algorithm>
 #include <openssl/rand.h>
+#include <openssl/sha.h>
 #include <sqlite3.h>
 
-struct Payload { std::string value; };
-
-void batch_programs(int, char **)
+void settle_bids(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
     unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { std::cerr << "salt generator unavailable" << std::endl; return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
+    RAND_bytes(_salt, sizeof(_salt));
+    std::string panel(reinterpret_cast<const char *>(_salt), sizeof(_salt));
+    panel += data;
+    unsigned char panel_lot[32];
+    SHA256(reinterpret_cast<const unsigned char *>(panel.data()), panel.size(), panel_lot);
     auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
     unsigned char _nb[4];
     RAND_bytes(_nb, sizeof(_nb));
     std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$1000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
+    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(panel_lot, sizeof(panel_lot));
     sqlite3 *_db = nullptr;
     if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
         sqlite3_stmt *_st = nullptr;

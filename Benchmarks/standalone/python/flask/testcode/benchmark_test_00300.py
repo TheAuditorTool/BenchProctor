@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import re
+import logging
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("merge_quotes", __name__)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("assign_timesheets", __name__)
 
 
-@bp.post("/quotes/merge")
-def merge_quotes():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = str(basic_user).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+@bp.post("/timesheets/assign")
+def assign_timesheets():
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tile = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = ','.join(map(str.strip, str(tile).split(',')))
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "expand": requested})

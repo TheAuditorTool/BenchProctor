@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveDepositsController
+class TallyAddressesController
 {
-    public function archiveDeposits(Request $request)
+    public function tallyAddresses(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return response()->json(['quota' => $quota], 200);
+        $data = "{$userInput}";
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $detail = (float) array_sum($quantities) * 1999;
+        if (abs($detail) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $orderTotal = (int) $detail;
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

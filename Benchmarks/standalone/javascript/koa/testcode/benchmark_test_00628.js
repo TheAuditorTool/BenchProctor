@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const fs = require("fs");
 
-const rateTrainings = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const cancelJobs = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelJobs"])).rows[0]?.value ?? "");
+  function recastRow(snapshot) { return String(snapshot).normalize("NFC"); }
+  const data = recastRow(userInput);
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.unlinkSync("/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { rateTrainings };
+const storeCancelJobs = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelJobs", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { cancelJobs, storeCancelJobs };

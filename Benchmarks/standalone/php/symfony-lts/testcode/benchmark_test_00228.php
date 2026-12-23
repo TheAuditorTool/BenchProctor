@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class ReconcileTrainingsController
+class ReviewProjectsController
 {
-    #[Route(path: '/trainings/reconcile', name: 'trainings_reconcile', methods: ['POST'])]
-    public function reconcileTrainings(Request $request)
+    #[Route(path: '/projects/review', name: 'projects_review', methods: ['POST'])]
+    public function reviewProjects(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('cache', 6379);
-        $sharedStore->set('tenant:display_name', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query->get('region', 'north');
+        $draft = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($draft) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $noticeExtent = $request->getSession()->getFlashBag();
+        $noticeExtent->add('verified_notice', (string) $userInput);
+        return new JsonResponse(["region" => $peerField, "committed" => true]);
     }
 }

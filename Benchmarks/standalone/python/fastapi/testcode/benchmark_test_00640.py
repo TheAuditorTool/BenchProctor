@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-from pydantic import create_model
+from Crypto.Hash import MD4
+from fastapi.responses import JSONResponse
+import json
+import jsonschema
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/drivers/review")
-async def review_drivers(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    reader = make_reader(forwarded_ip)
-    data = reader()
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.post("/coupons/approve")
+async def approve_coupons(request: Request):
+    piece = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    chunk_group = []
+    for content in str(piece).split(','):
+        chunk_group.append(content.strip())
+    data = ','.join(chunk_group)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <map>
+#include <unordered_map>
 #include "httplib.h"
 
-struct FinalizeWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RatePlan { int limit; };
 
-void FinalizeWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void duplicate_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    struct { int id; int flags; } _rec;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string user_input = req.matches[1].str();
+    const std::map<std::string, std::string> excerpt = {{"value", user_input}};
+    const auto subject_line = excerpt.find("value");
+    std::string data = subject_line != excerpt.end() ? subject_line->second : std::string();
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = _plan ? _plan->limit : 0;
+    std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_duplicate_subscriptions(httplib::Server &svr)
+{
+    svr.Post("/subscriptions/duplicate/(.+)", [](const httplib::Request &req, httplib::Response &res) { duplicate_subscriptions(req, res); });
 }

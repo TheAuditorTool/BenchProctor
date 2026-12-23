@@ -2,23 +2,33 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"net/mail"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ShowPatients(w http.ResponseWriter, r *http.Request) {
+type TransferOrdersHandler struct{}
+
+func (TransferOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	var data string
-	if basicUser != "" {
-		data = basicUser
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	column := strings.Split(multipartValue, ",")
+	data := strings.Join(column, " ")
+	addr, _ := mail.ParseAddress(data)
+	if addr != nil {
+		recipient := addr.Address
+		RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	} else {
+		http.Error(w, "invalid address", http.StatusBadRequest)
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferOrders(serveMux *http.ServeMux) {
+	serveMux.Handle("/orders/transfer", TransferOrdersHandler{})
 }

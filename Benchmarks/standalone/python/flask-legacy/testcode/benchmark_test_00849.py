@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import uuid
+from flask import Blueprint, request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("reserve_shifts", __name__)
+bp = Blueprint("submit_departments", __name__)
 
 
-@bp.post("/shifts/reserve")
-def reserve_shifts():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
-    data = ' '.join(str(header_value).split())
-    target = str(data)
-    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
-        return jsonify({'error': 'invalid redirect'}), 400
-    processed = target
-    return Response(status=302, headers={'Location': str(processed)})
+@bp.post("/submit", endpoint="departments_submit")
+def submit_departments():
+    clause = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = str(clause)[:1048576]
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import httpx
+import requests
+import ssl
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from app_runtime import db
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("tally_collections", __name__)
+bp = Blueprint("publish_appointments", __name__)
 
 
-@bp.post("/collections/tally")
-def tally_collections():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-    reader = make_reader(cookie_value)
-    data = reader()
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
-    return jsonify({"result": "success", "page": page})
+@bp.post("/publish", endpoint="appointments_publish")
+def publish_appointments():
+    phrase_column = request.headers.get('Authorization', '')
+    _request_doc = {'value': phrase_column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase_column = _request_doc['value']
+    data = '%s' % (phrase_column,)
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success", "quote": requested})

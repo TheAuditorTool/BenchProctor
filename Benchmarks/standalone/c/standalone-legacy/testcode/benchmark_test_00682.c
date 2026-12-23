@@ -6,21 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/evp.h>
 
-void price_fleets(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void pause_tenants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    if (*user_input == '/') user_input++;
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    EVP_MD_CTX *slot = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int piece_line = 0;
+    EVP_DigestInit_ex(slot, EVP_sha256(), NULL);
+    EVP_DigestUpdate(slot, data, strlen(data));
+    EVP_DigestFinal_ex(slot, _digest, &piece_line);
+    EVP_MD_CTX_free(slot);
 }

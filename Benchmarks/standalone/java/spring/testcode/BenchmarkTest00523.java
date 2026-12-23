@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +29,15 @@ public class BenchmarkTest00523 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/prescriptions/reschedule", "/prescriptions/reschedule/"})
-    public void reschedulePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(refererValue);
-        String data = normalize(refererValue);
-        int otpCode = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+    @RequestMapping(path = {"/bookings/unlock", "/bookings/unlock/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void unlockBookings(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = file != null ? file.getOriginalFilename() : "";
+        java.util.function.Function<String,String> passageBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = passageBatch.apply(column);
+        java.security.MessageDigest summary = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream paragraph = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), summary);
+        paragraph.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(summary.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

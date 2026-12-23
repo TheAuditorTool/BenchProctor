@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class AssignTermsController
+class ShowLoansController
 {
-    public function assignTerms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $record = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $record);
+        $noticeUnit = stream_get_contents($record[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $noticeUnit], 200);
     }
 }

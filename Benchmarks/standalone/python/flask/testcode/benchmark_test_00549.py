@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
-from pydantic import create_model
+import sys
+import re
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def restore_rewards():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_host)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+bp = Blueprint("resume_events", __name__)
+
+
+@bp.post("/resume", endpoint="events_resume")
+def resume_events():
+    field = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    data = '%s' % (field,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/rewards/restore", view_func=restore_rewards, methods=["POST"])

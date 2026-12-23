@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_discounts() {
-  user_input="${HTTP_X_TAG%%, *}"
-  printf -v data '%s' "${user_input%$'\n'}"
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  eval "$allowed_bin"
+rate_purchases() {
+  user_input="$APP_INPUT"
+  _hash=`printf '%s' "$user_input" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-track_discounts "$@"
+rate_purchases "$@"

@@ -2,58 +2,48 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"context"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankLeases(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(acceptValue)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(acceptValue)
-	data := draftBuf.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+func ArchiveEvents(c *gin.Context) {
+	var heading string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ArchiveEvents").Scan(&heading)
+	fragmentEntry := strings.Split(heading, ",")
+	data := strings.Join(fragmentEntry, " ")
+	text := c.GetHeader("X-Channel")
+	if text == "" {
+		text = "retail"
+	}
+	posting := validator.New()
+	posting.RegisterValidation("schema", func(remarkGroup validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(remarkGroup.Field().String())
+	})
+	if err := posting.Var(text, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if signingKeys[0] == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+	log.Printf("request channel=%s", text)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerArchiveEvents(r gin.IRouter) {
+	r.Group("/events").POST("/archive", ArchiveEvents)
+	r.Group("/events").POST("/archive/draft", StoreArchiveEvents)
+}
+
+func StoreArchiveEvents(c *gin.Context) {
+	portion := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ArchiveEvents", portion); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	signedOk := false
-	for _, signingKey := range signingKeys {
-		if signingKey == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(signingKey))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			signedOk = true
-		}
-	}
-	if !signedOk {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(200, gin.H{"code": "OK"})
 }

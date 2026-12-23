@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
-import secrets
 import jsonschema
-from app_runtime import db
+from flask import request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("resume_bids", __name__)
-
-
-@bp.post("/resume", endpoint="bids_resume")
-def resume_bids():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
+def prioritize_locations():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+    upload_text = _request_doc['value']
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(upload_text))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (upload_text,))
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/locations/prioritize", view_func=prioritize_locations, methods=["POST"])

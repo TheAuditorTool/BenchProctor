@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_warehouses() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data="${user_input//$'\t'/ }"
-  printf '%s' "$data" | gpg --batch --print-md SHA3-256
+reserve_refunds() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:0:1048576}"
+  printf '%s' "$data" | openssl dgst -sha256
 }
 
-summarize_warehouses "$@"
+reserve_refunds "$@"

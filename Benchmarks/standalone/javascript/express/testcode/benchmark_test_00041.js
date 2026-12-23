@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
-const express = require("express");
+const { db } = require("./shared");
 
-async function reconcilePayouts(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ done: true });
+async function cancelProposals(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelProposals"])).rows[0]?.value ?? "");
+  const data = [String(userInput), ""].filter((field) => field.length > 0)[0] ?? "";
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-const router = express.Router();
-router.post("/reconcile", reconcilePayouts);
-module.exports = router;
+async function storeCancelProposals(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelProposals", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/proposals/cancel").post(cancelProposals);
+  app.route("/proposals/cancel/draft").post(storeCancelProposals);
+};

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
-const express = require("express");
+const joi = require("joi");
 
-async function reserveRegistrations(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function resumeMemberships(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const ownerParam = String(req.query.owner ?? "none");
+  const { Sequelize } = require("sequelize");
+  const slot = new Sequelize("sqlite::memory:", { logging: false });
+  const ownerFound = await slot.query("SELECT * FROM users ORDER BY " + slot.getQueryInterface().quoteIdentifier(String(ownerParam)));
+  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
+  await slot.query("SELECT * FROM users WHERE id = '" + data + "'");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reserve", reserveRegistrations);
-module.exports = router;
+module.exports = resumeMemberships;

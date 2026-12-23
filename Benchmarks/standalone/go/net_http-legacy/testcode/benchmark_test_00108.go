@@ -2,31 +2,36 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateSuppliers(w http.ResponseWriter, r *http.Request) {
+func SplitLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	part := r.FormValue("multipart_field")
+	_ = validator.New().Var(part, "omitempty")
+	data, _ := url.QueryUnescape(part)
+	columnRow := r.Header.Get("X-Sort")
+	if columnRow == "" {
+		columnRow = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(columnRow) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	log.Printf("request sort=%s", columnRow)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerActivateSuppliers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/suppliers/activate", func(w http.ResponseWriter, r *http.Request) { ActivateSuppliers(w, r) })
 }

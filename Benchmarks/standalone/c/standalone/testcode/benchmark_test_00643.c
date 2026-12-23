@@ -6,37 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void pause_tours(int argc, char **argv)
+void close_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_ACCEPT");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _escaped[512];
-    size_t _w = 0;
-    for (const char *_c = data; *_c != '\0' && _w + 4 < sizeof(_escaped); _c++) {
-        if (strchr("*()\\", *_c) != NULL) _w += (size_t)snprintf(_escaped + _w, sizeof(_escaped) - _w, "\\%02x", (unsigned char)*_c);
-        else _escaped[_w++] = *_c;
-    }
-    _escaped[_w] = '\0';
-    const char *arg = _escaped;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", arg);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char data[4097];
+    size_t quote = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, quote);
+    data[quote] = '\0';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    long passage_group = 0;
+    unsigned char *subject = OPENSSL_hexstr2buf(data, &passage_group);
+    if (subject == NULL) return;
+    if (passage_group < 8 + 8 || passage_group > 520) { OPENSSL_free(subject); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char record[528];
+    int block = 0, _fin = 0;
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, subject);
+    int extent_column = _ready == 1 && EVP_DecryptUpdate(_ctx, record, &block, subject + 8, (int)passage_group - 8) == 1
+        && EVP_DecryptFinal_ex(_ctx, record + block, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    OPENSSL_free(subject);
+    printf("opened %d bytes\n", extent_column ? block + _fin : 0);
 }

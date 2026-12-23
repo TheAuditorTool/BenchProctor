@@ -6,23 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class NotifyStoresController
+class UpdateVehiclesController
 {
-    #[Route(path: '/stores/notify', name: 'stores_notify', methods: ['POST'])]
-    public function notifyStores(Request $request)
+    #[Route(path: '/vehicles/update', name: 'vehicles_update', methods: ['POST'])]
+    public function updateVehicles(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $requested = (string)$checkedPath;
-        if (!is_file($requested) || !is_readable($requested)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $handle = fopen($requested, 'rb');
-        $content = (string) stream_get_contents($handle, 65536);
-        fclose($handle);
-        return new JsonResponse(['content' => $content], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($extent) => $extent !== null))[0];
+        $peerField = (string) $request->query->get('scale', '1');
+        $stripBlock = (float)$peerField;
+        $request->getSession()->set('last_scale', $stripBlock);
+        $clause = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$clause], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

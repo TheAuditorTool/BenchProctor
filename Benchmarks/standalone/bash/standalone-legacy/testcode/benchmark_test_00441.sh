@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_drivers() {
-  user_input="$HTTP_ACCEPT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+confirm_packages() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input:0:1048576}"
+  strip="${data//..\//}"
+  head -c 65536 -- "/var/app/data/$strip"
 }
 
-close_drivers "$@"
+confirm_packages "$@"

@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import request, jsonify
 from pydantic import create_model
-from pathlib import Path
 
 
-def reassign_parcels():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = options['value']
-    Path('/var/app/data/' + str(data)).write_text('data')
+def reassign_menus():
+    entry = request.headers.get('X-Custom-Header', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    if entry:
+        data = entry
+    else:
+        data = ''
+    os.popen('ls -l -- ' + str(data)).read()
     return jsonify({"result": "success"})

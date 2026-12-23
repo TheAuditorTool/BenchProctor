@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import requests
+from marshmallow import Schema, fields
 
 
-def extend_proposals(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = f'{host_value!s}'
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def list_shifts(request):
+    sample = request.COOKIES.get('session_token', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    data = '{}'.format(sample)
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True})

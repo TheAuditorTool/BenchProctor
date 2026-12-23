@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const { db } = require("./shared");
 
-async function priceKits(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ done: true });
+async function rateSegments(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const paragraph = String(req.query.workspace ?? "");
+  if (paragraph) {
+    const partUnit = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const quote = String(paragraph).trim();
+    if (!/^[0-9]+$/.test(quote) || Number(quote) >= partUnit.length) { res.status(403).json({error:"forbidden"}); return; }
+    const sample = String(partUnit[Number(quote)]);
+    res.set("X-Workspace", sample);
+  }
+  const listing = [];
+  const condenseLeaf = (sheetItem) => { listing.push(sheetItem); };
+  String(userInput).split("\n").forEach(condenseLeaf);
+  const data = listing.join("\n");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = (app) => {
-  app.route("/kits/price").post((req, res, next) => priceKits(req, res).catch(next));
-};
+module.exports = rateSegments;

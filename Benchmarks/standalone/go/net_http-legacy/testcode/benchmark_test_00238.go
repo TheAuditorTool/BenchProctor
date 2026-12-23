@@ -2,38 +2,39 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"os/exec"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"regexp"
+	"strconv"
 )
 
-func ReserveReturns(w http.ResponseWriter, r *http.Request) {
+func PriceReturns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	segments := strings.Split(forwardedHost, ",")
-	data := strings.Join(segments, " ")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	var summary struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&summary); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	allowedBin := data
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader(allowedBin + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	sentenceBatch := summary.Item.Value
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sentenceBatch)[1]
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	w.Write(usage)
-}
-
-func registerReserveReturns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/returns/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveReturns(w, r) })
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

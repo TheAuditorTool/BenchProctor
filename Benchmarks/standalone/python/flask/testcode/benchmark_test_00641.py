@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import abort
-from flask import redirect
-from flask import request
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import subprocess
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class TrackPatients(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        data = field_value if field_value else 'default'
-        abort(redirect(str(data)))
+bp = Blueprint("price_events", __name__)
+
+
+@bp.post("/events/price")
+def price_events():
+    requested = request.args.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('task=' + str(requested),))
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    if basic_user:
+        data = basic_user
+    else:
+        data = ''
+    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+    return jsonify({"result": "success"})

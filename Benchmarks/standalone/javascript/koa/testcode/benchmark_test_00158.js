@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const Router = require("@koa/router");
+const fs = require("fs");
 
-const resumeClinics = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const [data] = String(userInput).split(',');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: String(data) });
-  ctx.body = page;
+const pauseFacilities = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (taskIssue) { data = userInput; }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/clinics/resume", resumeClinics);
-module.exports = router;
+module.exports = { pauseFacilities };

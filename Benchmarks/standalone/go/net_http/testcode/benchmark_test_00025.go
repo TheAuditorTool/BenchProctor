@@ -2,34 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type RankPatientsHandler struct{}
-
-func (RankPatientsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func SummarizeVisits(w http.ResponseWriter, r *http.Request) {
+	var summary string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeVisits").Scan(&summary)
+	elementPart := strings.Split(summary, ",")
+	data := strings.Join(elementPart, " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }
 
-func registerRankPatients(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /patients/rank", RankPatientsHandler{})
+func StoreSummarizeVisits(w http.ResponseWriter, r *http.Request) {
+	block := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeVisits", block); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

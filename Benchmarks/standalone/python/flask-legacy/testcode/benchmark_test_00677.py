@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+import sys
+import re
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-def cancel_vehicles():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    options = {'value': '', 'mode': 'plain'} | {'value': nested_value}
-    data = options['value']
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+def split_purchases():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    segment = []
+    for snapshot_leaf in str(raw_body).split(','):
+        segment.append(snapshot_leaf.strip())
+    data = ','.join(segment)
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/vehicles/cancel", view_func=cancel_vehicles, methods=["POST"])
+    app.add_url_rule("/purchases/split", view_func=split_purchases, methods=["POST"])

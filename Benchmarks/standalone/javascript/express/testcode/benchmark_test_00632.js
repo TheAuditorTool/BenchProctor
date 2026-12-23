@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 const joi = require("joi");
 
-async function prioritizeUnits(req, res) {
-  const requestValue = req.query.id || "";
+async function priceTransfers(req, res) {
+  const requestValue = req.body?.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+  const topic = String(req.query.skin ?? "config.json");
+  const portionRecord = path.resolve("/var/app/data", topic);
+  if (!portionRecord.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Skin", fs.existsSync(portionRecord) ? "custom" : "standard");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const cell = path.resolve("/var/app/data", data);
+  if (!cell.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const fileContent = fs.readFileSync(cell, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = prioritizeUnits;
+module.exports = priceTransfers;

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const priceBadges = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, tagHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("chacha20-poly1305", dataKey, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(tagHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+const showLots = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const extent = String(userInput);
+  const remarkLot = [];
+  let memo = 0;
+  while (memo < extent.length) { remarkLot.push(extent.slice(memo, memo + 4096)); memo += 4096; }
+  const data = remarkLot.join('');
+  const sheet = parseFloat(String(data));
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(sheet));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/price", priceBadges);
+router.post("/show", showLots);
 module.exports = router;

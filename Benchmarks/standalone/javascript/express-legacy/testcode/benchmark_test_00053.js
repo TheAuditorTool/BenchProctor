@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const express = require("express");
 
-async function duplicateReturns(req, res) {
-  const requestValue = req.body || "";
+async function extendInspections(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const data = String(userInput).replace(/\u0000/g, "");
   process.stderr.write("user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { duplicateReturns };
+const router = express.Router();
+router.post("/extend", (req, res, next) => extendInspections(req, res).catch(next));
+module.exports = router;

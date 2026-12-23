@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { DataSource } from "typeorm";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,23 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller("products")
 @UseFilters(FailureFilter)
-export class ArchiveUnitsController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archiveUnits(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-    return { username };
+export class DuplicateProductsController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicateProducts(@Headers("x-custom-header") hdr: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const panel = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(panel))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", panel);
+    const data = userInput != null ? userInput : '';
+    const textStrip = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await textStrip.initialize();
+    await textStrip.query(...textStrip.driver.escapeQueryWithParameters("SELECT * FROM users WHERE id = :id", { id: data }, {}));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ArchiveUnitsController] })
-export class ArchiveUnitsModule {}
+@Module({ controllers: [DuplicateProductsController] })
+export class DuplicateProductsModule {}

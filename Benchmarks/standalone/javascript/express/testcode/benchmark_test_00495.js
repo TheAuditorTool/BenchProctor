@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
+const express = require("express");
 
-async function archiveAppointments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function ratePartners(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = String(req.query.compact ?? "false");
+  const excerptBlock = ["true", "1", "yes", "on"].includes(String(item).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", excerptBlock);
+  const sheet = new Map([["value", String(userInput)]]);
+  const data = sheet.get("value") ?? "";
+  const portion = parseFloat(String(data));
+  new Function("return (" + String(portion) + ");")();
+  res.json({ done: true });
 }
 
-module.exports = { archiveAppointments };
+const router = express.Router();
+router.post("/rate", ratePartners);
+module.exports = router;

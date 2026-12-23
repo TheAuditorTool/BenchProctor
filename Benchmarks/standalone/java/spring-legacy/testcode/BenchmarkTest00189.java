@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,11 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00189 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+    private static class PortfolioCard {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public PortfolioCard() {}
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,16 +33,16 @@ public class BenchmarkTest00189 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vendors/pin", "/vendors/pin/"}, method = RequestMethod.POST)
-    public void pinVendors(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : jsonValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @PostMapping(path="/agreements/rate", consumes="application/json")
+    public void rateAgreements(@RequestBody PortfolioCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.util.List<String> subjectSlip = new java.util.ArrayList<>();
+        for (String strip : caption.split(",")) { subjectSlip.add(strip.trim()); }
+        String data = String.join(",", subjectSlip);
+        String field = java.net.URI.create(data).getHost();
+        boolean item = java.net.InetAddress.getByName(field).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(item));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

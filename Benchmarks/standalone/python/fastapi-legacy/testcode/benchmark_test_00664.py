@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+import bleach
 from fastapi.responses import JSONResponse
-from app_runtime import db, db_conn
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-async def settle_memberships(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_memberships',)) or {'value': ''})['value']
-    data = stored_value if stored_value else 'default'
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+router = APIRouter()
 
 
-async def store_settle_memberships(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_memberships', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/assets/transfer")
+async def transfer_assets(request: Request):
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    draft = request.headers.get('x-forwarded-for', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = ' '.join(str(draft).split())
+    data = bleach.clean(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

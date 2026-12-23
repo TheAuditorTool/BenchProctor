@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "cgi"
 
-class NotifyArticlesController < ApplicationController
+class ReopenBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,12 +11,19 @@ class NotifyArticlesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_articles
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+  def reopen_batches
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = lambda do |value|
+      value.to_s.strip
+    end
+    data = note.call(user_input)
+    limit = Integer(data.to_s, exception: false)
+    if !limit.nil?
+      page_size = limit.clamp(1, 100)
+      render json: { page_size: page_size }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

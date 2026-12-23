@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-from fastapi.responses import JSONResponse
-import re
+import defusedxml.ElementTree
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/archive")
-async def archive_portfolios(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
+@router.post("/reopen")
+async def reopen_agreements(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True}
+    xml_value = _request_doc['value']
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+    defusedxml.ElementTree.fromstring(str(xml_value))
+    return {"updated": True, "widgets": requested}

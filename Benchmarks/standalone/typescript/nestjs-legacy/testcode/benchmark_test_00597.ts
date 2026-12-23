@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Controller, Param, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as https from "https";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 import axios from "axios";
@@ -16,18 +18,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class TallyPledgesController {
-  @Post(":id")
-  async tallyPledges(@Param("id") pathId: string): Promise<unknown> {
+export class DuplicateAddressesController {
+  @Post("duplicate/:id")
+  async duplicateAddresses(@Param("id") pathId: string, @Query("channel") channelQuery: string): Promise<unknown> {
     const requestValue = pathId;
     const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const text = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(text)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = nodeUtil.format("%s", userInput);
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
   }
 }
-
-@Module({ controllers: [TallyPledgesController] })
-export class TallyPledgesModule {}

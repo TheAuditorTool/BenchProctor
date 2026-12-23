@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function rateSurveys(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+async function activatePickups(req, res) {
+  const requestValue = req.body?.payload || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const piece = String(userInput).split(',').filter((titleCard) => titleCard.length > 0);
+  const data = piece.join(' ');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const content = planQuotas.get(String(data));
+  if (!content) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota } = content;
+  res.json({ quota }); return;
 }
 
-module.exports = { rateSurveys };
+module.exports = activatePickups;

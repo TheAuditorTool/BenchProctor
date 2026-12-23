@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import request, jsonify
-import os
-import functools
-import hashlib
-from pydantic import create_model
+import numpy as np
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def finalize_events():
-    host_value = request.headers.get('Host', '')
-    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
-    assemble = functools.partial(''.join, [str(host_value)])
-    data = assemble()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("confirm_seasons", __name__)
+
+
+@bp.post("/seasons/confirm")
+def confirm_seasons():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    data = [detail for detail in [multipart_value, None] if detail is not None][0]
+    count = int(str(data))
+    title_row = count * 4096
+    if not 0 <= title_row <= 2147483647:
+        return jsonify({'error': 'buffer too large'}), 400
+    buffer = np.zeros(np.int32(title_row), dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200

@@ -2,29 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferLoansHandler struct{}
-
-func (TransferLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(fieldValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func UpdateBenefits(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	chunk := "/var/app/data"
+	passageRecord := filepath.Clean(filepath.Join(chunk, data))
+	quote, err := filepath.EvalSymlinks(passageRecord)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferLoans(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /loans/transfer", TransferLoansHandler{})
+	if quote != chunk && !strings.HasPrefix(quote, chunk+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	content, err := os.ReadFile(quote)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
-import re
+import yaml
 from flask import request, jsonify
+import jsonschema
 
 
-class RankTimesheets(MethodView):
+class RescheduleDeposits(MethodView):
     def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        data, _sep, _rest = str(nested_value).partition('\x00')
-        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        subprocess.Popen('echo ' + str(processed), shell=True).wait()
-        return jsonify({"result": "success"})
+        strip = request.headers.get('Origin', '')
+        _request_doc = {'value': strip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        strip = _request_doc['value']
+        if strip:
+            data = strip
+        else:
+            data = ''
+        documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+        return jsonify({'documents': len(documents)}), 200

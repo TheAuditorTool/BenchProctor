@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import request, jsonify
+import os
+import hashlib
+import jsonschema
 
 
-bp = Blueprint("reassign_fulfillments", __name__)
+def activate_periods():
+    portion = request.headers.get('Accept', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = portion if portion else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading_slip = padding.PKCS7(128).padder()
+    entry = heading_slip.update(str(data).encode()) + heading_slip.finalize()
+    subject = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = subject.update(entry) + subject.finalize()
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/fulfillments/reassign")
-def reassign_fulfillments():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % str(raw_body)
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/periods/activate", view_func=activate_periods, methods=["POST"])

@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from fastapi.responses import JSONResponse
+import timeit
 
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_appointments(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
-    return JSONResponse({'total': int(total)}, status_code=200)
+async def reschedule_kits(request: Request):
+    entry = request.query_params.get('id', '')
+    cell_part = {'value': entry}
+    data = cell_part.get('value', '')
+    requested = request.query_params.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['expand'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}
+
+
+router.add_api_route("/kits/reschedule", reschedule_kits, methods=["POST"])

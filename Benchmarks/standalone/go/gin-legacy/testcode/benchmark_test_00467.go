@@ -2,35 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleEnrollments(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	switch trimmed := strings.TrimSpace(authHeader); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func EstimateCampaigns(c *gin.Context) {
+	var posting struct {
+		Payload string `json:"payload"`
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	if err := c.ShouldBindJSON(&posting); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	outlineRecord := posting.Payload
+	_ = (&yaml.Node{}).Encode(outlineRecord)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(outlineRecord)[1]
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
+		return
+	}
+	if shippingProfile.Address == nil {
+		c.String(http.StatusBadRequest, "shipping address missing")
+		return
+	}
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

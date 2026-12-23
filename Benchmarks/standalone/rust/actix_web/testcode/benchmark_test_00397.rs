@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn lock_appointments(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
+pub async fn close_subscriptions(body: web::Bytes) -> HttpResponse {
+    let passage = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => user_id })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let data: String = passage.chars().take(1_048_576).collect();
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let note_record = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let note: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &note) {
+        let section = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = note.to_vec();
+        _ciphertext.extend_from_slice(&section);
+        if let Ok(mut snapshot) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&note_record) {
+            snapshot.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&snapshot.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/appointments/lock", actix_web::web::post().to(lock_appointments));
+    cfg.route("/subscriptions/close", actix_web::web::post().to(close_subscriptions));
 }

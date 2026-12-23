@@ -2,31 +2,53 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateTeams(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	urandom, err := os.Open("/dev/urandom")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func DuplicateRosters(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		record, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var sampleStrip []string
+		for record.Next() {
+			var tile string
+			if record.Scan(&tile) == nil {
+				sampleStrip = append(sampleStrip, tile)
+			}
+		}
+		record.Close()
+		caption, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || caption < 0 || caption >= len(sampleStrip) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		paragraph := sampleStrip[caption]
+		c.Header("X-Contract-Id", paragraph)
+	}
+	textCard := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(textCard)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(textCard)[1]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	defer urandom.Close()
-	inviteBytes := make([]byte, 16)
-	if _, err := io.ReadFull(urandom, inviteBytes); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	var content int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&content)
+	if content == 0 {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	inviteCode := hex.EncodeToString(inviteBytes)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+uaValue, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

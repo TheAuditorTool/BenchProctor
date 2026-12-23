@@ -2,50 +2,27 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
-	"io"
+	"log"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TrackWarranties(w http.ResponseWriter, r *http.Request) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackWarranties").Scan(&storedValue)
-	var fields []string
-	for _, field := range strings.Split(storedValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	roots := x509.NewCertPool()
-	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, caFile := range caFiles {
-		if caPEM, readErr := os.ReadFile(caFile); readErr == nil {
-			roots.AppendCertsFromPEM(caPEM)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+func NotifyVisits(w http.ResponseWriter, r *http.Request) {
+	panel := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(panel)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", panel)
+	data := relayBuilder.String()
+	var snapshotRow float64
+	if _, err := fmt.Sscanf(data, "%f", &snapshotRow); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
-}
-
-func StoreTrackWarranties(w http.ResponseWriter, r *http.Request) {
-	draft := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackWarranties", draft); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	portion := strconv.FormatFloat(snapshotRow, 'f', -1, 64)
+	log.Printf("User action: %s", portion)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_tenants() {
-  user_input="$APP_INPUT"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+confirm_credits() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data=""
+  while IFS= read -r clause || [ -n "$clause" ]; do if [ -n "$clause" ]; then data+="$clause"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  excerpt_piece=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$excerpt_piece" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-resume_tenants "$@"
+confirm_credits "$@"

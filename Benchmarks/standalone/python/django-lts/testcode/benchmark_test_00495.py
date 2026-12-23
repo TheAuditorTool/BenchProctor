@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import numpy as np
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def assign_subscriptions(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
-    reader = make_reader(forwarded_ip)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('output.csv', 'a') as fh:
-        fh.write(str(processed) + ',data\n')
-    return JsonResponse({"saved": True})
+def schedule_subscriptions(request):
+    segment = request.body.decode('utf-8')
+    column_row = list(str(segment).split(','))
+    snapshot = []
+    while column_row:
+        snapshot.append(column_row.pop(0).strip())
+    data = ','.join(snapshot)
+    chunk = str(data).split(',')
+    count = np.int16(0)
+    for content in chunk:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)
 
 
 urlpatterns = [
-    path("subscriptions/assign", assign_subscriptions, name="subscriptions-assign"),
+    path("subscriptions/schedule", schedule_subscriptions, name="subscriptions-schedule"),
 ]

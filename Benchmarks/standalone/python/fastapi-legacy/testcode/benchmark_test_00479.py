@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import sys
+from fastapi import Request
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import subprocess
+import jsonschema
 
 
-router = APIRouter()
+class ChronicleBlock(BaseModel):
+    payload: str = ''
 
-
-@router.post("/reschedule")
-async def reschedule_customers(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = ' '.join(str(upload_text).split())
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    print('user action: ' + str(processed), file=sys.stderr)
+async def suspend_trips(request: Request, req: ChronicleBlock):
+    requested = request.query_params.get('channel', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['channel'] = requested
+    quote = req.payload
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    def reshape_block(memo_block):
+        return memo_block.strip()
+    data = reshape_block(quote)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
     return {"updated": True}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class PinTenantsController < ApplicationController
+class FinalizeSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,16 @@ class PinTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_tenants
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    User.find_by_sql("SELECT * FROM users ORDER BY " + User.connection.quote_column_name(data))
-    render json: { status: "ok" }
+  def finalize_suppliers
+    user_input = params[:id].to_s
+    data = user_input ? user_input : ''
+    sealed = Base64.strict_decode64(data.to_s)
+    part = OpenSSL::Cipher::AES256.new(:GCM)
+    part.decrypt
+    part.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, part.key_len]
+    part.iv = sealed[0, 12]
+    part.auth_tag = sealed[-16, 16]
+    record = part.update(sealed[12...-16]) + part.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

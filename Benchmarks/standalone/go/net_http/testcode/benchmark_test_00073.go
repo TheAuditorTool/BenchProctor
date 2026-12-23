@@ -2,19 +2,44 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha3"
-	"encoding/hex"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateCoupons(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(forwardedIP)
-	fingerprint := crypto.SHA3_256.New()
-	fingerprint.Write([]byte(forwardedIP))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func RestoreMemberships(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": element})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(element)[1]
+	postingSlip := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !postingSlip.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRestoreMemberships(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /memberships/restore", func(w http.ResponseWriter, r *http.Request) { RestoreMemberships(w, r) })
 }

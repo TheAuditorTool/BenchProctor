@@ -1,17 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+import ldap
+import re
+from flask import request, jsonify
+from flask import session
+import os
 
 
-bp = Blueprint("batch_parcels", __name__)
+class FolioColumn:
+    def __init__(self, slot):
+        self._raw = slot
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/parcels/batch")
-def batch_parcels():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = '%s' % (tag_header,)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+class ActivateWarehouses(MethodView):
+    def post(self):
+        requested = request.args.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['direction'] = requested
+        block_part = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        data = FolioColumn(block_part).value
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+        return jsonify({"result": "success"})

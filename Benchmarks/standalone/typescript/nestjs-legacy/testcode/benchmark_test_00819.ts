@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveVendorsController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reserveVendors(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class HoldReceiptsController {
+  @RequestMapping({ path: "receipts/hold", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async holdReceipts(@UploadedFile() file: Express.Multer.File, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const field = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let captionUnit = "";
+    try { const text = new URL(String(field)); captionUnit = text.protocol + "//" + text.hostname + ":" + (text.port || (text.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(captionUnit)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", field);
+    const card = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = card;
+    const caption = String(data);
+    if (!caption.startsWith("/") || caption.startsWith("//") || caption.includes("\\") || /[\x00-\x20]/.test(caption)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.writeHead(302, { Location: String(caption) }).end(); return;
   }
 }
-
-@Module({ controllers: [ReserveVendorsController] })
-export class ReserveVendorsModule {}

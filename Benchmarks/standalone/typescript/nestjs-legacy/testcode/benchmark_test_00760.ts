@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -18,23 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller("pledges")
 @UseFilters(FailureFilter)
-export class ReviewCampaignsController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reviewCampaigns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class ActivatePledgesController {
+  @Post("activate")
+  async activatePledges(@Headers("referer") referer: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const tokenKid = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const passage = String(expandedQuery ?? "true");
+    const clauseRecord = ["true", "1", "yes", "on"].includes(String(passage).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", clauseRecord);
+    const extent: string = String(userInput);
+    const remark: string[] = [];
+    let part = 0;
+    while (part < extent.length) { remark.push(extent.slice(part, part + 4096)); part += 4096; }
+    const data: string = remark.join('');
+    vm.runInThisContext(String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewCampaignsController] })
-export class ReviewCampaignsModule {}

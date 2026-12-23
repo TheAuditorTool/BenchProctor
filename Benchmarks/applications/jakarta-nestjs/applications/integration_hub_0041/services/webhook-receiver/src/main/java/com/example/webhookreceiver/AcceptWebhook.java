@@ -1,38 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.example.webhookreceiver;
-import javax.ws.rs.*;
-import javax.ws.rs.core.Context;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 public class AcceptWebhook {
 
 
-    @POST
-    @Consumes("text/plain")
+    @GET
     @Produces(MediaType.APPLICATION_JSON)
-    public Response acceptWebhook(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String synopsis = rawBody != null ? rawBody : "";
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", synopsis);
-        String handshake = sw.toString();
-        String gateUrl = handshake;
-        boolean gateAllowed = false;
-        try {
-            java.net.URI gateUri = new java.net.URI(gateUrl);
-            int gatePort = gateUri.getPort() != -1 ? gateUri.getPort() : "https".equalsIgnoreCase(gateUri.getScheme()) ? 443 : 80;
-            gateAllowed = gateUri.getRawUserInfo() == null
-                    && !java.util.regex.Pattern.compile("[\\x00-\\x20\\x7f\\\\]").matcher(gateUrl).find()
-                    && ((gateUri.getScheme() + "://" + gateUri.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + gatePort).matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$");
-        } catch (java.net.URISyntaxException ignored) {
-            gateAllowed = false;
-        }
-        if (!gateAllowed) {
-            return Response.status(403).entity("forbidden host").build();
-        }
-        java.net.HttpURLConnection httpConn = (java.net.HttpURLConnection) java.net.URI.create("http://partner-registry:3000/partner-registry/registerPartner").toURL().openConnection();
+    public Response acceptWebhook(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String synopsis = id != null ? id : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String handshake = transform.apply(synopsis);
+        java.net.HttpURLConnection httpConn = (java.net.HttpURLConnection) java.net.URI.create("http://connector-api:3000/connector-api/invokeConnector").toURL().openConnection();
         httpConn.setRequestMethod("POST");
         httpConn.setDoOutput(true);
         httpConn.setRequestProperty("Content-Type", "application/json");

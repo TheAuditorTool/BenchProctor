@@ -1,17 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import urllib.parse
+from http.cookies import Morsel
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import json
+import jsonschema
 
 
-bp = Blueprint("create_credits", __name__)
+bp = Blueprint("extend_timesheets", __name__)
 
 
-@bp.post("/create", endpoint="credits_create")
-def create_credits():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = f'{multipart_value!s}'
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+@bp.post("/timesheets/extend")
+def extend_timesheets():
+    fragment = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    try:
+        data = json.loads(fragment).get('value', fragment)
+    except (json.JSONDecodeError, AttributeError):
+        data = fragment
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

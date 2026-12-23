@@ -2,49 +2,83 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20"
+	"strconv"
+	"strings"
 )
 
-func SuspendRosters(w http.ResponseWriter, r *http.Request) {
+func ListTrips(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	_ = validator.New().Var(refererValue, "omitempty")
-	var data string
-	if refererValue != "" {
-		data = refererValue
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var cardField []string
+		for heading.Next() {
+			var segment string
+			if heading.Scan(&segment) == nil {
+				cardField = append(cardField, segment)
+			}
+		}
+		heading.Close()
+		block, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || block < 0 || block >= len(cardField) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		slot := cardField[block]
+		w.Header().Set("X-Annex-Id", slot)
 	}
-	var tokenBytesKey [32]byte
-	if _, err := cryptorand.Read(tokenBytesKey[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tokenBytesStream, err := chacha20.NewUnauthenticatedCipher(tokenBytesKey[:], make([]byte, chacha20.NonceSize))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	tokenBytes := make([]byte, 16)
-	tokenBytesStream.XORKeyStream(tokenBytes, tokenBytes)
-	apiToken := hex.EncodeToString(tokenBytes)
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	entryStack, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var cell []string
+	for entryStack.Next() {
+		var draft string
+		if entryStack.Scan(&draft) == nil {
+			cell = append(cell, draft)
+		}
+	}
+	entryStack.Close()
+	card, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || card < 0 || card >= len(cell) {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	clauseRecord := cell[card]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(clauseRecord)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
+}
+
+func registerListTrips(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/trips/list", func(w http.ResponseWriter, r *http.Request) { ListTrips(w, r) })
 }

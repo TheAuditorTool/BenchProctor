@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import random
+import string
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import subprocess
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
+
+@dataclass
+class VolumeUnit:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def review_enrollments(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    data, _sep, _rest = str(upload_text).partition('\x00')
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
-    return {"updated": True}
-
-
-router.add_api_route("/enrollments/review", review_enrollments, methods=["POST"])
+@router.post("/unlock")
+async def unlock_balances(request: Request):
+    cell = request.headers.get('user-agent', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    excerpt_batch = VolumeUnit(payload=cell)
+    data = excerpt_batch.payload
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

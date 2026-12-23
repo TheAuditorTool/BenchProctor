@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("purchases")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelPurchasesController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelPurchases(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
+export class ReschedulePortfoliosController {
+  @RequestMapping({ path: "portfolios/reschedule", method: RequestMethod.POST })
+  async reschedulePortfolios(@Req() req: Request, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const excerpt = String(timezoneQuery ?? "UTC");
+    const outlineBatch = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(excerpt));
+    if (!outlineBatch.success) { throw new BadRequestException({error:"invalid"}); }
+    const sentence = outlineBatch.data;
+    res.set("X-Timezone", sentence);
+    const section = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = section.value;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CancelPurchasesController] })
-export class CancelPurchasesModule {}

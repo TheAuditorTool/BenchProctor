@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import jsonify
-from marshmallow import Schema, fields
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def notify_timesheets(path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = f'{path_value!s}'
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/timesheets/notify/<path:path_param>", view_func=notify_timesheets, methods=["POST"])
+def track_departments():
+    heading = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = ','.join(map(str.strip, str(heading).split(',')))
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
+    return jsonify({'length': len(plaintext)}), 200

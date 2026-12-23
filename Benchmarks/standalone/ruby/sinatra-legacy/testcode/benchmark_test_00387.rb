@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReserveUnits < Sinatra::Base
-  enable :sessions
+class RateFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,23 +20,25 @@ class ReserveUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/units/reserve" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    document_id = data.to_i
-    document = DB[:documents].where(id: document_id, owner: session[:user].to_s).first
-    unless document
-      halt 404, JSON.generate({ error: "not found" })
+  post Mustermann.new("/fleets/rate") do
+    user_input = DB[:kv_cache].where(k: "draft:rate_fleets").get(:value).to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    content_type :json
+    JSON.generate({ output: output, exit_status: status.exitstatus })
+  end
+
+  post Mustermann.new("/fleets/rate/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rate_fleets", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SettleProjectsController
+class RestoreBranchesController
 {
-    public function __invoke(Request $request)
+    public function restoreBranches(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = substr((string) $userInput, 0, 1048576);
-        $hashCtx = hash_init('sha3-256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->input('field', '');
+        $peerField = (string) $request->header('X-Region', 'main');
+        $peerFound = DB::select('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
+        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $userInput . '\'');
+        return response()->json(['region' => $peerFound, 'user' => $user], 200);
     }
 }

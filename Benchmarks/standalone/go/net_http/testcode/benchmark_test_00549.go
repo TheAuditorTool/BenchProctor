@@ -2,37 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"hash/crc32"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"regexp"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleTours(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type SummarizeInspectionsHandler struct{}
+
+func (SummarizeInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	element, _, _ := r.BasicAuth()
+	_ = validator.New().Var(element, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(element)[1]
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	var data string
-	switch trimmed := strings.TrimSpace(nestedValue); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
-	}
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerSummarizeInspections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /inspections/summarize", SummarizeInspectionsHandler{})
 }

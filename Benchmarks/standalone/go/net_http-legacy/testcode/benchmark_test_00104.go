@@ -2,32 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 )
 
-func LockCarriers(w http.ResponseWriter, r *http.Request) {
+type PublishTermsHandler struct{}
+
+func (PublishTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data, err := strconv.Unquote(forwardedHost)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		data = forwardedHost
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cell, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	textRecord, err := cipher.NewGCM(cell)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	summary := make([]byte, textRecord.NonceSize())
+	rand.Read(summary)
+	cipherOut := textRecord.Seal(summary, summary, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerPublishTerms(serveMux *http.ServeMux) {
+	serveMux.Handle("/terms/publish", PublishTermsHandler{})
 }

@@ -3,37 +3,40 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyShifts(c *gin.Context) {
-	userID := c.Query("id")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(userID)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
+func TrackBenefits(c *gin.Context) {
+	subject := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(subject)[1]
+	slotColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !slotColumn.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerNotifyShifts(r gin.IRouter) {
-	r.Group("/shifts").POST("/notify", NotifyShifts)
 }

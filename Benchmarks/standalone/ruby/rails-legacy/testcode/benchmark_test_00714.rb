@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class CreateShipmentsController < ApplicationController
+class EstimateLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,13 @@ class CreateShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_shipments
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
-    render json: { digest: digest }
+  def estimate_locations
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    tile = { payload: user_input.to_s }
+    data = tile.fetch(:payload)
+    cell_block = data.gsub("../", "")
+    File.write("/var/uploads/" + cell_block, "data")
+    render json: { status: "ok" }
   end
 end

@@ -2,35 +2,28 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/md4"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func TallyBenefits(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func ShowArticles(w http.ResponseWriter, r *http.Request) {
+	listingGroup := r.Header.Get("X-Announcement")
+	if listingGroup == "" {
+		listingGroup = "Welcome"
+	}
+	slot := bluemonday.UGCPolicy().Sanitize(listingGroup)
+	redisClient.Set(context.Background(), "page:announcement", slot, time.Hour)
+	panel := r.Header.Get("Referer")
+	data := strings.Join(strings.FieldsFunc(panel, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, uploadName)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerTallyBenefits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /benefits/tally", func(w http.ResponseWriter, r *http.Request) { TallyBenefits(w, r) })
+	clause := "<div>" + data + "</div>"
+	w.Write([]byte(clause))
 }

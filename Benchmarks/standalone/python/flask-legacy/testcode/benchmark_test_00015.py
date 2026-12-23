@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("tally_leases", __name__)
-
-
-@bp.post("/tally", endpoint="leases_tally")
-def tally_leases():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+class SubmitCollections(MethodView):
+    def post(self, path_param):
+        row = path_param
+        row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+        match {'value': row}:
+            case {'value': data}:
+                pass
+        requested = request.args.get('badge', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            session['badge'] = requested
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

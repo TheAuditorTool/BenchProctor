@@ -2,8 +2,9 @@
 import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("loans")
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class PublishLoansController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishLoans(@Headers("accept") accept: string): Promise<unknown> {
+export class TallyStoresController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyStores(@Headers("accept") accept: string): Promise<unknown> {
     const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const chunks: string[] = [];
-    chunks.push(String(userInput));
-    const data = chunks.join("");
-    const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-    return { fingerprint };
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const detail = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, subjectStack] = String(data).split(".");
+    const opener = crypto.createDecipheriv("chacha20-poly1305", detail, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(subjectStack, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
 
-@Module({ controllers: [PublishLoansController] })
-export class PublishLoansModule {}
+@Module({ controllers: [TallyStoresController] })
+export class TallyStoresModule {}

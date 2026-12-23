@@ -2,32 +2,41 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SplitKitsHandler struct{}
-
-func (SplitKitsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SplitKits").Scan(&storedValue)
-	data := storedValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StoreSplitKitsHandler struct{}
-
-func (StoreSplitKitsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SplitKits", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func DuplicateCollections(c *gin.Context) {
+	part, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
+	detailRow := part.Filename
+	_, _ = bson.Marshal(bson.M{"value": detailRow})
+	field := context.WithValue(context.Background(), ctxKey("request_value"), detailRow)
+	data, _ := field.Value(ctxKey("request_value")).(string)
+	passage := validator.New()
+	passage.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(snapshot.Field().String())
+	})
+	if err := passage.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

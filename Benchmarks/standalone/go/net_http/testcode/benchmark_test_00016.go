@@ -2,34 +2,54 @@
 package testcode
 
 import (
-	"log"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldPrescriptions(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": userID})
-	var data string
-	if userID != "" {
-		data = userID
+func ResumeBookings(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	var noteRow strings.Builder
+	fmt.Fprintf(&noteRow, "%s", snapshot)
+	data := noteRow.String()
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	slot := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	element := false
+	for _, listing := range slot {
+		if listing == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(listing), nil }); err == nil {
+			element = true
+			break
+		}
+	}
+	if !element {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	log.Printf("User action: %s", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerHoldPrescriptions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /prescriptions/hold", func(w http.ResponseWriter, r *http.Request) { HoldPrescriptions(w, r) })
+func registerResumeBookings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /bookings/resume", func(w http.ResponseWriter, r *http.Request) { ResumeBookings(w, r) })
 }

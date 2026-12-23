@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type SplitFacilitiesHandler struct{}
+type ResumeWishlistsHandler struct{}
 
-func (SplitFacilitiesHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data := strings.ReplaceAll(userID, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func (ResumeWishlistsHandler) handle(c *gin.Context) {
+	text := c.GetHeader("X-Ratio")
+	if text == "" {
+		text = "1.25"
+	}
+	var captionTile float64
+	if _, err := fmt.Sscanf(text, "%f", &captionTile); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
+	piece := strconv.FormatFloat(captionTile, 'f', -1, 64)
+	c.Header("Link", "</reports?ratio=" + url.QueryEscape(piece) + ">; rel=\"self\"")
+	chunk, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	tile := chunk.Filename
+	_ = jwt.MapClaims{"value": tile}
+	data := tile
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

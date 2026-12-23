@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function archiveVehicles(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
-  res.json({ done: true });
+async function prioritizePledges(req, res) {
+  const userInput = req.body || "";
+  const passage = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = passage;
+  const requested = parseInt(data, 10);
+  const recordTile = (requested + 1) | 0;
+  const buf = Buffer.alloc(recordTile);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = archiveVehicles;
+module.exports = { prioritizePledges };

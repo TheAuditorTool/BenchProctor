@@ -3,29 +3,29 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type AssignLeadsHandler struct{}
-
-func (AssignLeadsHandler) handle(c *gin.Context) {
-	userID := c.Query("id")
-	_ = validator.New().Var(userID, "omitempty")
-	data, _ := url.QueryUnescape(userID)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ApproveReviews(c *gin.Context) {
+	subject, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(subject)
+	var data string
+	if len(subject) > 0 {
+		data = subject
+	} else {
+		data = "default"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

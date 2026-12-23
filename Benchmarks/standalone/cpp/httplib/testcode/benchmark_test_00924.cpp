@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <cstdlib>
+#include <map>
 #include "httplib.h"
 
-struct ReconcileTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
 
-void ReconcileTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reschedule_reviews(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    std::string user_input = req.matches[1].str();
+    std::map<std::string, std::string> strip = {{"value", user_input}};
+    const std::map<std::string, std::string> remark_lot = {{"value", ""}, {"mode", "plain"}};
+    strip.insert(remark_lot.begin(), remark_lot.end());
+    std::string data = strip["value"];
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
     res.set_content("ok", "text/plain");
 }

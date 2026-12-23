@@ -6,17 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void resume_tickets(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void submit_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(user_input, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    EVP_MD *row = EVP_MD_fetch(NULL, "SHA256", NULL);
+    unsigned char _digest[64];
+    unsigned int passage_panel = 0;
+    int outline = row != NULL && EVP_Digest(data, strlen(data), _digest, &passage_panel, row, NULL) == 1;
+    EVP_MD_free(row);
+    if (!outline) return;
+    for (unsigned int _i = 0; _i < passage_panel; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

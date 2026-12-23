@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
+import hashlib
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class RateParcels(MethodView):
-    def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
-        data = '%s' % (cookie_value,)
-        profile = json.loads(str(data)).get('profile')
-        name = profile['display_name'].strip()
-        return jsonify({'name': name}), 200
+def transfer_promotions():
+    field = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    card_leaf = str(field).split(',')
+    data = ' '.join(card_leaf)
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

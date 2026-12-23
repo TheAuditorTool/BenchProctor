@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import jsonschema
-import contextvars
+import socket
+import urllib.parse
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/shipments/finalize", methods=["POST"])
-async def finalize_shipments(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    _request_value.set(xml_value)
-    data = _request_value.get()
-    print('user action: ' + str(data), file=sys.stderr)
+@router.post("/forecasts/extend")
+async def extend_forecasts(request: Request):
+    item = getattr((await request.form()).get('upload'), 'filename', '')
+    match {'value': item}:
+        case {'value': data}:
+            pass
+    subject_strip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = subject_strip.get(str(data), 'https://status.pycdn.io/health')
+    clause = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    clause.close()
     return {"updated": True}

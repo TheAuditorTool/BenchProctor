@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deposits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldDepositsController {
-  @Post("hold")
-  async holdDeposits(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdDeposits"])).rows[0]?.value ?? "");
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
-  }
-
-  @Post("hold/draft")
-  async storeHoldDeposits(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdDeposits", String(draft ?? "")]);
-    return { saved: true };
+export class NotifyReturnsController {
+  @RequestMapping({ path: "returns/notify", method: RequestMethod.POST })
+  async notifyReturns(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const composeLeaf = (section: string): string => section.trim();
+    const data: string = composeLeaf(userInput);
+    const detailItem = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const column = detailItem.get(String(data));
+    if (!column) { throw new NotFoundException({ error: "unknown plan" }); }
+    const { quota: record } = column;
+    return { quota: record };
   }
 }

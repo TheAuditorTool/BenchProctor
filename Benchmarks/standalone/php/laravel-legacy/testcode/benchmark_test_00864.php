@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApprovePaymentsController
+class ActivateReviewsController
 {
-    public function __invoke(Request $request)
+    public function activateReviews(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $phrase = (float)$userInput;
+        $result = eval('return ' . (string)$phrase . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

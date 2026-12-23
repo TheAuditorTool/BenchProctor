@@ -2,36 +2,41 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand/v2"
+	"encoding/csv"
 	"net/http"
-	"time"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type TransferRostersHandler struct{}
+type ReviewCampaignsHandler struct{}
 
-func (TransferRostersHandler) handle(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": originValue})
-	data := fmt.Sprintf("%.65536s", originValue)
-	tokenRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func (ReviewCampaignsHandler) handle(c *gin.Context) {
+	var caption struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&caption); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	stripLot := caption.Payload
+	_, _ = bson.Marshal(bson.M{"value": stripLot})
+	data := strings.TrimFunc(stripLot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	piece := c.GetHeader("X-Order")
+	if piece == "" {
+		piece = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(piece) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	c.Header("X-Order", piece)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }

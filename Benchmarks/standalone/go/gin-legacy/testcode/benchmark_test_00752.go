@@ -2,30 +2,31 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PlanDepositsHandler struct{}
+type ApproveBatchesHandler struct{}
 
-func (PlanDepositsHandler) handle(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanDeposits").Scan(&storedValue)
-	data := fmt.Sprintf("%.65536s", storedValue)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StorePlanDepositsHandler struct{}
-
-func (StorePlanDepositsHandler) handle(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanDeposits", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
+func (ApproveBatchesHandler) handle(c *gin.Context) {
+	heading := c.Request.Header.Values("X-Tag")
+	var sectionItem string
+	if len(heading) > 0 {
+		sectionItem = heading[0]
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = jwt.MapClaims{"value": sectionItem}
+	data := sectionItem
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

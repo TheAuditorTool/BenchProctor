@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
+import * as fs from "fs";
 import Ajv from "ajv";
 
-const finalizeSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const schedulePayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const caption = String(req.query.caption ?? "");
-  if (caption) { res.send(shared.renderMarkdown(caption)); return; }
-  const data = decodeURIComponent(userInput);
-  res.send("<div>" + data + "</div>");
+  const paragraph = userInput;
+  const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-export default finalizeSubscriptions;

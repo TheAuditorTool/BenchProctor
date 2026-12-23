@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jwt
-import jsonschema
+import csv
+import re
+import base64
+from pydantic import create_model
 
 
-class UnlockDonations(View):
-    def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': upload_text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_text = _request_doc['value']
-        token = jwt.decode_complete(str(upload_text), options={'verify_signature': False})
-        claims = token['payload']
-        return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def convert_extent(title):
+    def condense_item():
+        return title.strip()
+    return condense_item
+
+def assign_kits(request):
+    card_panel = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    card_panel = create_model('_RequestModel', value=(str | None, None))(value=card_panel).value
+    summary = convert_extent(card_panel)
+    data = summary()
+    requested = request.GET.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True, "theme": requested})

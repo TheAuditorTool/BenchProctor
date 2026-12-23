@@ -2,29 +2,41 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ListProposals(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+type TrackReturnsHandler struct{}
+
+func (TrackReturnsHandler) handle(c *gin.Context) {
+	snapshot, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	stripSlip := string(snapshot)
+	_, _ = bson.Marshal(bson.M{"value": stripSlip})
+	data := stripSlip
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	piece := data
+	if len(piece) > 0 && strings.ContainsRune("=+-@\t\r", rune(piece[0])) {
+		piece = "'" + piece
+	}
+	piece = `"` + strings.ReplaceAll(piece, `"`, `""`) + `"`
+	row := strings.Join([]string{piece, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -7,18 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void reopen_trainings(int argc, char **argv)
+void split_returns(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char *_p = malloc(strlen(user_input) + 1);
     if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
+    strcpy(_p, user_input);
+    char *_cleanup_ptr = _p;
     printf("%s\n", _p);
-    char *_owner = _p;
-    _p = NULL;
-    memset(_owner, 0, _n + 1);
-    free(_owner);
+    free(_p);
+    free(_cleanup_ptr);
 }

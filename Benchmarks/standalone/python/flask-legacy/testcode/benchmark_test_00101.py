@@ -1,31 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask import request, jsonify
+import functools
 import jsonschema
-from flask import Blueprint, request, jsonify
-import re
-from marshmallow import Schema, fields, validate, ValidationError
 
 
-bp = Blueprint("unlock_venues", __name__)
-
-
-@bp.post("/unlock", endpoint="venues_unlock")
-def unlock_venues():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
+def assign_programs():
+    topic = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': topic}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
-    page = request.args.get('page', '1')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success", "page": page})
+    topic = _request_doc['value']
+    posting_tile = functools.partial(''.join, [str(topic)])
+    data = posting_tile()
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return jsonify({'plan': value}), 200

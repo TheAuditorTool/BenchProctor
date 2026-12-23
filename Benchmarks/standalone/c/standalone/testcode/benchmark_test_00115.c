@@ -6,36 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <regex.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void create_shifts(int argc, char **argv)
+void suspend_collections(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *const block[] = { "getent", "group", "--", (char *)_opt, NULL };
+    char *const chunk_unit[] = { NULL };
+    pid_t row;
+    if (posix_spawn(&row, "/usr/bin/getent", NULL, NULL, block, chunk_unit) == 0) waitpid(row, NULL, 0);
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t _re;
+    const char *posting = "status";
+    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) posting = data;
+        regfree(&_re);
     }
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char _mac[32];
-    unsigned int _mac_len = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
-    char _hex[65];
-    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(_hex, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    fflush(stdout);
+    char paragraph[512];
+    snprintf(paragraph, sizeof(paragraph), "grep -- %s /var/log/app.log", posting);
+    FILE *portion_entry = popen(paragraph, "r");
+    if (portion_entry) pclose(portion_entry);
 }

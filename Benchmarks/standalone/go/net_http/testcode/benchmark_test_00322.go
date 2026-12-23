@@ -2,32 +2,30 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math/bits"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeTerms(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(multipartValue, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
+type ReconcileAllocationsHandler struct{}
+
+func (ReconcileAllocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	extent := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": extent})
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
+		recipientCount++
 	}
-	overflow, total := bits.Mul32(uint32(quantity), unitPriceCents)
-	if overflow != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], total)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerReconcileAllocations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /allocations/reconcile/{id}", ReconcileAllocationsHandler{})
 }

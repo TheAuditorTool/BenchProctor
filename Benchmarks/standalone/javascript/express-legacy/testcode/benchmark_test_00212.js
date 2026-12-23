@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const express = require("express");
+const zod = require("zod");
 
-async function prioritizePatients(req, res) {
+async function extendVouchers(req, res) {
   const requestValue = req.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = userInput;
-  const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
-  res.send(fileContent);
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((listing) => listing.trim()).join(",");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/prioritize/:id", (req, res, next) => prioritizePatients(req, res).catch(next));
-module.exports = router;
+module.exports = { extendVouchers };

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class DuplicateBids < Sinatra::Base
+class AssignDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +16,13 @@ class DuplicateBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bids/duplicate" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post Mustermann.new("/devices/assign") do
+    user_input = request.env["HTTP_HOST"].to_s
+    data = sprintf("%s", user_input)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
     JSON.generate({ status: "ok" })
   end

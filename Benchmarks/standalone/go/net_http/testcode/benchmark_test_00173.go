@@ -3,16 +3,28 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinSegments(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": refererValue})
-	data := strings.TrimFunc(refererValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+type DetailTransfersHandler struct{}
+
+func (DetailTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	summary := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(summary, "omitempty")
+	noteGroup := strings.Split(summary, ",")
+	data := strings.Join(noteGroup, " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerDetailTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /transfers/detail", DetailTransfersHandler{})
 }

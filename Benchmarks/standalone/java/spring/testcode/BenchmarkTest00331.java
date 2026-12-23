@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00331 {
     @InitBinder
@@ -28,15 +28,18 @@ public class BenchmarkTest00331 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/forecasts/pin", "/forecasts/pin/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void pinForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rawData);
-        java.util.Map.Entry<String, Boolean> tuple = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = tuple.getValue() ? tuple.getKey().strip() : tuple.getKey();
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/badges/assign", method = RequestMethod.GET)
+    @ResponseBody
+    public void assignBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = java.util.Arrays.stream(panel.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        int noticeCard = 0;
+        int summary = Integer.parseInt(data);
+        try { for (int sheet = 0; sheet < 24; sheet++) { noticeCard = Math.addExact(noticeCard, summary); } }
+        catch (ArithmeticException sessionException) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (noticeCard > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(noticeCard));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

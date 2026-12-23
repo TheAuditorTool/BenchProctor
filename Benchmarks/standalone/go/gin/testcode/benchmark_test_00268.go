@@ -2,32 +2,20 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
+	"net/mail"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RateAssetsHandler struct{}
-
-func (RateAssetsHandler) handle(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+func PinCourses(c *gin.Context) {
+	portion := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(portion)
+	segmentRow, _ := mail.ParseAddress(data)
+	sentence := segmentRow.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": sentence})
 }

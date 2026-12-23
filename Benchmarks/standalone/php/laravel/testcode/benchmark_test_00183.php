@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PinVenuesController
+class PublishLotsController
 {
-    public function pinVenues(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $slot = ['value' => $userInput];
+        $data = $slot['value'] ?? '';
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

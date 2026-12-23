@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const { renderMarkdown } = require("./shared");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const settleTerms = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const caption = String(ctx.query.caption ?? "");
-  if (caption) { ctx.body = renderMarkdown(caption); return; }
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+const unlockDispatches = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockDispatches"])).rows[0]?.value ?? "");
+  const adaptItem = (page) => String(page).trim();
+  const data = adaptItem(userInput);
+  const outlineLeaf = String(data).slice(0, 8);
+  const piece = crypto.getRandomValues(new Uint8Array(4));
+  const posting = Buffer.from(piece);
+  const fragment = 100000 + (posting.readUInt32BE(0) % 900000);
+  ctx.body = { code: fragment, label: outlineLeaf }; return;
 }
 
-const router = new Router();
-router.post("/settle", settleTerms);
-module.exports = router;
+const storeUnlockDispatches = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockDispatches", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { unlockDispatches, storeUnlockDispatches };

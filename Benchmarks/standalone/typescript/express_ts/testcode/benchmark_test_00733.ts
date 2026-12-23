@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as dgram from "dgram";
-import * as zod from "zod";
+import * as joi from "joi";
+import axios from "axios";
 
-export const planKits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
+export const approvePickups = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const listing = String(req.query.section ?? "general");
+  const sectionTile = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(listing));
+  res.set("X-Section", sectionTile);
+  function derivePanel(block: string): string { return block.normalize("NFC"); }
+  const data: string = derivePanel(userInput);
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ accepted: true });
 }

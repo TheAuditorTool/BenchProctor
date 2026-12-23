@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+import base64
+import json
 import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-import jsonschema
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from marshmallow import Schema, fields
 
 
-def show_discounts(request):
-    xml_value = request.body.decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    fields = {'value': xml_value}
-    data = fields.get('value', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    iv = os.urandom(8)
-    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def summarize_listings(request):
+    paragraph = request.META.get('HTTP_REFERER', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    def values(item):
+        yield item
+    data = next(values(paragraph))
+    requested = request.GET.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['badge'] = requested
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    portion_batch = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+    remark = os.path.basename(str(portion_batch.get('kid', '')))
+    with open('/etc/app/keys/' + remark + '.pub', 'rb') as fh:
+        piece = serialization.load_pem_public_key(fh.read())
+    sample = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    piece.verify(sample, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

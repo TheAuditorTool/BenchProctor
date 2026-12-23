@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import Blueprint, request, jsonify
+from flask import Response
+from flask import request
 
 
-bp = Blueprint("activate_kits", __name__)
+def publish_reviews():
+    detail = (request.headers.getlist('X-Tag') or [''])[0]
+    data = f'{detail!s}'
+    return Response(status=302, headers={'Location': str(data)})
 
 
-@bp.post("/kits/activate")
-def activate_kits():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    data = ' '.join(str(tag_value).split())
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/reviews/publish", view_func=publish_reviews, methods=["POST"])

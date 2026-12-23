@@ -2,41 +2,23 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CloseSurveys(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	var fields []string
-	for _, field := range strings.Split(acceptValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+func ShowReceipts(c *gin.Context) {
+	note := c.Query("id")
+	_ = (&yaml.Node{}).Encode(note)
+	data := strings.ReplaceAll(note, "\x00", "")
+	extentStack, _ := mail.ParseAddress(data)
+	if extentStack == nil {
+		c.String(http.StatusBadRequest, "invalid address")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerCloseSurveys(r gin.IRouter) {
-	r.Group("/surveys").POST("/close", CloseSurveys)
+	strip := extentStack.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": strip})
 }

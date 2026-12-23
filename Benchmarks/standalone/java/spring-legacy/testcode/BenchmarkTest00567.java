@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/rentals")
 @Validated
 public class BenchmarkTest00567 {
     @InitBinder
@@ -28,15 +29,14 @@ public class BenchmarkTest00567 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/wishlists/review", method = RequestMethod.POST)
-    @ResponseBody
-    public void reviewWishlists(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : tagValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping(value = "/settle", name = "rentals.settle")
+    public void settleRentals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = forwardedHost != null ? forwardedHost : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(text)); }
+        catch (NumberFormatException readProblem) { data = text; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

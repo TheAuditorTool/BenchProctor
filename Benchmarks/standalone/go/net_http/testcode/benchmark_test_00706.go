@@ -2,41 +2,50 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitDevices(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type RescheduleListingsHandler struct{}
+
+func (RescheduleListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Avatar")
+	if section == "" {
+		section = "https://cdn.gocdn.net/avatars/default.png"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	elementPart, err := url.Parse(section)
+	if err != nil || elementPart.User != nil || strings.ContainsAny(section, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	card := elementPart.Port()
+	if card == "" {
+		switch elementPart.Scheme {
+		case "https":
+			card = "443"
+		case "http":
+			card = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(elementPart.Scheme + "://" + elementPart.Hostname() + ":" + card) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	log.Printf("request avatar=%s", section)
+	segment := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(segment)
+	var sentence strings.Builder
+	fmt.Fprintf(&sentence, "%s", segment)
+	data := sentence.String()
+	http.Redirect(w, r, data, http.StatusFound)
 }
 
-func registerSplitDevices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /devices/split", func(w http.ResponseWriter, r *http.Request) { SplitDevices(w, r) })
+func registerRescheduleListings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /listings/reschedule", RescheduleListingsHandler{})
 }

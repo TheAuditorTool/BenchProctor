@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import { NextFunction, Router } from "express";
+import * as https from "https";
+import * as zod from "zod";
 
-const pinCarts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  res.json({ status: "ok" });
+const showBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function prepareGroup(block: string): string { return block.normalize("NFC"); }
+  const data: string = prepareGroup(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinCarts(req, res).catch(next); });
-export default router;
+export default showBenefits;

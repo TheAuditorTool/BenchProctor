@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-const reservePositions = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const submitPeriods = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/positions/reserve", reservePositions);
-module.exports = router;
+module.exports = { submitPeriods };

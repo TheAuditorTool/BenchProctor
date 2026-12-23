@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
 
-const showProducts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const quoted = '"' + cell.replace(/"/g, '""') + '"';
-  const row = [quoted, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const scheduleSurveys = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const strip = String(userInput);
+  const chunkPanel = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
+  if (chunkPanel.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = chunkPanel.payload;
+  const title = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(title), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   ctx.body = { ack: true };
 }
 
-module.exports = { showProducts };
+module.exports = { scheduleSurveys };

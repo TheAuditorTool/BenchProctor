@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/sha.h>
 
-void duplicate_packages(int, char **)
+void finalize_forecasts(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> panel;
+    for (std::string::size_type posting_extent = 0, draft = 0; draft != std::string::npos; posting_extent = draft + 1) { draft = user_input.find(',', posting_extent); panel.push_back(user_input.substr(posting_extent, draft == std::string::npos ? std::string::npos : draft - posting_extent)); }
+    std::transform(panel.begin(), panel.end(), panel.begin(), [](std::string segment) { segment.erase(0, segment.find_first_not_of(" \t")); segment.erase(segment.find_last_not_of(" \t") + 1); return segment; });
+    std::string data = std::accumulate(std::next(panel.begin()), panel.end(), panel.front(), [](const std::string &part, const std::string &_b) { return part + "," + _b; });
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

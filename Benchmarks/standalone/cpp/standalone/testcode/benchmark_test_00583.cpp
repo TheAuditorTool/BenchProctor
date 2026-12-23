@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <chrono>
-#include <stdexcept>
+#include <cstring>
 
-void restore_appointments(int, char **)
+void confirm_pickups(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "region=" << _opt_text << '\n';
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    long long _token = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    const int content = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(content > 0 ? static_cast<std::string::size_type>(content) : 0, '\0');
+    if (content > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
 }

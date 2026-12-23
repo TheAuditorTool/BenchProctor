@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as nodeUtil from "util";
 import { Router } from "express";
 
-const notifyWishlists = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const settleTickets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
+  const fragment = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: fragment.byteLength }); return;
 }
 
 const router = Router();
-router.post("/notify", notifyWishlists);
+router.post("/settle", settleTickets);
 export default router;

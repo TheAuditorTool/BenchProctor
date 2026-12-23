@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("rate_subscriptions", __name__)
 
-class BatchAgreements(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-        data = RequestPayload(path_value).value
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (data,))
-        return jsonify({"result": "success"})
+
+@bp.post("/rate", endpoint="subscriptions_rate")
+def rate_subscriptions():
+    sentence = request.headers.get('User-Agent', '')
+    data = '%s' % str(sentence)
+    requested = request.args.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    eval(str(data))
+    return jsonify({"result": "success", "threshold": requested})

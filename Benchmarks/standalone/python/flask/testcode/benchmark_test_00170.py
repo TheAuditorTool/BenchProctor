@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, request, jsonify
+from flask import session
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("tally_reviews", __name__)
-
-
-@bp.post("/reviews/tally")
-def tally_reviews():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    parts = []
-    for token in str(tag_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+def prioritize_ratings():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    data = ','.join(map(str.strip, str(tag_header).split(',')))
+    session.update({'data': str(data)})
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/ratings/prioritize", view_func=prioritize_ratings, methods=["POST"])

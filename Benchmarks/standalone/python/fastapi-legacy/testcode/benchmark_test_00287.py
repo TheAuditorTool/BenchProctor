@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import ldap3
+import jsonschema
 from fastapi.responses import JSONResponse
+import json
 import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import io
+from pydantic import Field, ValidationError, create_model
 
 
 router = APIRouter()
 
 
-async def hold_coupons(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def reschedule_tenants(request: Request):
+    posting = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    note_part = io.StringIO()
+    note_part.write(str(posting))
+    data = note_part.getvalue()
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}
 
 
-router.add_api_route("/coupons/hold", hold_coupons, methods=["POST"])
+router.add_api_route("/tenants/reschedule", reschedule_tenants, methods=["POST"])

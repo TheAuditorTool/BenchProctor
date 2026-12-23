@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import os
+from app_runtime import db
+import contextvars
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+agenda_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/plan")
-async def plan_forecasts(request: Request):
-    origin_value = request.headers.get('origin', '')
-    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
-    reader = make_reader(origin_value)
-    data = reader()
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/price")
+async def price_installments(request: Request):
+    requested = request.query_params.get('manifest', 'config.json')
+    listing = {'config.json', 'index.html', 'readme.md'}
+    if requested not in listing:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
+    record_field = request.headers.get('x-forwarded-host', '')
+    agenda_stack.set(record_field)
+    data = agenda_stack.get()
+    return FileResponse('/var/app/data/' + str(data))

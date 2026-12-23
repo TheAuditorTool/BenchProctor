@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const net = require("net");
+const nodeUtil = require("util");
 const joi = require("joi");
 
-async function archiveListings(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function notifySeasons(req, res) {
+  const requestValue = req.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ done: true });
 }
 
-module.exports = archiveListings;
+module.exports = (app) => {
+  app.route("/seasons/notify").post((req, res, next) => notifySeasons(req, res).catch(next));
+};

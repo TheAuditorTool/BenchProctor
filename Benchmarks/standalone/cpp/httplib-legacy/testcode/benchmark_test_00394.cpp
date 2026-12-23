@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
+#include <functional>
 #include "httplib.h"
 
-void resume_leads(const httplib::Request &req, httplib::Response &res)
+struct ReconcileRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReconcileRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string user_input = req.get_header_value("Referer");
+    auto portion = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = portion(user_input);
+    const std::size_t _row_size = 64;
+    long _rows = std::strtol(data.c_str(), nullptr, 10);
+    if (_rows <= 0 || _rows > 65536) return;
+    std::size_t _slab_size = static_cast<std::size_t>(_rows) * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, _slab_size) == 0) std::free(_slab);
     res.set_content("ok", "text/plain");
 }

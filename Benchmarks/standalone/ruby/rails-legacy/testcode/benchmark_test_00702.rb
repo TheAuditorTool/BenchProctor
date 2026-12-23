@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class ActivateReviewsController < ApplicationController
+class AssignTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,13 @@ class ActivateReviewsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_reviews
-    user_input = request.headers["X-Custom-Header"].to_s
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def assign_tenants
+    user_input = request.headers["Authorization"].to_s
+    segment = []
+    user_input.to_s.split(',', -1).each { |block_column| segment << block_column.strip }
+    data = segment.join(',')
+    note = Integer(data, exception: false).to_s
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + note + "'")
+    render json: { status: "ok" }
   end
 end

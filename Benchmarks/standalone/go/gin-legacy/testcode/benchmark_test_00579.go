@@ -2,28 +2,30 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func BatchLots(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": forwardedIP}
-	data, _ := strings.CutPrefix(forwardedIP, "\ufeff")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
+func PauseAllocations(c *gin.Context) {
+	part := c.DefaultQuery("locale", "en_US")
+	textCard := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !textCard.MatchString(part) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	processed := data
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + processed + ",active\r\n"))
+	c.Header("X-Locale", part)
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", uaValue)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }

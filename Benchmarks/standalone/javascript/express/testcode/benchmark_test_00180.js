@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
 
-async function unlockForecasts(req, res) {
-  const requestValue = req.body?.field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function scheduleEnrollments(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sample = String(userInput);
+  let data;
+  switch (sample.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = sample.normalize('NFC'); break;
+    default: data = sample; break;
+  }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-const router = express.Router();
-router.post("/unlock", unlockForecasts);
-module.exports = router;
+module.exports = { scheduleEnrollments };

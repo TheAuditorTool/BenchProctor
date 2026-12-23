@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
 
-export const pinAgreements = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  req.session.data = String(data);
+export const suspendSurveys = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const memo: string = String(userInput);
+  const postingLine: string[] = [];
+  let piece = 0;
+  while (piece < memo.length) { postingLine.push(memo.slice(piece, piece + 4096)); piece += 4096; }
+  const data: string = postingLine.join('');
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.writeFileSync(checkedPath, "data");
   res.json({ accepted: true });
 }

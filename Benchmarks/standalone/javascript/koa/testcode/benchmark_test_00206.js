@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const transferPrescriptions = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(userInput);
-  const collected = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data = collected.join('');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const cell = String(processed);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  ctx.body = { ack: true };
+const publishWishlists = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const portion = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
+  if (!portion.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const rowPanel = portion.data;
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + rowPanel + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = { transferPrescriptions };
+const router = new Router();
+router.post("/wishlists/publish", publishWishlists);
+module.exports = router;

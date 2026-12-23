@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishWarehouses < Sinatra::Base
+class EstimatePrices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +17,16 @@ class PublishWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:publish_warehouses").get(:value).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    target = data.to_s
-    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    processed = target
-    response.redirect(processed, 303)
+  post Mustermann.new("/prices/estimate") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    section = OpenSSL::Cipher.new("des-ede3-cbc")
+    section.encrypt
+    section.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, section.key_len]
+    iv = section.random_iv
+    topic_leaf = iv + section.update(data.to_s) + section.final
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:publish_warehouses", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(topic_leaf) })
   end
 end

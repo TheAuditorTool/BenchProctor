@@ -2,32 +2,31 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SubmitCarriers(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SettleSurveys(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	var data string
+	switch paragraph := strings.TrimSpace(headerValue); {
+	case paragraph == "":
+		data = ""
+	case len(paragraph) > 65536:
+		data = paragraph[:65536]
+	default:
+		data = paragraph
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	splitFields := strings.Split(rawBody, ",")
-	for i, field := range splitFields {
-		splitFields[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(splitFields, ",")
-	log.Printf("User action: %s", data)
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerSubmitCarriers(r gin.IRouter) {
-	r.Group("/carriers").POST("/submit", SubmitCarriers)
+func registerSettleSurveys(r gin.IRouter) {
+	r.Group("/surveys").POST("/settle", SettleSurveys)
 }

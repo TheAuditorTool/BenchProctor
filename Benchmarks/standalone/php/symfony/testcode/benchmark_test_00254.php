@@ -6,16 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class TrackEnrollmentsController
+#[Route(name: 'devices_', path: '/devices')]
+class ConfirmDevicesController
 {
-    #[Route(path: '/enrollments/track', name: 'enrollments_track', methods: ['POST'])]
-    public function trackEnrollments(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmDevices(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $blank = " \t";
-        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $slot = ltrim((string) $data, '/');
+        $postingItem = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$slot);
+        return new JsonResponse(['moved' => $postingItem], 200);
     }
 }

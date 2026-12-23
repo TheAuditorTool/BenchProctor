@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class TransferRegistrationsController {
-  @Post()
-  async transferRegistrations(@Headers("origin") origin: string): Promise<unknown> {
+export class HoldToursController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdTours(@Headers("origin") origin: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(compactQuery ?? "false");
+    const topicBlock = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", topicBlock);
+    const slot = new Map([["value", String(userInput)]]);
+    const data = slot.get("value") ?? "";
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TransferRegistrationsController] })
-export class TransferRegistrationsModule {}
+@Module({ controllers: [HoldToursController] })
+export class HoldToursModule {}

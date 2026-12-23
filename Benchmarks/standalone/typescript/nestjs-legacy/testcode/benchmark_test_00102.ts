@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("milestones")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackMilestonesController {
-  @Post("track")
-  async trackMilestones(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ListInstallmentsController {
+  @Post()
+  async listInstallments(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = text;
+    const cellTile = String(data);
+    if (!cellTile.startsWith("/") || cellTile.startsWith("//") || cellTile.includes("\\") || /[\x00-\x20]/.test(cellTile)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.status(302).set("Location", String(cellTile)).end(); return;
   }
 }
+
+@Module({ controllers: [ListInstallmentsController] })
+export class ListInstallmentsModule {}

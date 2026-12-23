@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
+import hashlib
 import os
-import re
-from marshmallow import Schema, fields
+import base64
+from cryptography.fernet import Fernet
+import jsonschema
 
 
-def list_periods(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(multipart_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def pause_facilities(request):
+    passage = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    def derive_row(excerpt_line):
+        yield excerpt_line
+    data = next(derive_row(passage))
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    part = base64.b64decode(str(data))
+    segment = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(part))
+    return JsonResponse({'length': len(segment)}, status=200)
